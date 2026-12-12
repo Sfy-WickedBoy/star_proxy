@@ -1,11 +1,17 @@
-import { useEffect, useState } from "react";
+import { type MouseEventHandler, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, CircleDollarSign, Code2, Copy, Layers3, ShieldCheck } from "./icons";
 
-import { CustomerApiError, customerApi, type TocModel } from "./api";
+import type { TocModel } from "./api";
 import { modelBranding } from "./model-brand-icons";
 import { capabilityLabels, metricLabels, modalityLabels, modelSnippet, requestLimitLabel, unitLabel } from "./model-catalog";
 
-type ModelDetailPageProps = { modelId: string; returnSearch: string };
+type ModelDetailPageProps = {
+  model: TocModel | undefined;
+  loading: boolean;
+  error: string;
+  returnSearch: string;
+  onNavigate: MouseEventHandler<HTMLAnchorElement>;
+};
 
 function returnHref(search: string) {
   const source = new URLSearchParams(search);
@@ -19,28 +25,10 @@ function returnHref(search: string) {
   return `/workspace/app/${params.size ? `?${params.toString()}` : ""}`;
 }
 
-function errorMessage(error: unknown) {
-  return error instanceof CustomerApiError ? error.message : "无法加载模型详情，请稍后重试。";
-}
-
-export function ModelDetailPage({ modelId, returnSearch }: ModelDetailPageProps) {
-  const [models, setModels] = useState<TocModel[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export function ModelDetailPage({ model, loading, error, returnSearch, onNavigate }: ModelDetailPageProps) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const backHref = returnHref(returnSearch);
-
-  useEffect(() => {
-    let current = true;
-    void Promise.resolve().then(() => customerApi<{ data: TocModel[] }>("/api/customer/models"))
-      .then((data) => { if (current) { setModels(data.data ?? []); setError(""); } })
-      .catch((caught: unknown) => { if (current) setError(errorMessage(caught)); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [modelId]);
-
-  const model = models.find((item) => item.id === modelId) ?? null;
 
   async function copySnippet(snippet: string) {
     try {
@@ -55,8 +43,8 @@ export function ModelDetailPage({ modelId, returnSearch }: ModelDetailPageProps)
   }
 
   return (
-    <main className="modelDetailPage">
-      <a className="modelBackLink" href={backHref}><ArrowLeft size={16} />返回模型目录</a>
+    <>
+      <a className="modelBackLink" href={backHref} onClick={onNavigate}><ArrowLeft size={16} />返回模型目录</a>
       {loading ? <section className="modelDetailLoading" aria-busy="true"><div className="modelSkeleton" /><span>正在加载模型…</span></section> : error ? (
         <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}<button className="textButton" onClick={() => window.location.reload()}>重新加载</button></div>
       ) : model ? (
@@ -66,10 +54,10 @@ export function ModelDetailPage({ modelId, returnSearch }: ModelDetailPageProps)
           <span className="unavailableMark" aria-hidden="true">—</span>
           <h1>模型暂不可用</h1>
           <p>返回目录查看平台收录的其他模型。</p>
-          <a className="button primary" href={backHref}>返回模型目录</a>
+          <a className="button primary" href={backHref} onClick={onNavigate}>返回模型目录</a>
         </section>
       )}
-    </main>
+    </>
   );
 }
 

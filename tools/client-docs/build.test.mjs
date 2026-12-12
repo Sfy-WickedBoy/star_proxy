@@ -34,7 +34,7 @@ function reader(t, options = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error.message));
-  const dom = new JSDOM(html, {
+  let dom = new JSDOM(html, {
     url: options.url || 'file:///docs/CLIENT_API.html', runScripts: 'dangerously', virtualConsole,
     beforeParse(window) {
       window.scrollTo = () => {};
@@ -42,14 +42,20 @@ function reader(t, options = {}) {
       options.beforeParse?.(window);
     },
   });
-  t.after(() => { dom.window.close(); assert.deepEqual(errors, []); });
+  t.after(() => {
+    dom.window.close();
+    // Release the full document even if the test runner retains this cleanup hook.
+    dom = null;
+    assert.deepEqual(errors, []);
+  });
   return dom.window;
 }
 
 test('HTML is deterministic, self-contained, and both delivery copies are current', async () => {
   assert.equal(html, await build());
-  assert.equal(html, await readFile(path.join(root, 'backend/CLIENT_API.html'), 'utf8'));
-  assert.equal(html, await readFile(path.join(root, 'public/docs/client-api.html'), 'utf8'));
+  const standalone = await readFile(path.join(root, 'backend/CLIENT_API.html'), 'utf8');
+  assert.equal(standalone, await readFile(path.join(root, 'public/docs/client-api.html'), 'utf8'));
+  assert.equal(html, standalone.replace(/\r\n/g, '\n'));
   const version = createHash('sha256').update(html).digest('hex').slice(0, 16);
   assert.match(await readFile(path.join(root, 'app/client-docs-manifest.ts'), 'utf8'), new RegExp('client-api\\.html\\?v=' + version));
   const dom = new JSDOM(html);
@@ -237,6 +243,31 @@ test('navigation and deep links show only the requested page', t => {
   window.location.hash = '#not-a-real-page';
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
   assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'start');
+});
+
+test('section navigation keeps the current page and repeat selections close the mobile menu', t => {
+  const scrolls = [];
+  const window = reader(t, {
+    url: 'file:///docs/CLIENT_API.html#images',
+    beforeParse(w) {
+      w.scrollTo = options => scrolls.push(options.behavior);
+      w.HTMLElement.prototype.scrollIntoView = options => scrolls.push(options.behavior);
+    },
+  });
+  const { document } = window;
+  assert.equal(scrolls.at(-1), 'instant');
+  const section = document.querySelector('#toc a');
+  window.location.hash = section.hash;
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+  assert.equal(scrolls.at(-1), 'auto');
+  assert.equal(section.getAttribute('aria-current'), 'location');
+  document.getElementById('menu').click();
+  section.click();
+  assert.equal(document.getElementById('menu').getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement.id, 'main');
+  document.querySelector('.skip-link').click();
+  assert.equal(window.location.hash, section.hash);
+  assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'images');
 });
 
 test('search covers body, model names, routes, and error codes without injecting markup', t => {

@@ -6,7 +6,13 @@ import {
   Clipboard,
   KeyRound,
   LoaderCircle,
-  LockKeyhole,
+  Activity,
+  ArrowRight,
+  Blocks,
+  FileStack,
+  Folder,
+  Upload,
+  Cpu,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -24,9 +30,8 @@ import BillingPanel from "./billing-panel";
 import ModelPriceTable from "./model-price-table";
 import ModelRelayPanel from "./model-relay-panel";
 import ModelRateLimitsPanel from "./model-rate-limits-panel";
-import { MingCuteIcon } from "./mingcute-icons";
 import ConsoleShell from "./console-shell";
-import { ConsoleEmptyState, ConsoleMetrics, ConsolePageHeading, ConsoleSectionHeading } from "./console-ui";
+import { ConsoleBrand, ConsoleEmptyState, ConsoleMetrics, ConsolePageHeading, ConsoleSectionHeading } from "./console-ui";
 import { useDialogFocus } from "./use-dialog-focus";
 import DialogBackdrop from "./dialog-backdrop";
 import { CLIENT_DOCS_URL } from "./client-docs-manifest";
@@ -488,7 +493,7 @@ export default function ConsolePage() {
       onLogout={() => void logout()}
     >
 
-        {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onOpenIntegration={() => setTab("integration")} />}
+        {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={setTab} />}
         {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel projects={projects} onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }} onDelete={setProjectToDelete} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} projects={projects} onCreate={() => { setKeyForm((current) => ({ ...current, projectName: current.projectName || projects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} />}
@@ -501,10 +506,11 @@ export default function ConsolePage() {
         {isAdminSection(tab) && currentUser?.role === "super_admin" && <AdminPanel key={tab} section={tab} currentUser={currentUser} adminApi={adminApi} onRestored={(message) => clearSession(message)} onUserChanged={setCurrentUser} />}
       {authStatus === "checking" && <div className="modalBackdrop"><div className="unlockCard authChecking"><LoaderCircle size={27} className="spin" /><h2>正在验证会话</h2><p>请稍候，系统正在确认当前管理员身份。</p></div></div>}
 
-      {authStatus === "anonymous" && <DialogBackdrop><form className="unlockCard" role="dialog" aria-modal="true" aria-label="登录内部控制台" onSubmit={login}>
-        <span className="lockMark"><LockKeyhole size={24} /></span><h2>登录内部控制台</h2>
-        <p>使用分配给你的管理员账号登录。账号停用或密码重置后，已有会话会立即失效。</p>
-        <label>用户名<input type="text" autoComplete="username" required value={loginForm.username} onChange={(event) => setLoginForm({ ...loginForm, username: event.target.value })} placeholder="请输入管理员用户名" /></label>
+      {authStatus === "anonymous" && <DialogBackdrop><form className="unlockCard loginCard" role="dialog" aria-modal="true" aria-label="登录内部控制台" onSubmit={login}>
+        <ConsoleBrand />
+        <h2>登录内部控制台</h2>
+        <p>请使用分配给你的管理员账号登录。</p>
+        <label>用户名<input type="text" autoComplete="username" required value={loginForm.username} onChange={(event) => setLoginForm({ ...loginForm, username: event.target.value })} placeholder="管理员用户名" /></label>
         <label>密码<input type="password" autoComplete="current-password" required value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} placeholder="请输入密码" /></label>
         {authMessage && <div className="formError" role="alert">{authMessage}</div>}
         <button className="primary wide" disabled={!loginForm.username.trim() || !loginForm.password || loading}>{loading ? <><LoaderCircle size={17} className="spin" />登录中</> : "登录控制台"}</button>
@@ -590,49 +596,40 @@ export default function ConsolePage() {
   );
 }
 
-function OverviewPanel({ overview, onOpenIntegration }: { overview: Overview | null; onOpenIntegration: () => void }) {
+function OverviewPanel({ overview, onNavigate }: { overview: Overview | null; onNavigate: (tab: "integration" | "logs") => void }) {
   const stats = overview?.stats;
-  const flowNodes = [
-    { id: "projects", label: "项目空间", value: stats?.projects, detail: "独立资源边界" },
-    { id: "keys", label: "有效 API Keys", value: stats?.activeKeys, detail: "业务请求凭证" },
-    { id: "models", label: "模型调用", value: stats?.modelCalls, detail: "成功结算调用" },
-    { id: "assets", label: "素材记录", value: stats?.assetsTotal, detail: "项目素材总量" },
-    { id: "uploads", label: "文件上传", value: stats?.uploadsTotal, detail: stats ? bytesLabel(stats.uploadBytesTotal) : "等待统计数据" },
-    { id: "errors", label: "失败请求", value: stats?.errorsTotal, detail: "业务请求失败数", alert: Boolean(stats?.errorsTotal) },
-  ];
+  const count = (value?: number) => value?.toLocaleString("zh-CN") ?? "—";
   const tokenValue = overview && stats?.tokenUsage === 0 && stats.tokenUsageIncompleteCalls
     ? "—"
     : stats?.tokenUsage?.toLocaleString("zh-CN") ?? "—";
 
   return <div className="content consolePage overviewWorkspace">
-    <section className="requestFlowPanel" aria-label="业务请求统计链路">
-      <div className="requestFlowHeading">
-        <div><h2>请求在这里汇聚</h2><p>按项目、访问凭证和服务能力查看已记录的业务规模。</p></div>
-        <button className="consoleButton consoleButtonPrimary" type="button" onClick={onOpenIntegration}><BookOpen size={16} />查看 API 接入</button>
-      </div>
-      <div className="requestFlowVisual" aria-busy={!overview}>
-          <svg className="requestFlowLines" viewBox="0 0 900 360" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M450 180 C350 145 250 90 150 58" /><path d="M450 180 C420 130 410 82 405 38" />
-            <path d="M450 180 C550 145 650 90 750 58" /><path d="M450 180 C350 215 250 275 150 310" />
-            <path d="M450 180 C430 230 420 280 405 326" /><path d="M450 180 C550 215 650 275 750 310" />
-          </svg>
-          <div className="requestFlowCore"><span><MingCuteIcon name="overview" active size={22} /></span><small>累计请求</small><strong aria-label={overview ? "累计请求" : "累计请求等待加载"}>{stats?.requestsTotal?.toLocaleString("zh-CN") ?? "—"}</strong><span className="requestFlowCoreNote">{overview ? "来自管理端统计" : "正在读取统计数据"}</span></div>
-          {flowNodes.map((node, index) => (
-            <article className={"requestFlowNode node-" + node.id + (node.alert ? " is-alert" : "")} data-order={index} key={node.id}>
-              <span className="requestFlowNodeMark"><MingCuteIcon name={node.id === "errors" ? "admin-audits" : node.id === "models" ? "models" : node.id === "keys" ? "keys" : "projects"} size={16} /></span>
-              <div><small>{node.label}</small><strong>{node.value?.toLocaleString("zh-CN") ?? "—"}</strong><span>{node.detail}</span></div>
-            </article>
-          ))}
-      </div>
+    <section className="overviewSummary" aria-label="业务统计">
+      <ConsolePageHeading
+        title="业务统计"
+        description="所有项目的累计数据"
+        actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onNavigate("integration")}><BookOpen size={18} />查看 API 接入</button>}
+      />
       <ConsoleMetrics items={[
-        { label: "累计上传量", value: stats ? bytesLabel(stats.uploadBytesTotal) : "—", note: stats ? stats.uploadsTotal.toLocaleString("zh-CN") + " 次成功上传" : "等待统计数据", busy: !overview },
-        { label: "模型调用次数", value: stats?.modelCalls.toLocaleString("zh-CN") ?? "—", note: "成功结算的模型用量", busy: !overview },
-        { label: "Token 消耗", value: tokenValue, note: stats?.tokenUsageIncompleteCalls ? tokenValue === "—" ? "Token 消耗未返回完整用量" : "已知用量  /  " + stats.tokenUsageIncompleteCalls + " 次调用未返回完整 Token" : "供应商真实用量（总量或返回分项合计）", busy: !overview, valueLabel: !overview ? "Token 消耗等待加载" : tokenValue === "—" ? "Token 消耗未返回完整用量" : "Token 消耗" },
+        { label: "累计请求", icon: <Activity />, value: count(stats?.requestsTotal), busy: !overview, valueLabel: overview ? "累计请求" : "累计请求等待加载" },
+        { label: "失败请求", icon: <AlertTriangle />, value: count(stats?.errorsTotal), busy: !overview },
+        { label: "模型调用次数", icon: <Cpu />, value: count(stats?.modelCalls), busy: !overview },
+        {
+          label: "Token 消耗", icon: <Blocks />, value: tokenValue, busy: !overview,
+          note: stats?.tokenUsageIncompleteCalls ? tokenValue === "—" ? "Token 消耗未返回完整用量" : "已知用量 / " + stats.tokenUsageIncompleteCalls + " 次调用未返回完整 Token" : undefined,
+          valueLabel: !overview ? "Token 消耗等待加载" : tokenValue === "—" ? "Token 消耗未返回完整用量" : "Token 消耗",
+        },
+        { label: "项目空间", icon: <Folder />, value: count(stats?.projects), busy: !overview },
+        { label: "有效 API Keys", icon: <KeyRound />, value: count(stats?.activeKeys), busy: !overview },
+        { label: "素材记录", icon: <FileStack />, value: count(stats?.assetsTotal), busy: !overview },
+        { label: "累计上传量", icon: <Upload />, value: stats ? bytesLabel(stats.uploadBytesTotal) : "—", note: stats ? count(stats.uploadsTotal) + " 次成功上传" : undefined, busy: !overview },
       ]} />
-      <div className="requestFlowFootnote"><span><MingCuteIcon name="admins" size={15} />管理会话与业务 Key 分开验证</span><span>统计来自控制台当前数据，不代表实时采样</span></div>
     </section>
     <section className="consoleDataSurface">
-      <ConsoleSectionHeading title="最近请求" description="最近业务请求摘要；脱敏参数和返回摘要可在调用记录中查看。" />
+      <ConsoleSectionHeading
+        title="最近请求"
+        actions={<button type="button" className="consoleButton consoleButtonQuiet" onClick={() => onNavigate("logs")}>查看调用日志<ArrowRight size={17} /></button>}
+      />
       <div className="dataTable recentTable consoleTable"><div className="tableRow tableHead"><span>接口</span><span>API Key</span><span>项目</span><span>状态</span><span>耗时</span><span>时间</span></div>{overview?.recent.length ? overview.recent.map((row, index) => <div className="tableRow" key={row.createdAt + "-" + index}><span data-label="接口" className="mono">{row.method ? row.method + " " : ""}{row.routeTemplate || row.path || row.action}</span><span data-label="API Key">{row.apiKeyName || row.apiKeyPrefix || "—"}</span><span data-label="项目">{row.projectName}</span><span data-label="状态"><i className={"httpStatus " + (row.statusCode < 400 ? "ok" : "bad")}>{row.statusCode}</i></span><span data-label="耗时">{row.durationMs} ms</span><span data-label="时间">{formatTime(row.createdAt)}</span></div>) : <div className="emptyRow">{overview ? "暂无调用记录" : "正在加载最近请求…"}</div>}</div>
     </section>
   </div>;

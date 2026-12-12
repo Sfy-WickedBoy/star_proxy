@@ -294,9 +294,26 @@ describe("内部控制台", () => {
       await user.click(screen.getByRole("button", { name: "项目" }));
       expect(menu).toHaveAttribute("aria-expanded", "false");
       expect(screen.getByRole("heading", { name: "项目", level: 1 })).toHaveFocus();
+      await user.click(menu);
+      expect(screen.getByRole("button", { name: "项目", current: "page" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(menu).toHaveFocus();
+      expect(menu).toHaveAttribute("aria-expanded", "false");
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("概览快捷入口同步当前导航和标题焦点", async () => {
+    installFetch();
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "查看调用日志" }));
+    expect(screen.getByRole("heading", { level: 1, name: "调用记录" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "调用日志" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("button", { name: "概览" }));
+    await user.click(screen.getByRole("button", { name: "查看 API 接入" }));
+    expect(screen.getByRole("heading", { level: 1, name: "API 接入说明" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "接入说明" })).toHaveAttribute("aria-current", "page");
   });
 
   it("超级管理员导航不显示业务限流配置", async () => {

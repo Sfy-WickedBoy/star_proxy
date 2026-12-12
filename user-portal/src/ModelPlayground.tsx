@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Radio,
   Send,
-  Sparkles,
   Square,
   Video,
   Network,
@@ -457,10 +456,6 @@ export default function ModelPlayground({
     >
       <div className="sectionTitleRow modelLabHeader">
         <div>
-          <span className="modelLabEyebrow">
-            <Sparkles size={13} />
-            MODEL LAB
-          </span>
           <h1 id="model-lab-title">模型在线测试</h1>
           <p>
             使用当前登录的业务 Key 发起真实中转请求，测试结果会计入该 Key
@@ -518,7 +513,7 @@ export default function ModelPlayground({
           <div className="modelLabComposer">
             <div
               className="modelLabModelGrid"
-              role="list"
+              role="group"
               aria-label="可测试模型"
             >
               {models.map((model) => (
@@ -526,6 +521,7 @@ export default function ModelPlayground({
                   type="button"
                   disabled={running}
                   key={model.id}
+                  aria-pressed={selectedModel?.id === model.id}
                   className={selectedModel?.id === model.id ? "selected" : ""}
                   onClick={() => {
                     setModelId(model.id);

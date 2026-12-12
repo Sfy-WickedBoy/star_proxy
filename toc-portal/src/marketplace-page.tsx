@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { type MouseEventHandler, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ChevronRight, Search } from "./icons";
 
 import { CustomerApiError, customerApi, type TocModel } from "./api";
 import { modelBranding } from "./model-brand-icons";
 import { capabilityLabels, modalityIcons, modalityLabels, modelDescription } from "./model-catalog";
+import { ModelDetailPage } from "./model-detail-page";
 
-type MarketplacePageProps = { initialSearch: string };
+type MarketplacePageProps = {
+  initialSearch: string;
+  modelId: string | null;
+  onNavigate: MouseEventHandler<HTMLAnchorElement>;
+};
 
 function friendlyError(error: unknown) {
   return error instanceof CustomerApiError ? error.message : "无法加载模型，请稍后重试。";
@@ -24,7 +29,7 @@ function detailHref(modelId: string, query: string, modality: TocModel["modality
   return `/workspace/app/models/${encodeURIComponent(modelId)}${search}`;
 }
 
-export function MarketplacePage({ initialSearch }: MarketplacePageProps) {
+export function MarketplacePage({ initialSearch, modelId, onNavigate }: MarketplacePageProps) {
   const initialParams = useMemo(() => new URLSearchParams(initialSearch), [initialSearch]);
   const [models, setModels] = useState<TocModel[]>([]);
   const [month, setMonth] = useState("");
@@ -35,9 +40,9 @@ export function MarketplacePage({ initialSearch }: MarketplacePageProps) {
 
   useEffect(() => {
     let current = true;
-    void Promise.resolve().then(() => customerApi<{ month: string | null; data: TocModel[] }>("/api/customer/models"))
+    void Promise.resolve().then(() => current ? customerApi<{ month: string | null; data: TocModel[] }>("/api/customer/models") : undefined)
       .then((data) => {
-        if (!current) return;
+        if (!current || !data) return;
         setModels(data.data ?? []);
         setMonth(data.month ?? "");
         setError("");
@@ -48,15 +53,22 @@ export function MarketplacePage({ initialSearch }: MarketplacePageProps) {
   }, []);
 
   const modalities = useMemo(() => [...new Set(models.map((model) => model.modality))], [models]);
+  const catalog = useMemo(() => models.map((model) => {
+    const capabilities = capabilityLabels(model);
+    const searchable = [model.id, model.displayName, model.manufacturer, ...capabilities].join(" ").toLocaleLowerCase();
+    return { model, searchable, capabilities };
+  }), [models]);
   const filteredModels = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
-    return models.filter((model) => {
-      const matchesModality = modality === "all" || model.modality === modality;
-      const searchable = `${model.id} ${model.displayName} ${model.manufacturer ?? ""} ${capabilityLabels(model).join(" ")}`;
-      return matchesModality && (!normalized || searchable.toLocaleLowerCase().includes(normalized));
-    });
-  }, [models, modality, query]);
+    return catalog.filter(({ model, searchable }) =>
+      (modality === "all" || model.modality === modality) && searchable.includes(normalized));
+  }, [catalog, modality, query]);
   const filters: Array<TocModel["modality"] | "all"> = ["all", ...modalities];
+
+  if (modelId) {
+    return <ModelDetailPage model={models.find((item) => item.id === modelId)} loading={loading}
+      error={error} returnSearch={initialSearch} onNavigate={onNavigate} />;
+  }
 
   return (
     <section className="marketplacePage">
@@ -73,19 +85,19 @@ export function MarketplacePage({ initialSearch }: MarketplacePageProps) {
       </div>
 
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}<button className="textButton" onClick={() => window.location.reload()}>重新加载</button></div>}
-      {loading ? <div className="modelGrid" aria-label="模型加载中" aria-busy="true">{[1, 2, 3, 4].map((item) => <div key={item} className="modelSkeleton" />)}</div> : (
+      {loading ? <div className="modelGrid" aria-label="模型加载中" aria-busy="true">{[1, 2, 3].map((item) => <div key={item} className="modelSkeleton" />)}</div> : !error && (
         <section className="catalogColumn" aria-label="平台模型目录">
-          <div className="catalogHeading"><h2>平台模型</h2><span>{filteredModels.length} 个</span></div>
+          <div className="catalogHeading"><h2>平台模型</h2><span aria-live="polite">{filteredModels.length} 个</span></div>
           {filteredModels.length === 0 ? <div className="emptyPanel"><Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b><p>{models.length ? "试试其他关键词或类型。" : "稍后再来查看模型目录。"}</p>{models.length > 0 && <button className="textButton" onClick={() => { setQuery(""); setModality("all"); }}>清除筛选</button>}</div> : (
             <div className="modelGrid">
-              {filteredModels.map((model) => {
+              {filteredModels.map(({ model, capabilities }) => {
                 const Icon = modalityIcons[model.modality];
                 const brand = modelBranding(model);
-                return <a key={model.id} className="modelCard" data-model={model.id} href={detailHref(model.id, query, modality)} aria-label={`${model.displayName} 模型详情`}>
+                return <a key={model.id} className="modelCard" data-model={model.id} href={detailHref(model.id, query, modality)} onClick={onNavigate} aria-label={`${model.displayName} 模型详情`}>
                   <div className="modelCardTop"><span className="modelIcon">{brand ? <img className="providerLogo" src={brand.src} title={brand.label} alt="" aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}</span><span className="modelPills"><i className={`modalityPill ${model.modality}`}>{modalityLabels[model.modality]}</i><i className="catalogPill">目录</i></span></div>
                   <h3>{model.displayName}</h3><code className="modelId">{model.id}</code>
                   <p>{modelDescription(model)}</p>
-                  <div className="capabilityTags">{capabilityLabels(model).slice(0, 4).map((item) => <span key={item}>{item}</span>)}</div>
+                  <div className="capabilityTags">{capabilities.slice(0, 4).map((item) => <span key={item}>{item}</span>)}</div>
                   <div className="modelCardFoot"><span>{model.prices.length ? "计价信息已发布" : "价格暂未公布"}</span><b>模型详情 <ChevronRight size={14} /></b></div>
                 </a>;
               })}

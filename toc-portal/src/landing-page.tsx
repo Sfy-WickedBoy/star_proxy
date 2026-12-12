@@ -26,7 +26,7 @@ export function LandingPage() {
           </div>
 
           <section className="landingRequestCard" aria-label="模型目录请求示例">
-            <div className="requestCardTop"><span className="requestWindowDots" aria-hidden="true"><i /><i /><i /></span><span>查看可用模型</span><span className="requestMethod">GET</span></div>
+            <div className="requestCardTop"><span>查看可用模型</span><span className="requestMethod">GET</span></div>
             <code className="requestEndpoint">{apiRoot}/models</code>
             <pre><code>{`curl -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  "${apiRoot}/models"`}</code></pre>
             <p>查询此 Key 可调用的模型，再按模型能力发起请求。</p>
@@ -35,7 +35,7 @@ export function LandingPage() {
 
         <section className="landingFeatures" aria-labelledby="landing-features-title">
           <div className="sectionIntro">
-            <h2 id="landing-features-title">在工作台管理模型调用</h2>
+            <h2 id="landing-features-title">从这三项任务开始</h2>
           </div>
           <div className="featureGrid">
             <article className="featureCard"><span className="featureIndex">01</span><h3>选择模型</h3><p>按能力、限制和当前价格查看开放模型。</p></article>

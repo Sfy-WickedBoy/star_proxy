@@ -206,6 +206,39 @@ describe("ToC 工作台", () => {
     expect(screen.getAllByText(/单次最多生成 3 张/).length).toBeGreaterThan(0);
   });
 
+  it("从筛选结果打开模型详情再返回会保留条件，且不会重新请求目录和会话", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    await user.click(await screen.findByRole("button", { name: "图像" }));
+    await user.type(screen.getByRole("textbox", { name: "搜索模型" }), "image");
+    await user.click(screen.getByRole("link", { name: "示例图像模型 模型详情" }));
+    expect(window.location.pathname).toBe("/workspace/app/models/image-example");
+    expect(screen.getByText("¥0.6")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "返回模型目录" }));
+    expect(await screen.findByRole("textbox", { name: "搜索模型" })).toHaveValue("image");
+    expect(screen.getByRole("button", { name: "图像" })).toHaveAttribute("aria-pressed", "true");
+    expect(window.location.pathname).toBe("/workspace/app/");
+    expect(window.location.search).toBe("?q=image&modality=image");
+    for (const path of ["/api/customer/auth/session", "/api/customer/models"]) {
+      expect(fetchMock.mock.calls.filter(([input]) => input === path)).toHaveLength(1);
+    }
+  });
+
+  it("移动菜单支持 Escape 收起和切换后聚焦内容", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    const toggle = screen.getByRole("button", { name: "打开导航" });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "快速接入" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
   it("默认进入模型广场，按当前目录搜索和筛选并展示实时价目", async () => {
     const user = userEvent.setup();
     await openWorkspace();

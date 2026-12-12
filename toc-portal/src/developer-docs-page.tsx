@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrandWordmark } from "./portal-brand";
 
 const apiRoot = `${window.location.origin}/v1`;
@@ -34,6 +34,13 @@ function ExampleBlock({ title, example }: { title: string; example: string }) {
 }
 
 export function DeveloperDocsPage() {
+  const [section, setSection] = useState(() => window.location.hash || "#start");
+  useEffect(() => {
+    const syncSection = () => setSection(window.location.hash || "#start");
+    window.addEventListener("hashchange", syncSection);
+    return () => window.removeEventListener("hashchange", syncSection);
+  }, []);
+
   return (
     <div className="publicSite docsSite">
       <header className="publicNav">
@@ -49,11 +56,12 @@ export function DeveloperDocsPage() {
         <aside className="docsSidebar">
           <p>开发文档</p>
           <nav aria-label="文档目录">
-            <a href="#start">开始接入</a>
-            <a href="#models">查询模型</a>
-            <a href="#text">文本调用</a>
-            <a href="#interfaces">其他接口</a>
-            <a href="#security">密钥安全</a>
+            {[
+              ["#start", "开始接入"], ["#models", "查询模型"], ["#text", "文本调用"],
+              ["#interfaces", "其他接口"], ["#security", "密钥安全"],
+            ].map(([href, title]) => (
+              <a key={href} href={href} aria-current={section === href ? "location" : undefined}>{title}</a>
+            ))}
           </nav>
         </aside>
 

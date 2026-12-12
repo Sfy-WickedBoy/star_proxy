@@ -178,7 +178,7 @@ function channelCapabilitySummary(capabilities: Record<string, unknown> | undefi
   return available.length ? available.join("、") : "能力未确认";
 }
 
-const CHANNEL_ALLOCATION_COLORS = ["#c95c47", "#287a66", "#4e78b8", "#b47b2d", "#7d61a8", "#34899a"];
+const CHANNEL_ALLOCATION_COLORS = ["#155eef", "#000", "#1746a2", "#3273da", "#101d43", "#1238bc"];
 const CHANNEL_WEIGHT_TOTAL = 10_000;
 
 function formatSharePercent(value: number) {

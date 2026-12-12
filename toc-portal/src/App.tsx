@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 
 import {
   type CustomerAccount,
@@ -11,9 +11,8 @@ import type { AuthView, CustomerSession } from "./auth-page";
 import { DeveloperDocsPage } from "./developer-docs-page";
 import { LandingPage } from "./landing-page";
 import { MarketplacePage } from "./marketplace-page";
-import { ModelDetailPage } from "./model-detail-page";
 import { Brand } from "./portal-brand";
-import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, type MingCuteIcon } from "./icons";
+import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
 import { KeysPage, QuickstartPage, SecurityPage, UsagePage } from "./workspace-pages";
 
@@ -54,7 +53,7 @@ function Sidebar({ active, onChange, mobileNav }: { active: WorkspaceView; onCha
     { key: "security", label: "账号安全", icon: ShieldCheck, activeIcon: ShieldCheckFilled },
   ];
   return (
-      <nav className={`workspaceNav ${mobileNav ? "mobileOpen" : ""}`} aria-label="工作台导航">
+      <nav id="workspace-nav" className={`workspaceNav ${mobileNav ? "mobileOpen" : ""}`} aria-label="工作台导航">
         {nav.map((item) => {
           const Icon = active === item.key ? item.activeIcon : item.icon;
           return <button key={item.key} className={`navItem ${active === item.key ? "active" : ""}`} aria-current={active === item.key ? "page" : undefined} onClick={() => onChange(item.key)}><Icon size={18} strokeWidth={2.1} /><span>{item.label}</span></button>;
@@ -83,7 +82,7 @@ function AppHeader({
         <button className="balancePill" onClick={onShowWallet}>
           <Wallet size={16} /><span>可用额度</span><strong>{availableYuan ? `¥${availableYuan}` : loadingBalance ? "读取中" : "查看"}</strong>
         </button>
-        <button className="button primary createKeyTop" onClick={onCreateKey}><span>＋</span>新建 API Key</button>
+        <button className="button primary createKeyTop" aria-label="＋ 新建 API Key" onClick={onCreateKey}><span>＋</span><span className="createKeyLabel">新建 API Key</span></button>
         <button className="avatarButton" aria-label={`账户 ${account.email}`} title={account.email} onClick={onShowSecurity}>{account.email.slice(0, 1).toUpperCase()}</button>
       </div>
   );
@@ -93,7 +92,6 @@ function App() {
   const [initialRoute] = useState(() => ({
     path: window.location.pathname,
     route: resolvePortalRoute(window.location.pathname),
-    search: window.location.search,
     token: new URLSearchParams(window.location.search).get("token") ?? "",
   }));
   const [authView, setAuthView] = useState<AuthView>(() => {
@@ -111,6 +109,46 @@ function App() {
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLElement>(null);
+  const [modelId, setModelId] = useState(initialRoute.route.kind === "model-detail" ? initialRoute.route.modelId : null);
+
+  useEffect(() => {
+    const restoreCatalog = () => {
+      const route = resolvePortalRoute(window.location.pathname);
+      if (route.kind !== "app" && route.kind !== "model-detail") return;
+      setModelId(route.kind === "model-detail" ? route.modelId : null);
+      setActiveView("marketplace");
+      setMobileNav(false);
+    };
+    window.addEventListener("popstate", restoreCatalog);
+    return () => window.removeEventListener("popstate", restoreCatalog);
+  }, []);
+
+  function changeView(view: WorkspaceView) {
+    setMobileNav(false);
+    setActiveView(view);
+    content.current?.focus({ preventScroll: true });
+    if (window.scrollY) window.scrollTo({ top: 0 });
+  }
+
+  function navigateCatalog(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const link = event.currentTarget;
+    const route = resolvePortalRoute(link.pathname);
+    if (route.kind !== "app" && route.kind !== "model-detail") return;
+    event.preventDefault();
+    if (route.kind === "app" && window.history.state?.fromCatalog) {
+      window.history.back();
+      return;
+    }
+    if (route.kind === "model-detail") {
+      window.history.replaceState(null, "", `/workspace/app/${link.search}`);
+    }
+    window.history.pushState({ fromCatalog: route.kind === "model-detail" }, "", link.href);
+    setModelId(route.kind === "model-detail" ? route.modelId : null);
+    changeView("marketplace");
+  }
 
   useEffect(() => {
     let current = true;
@@ -214,28 +252,29 @@ function App() {
   if (authView !== "authenticated" || !account) {
     const authPanelView = authView === "authenticated" ? "login" : authView;
     return (
-      <Suspense fallback={<main className="authScreen" aria-busy="true"><div className="authCard"><p>正在加载账户页面…</p></div></main>}>
+      <Suspense fallback={<main className="authScreen checkingScreen" aria-busy="true"><Brand /><p>正在加载账户页面…</p></main>}>
         <AuthPanel view={authPanelView} setView={(view) => setAuthView(view)} resetToken={resetToken} notice={authNotice} onNotice={setAuthNotice} onResetComplete={() => setResetToken("")} onLogin={login} />
       </Suspense>
     );
   }
 
-  if (initialRoute.route.kind === "model-detail") {
-    return <ModelDetailPage modelId={initialRoute.route.modelId} returnSearch={initialRoute.search} />;
-  }
-
   return (
     <div className="workspaceShell">
-      <header className="workspaceHeader">
+      {!modelId && <header className="workspaceHeader" onKeyDown={(event) => {
+        if (event.key === "Escape" && mobileNav) {
+          setMobileNav(false);
+          menuButton.current?.focus();
+        }
+      }}>
         <div className="workspaceIdentity"><Brand /><span>开发者工作台</span></div>
-        <Sidebar active={activeView} onChange={(view) => { setActiveView(view); setMobileNav(false); }} mobileNav={mobileNav} />
-        <AppHeader account={account} availableYuan={wallet?.availableYuan ?? null} loadingBalance={balanceLoading} onCreateKey={() => setActiveView("keys")} onShowWallet={() => setActiveView("usage")} onShowSecurity={() => setActiveView("security")} />
-        <button className="mobileMenuButton" aria-label={mobileNav ? "关闭导航" : "打开导航"} aria-expanded={mobileNav} onClick={() => setMobileNav((open) => !open)}>{mobileNav ? <ShieldCheck size={18} /> : <Menu size={19} />}</button>
-      </header>
-      {mobileNav && <button className="mobileNavBackdrop" aria-label="关闭导航" onClick={() => setMobileNav(false)} />}
+        <button ref={menuButton} className="mobileMenuButton" aria-label={mobileNav ? "关闭导航" : "打开导航"} aria-controls="workspace-nav" aria-expanded={mobileNav} onClick={() => setMobileNav((open) => !open)}>{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
+        <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} />
+        <AppHeader account={account} availableYuan={wallet?.availableYuan ?? null} loadingBalance={balanceLoading} onCreateKey={() => changeView("keys")} onShowWallet={() => changeView("usage")} onShowSecurity={() => changeView("security")} />
+      </header>}
+      {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
-        <main className="workspaceContent">
-          {activeView === "marketplace" && <MarketplacePage initialSearch={initialRoute.search} />}
+        <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
+          {activeView === "marketplace" && <MarketplacePage initialSearch={window.location.search} modelId={modelId} onNavigate={navigateCatalog} />}
           {activeView === "keys" && <KeysPage />}
           {activeView === "usage" && <UsagePage />}
           {activeView === "quickstart" && <QuickstartPage />}

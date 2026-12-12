@@ -8,29 +8,33 @@
   const results = document.getElementById('search-results');
   const navigation = document.getElementById('navigation');
   const status = document.getElementById('search-status');
-  let active = '';
+  const links = new Map([...navigation.querySelectorAll('.page-link')].map(link => [link.dataset.page, link]));
+  const main = document.getElementById('main');
+  let active;
   let toastTimer;
 
-  function navigate() {
-    let id;
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
-    const target = document.getElementById(id);
-    const page = byId.get(id) || target?.closest('.docs-page') || pages[0];
-    pages.forEach(item => { item.hidden = item !== page; });
-    document.querySelectorAll('.page-link').forEach(link => {
-      if (link.dataset.page === page.id) {
-        link.setAttribute('aria-current', 'page');
-        let folder = link.closest('details');
-        while (folder) {
-          folder.open = true;
-          folder = folder.parentElement?.closest('details');
-        }
-      }
-      else link.removeAttribute('aria-current');
-    });
+  function showPage(page) {
+    if (active) {
+      active.hidden = true;
+      links.get(active.id)?.removeAttribute('aria-current');
+    } else {
+      // All articles stay readable when this standalone file is opened without JS.
+      pages.forEach(item => { item.hidden = item !== page; });
+    }
+    page.hidden = false;
+    active = page;
+    const current = links.get(page.id);
+    current?.setAttribute('aria-current', 'page');
+    let folder = current?.closest('details');
+    while (folder) {
+      folder.open = true;
+      folder = folder.parentElement?.closest('details');
+    }
+    current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     document.getElementById('current-page').textContent = page.dataset.label;
     document.title = `${page.dataset.label} · 星辰平台 API 文档`;
     toc.replaceChildren();
+    toc.parentElement.scrollTop = 0;
     page.querySelectorAll('h2, h3').forEach(heading => {
       const link = document.createElement('a');
       link.href = `#${heading.id}`;
@@ -38,12 +42,30 @@
       if (heading.tagName === 'H3') link.className = 'sub';
       toc.append(link);
     });
+  }
+
+  function navigate() {
+    let id;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = ''; }
+    const target = document.getElementById(id);
+    const page = byId.get(id) || target?.closest('.docs-page') || pages[0];
+    const changed = active !== page;
+    if (changed) showPage(page);
+    for (const link of toc.children) {
+      if (link.getAttribute('href') === '#' + id) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    if (sidebar.classList.contains('open')) main.focus({ preventScroll: true });
     sidebar.classList.remove('open');
     menu.setAttribute('aria-expanded', 'false');
-    if (target?.closest('.docs-page') && target !== page) target.scrollIntoView({ block: 'start' });
-    else if (active !== page.id) window.scrollTo(0, 0);
-    active = page.id;
+    // Animate in-page links only. A page change must never scroll through unrelated content.
+    const behavior = changed ? 'instant' : 'auto';
+    if (target !== page && page.contains(target)) target.scrollIntoView({ block: 'start', behavior });
+    else window.scrollTo({ top: 0, behavior });
   }
+
+  window.addEventListener('hashchange', navigate);
+  navigate();
 
   const index = pages.flatMap(page => {
     const entries = [];
@@ -54,15 +76,19 @@
         entries.push(current);
       } else if (current) current.body += ' ' + element.textContent;
     }
+    for (const entry of entries) {
+      entry.searchText = (entry.title + ' ' + entry.body).toLocaleLowerCase();
+    }
     return entries;
   });
   search.addEventListener('input', () => {
     const terms = search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     results.replaceChildren();
+    sidebar.scrollTop = 0;
     navigation.hidden = !!terms.length;
     results.hidden = !terms.length;
     if (!terms.length) { status.textContent = ''; return; }
-    const matches = index.filter(item => terms.every(term => `${item.title} ${item.body}`.toLocaleLowerCase().includes(term)));
+    const matches = index.filter(item => terms.every(term => item.searchText.includes(term)));
     status.textContent = matches.length ? `找到 ${matches.length} 处，显示前 ${Math.min(matches.length, 25)} 处` : '没有匹配结果，请换一个关键词';
     matches.slice(0, 25).forEach(item => {
       const link = document.createElement('a');
@@ -85,6 +111,19 @@
     toastTimer = setTimeout(() => element.classList.remove('visible'), 2200);
   }
   document.addEventListener('click', async event => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      if (link.classList.contains('skip-link')) {
+        event.preventDefault();
+        main.focus({ preventScroll: true });
+        window.scrollTo({ top: 0 });
+      } else if (link.hash === location.hash) {
+        // Re-selecting the current entry does not fire hashchange.
+        event.preventDefault();
+        navigate();
+      }
+      return;
+    }
     const tab = event.target.closest('.code-tab');
     if (tab) {
       const block = tab.closest('.code-block');
@@ -139,10 +178,9 @@
     if (event.key === 'Escape') {
       search.value = '';
       search.dispatchEvent(new Event('input'));
+      if (sidebar.classList.contains('open')) menu.focus();
       sidebar.classList.remove('open');
       menu.setAttribute('aria-expanded', 'false');
     }
   });
-  window.addEventListener('hashchange', navigate);
-  navigate();
 })();

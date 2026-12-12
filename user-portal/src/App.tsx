@@ -31,7 +31,7 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { type FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AssetLibrary from "./AssetLibrary";
 import ModelPlayground from "./ModelPlayground";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
@@ -207,41 +207,35 @@ function modelLabel(model?: string) {
   return VIDEO_MODELS.find((item) => item.id === id)?.label || id;
 }
 
-function ModelPicker({ value, onChange, onOpen }: {
-  value: string;
-  onChange: (value: string) => void;
-  onOpen?: () => void;
+function StudioDialog({ title, className, action, onClose, children }: {
+  title: string;
+  className: string;
+  action: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function closeOnOutside(event: PointerEvent) {
-      if (!pickerRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("pointerdown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    return () => dialog.close();
   }, []);
 
-  return <div className={`modelPicker ${open ? "open" : ""}`} ref={pickerRef}>
-    <button type="button" className="modelPickerTrigger" aria-label="选择视频模型" aria-haspopup="listbox" aria-expanded={open} onClick={() => {
-      setOpen((current) => {
-        if (!current) onOpen?.();
-        return !current;
-      });
-    }}><Video size={15} /><span>{modelLabel(value)}</span><ChevronDown size={13} /></button>
-    {open ? <div className="modelPickerMenu" role="listbox" aria-label="视频模型列表">
-      <span className="modelPickerTitle">选择视频模型</span>
-      {VIDEO_MODELS.map((option) => <button key={option.id} type="button" role="option" aria-selected={value === option.id} className={value === option.id ? "selected" : ""} onClick={() => { onChange(option.id); setOpen(false); }}><span><b>{option.label}</b><small>{option.id}</small></span>{value === option.id ? <Check size={15} /> : null}</button>)}
-    </div> : null}
-  </div>;
+  return (
+    <dialog
+      ref={dialogRef}
+      className={`studioDialog ${className}`}
+      aria-label={title}
+      onCancel={onClose}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <header>
+        <h2>{title}</h2>
+        <button type="button" className="primaryButton" onClick={onClose}><Check size={18} />{action}</button>
+      </header>
+      <div className="dialogBody">{children}</div>
+    </dialog>
+  );
 }
 
 async function fetchTaskStatuses(ids: string[], apiKey: string) {
@@ -290,13 +284,17 @@ function ResultPanel({ task, busy, onRefresh, onCancel }: {
   onRefresh: (id: string) => void;
   onCancel: () => void;
 }) {
-  if (!task) return null;
+  if (!task) return (
+    <section className="resultPanel resultPlaceholder">
+      <div className="officialEmpty"><Video size={32} /><b>选择任务查看生成结果</b></div>
+    </section>
+  );
   const outputUrl = getVideoUrl(task);
   const lastFrameUrl = getLastFrameUrl(task);
   const active = ACTIVE_STATUSES.has(task.status.toLowerCase());
   const progress = progressFor(task.status, task.progress);
   return (
-    <section className="resultPanel" aria-labelledby="result-title">
+    <section className="resultPanel" id="task-result" aria-labelledby="result-title" tabIndex={-1}>
       <div className="sectionTitleRow">
         <div><h2 id="result-title">生成结果</h2><p>任务状态会自动刷新，完成后可直接预览和下载。</p></div>
         <StatusBadge status={task.status} />
@@ -333,6 +331,7 @@ function VideoSettingsPanel({
   onDurationModeChange,
   onAudioChange,
   onGenerationCountChange,
+  onClose,
 }: {
   ratio: string;
   resolution: string;
@@ -346,9 +345,10 @@ function VideoSettingsPanel({
   onDurationModeChange: (value: "seconds" | "smart") => void;
   onAudioChange: (value: boolean) => void;
   onGenerationCountChange: (value: number) => void;
+  onClose: () => void;
 }) {
   return (
-    <div className="videoSettingsPopover" role="dialog" aria-label="视频生成设置">
+    <StudioDialog className="videoSettingsPopover" title="视频生成设置" action="完成" onClose={onClose}>
       <section className="settingsSection">
         <h3>视频比例</h3>
         <div className="ratioSettingsGrid">
@@ -377,7 +377,7 @@ function VideoSettingsPanel({
         <h3>选择生成数量</h3>
         <div className="countSegments">{Array.from({ length: 8 }, (_, index) => index + 1).map((value) => <button type="button" key={value} className={generationCount === value ? "selected" : ""} aria-pressed={generationCount === value} onClick={() => onGenerationCountChange(value)}>{value}</button>)}</div>
       </section>
-    </div>
+    </StudioDialog>
   );
 }
 
@@ -412,7 +412,6 @@ function ConversationTaskCard({ record, task, busy, onOpen, onRefresh, onCancel 
         </button>
       ) : (
         <div className={`conversationVideoStage ${failed ? "failed" : "running"}`}>
-          <div className="stageAurora" />
           <span className="stageProgressBadge">{failed ? "生成失败" : `${Math.round(progress)}% 生成中`}</span>
           <div className="stageStatus">
             {failed ? <CircleAlert size={30} /> : <LoaderCircle size={32} className="spin" />}
@@ -447,7 +446,7 @@ function VideoDetailView({ record, task, onBack, onRegenerate, onEdit, onRemove 
     <section className="videoDetailShell" aria-label="视频详情">
       <div className="videoDetailCanvas">
         <div className="videoDetailToolbar">
-          <button type="button" onClick={onBack}><ArrowLeft size={17} />返回创作</button>
+          <button type="button" onClick={onBack}><ArrowLeft size={18} />返回</button>
           <div>
             {videoUrl ? <a href={videoUrl} download target="_blank" rel="noreferrer" aria-label="下载视频"><Download size={18} /></a> : null}
             <button type="button" onClick={onRemove} aria-label="从记录中移除"><Trash2 size={18} /></button>
@@ -519,6 +518,19 @@ function App() {
     return record ? [record] : [];
   }), [conversationTaskIds, recordsById]);
   const detailRecord = detailTaskId ? recordsById.get(detailTaskId) : undefined;
+  const detailReturnTop = useRef(0);
+  const showingDetail = Boolean(detailRecord);
+
+  useLayoutEffect(() => {
+    // 确保切换后立即显示新页面，返回视频列表时保留进入详情前的位置。
+    window.scrollTo({ top: showingDetail ? 0 : detailReturnTop.current, behavior: "instant" });
+    if (!showingDetail) detailReturnTop.current = 0;
+  }, [authStatus, showingDetail, workspace]);
+
+  function openDetail(id: string) {
+    detailReturnTop.current = window.scrollY;
+    setDetailTaskId(id);
+  }
 
   const persistTaskHistory = useCallback((updater: TaskRecord[] | ((current: TaskRecord[]) => TaskRecord[])) => {
     setTaskHistory((current) => {
@@ -704,6 +716,7 @@ function App() {
   }
 
   function changeWorkspace(next: Workspace) {
+    detailReturnTop.current = 0;
     setWorkspace(next);
     setDetailTaskId(null);
     setError("");
@@ -826,6 +839,7 @@ function App() {
         durationMode: record.durationMode || "seconds",
         generationCount: 1,
       }, record.assets || []);
+      detailReturnTop.current = 0;
       setDetailTaskId(null);
       setWorkspace("create");
       setNotice("已按原参数创建新的生成任务");
@@ -866,6 +880,7 @@ function App() {
   }
 
   function editTask(record: TaskRecord) {
+    detailReturnTop.current = 0;
     setModel(record.model || DEFAULT_MODEL);
     setRatio(record.ratio || "16:9");
     setResolution(record.resolution || "720p");
@@ -884,10 +899,17 @@ function App() {
     setConversationVersion((value) => value + 1);
   }
 
-  function openTask(record: TaskRecord) {
+  async function openTask(record: TaskRecord) {
     const snapshot = taskSnapshots[record.id];
-    if (snapshot) { setCurrentTask(snapshot); return; }
-    void queryTask(record.id);
+    if (snapshot) setCurrentTask(snapshot);
+    else await queryTask(record.id);
+    if (window.matchMedia("(max-width: 920px)").matches) {
+      requestAnimationFrame(() => {
+        const result = document.getElementById("task-result");
+        result?.focus({ preventScroll: true });
+        result?.scrollIntoView({ block: "start" });
+      });
+    }
   }
 
   function removeTask(record: TaskRecord) {
@@ -905,23 +927,20 @@ function App() {
     setDetailTaskId(null);
   }
 
+  const brand = <><span className="brandLogoFrame"><img src="/ruichi-logo.jpg" alt="" /></span><b>瑞池创作空间</b></>;
+
   if (authStatus !== "signed-in") {
     const checking = authStatus === "checking";
     return (
       <div className="loginShell">
         <header className="officialHeader loginHeader">
-          <a className="officialBrand" href="#login"><span className="brandLogoFrame"><img src="/ruichi-logo.jpg" alt="" /></span><b>瑞池创作空间</b></a>
+          <a className="officialBrand" href="#login">{brand}</a>
         </header>
         <main id="login" className="loginMain">
           <section className="loginCard" aria-labelledby="login-title">
-            <div className="loginIntro">
-              <span className="loginEyebrow">PROJECT ACCESS</span>
-              <h1 id="login-title">进入专属创作空间</h1>
-              <p>登录后，即可查看所属项目的素材库、视频任务和用量数据。</p>
-              <div className="loginBoundary" aria-hidden="true"><span>API KEY</span><i /><span>PROJECT</span><i /><span>STUDIO</span></div>
-            </div>
+            <h1 id="login-title">{checking ? "正在恢复登录" : "登录创作空间"}</h1>
+            <p>{checking ? "正在验证当前标签页保存的凭证" : "请输入管理员分配的业务 API Key。"}</p>
             <form className="loginForm" onSubmit={loginWithApiKey}>
-              <div className="loginFormTitle"><ShieldCheck size={20} /><span><b>{checking ? "正在恢复登录" : "项目登录"}</b><small>{checking ? "正在验证当前标签页保存的凭证" : "请输入管理员分配给你的业务 API Key"}</small></span></div>
               <label className="loginKeyLabel" htmlFor="api-key-login">API Key</label>
               <div className="loginKeyField">
                 <KeyRound size={17} />
@@ -930,8 +949,8 @@ function App() {
               </div>
               <label className="loginRemember"><input type="checkbox" checked={rememberKey} disabled={checking} onChange={(event) => setRememberKey(event.target.checked)} />在当前标签页保持登录</label>
               {loginError ? <div className="loginError" role="alert"><CircleAlert size={15} /><span>{loginError}</span></div> : null}
-              <button className="loginButton" type="submit" disabled={checking || loginBusy || !loginDraft.trim()}>{checking || loginBusy ? <LoaderCircle size={17} className="spin" /> : <ShieldCheck size={17} />}{checking ? "验证登录状态" : loginBusy ? "正在登录" : "使用 API Key 登录"}</button>
-              <p className="loginSecurityNote">API Key 只发送到当前配置的服务端进行验证，不会写入页面内容。</p>
+              <button className="loginButton" type="submit" disabled={checking || loginBusy || !loginDraft.trim()}>{checking || loginBusy ? <LoaderCircle size={18} className="spin" /> : null}{checking ? "验证登录状态" : loginBusy ? "正在登录" : "登录"}</button>
+              <p className="loginSecurityNote"><ShieldCheck size={19} />API Key 仅发送到当前配置的服务端进行验证。</p>
             </form>
           </section>
         </main>
@@ -940,21 +959,29 @@ function App() {
     );
   }
 
+  const messages = <>
+    {error ? <div className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
+    {notice ? <div className="officialMessage success" role="status"><CircleCheck size={19} /><span>{notice}</span><button type="button" aria-label="关闭通知" onClick={() => setNotice("")}><X size={18} /></button></div> : null}
+  </>;
+
   return (
     <div className="officialShell">
       <header className="officialHeader">
-        <a className="officialBrand" href="#main" onClick={() => changeWorkspace("create")}><span className="brandLogoFrame"><img src="/ruichi-logo.jpg" alt="" /></span><b>瑞池创作空间</b></a>
+        <a className="officialBrand" href="#main" onClick={() => changeWorkspace("create")}>{brand}</a>
         <nav className="officialNav" aria-label="工作区">
-          {workspaceItems.map((item) => { const Icon = item.icon; return <button key={item.id} type="button" className={workspace === item.id ? "active" : ""} onClick={() => changeWorkspace(item.id)}><Icon size={15} />{item.label}</button>; })}
+          {workspaceItems.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-current={workspace === id ? "page" : undefined} onClick={() => changeWorkspace(id)}>
+              <Icon size={18} />{label}
+            </button>
+          ))}
         </nav>
         <div className="sessionControl"><button type="button" onClick={logout}><LogOut size={15} />退出</button></div>
       </header>
 
       <main id="main" className={`officialMain ${detailRecord ? "detailMain" : ""}`}>
-        {error ? <div className="officialMessage error" role="alert"><CircleAlert size={17} /><span>{error}</span><button type="button" onClick={() => setError("")}><X size={15} /></button></div> : null}
-        {notice ? <div className="officialMessage success" role="status"><CircleCheck size={17} /><span>{notice}</span><button type="button" onClick={() => setNotice("")}><X size={15} /></button></div> : null}
+        {!assetPickerOpen && messages}
 
-        {workspace === "create" && detailRecord ? <VideoDetailView
+        {detailRecord ? <VideoDetailView
           record={detailRecord}
           task={taskSnapshots[detailRecord.id]}
           onBack={() => setDetailTaskId(null)}
@@ -965,11 +992,16 @@ function App() {
 
         {workspace === "create" && !detailRecord ? (
           <div className={`createWorkspace ${conversationRecords.length ? "hasConversation" : ""}`}>
-            <div className="conversationHeader"><span>{conversationRecords.length ? "创作会话" : ""}</span><button type="button" onClick={startNewConversation}><MessageCirclePlus size={16} />新对话</button></div>
-            {!conversationRecords.length ? <div className="officialPageTitle"><h1>体验视频生成，让创意生动</h1><p>从项目素材库选择图片、视频或音频，并在描述中用 @ 精确指定素材。</p></div> : null}
+            <div className="sectionTitleRow">
+              <div>
+                <h1>{conversationRecords.length ? "创作会话" : "视频生成"}</h1>
+                {!conversationRecords.length && <p>描述画面与动作，或输入 @ 引用素材库中的图片、视频和音频。</p>}
+              </div>
+              <button className="secondaryButton" type="button" onClick={startNewConversation}><MessageCirclePlus size={18} />新对话</button>
+            </div>
             {conversationRecords.length ? <div className="conversationFeed">{conversationRecords.map((record) => {
               const task = taskSnapshots[record.id];
-              return <ConversationTaskCard key={record.id} record={record} task={task} busy={busy} onOpen={() => setDetailTaskId(record.id)} onRefresh={() => void queryTask(record.id, false)} onCancel={() => void cancelTask(task || { id: record.id, status: record.status || "running" })} />;
+              return <ConversationTaskCard key={record.id} record={record} task={task} busy={busy} onOpen={() => openDetail(record.id)} onRefresh={() => void queryTask(record.id, false)} onCancel={() => void cancelTask(task || { id: record.id, status: record.status || "running" })} />;
             })}</div> : null}
 
             <section className="generatorCard conversationComposer" aria-label="视频生成输入">
@@ -984,19 +1016,26 @@ function App() {
                       </article>
                     );
                   })}
-                  {selectedAssets.length < 9 ? <button type="button" className="referenceSlot" onClick={() => setAssetPickerOpen(true)}><span>+</span><small>{selectedAssets.length ? "继续添加" : "参考素材"}</small></button> : null}
+                  {selectedAssets.length < 9 ? <button type="button" className="referenceSlot" aria-haspopup="dialog" onClick={() => setAssetPickerOpen(true)}><span>+</span><small>{selectedAssets.length ? "继续添加" : "参考素材"}</small></button> : null}
                 </div>
                 <Suspense fallback={<div className="assetPromptLoading"><LoaderCircle size={18} className="spin" />正在准备创作输入框</div>}>
-                  <AssetPromptEditor key={conversationVersion} ref={promptEditorRef} selectedAssets={selectedAssets} initialState={promptDocument} initialText={promptDocument ? undefined : prompt} onChange={handlePromptChange} placeholder="描述你想生成的视频；输入 @ 指定已选素材，例如：参考 @图片1 的人物、@视频1 的运镜和 @音频1 的节奏……" />
+                  <AssetPromptEditor key={conversationVersion} ref={promptEditorRef} selectedAssets={selectedAssets} initialState={promptDocument} initialText={promptDocument ? undefined : prompt} onChange={handlePromptChange} placeholder="例如，让 @图片1 中的人物沿海岸漫步，镜头跟随 @音频1 的节奏缓慢推进。" />
                 </Suspense>
                 <span className="promptCount">{prompt.length}/2000</span>
               </div>
               <div className="generatorToolbar">
-                 <ModelPicker value={model} onChange={setModel} onOpen={() => { setSettingsOpen(false); setAssetPickerOpen(false); }} />
-                <button type="button" className="referenceMenuButton" onClick={() => { setSettingsOpen(false); setAssetPickerOpen((value) => !value); }}><Layers3 size={15} />{selectedAssets.length ? `${selectedAssets.length} 个参考素材` : "选择参考素材"}<ChevronDown size={14} /></button>
-                {selectedAssets.length ? <button type="button" className="mentionHintButton" onClick={() => promptEditorRef.current?.focus()}><AtSign size={13} />输入 @ 引用素材</button> : null}
+                <label className="modelPicker">
+                  <Video size={18} />
+                  <select aria-label="选择视频模型" title={model} value={model} onChange={(event) => setModel(event.target.value)}>
+                    {!VIDEO_MODELS.some(({ id }) => id === model) && <option value={model} disabled>{model}</option>}
+                    {VIDEO_MODELS.map(({ id, label }) => <option key={id} value={id} title={id}>{label}</option>)}
+                  </select>
+                  <ChevronDown size={16} />
+                </label>
+                <button type="button" className="referenceMenuButton" aria-haspopup="dialog" onClick={() => setAssetPickerOpen(true)}><Layers3 size={18} />{selectedAssets.length ? `${selectedAssets.length} 个参考素材` : "选择参考素材"}</button>
+                {selectedAssets.length ? <button type="button" className="mentionHintButton" onClick={() => promptEditorRef.current?.focus()}><AtSign size={17} />引用</button> : null}
                 {selectedAssets.length ? <button type="button" className="clearReference" onClick={() => setSelectedAssets([])}><X size={13} />清除</button> : null}
-                <button type="button" className={`videoSettingsTrigger ${settingsOpen ? "active" : ""}`} aria-expanded={settingsOpen} aria-haspopup="dialog" onClick={() => { setAssetPickerOpen(false); setSettingsOpen((value) => !value); }}>
+                <button type="button" className="videoSettingsTrigger" aria-expanded={settingsOpen} aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
                   <span className="triggerRatioIcon" />
                   <b>{ratio === "adaptive" ? "智能比例" : ratio}</b><i />
                   <span>{resolution.toUpperCase()}</span><i />
@@ -1005,7 +1044,7 @@ function App() {
                   <ChevronDown size={13} className="settingsChevron" />
                 </button>
                 {selectedAssets.length && unusedAssetCount ? <span className="unusedAssetNotice">{unusedAssetCount} 个未在描述中点名</span> : null}
-                <button type="button" className="generateButton" onClick={() => void createTask()} disabled={busy === "generate" || !keyValid || !hasPrompt || !selectedAssetsReady || prompt.length > 2000} aria-label="生成视频">{busy === "generate" ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={20} />}</button>
+                <button type="button" className="generateButton" onClick={() => void createTask()} disabled={busy === "generate" || !keyValid || !hasPrompt || !selectedAssetsReady || prompt.length > 2000} aria-label="生成视频">{busy === "generate" ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={20} />}生成视频</button>
               </div>
               {settingsOpen ? <VideoSettingsPanel
                 ratio={ratio}
@@ -1020,10 +1059,16 @@ function App() {
                 onDurationModeChange={setDurationMode}
                 onAudioChange={setGenerateAudio}
                 onGenerationCountChange={setGenerationCount}
+                onClose={() => setSettingsOpen(false)}
               /> : null}
             </section>
 
-            {assetPickerOpen ? <section className="officialPicker" aria-labelledby="picker-title"><div className="sectionTitleRow"><div><h2 id="picker-title">选择参考素材</h2><p>支持图片、视频和音频；同类素材会分别编号，完成后可在描述中输入 @ 引用。</p></div><button type="button" className="closePanel" onClick={() => setAssetPickerOpen(false)}><Check size={16} />完成（{selectedAssets.length}/9）</button></div><AssetLibrary apiKey={normalizedKey} apiKeyValid={keyValid} mode="select" selectedAssets={selectedAssets} maxSelection={9} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
+            {assetPickerOpen && (
+              <StudioDialog className="officialPicker" title="选择参考素材" action={`完成 (${selectedAssets.length}/9)`} onClose={() => setAssetPickerOpen(false)}>
+                {messages}
+                <AssetLibrary apiKey={normalizedKey} apiKeyValid={keyValid} mode="select" selectedAssets={selectedAssets} maxSelection={9} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} />
+              </StudioDialog>
+            )}
           </div>
         ) : null}
 
@@ -1031,13 +1076,13 @@ function App() {
 
         {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid={keyValid} /> : null}
 
-        {workspace === "tasks" ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
+        {workspace === "tasks" && !detailRecord ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
           <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={!keyValid || historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>
           {!keyValid ? <div className="officialEmpty"><KeyRound size={28} /><b>请先连接服务</b><p>输入业务 API Key 后会自动加载对应项目的任务状态。</p></div> : null}
           {keyValid && !taskHistory.length ? <div className="officialEmpty"><Video size={30} /><b>还没有视频任务</b><p>创建的视频会自动出现在这里。</p><button type="button" className="primaryButton" onClick={() => changeWorkspace("create")}><Play size={15} />创建视频</button></div> : null}
           {keyValid && taskHistory.length ? <div className="taskListLayout"><div className="officialTaskList">{taskHistory.map((record) => {
             const snapshot = taskSnapshots[record.id]; const status = snapshot?.status || record.status; const preview = getLastFrameUrl(snapshot || null) || record.lastFrameUrl; const videoUrl = getVideoUrl(snapshot || null) || record.videoUrl; const assetSummary = record.assetNames?.length ? record.assetNames.join("、") : record.assetName;
-            return <article key={record.id} className={`officialTaskCard ${currentTask?.id === record.id ? "selected" : ""}`}><button type="button" className="taskMainButton" onClick={() => openTask(record)}><span className="taskThumb">{preview ? <img src={preview} alt="" /> : <Video size={22} />}</span><span className="taskSummary"><b>{record.prompt}</b><small>{formatTaskTime(record.createdAt)} · {record.ratio === "adaptive" ? "智能比例" : record.ratio || "16:9"} · {record.durationMode === "smart" ? "智能时长" : `${record.duration || 5}秒`}{assetSummary ? ` · ${assetSummary}` : ""}</small></span><StatusBadge status={status} /></button><div className="taskCardActions"><button type="button" onClick={() => void queryTask(record.id)}><RefreshCw size={14} />刷新</button>{videoUrl ? <button type="button" onClick={() => { setWorkspace("create"); setDetailTaskId(record.id); }}><Play size={14} />详情</button> : null}{videoUrl ? <a href={videoUrl} download target="_blank" rel="noreferrer"><Download size={14} />下载</a> : null}<button type="button" className="removeTask" onClick={() => removeTask(record)}><Trash2 size={14} />移除</button></div></article>;
+            return <article key={record.id} className={`officialTaskCard ${currentTask?.id === record.id ? "selected" : ""}`}><button type="button" className="taskMainButton" aria-pressed={currentTask?.id === record.id} onClick={() => openTask(record)}><span className="taskThumb">{preview ? <img src={preview} alt="" /> : <Video size={22} />}</span><span className="taskSummary"><b>{record.prompt}</b><small>{formatTaskTime(record.createdAt)} · {record.ratio === "adaptive" ? "智能比例" : record.ratio || "16:9"} · {record.durationMode === "smart" ? "智能时长" : `${record.duration || 5}秒`}{assetSummary ? ` · ${assetSummary}` : ""}</small></span><StatusBadge status={status} /></button><div className="taskCardActions"><button type="button" onClick={() => void queryTask(record.id)}><RefreshCw size={14} />刷新</button>{videoUrl ? <button type="button" onClick={() => openDetail(record.id)}><Play size={14} />详情</button> : null}{videoUrl ? <a href={videoUrl} download target="_blank" rel="noreferrer"><Download size={14} />下载</a> : null}<button type="button" className="removeTask" onClick={() => removeTask(record)}><Trash2 size={14} />移除</button></div></article>;
           })}</div><ResultPanel task={currentTask} busy={busy} onRefresh={(id) => void queryTask(id)} onCancel={() => void cancelTask()} /></div> : null}
         </section> : null}
 

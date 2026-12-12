@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { LogOut, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { KeyRound, LogOut, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
 import type { ConsoleNavGroup } from "./admin-sections";
+import { ConsoleBrand } from "./console-ui";
 import { MingCuteIcon } from "./mingcute-icons";
 
 export type ConsoleIdentity = {
@@ -54,12 +55,24 @@ export default function ConsoleShell({
   const drawerRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const previousId = useRef(activeId);
+
+  function focusPage() {
+    titleRef.current?.focus({ preventScroll: true });
+    // Start the new section at its heading, even when the old page was very long.
+    if (window.scrollY) window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  useLayoutEffect(() => {
+    if (!authPresentation && previousId.current !== activeId) focusPage();
+    previousId.current = activeId;
+  }, [activeId, authPresentation]);
 
   useEffect(() => {
     if (!menuOpen) return;
     const drawer = drawerRef.current;
-    const first = drawer?.querySelector<HTMLElement>("button[data-console-nav]");
-    first?.focus();
+    const current = drawer?.querySelector<HTMLElement>('[aria-current="page"]');
+    (current ?? drawer?.querySelector<HTMLElement>("button[data-console-nav]"))?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -87,9 +100,9 @@ export default function ConsoleShell({
   }, [menuOpen, onMenuOpenChange]);
 
   function selectSection(id: string) {
-    onSelect(id);
+    if (activeId === id) focusPage();
+    else onSelect(id);
     onMenuOpenChange(false);
-    window.setTimeout(() => titleRef.current?.focus(), 0);
   }
 
   return (
@@ -108,17 +121,12 @@ export default function ConsoleShell({
         aria-label="管理控制台"
       >
         <div className="consoleBrand">
-          <span className="consoleBrandMark">
-            {/* The fixed-size local mark is already optimized for the console rail. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/ruichi-logo.jpg" alt="" />
-          </span>
-          <span><b>Star Proxy</b><small>管理控制台</small></span>
+          <ConsoleBrand />
           <button className="consoleNavClose" type="button" data-console-close onClick={() => onMenuOpenChange(false)} aria-label="关闭导航"><X size={18} /></button>
         </div>
         <div className="consoleWorkspaceBadge">
-          <span className="consoleWorkspaceIcon"><ShieldCheck size={16} /></span>
-          <span><small>当前工作区</small><b>{identity.roleLabel}</b></span>
+          <ShieldCheck size={19} />
+          <span>{identity.roleLabel}</span>
         </div>
         <nav className="consoleNav" aria-label="控制台导航">
           {groups.map((group) => (
@@ -136,7 +144,7 @@ export default function ConsoleShell({
                         aria-current={selected ? "page" : undefined}
                         onClick={() => selectSection(item.id)}
                       >
-                        <MingCuteIcon name={item.id} active={selected} size={18} />
+                        <MingCuteIcon name={item.id} active={selected} size={20} />
                         <span>{item.label}</span>
                       </button>
                     </li>
@@ -147,8 +155,7 @@ export default function ConsoleShell({
           ))}
         </nav>
         <div className="consoleRailFooter">
-          <span className="consoleServiceGlyph"><span /></span>
-          <div><b>业务 API</b><small>{systemCaption}</small></div>
+          <div><b>业务 API</b><small title={systemCaption}>{systemCaption}</small></div>
         </div>
       </aside>
 
@@ -169,8 +176,7 @@ export default function ConsoleShell({
             </button>
             <div>
               <p className="consoleBreadcrumb">{"控制台 / " + (identity.roleLabel === "超级管理员" ? "安全管理" : "业务管理")}</p>
-              <h1 ref={titleRef} tabIndex={-1}>{title}</h1>
-              <p className="consoleHeaderDescription">{description}</p>
+              <h1 ref={titleRef} tabIndex={-1} title={description}>{title}</h1>
             </div>
           </div>
           <div className="consoleHeaderActions">
@@ -184,7 +190,9 @@ export default function ConsoleShell({
                 <RefreshCw size={16} className={refreshBusy ? "spin" : ""} />
               </button>
             )}
-            <button className="consoleButton consoleButtonQuiet" type="button" onClick={onChangePassword}>修改密码</button>
+            <button className="consoleButton consoleButtonQuiet consolePassword" type="button" onClick={onChangePassword} aria-label="修改密码" title="修改密码">
+              <KeyRound size={17} /><span>修改密码</span>
+            </button>
             <button className="consoleIconButton consoleLogout" type="button" onClick={onLogout} aria-label="退出登录" title="退出登录"><LogOut size={16} /></button>
           </div>
         </header>

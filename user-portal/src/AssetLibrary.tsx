@@ -502,7 +502,7 @@ export default function AssetLibrary({
     <div className={`assetLibrary ${mode === "select" ? "isPicker" : ""}`}>
       <aside className="groupShelf" aria-label="素材库列表">
         <div className="librarySectionHeading">
-          <div><span>ASSET REELS</span><h3>素材库</h3></div>
+          <h3>素材库</h3>
           <button type="button" className="squareButton" onClick={() => void loadGroups()} disabled={groupsLoading} aria-label="刷新素材库"><RefreshCw size={16} className={groupsLoading ? "spin" : ""} /></button>
         </div>
         {mode === "manage" ? (
@@ -532,8 +532,8 @@ export default function AssetLibrary({
                 </form>
               ) : (
                 <>
-                  <button type="button" className="groupSelect" onClick={() => selectGroup(group.id)}>
-                    <span className="reelIcon"><span /><span /><span /></span>
+                  <button type="button" className="groupSelect" aria-pressed={selectedGroupId === group.id} onClick={() => selectGroup(group.id)}>
+                    <Images size={20} />
                     <span><b>{group.name}</b><small>{group.description || (group.assetCount === undefined ? "项目素材库" : `${group.assetCount} 项素材`)}</small></span>
                   </button>
                   {mode === "manage" ? <div className="itemTools"><button type="button" onClick={() => setEditingGroup({ ...group })} aria-label={`重命名 ${group.name}`}><Edit3 size={13} /></button><button type="button" onClick={() => void handleDeleteGroup(group)} disabled={busy === `group-${group.id}`} aria-label={`删除 ${group.name}`}><Trash2 size={13} /></button></div> : null}
@@ -547,21 +547,21 @@ export default function AssetLibrary({
 
       <section className="contactSheet" aria-label="项目素材">
         <div className="contactSheetTop">
-          <div><span>MEDIA ASSETS</span><h3>{selectedGroup?.name || "选择一个素材库"}</h3><p>{mode === "select" ? `选择可用图片加入创作，最多 ${maxSelection} 张。` : "统一上传、整理并检查图片、视频和音频。"}</p></div>
+          <div><h3>{selectedGroup?.name || "选择一个素材库"}</h3>{mode === "select" && <p>可选图片、视频和音频，最多 {maxSelection} 个。同类素材会分别编号，在描述中输入 @ 即可引用。</p>}</div>
           <button type="button" className="squareButton" onClick={() => void loadAssets()} disabled={!selectedGroupId || assetsLoading} aria-label="刷新素材"><RefreshCw size={16} className={assetsLoading ? "spin" : ""} /></button>
         </div>
 
         {mode === "manage" && selectedGroupId ? (
           <form className={`assetUploadBar ${uploadMode === "url" ? "urlMode" : ""}`} onSubmit={handleUpload}>
-            <div className="assetUploadTabs" role="tablist" aria-label="素材录入方式">
-              <button type="button" role="tab" aria-selected={uploadMode === "file"} className={uploadMode === "file" ? "active" : ""} onClick={() => setUploadMode("file")}><Upload size={14} />上传文件</button>
-              <button type="button" role="tab" aria-selected={uploadMode === "url"} className={uploadMode === "url" ? "active" : ""} onClick={() => setUploadMode("url")}><Link2 size={14} />通过 URL</button>
+            <div className="assetUploadTabs" role="group" aria-label="素材录入方式">
+              <button type="button" aria-pressed={uploadMode === "file"} onClick={() => setUploadMode("file")}><Upload size={17} />上传文件</button>
+              <button type="button" aria-pressed={uploadMode === "url"} onClick={() => setUploadMode("url")}><Link2 size={17} />通过 URL</button>
             </div>
             {uploadMode === "file" ? <>
-              <input ref={fileInputRef} className="visuallyHidden" type="file" accept={FILE_ACCEPT} onChange={handleFileChange} />
+              <input ref={fileInputRef} hidden type="file" accept={FILE_ACCEPT} onChange={handleFileChange} />
               <button type="button" className="chooseFileButton" onClick={() => fileInputRef.current?.click()}><Upload size={16} /><span>{uploadFile?.name || "选择图片、视频或音频"}</span></button>
             </> : <label className="assetUrlField"><Link2 size={15} /><span className="visuallyHidden">公网素材 URL</span><input type="url" value={uploadUrl} onChange={(event) => setUploadUrl(event.target.value)} placeholder="https://example.com/material.wav" autoComplete="off" spellCheck={false} /></label>}
-            <input className="plainInput" value={uploadName} maxLength={64} onChange={(event) => setUploadName(event.target.value.slice(0, 64))} placeholder="素材名称（可选，最多64字符）" />
+            <input className="plainInput" aria-label="素材名称" value={uploadName} maxLength={64} onChange={(event) => setUploadName(event.target.value.slice(0, 64))} placeholder="素材名称（可选，最多64字符）" />
             {uploadMode === "url" ? <label className="assetTypeSelect"><span>素材类型</span><select value={urlAssetType} onChange={(event) => setUrlAssetType(event.target.value as AssetType)}><option value="Image">图片 Image</option><option value="Video">视频 Video</option><option value="Audio">音频 Audio</option></select></label> : null}
             <button type="submit" className="primaryButton" disabled={(uploadMode === "file" ? !uploadFile : !uploadUrl.trim()) || busy === "upload"}>{busy === "upload" ? <LoaderCircle size={16} className="spin" /> : uploadMode === "url" ? <Link2 size={16} /> : <Upload size={16} />}{uploadMode === "url" ? "URL 入库" : "上传并入库"}</button>
             <div className="assetFormatGuide" aria-label="支持的素材格式">
@@ -584,7 +584,7 @@ export default function AssetLibrary({
           </div>
         ) : null}
 
-        {!selectedGroupId ? <div className="libraryEmpty"><Images size={34} /><b>从左侧选择素材库</b><p>图片、视频和音频都会按照素材库统一归档。</p></div> : null}
+        {!selectedGroupId ? <div className="libraryEmpty"><Images size={34} /><b>请选择素材库</b><p>图片、视频和音频都会按照素材库统一归档。</p></div> : null}
         {selectedGroupId && assetsLoading ? <div className="libraryEmpty"><LoaderCircle size={30} className="spin" /><b>正在装载素材</b></div> : null}
         {selectedGroupId && !assetsLoading && !assets.items.length ? <div className="libraryEmpty"><ImageIcon size={34} /><b>{assetSearch ? "没有匹配的素材" : "这个素材库还是空的"}</b><p>{mode === "manage" ? "上传第一项图片、视频或音频素材。" : "前往素材库工作区上传图片。"}</p></div> : null}
 
@@ -598,7 +598,7 @@ export default function AssetLibrary({
               const selected = selectedIndex >= 0;
               return (
                 <article key={asset.id} className={`assetCard ${selected ? "selected" : ""} ${active && (mode !== "select" || selectable) ? "" : "disabled"}`}>
-                  <button type="button" className="assetPreview" disabled={!selectable || mode !== "select"} onClick={() => toggleAsset(asset)} aria-label={selectable ? `${selected ? "取消选择" : "选择"}${asset.name}` : `${asset.name} 暂不可用`}>
+                  <button type="button" className="assetPreview" aria-pressed={mode === "select" ? selected : undefined} disabled={!selectable || mode !== "select"} onClick={() => toggleAsset(asset)} aria-label={selectable ? `${selected ? "取消选择" : "选择"}${asset.name}` : `${asset.name} 暂不可用`}>
                     <AssetThumbnail asset={asset} />
                     <span className={`assetTypeBadge ${assetType.toLowerCase()}`}>{assetType === "Video" ? <Video size={11} /> : assetType === "Audio" ? <AudioLines size={11} /> : <ImageIcon size={11} />}{assetTypeLabel(assetType)}</span>
                     {mode === "select" && selectable ? <span className="selectionMark">{selected ? <><Check size={13} />{assetReferenceLabel(asset, selectedAssets)}</> : "选择"}</span> : null}

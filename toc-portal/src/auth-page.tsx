@@ -50,15 +50,23 @@ function PasswordField({
 
 const AUTH_THEME = {
   token: {
-    colorPrimary: "#b8492a",
-    colorBgContainer: "#fffefd",
-    colorText: "#241f1b",
-    colorTextPlaceholder: "#958a7e",
-    colorBorder: "#e2dcd2",
-    borderRadius: 11,
+    colorPrimary: "#155eef",
+    colorPrimaryHover: "#104bcc",
+    colorBgContainer: "#fff",
+    colorBgContainerDisabled: "#fff",
+    colorText: "#000",
+    colorTextPlaceholder: "#000",
+    colorTextLabel: "#000",
+    colorTextDisabled: "#000",
+    colorBorder: "#bfc4cc",
+    colorError: "#000",
+    colorSuccess: "#000",
+    borderRadius: 8,
     controlHeightLG: 46,
     fontFamily: "inherit",
-    fontSize: 13,
+    fontSize: 16,
+    fontSizeSM: 16,
+    fontSizeLG: 16,
   },
 };
 
@@ -222,7 +230,6 @@ export function AuthPanel({
   return (
     <ConfigProvider locale={zhCN} theme={AUTH_THEME}>
       <main className="authScreen">
-        <div className="authGlow" aria-hidden="true" />
         <header className="authBrand"><Brand /><a href="/workspace/docs/">API 文档</a></header>
         <div className="authLayout">
           <section className="authStory" aria-label="工作台简介">
@@ -230,7 +237,7 @@ export function AuthPanel({
             <p>选择模型、管理 API Key，并查看每次请求的用量。</p>
           </section>
           <section className="authCard" aria-labelledby="auth-title">
-          <div className="authCardHead"><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
+          <div className="authCardHead" key={view}><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
             {view === "login" && "使用注册邮箱登录。"}
             {view === "register" && "设置账户密码后，验证邮箱即可进入工作台。"}
             {view === "verify" && "输入邮件中的 6 位验证码，验证后即可进入工作台。"}
