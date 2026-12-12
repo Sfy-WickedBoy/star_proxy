@@ -16,6 +16,8 @@ from .call_logging import ApiCallLoggingMiddleware
 from .config import Settings, get_settings
 from .database import Database
 from .errors import ApiError, install_error_handlers
+from .key_risk import KeyRiskMonitor
+from .key_risk_delivery import delivery_loop
 from .maintenance import MaintenanceGate
 from .network_policy import allowed, resolve_client
 from .model_rate_limit import ModelRateService
@@ -34,6 +36,7 @@ from .routers import (
     customer_wallet,
     internal,
     key_access,
+    key_risk,
     openai_compat,
     providers,
     vega,
@@ -105,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = resolved
         app.state.database = database
         app.state.maintenance_gate = MaintenanceGate()
+        app.state.key_risk = KeyRiskMonitor(database, resolved, app.state.maintenance_gate)
         app.state.admin_auth = AdminAuthService(database, resolved)
         app.state.backup = BackupManager(
             database,
@@ -141,6 +145,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await asyncio.sleep(60)
                 await asyncio.to_thread(app.state.model_rate.monitor.flush)
         model_rate_maintenance_task = asyncio.create_task(model_rate_maintenance())
+        risk_checks = asyncio.create_task(app.state.key_risk.run())
+        risk_delivery = asyncio.create_task(delivery_loop(app.state.key_risk))
         try:
             yield
         finally:
@@ -150,6 +156,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             billing_maintenance.cancel()
             toc_wallet_maintenance.cancel()
             model_rate_maintenance_task.cancel()
+            risk_checks.cancel()
+            risk_delivery.cancel()
+            for task in (risk_checks, risk_delivery):
+                with suppress(asyncio.CancelledError):
+                    await task
             with suppress(asyncio.CancelledError):
                 await maintenance
             with suppress(asyncio.CancelledError):
@@ -304,6 +315,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(customer_models.public_router)
     app.include_router(customer_wallet.router)
     app.include_router(key_access.router)
+    app.include_router(key_risk.router)
     app.include_router(internal.router)
     app.include_router(providers.router)
     app.include_router(billing.router)

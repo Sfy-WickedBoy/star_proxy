@@ -3,7 +3,7 @@ import icons from "./mingcute-data.json";
 // MingCute Icons 3.1.0, Apache-2.0: https://github.com/mingcute-design/mingcute-icons
 // Original license: app/MINGCUTE-LICENSE.txt.
 const navigationIcons: Record<string, keyof typeof icons> = {
-  overview: "dashboard", projects: "folder", keys: "key-1", logs: "file-check",
+  overview: "dashboard", "key-risks": "shield", projects: "folder", keys: "key-1", logs: "file-check",
   models: "ai", "rate-limits": "chart-bar", prices: "coin", billing: "bill",
   quotas: "settings-1", integration: "book", admins: "shield", "admin-users": "user-1",
   "admin-channels": "server", "admin-rates": "coin", "admin-monitor": "drive",

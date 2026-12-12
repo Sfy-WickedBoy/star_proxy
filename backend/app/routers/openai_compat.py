@@ -83,9 +83,13 @@ AUDIO_GENERATION_FIELDS = {
 }
 
 
-def _payload(value: Any) -> dict[str, Any]:
+def _payload(value: Any, request: Request) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ApiError("请求体必须是JSON对象", 422, "invalid_request_body")
+    candidate = value.get("model")
+    if isinstance(candidate, str) and len(candidate) <= 128:
+        # The logger only accepts aliases present in the local catalog.
+        request.state.requested_alias = candidate.strip()
     forbidden = sorted(FORBIDDEN_ROUTE_FIELDS & set(value))
     if forbidden:
         raise ApiError(
@@ -127,13 +131,35 @@ def pricing(
     return request.app.state.billing.public_rates(principal.project_name, available, model)
 
 
+def _single_turn(payload: dict[str, Any], operation: str) -> bool:
+    """Only record conversation shape. No text, identifiers or content hashes."""
+    if payload.get("previous_response_id") or payload.get("conversation"):
+        return False
+    messages = payload.get("messages" if operation == "chat" else "input")
+    if isinstance(messages, str):
+        return operation != "chat"
+    if not isinstance(messages, list) or not messages:
+        return False
+    users = 0
+    for message in messages:
+        if not isinstance(message, dict):
+            return False
+        role = message.get("role")
+        if role == "user":
+            users += 1
+        elif role not in ("system", "developer"):
+            return False
+    return users == 1
+
+
 async def _text(
     operation: str,
     request: Request,
     principal: PrincipalDependency,
     raw: dict[str, Any],
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
+    request.state.single_turn = _single_turn(payload, operation)
     allowed = CHAT_FIELDS if operation == "chat" else RESPONSE_FIELDS
     unknown = sorted(set(payload) - allowed)
     if unknown:
@@ -173,12 +199,14 @@ async def _text(
                     user_session_id=request.headers.get("Tx-User-Session-Id"), route=route,
                     request_id=getattr(request.state, "request_id", None)):
                     yield chunk
+                request.state.stream_completed = True
             except ApiError as error:
                 stream_error = error
                 # Headers are already sent; return a structured SSE error,
                 # never a misleading successful EOF or a second HTTP response.
                 from ..platform_errors import public_model_error
                 _, data, _ = public_model_error(error, getattr(request.state, "request_id", None))
+                request.state.call_error_code = data["error"]["code"]
                 yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
             except asyncio.CancelledError as error:
                 stream_error = error
@@ -237,7 +265,7 @@ async def images_generations(
     raw: Annotated[dict[str, Any], Body()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
     from ..vega_image import MODELS as VEGA_IMAGE_MODELS
     allowed = IMAGE_FIELDS | ({"aspect_ratio"} if payload["model"] in VEGA_IMAGE_MODELS else set())
     unknown = sorted(set(payload) - allowed)
@@ -285,6 +313,12 @@ async def images_generations(
         raise
     task_id = request.app.state.toc_wallet.find_task_id(principal.id, "image", idempotency_key)
     request.app.state.toc_wallet.finish_request(reservation_id, task_id=task_id)
+    if isinstance(data, dict) and isinstance(data.get("usage"), dict):
+        request.state.image_usage = {
+            k: v for k, v in data["usage"].items()
+            if k in {"input_tokens", "output_tokens", "total_tokens", "input_images", "output_images"}
+            and type(v) is int and v >= 0
+        }
     return JSONResponse(content=data)
 
 
@@ -295,7 +329,7 @@ async def _embedding(
     *,
     multimodal: bool,
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
     allowed = MULTIMODAL_EMBEDDING_FIELDS if multimodal else EMBEDDING_FIELDS
     unknown = sorted(set(payload) - allowed)
     if unknown:
@@ -343,7 +377,7 @@ async def audio_speech(
     principal: ModelPrincipalDependency,
     raw: Annotated[dict[str, Any], Body()],
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
     unknown = sorted(set(payload) - SPEECH_FIELDS)
     if unknown:
         raise ApiError("语音合成请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})
@@ -363,7 +397,7 @@ async def audio_transcriptions(
     raw: Annotated[dict[str, Any], Body()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
     unknown = sorted(set(payload) - TRANSCRIPTION_FIELDS)
     if unknown:
         raise ApiError("录音识别请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})
@@ -396,7 +430,7 @@ async def audio_generations(
     principal: ModelPrincipalDependency,
     raw: Annotated[dict[str, Any], Body()],
 ):
-    payload = _payload(raw)
+    payload = _payload(raw, request)
     unknown = sorted(set(payload) - AUDIO_GENERATION_FIELDS)
     if unknown:
         raise ApiError("音频生成请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})

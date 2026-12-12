@@ -21,6 +21,7 @@ describe("业务密钥的访问限制", () => {
   it("个人密钥仅允许调整管理员一侧的设置，并要求重新验证密码", async () => {
     const { adminApi, onSaved, user } = setup(true);
     const input = await screen.findByLabelText(/IP 白名单/);
+    expect(screen.queryByLabelText(/客户编号/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "轮换密钥" })).not.toBeInTheDocument();
     expect(input).toHaveValue("192.0.2.10");
     expect(screen.getByText(/用户还设置了访问限制/)).toBeInTheDocument();
@@ -52,6 +53,17 @@ describe("业务密钥的访问限制", () => {
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual({ revision: 2, currentPassword: "test-only" });
     expect(screen.getByLabelText("当前管理员密码")).toHaveValue("");
+  });
+
+  it("允许给旧企业 Key 补登统一的客户编号", async () => {
+    const { adminApi, onSaved, user } = setup();
+    await user.type(await screen.findByLabelText(/客户编号/), "c-9001");
+    await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
+    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(undefined));
+    expect(JSON.parse(String(adminApi.mock.calls[1][1]?.body))).toMatchObject({
+      customerRef: "C-9001", revision: 2, allowedIps: ["192.0.2.10"],
+    });
   });
 
   it("并发冲突后不重复提交，允许重新读取策略", async () => {

@@ -26,6 +26,7 @@ class ApiError(Exception):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, error: RequestValidationError):
+        request.state.call_error_code = "invalid_request_parameter"
         if request.scope["path"].startswith(("/api/internal/", "/api/customer/")):
             # Validation errors must never echo SMTP/admin passwords or TOTP codes.
             return JSONResponse(status_code=422, content={"detail": [
@@ -52,10 +53,12 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, error: ApiError) -> JSONResponse:
+        request.state.call_error_code = error.code
         if request.url.path.startswith("/v1/"):
             from .platform_errors import public_model_error
             request_id = getattr(request.state, "request_id", None)
             status, content, headers = public_model_error(error, request_id)
+            request.state.call_error_code = content["error"]["code"]
             return JSONResponse(
                 status_code=status,
                 content=content,

@@ -8,7 +8,11 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.call_logging import _response_summary, _serialized_json
+import httpx
+import pytest
+
+from app.routers.internal import _csv_safe
+from test_provider_relay import provision, relay_client
 from app.main import create_app
 
 from conftest import ADMIN_HEADERS, create_key, create_project
@@ -82,23 +86,22 @@ def test_known_key_requests_are_logged_with_redacted_details(
     assert image_log["errorCode"] == "route_override_forbidden"
     assert image_log["requestParams"]["idempotencyKey"] == "[PRESENT]"
     request_body = image_log["requestParams"]["body"]
-    assert request_body["api_key"] == "[REDACTED]"
-    assert request_body["image_data"] == "[REDACTED]"
-    assert request_body["url"] == "https://cdn.example.com/input.png?[REDACTED]"
-    assert request_body["blob"] == "[BASE64:256 chars]"
-    assert request_body["note"] == "[REDACTED_SECRET]"
-    assert request_body["prompt"] == "完整长提示词" * 1500
+    assert request_body == {"model": "gpt-image-2"}
 
     auth_log = next(item for item in items if item["path"] == "/api/auth/me")
     assert auth_log["success"] is True
-    assert auth_log["requestParams"]["query"]["api_key"] == "[REDACTED]"
-    assert auth_log["requestParams"]["query"]["signature"] == "[REDACTED]"
-    assert auth_log["userAgent"] == "relay-log-test/1.0"
+    assert auth_log["requestParams"]["hasQuery"] is True
+    assert "query" not in auth_log["requestParams"]
+    assert auth_log["userAgent"] == "other"
     assert auth_log["requestId"]
+    assert auth_log["subject"] == "key:" + key_id and auth_log["keyGeneration"] == 1
 
     serialized = json.dumps(items, ensure_ascii=False)
     for private_value in (
         secret,
+        "完整长提示词",
+        "input.png",
+        "A" * 256,
         "query-secret",
         "query-signature",
         "nested-secret",
@@ -109,42 +112,38 @@ def test_known_key_requests_are_logged_with_redacted_details(
         assert private_value not in serialized
 
 
-def test_stream_log_preserves_complete_content_and_redacts_inline_secrets() -> None:
-    stream_body = (
-        b'data: {"choices":[{"delta":{"content":"private output"}}]}\n\n'
-        + f'data: {{"b64_json":"{"A" * 256}"}}\n\n'.encode()
-        + b'data: {"error":{"code":"upstream_error","message":"Bearer sk-private123456789"}}\n\n'
-        + b"data: [DONE]\n\n"
-    )
-    summary, code, message = _response_summary(
-        "text/event-stream; charset=utf-8",
-        stream_body,
-        len(stream_body),
-        {},
-    )
-    stored = json.loads(_serialized_json(summary))
+@pytest.mark.parametrize("stream", [True, False])
+def test_json_and_stream_logs_never_capture_body(tmp_path, stream) -> None:
+    output = "private-output" * 20000
 
-    assert code == "upstream_error"
-    assert message == "[REDACTED_SECRET]"
-    assert stored["stream"] is True
-    assert stored["streamCompleted"] is True
-    assert stored["events"][0]["data"]["choices"][0]["delta"]["content"] == "private output"
-    assert stored["events"][1]["data"]["b64_json"] == "[REDACTED]"
-    assert stored["events"][-1]["data"] == "[DONE]"
-    assert "sk-private123456789" not in json.dumps(stored)
+    def handler(request):
+        if stream:
+            body = 'data: ' + json.dumps({"choices": [{"delta": {"content": output}}]}) + '\n\ndata: [DONE]\n\n'
+            return httpx.Response(200, content=body.encode())
+        return httpx.Response(200, json={
+            "id": "upstream", "model": "ep-private", "choices": [{"message": {"content": output}}],
+        })
 
-
-def test_json_response_is_not_truncated() -> None:
-    payload = {"items": [{"index": index, "content": "完整结果" * 100} for index in range(80)]}
-    raw = json.dumps(payload, ensure_ascii=False).encode()
-    summary, code, message = _response_summary(
-        "application/json; charset=utf-8", raw, len(raw), {}
-    )
-
-    stored = json.loads(_serialized_json(summary))
-    assert code is None
-    assert message is None
-    assert stored["body"] == payload
+    with relay_client(tmp_path) as client:
+        key, credential, _ = provision(client, provider="volcengine_ark",
+                                       alias="deepseek-v4.1-flash", upstream_model="ep-private")
+        client.app.state.provider_relay.transport = httpx.MockTransport(handler)
+        result = client.post("/v1/chat/completions", headers=_authorization(credential), json={
+            "model": "deepseek-v4.1-flash", "stream": stream,
+            "messages": [{"role": "user", "content": "private-prompt" * 5000}],
+        })
+        assert result.status_code == 200 and output in result.text
+        with client.app.state.database.connect() as db:
+            log = dict(db.execute("SELECT * FROM request_logs WHERE api_key_id=? AND log_type='http'", (key,)).fetchone())
+        assert log["success"] == 1 and log["single_turn"] == 1
+        assert log["response_bytes"] == len(result.content)
+        assert log["request_id"] == result.headers["x-request-id"]
+        if stream:
+            summary = json.loads(log["response_summary_json"])
+            assert summary["stream"] and summary["streamCompleted"]
+        stored = json.dumps(log)
+        assert len(stored) < 2000
+        assert all(value not in stored for value in ("private-output", "private-prompt", credential, "ep-private"))
 
 
 def test_admin_can_export_selected_key_recent_logs_as_safe_csv(
@@ -178,7 +177,10 @@ def test_admin_can_export_selected_key_recent_logs_as_safe_csv(
     assert rows[0]["项目"] == "drama_prod"
     assert rows[0]["接口"] == "/api/auth/me"
     assert rows[0]["成功"] == "1"
-    assert rows[0]["User-Agent"] == "'=2+2"
+    assert rows[0]["客户端类型"] == "other"
+    assert rows[0]["Key ID"] == key_id
+    for dangerous in ("=2+2", "+1", "-4", "@formula", " \t=cmd", "\r=1", "\n=2"):
+        assert _csv_safe(dangerous).startswith("'")
     assert secret not in exported.text
 
     assert missing.status_code == 404
@@ -212,7 +214,7 @@ def test_disabled_known_key_failure_is_logged_but_unknown_key_is_not(
     assert item["success"] is False
     assert item["errorCode"] == "invalid_api_key"
     route_item = next(entry for entry in listed.json()["items"] if entry["statusCode"] == 404)
-    assert route_item["path"] == "/api/not-a-real-route"
+    assert route_item["path"] == "[unmatched]"
     assert route_item["errorMessage"] == "Not Found"
 
 

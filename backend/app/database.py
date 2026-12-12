@@ -1,4 +1,6 @@
+import hashlib
 import json
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -245,6 +247,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
     key_hash TEXT NOT NULL UNIQUE,
     project_name TEXT NOT NULL,
     toc_account_id TEXT,
+    customer_ref TEXT,
+    generation INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'active',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_used_at TEXT,
@@ -353,8 +357,104 @@ CREATE TABLE IF NOT EXISTS request_logs (
     source_ip TEXT,
     user_agent TEXT,
     is_model_call INTEGER NOT NULL DEFAULT 0,
+    key_generation INTEGER,
+    key_prefix TEXT,
+    subject TEXT,
+    single_turn INTEGER,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- A durable consumer of request_logs. No credential, customer content or
+-- individual IP is duplicated here. Buckets expire after the longest window.
+CREATE TABLE IF NOT EXISTS key_risk_state (
+    id INTEGER PRIMARY KEY CHECK (id=1),
+    cursor INTEGER NOT NULL DEFAULT 0,
+    last_event_at INTEGER,
+    last_scan_at INTEGER,
+    scanned_keys INTEGER NOT NULL DEFAULT 0,
+    scanned_subjects INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO key_risk_state(id) VALUES(1);
+CREATE TABLE IF NOT EXISTS key_risk_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    checked_at INTEGER NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('scheduled','manual','live')),
+    success INTEGER NOT NULL,
+    scanned_keys INTEGER,
+    scanned_subjects INTEGER,
+    opened INTEGER,
+    log_gaps INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_key_risk_checks_time ON key_risk_checks(checked_at);
+-- Time-limited linkage for attempts with a superseded credential. Never used
+-- for authentication. The marker is distinct from the live verifier.
+CREATE TABLE IF NOT EXISTS key_risk_retired (
+    marker BLOB PRIMARY KEY,
+    api_key_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    key_prefix TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    customer_ref TEXT,
+    toc_account_id TEXT,
+    expires_at TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_key_risk_retired_expiry ON key_risk_retired(expires_at);
+CREATE TABLE IF NOT EXISTS key_risk_minutes (
+    api_key_id TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    minute INTEGER NOT NULL,
+    project_name TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    key_prefix TEXT NOT NULL,
+    accepted INTEGER NOT NULL,
+    refused INTEGER NOT NULL,
+    text_calls INTEGER NOT NULL,
+    measured INTEGER NOT NULL,
+    samples INTEGER NOT NULL,
+    sample_tokens INTEGER NOT NULL,
+    last_accepted INTEGER NOT NULL,
+    last_refused INTEGER NOT NULL,
+    last_text INTEGER NOT NULL,
+    last_sample INTEGER NOT NULL,
+    PRIMARY KEY (api_key_id, generation, minute)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_key_risk_minute ON key_risk_minutes(minute);
+CREATE INDEX IF NOT EXISTS idx_key_risk_subject ON key_risk_minutes(project_name,subject,minute);
+CREATE TABLE IF NOT EXISTS key_risk_networks (
+    api_key_id TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    network TEXT NOT NULL,
+    minute INTEGER NOT NULL,
+    log_id INTEGER NOT NULL,
+    PRIMARY KEY (api_key_id, generation, network)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_key_risk_network_minute ON key_risk_networks(minute);
+CREATE TABLE IF NOT EXISTS key_risk_incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    api_key_id TEXT NOT NULL,
+    generation INTEGER NOT NULL,
+    key_prefix TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    last_log_id INTEGER NOT NULL,
+    opened_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved','dismissed','suspended')),
+    closed_at INTEGER,
+    closed_by TEXT,
+    closed_reason TEXT,
+    closed_through INTEGER,
+    delivery TEXT NOT NULL DEFAULT 'off' CHECK(delivery IN ('off','pending','sent','failed','cancelled')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_key_risk_open ON key_risk_incidents(rule,project_name,scope) WHERE status='open';
+CREATE INDEX IF NOT EXISTS idx_key_risk_prior ON key_risk_incidents(rule,project_name,scope,id DESC);
+CREATE INDEX IF NOT EXISTS idx_key_risk_inbox ON key_risk_incidents(status,updated_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_key_risk_delivery ON key_risk_incidents(next_attempt) WHERE delivery='pending';
 CREATE TABLE IF NOT EXISTS api_call_totals (
     id INTEGER PRIMARY KEY CHECK(id=1),
     requests_total INTEGER NOT NULL DEFAULT 0,
@@ -1466,6 +1566,8 @@ class Database:
                 connection.execute("ALTER TABLE asset_records ADD COLUMN content_type TEXT")
             if "media_metadata_json" not in asset_columns:
                 connection.execute("ALTER TABLE asset_records ADD COLUMN media_metadata_json TEXT")
+            if "closed_reason" not in {row[1] for row in connection.execute("PRAGMA table_info(key_risk_incidents)")}:
+                connection.execute("ALTER TABLE key_risk_incidents ADD COLUMN closed_reason TEXT")
             api_key_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(api_keys)").fetchall()
             }
@@ -1476,6 +1578,22 @@ class Database:
                 )
             if "deleted_at" not in api_key_columns:
                 connection.execute("ALTER TABLE api_keys ADD COLUMN deleted_at TEXT")
+            if "customer_ref" not in api_key_columns:
+                connection.execute("ALTER TABLE api_keys ADD COLUMN customer_ref TEXT")
+            if "generation" not in api_key_columns:
+                connection.execute("ALTER TABLE api_keys ADD COLUMN generation INTEGER NOT NULL DEFAULT 1")
+            # A request may finish after a rotation, transfer or reactivation.
+            # Never apply evidence for the old identity to a replacement.
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS api_key_generation
+                AFTER UPDATE OF key_hash,project_name,customer_ref,toc_account_id,status ON api_keys
+                WHEN OLD.key_hash IS NOT NEW.key_hash OR OLD.project_name IS NOT NEW.project_name
+                  OR OLD.customer_ref IS NOT NEW.customer_ref OR OLD.toc_account_id IS NOT NEW.toc_account_id
+                  OR (OLD.status!='active' AND NEW.status='active')
+                BEGIN
+                    UPDATE api_keys SET generation=OLD.generation+1 WHERE id=NEW.id;
+                END
+            """)
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_api_keys_toc_account_status "
                 "ON api_keys(toc_account_id,status,created_at DESC)"
@@ -1509,6 +1627,10 @@ class Database:
                 "source_ip": "TEXT",
                 "user_agent": "TEXT",
                 "is_model_call": "INTEGER NOT NULL DEFAULT 0",
+                "key_generation": "INTEGER",
+                "key_prefix": "TEXT",
+                "subject": "TEXT",
+                "single_turn": "INTEGER",
             }
             if "log_type" not in request_log_columns:
                 connection.execute(
@@ -1533,6 +1655,10 @@ class Database:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_request_logs_key_created "
                 "ON request_logs(api_key_id, created_at DESC)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_request_logs_risk_queue ON request_logs(id) "
+                "WHERE log_type='http' AND key_generation IS NOT NULL"
             )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_request_logs_project_created "
@@ -2128,6 +2254,7 @@ class Database:
     _KEY_LIST = """
         SELECT k.id,k.name,k.key_prefix AS keyPrefix,k.status,k.created_at AS createdAt,k.last_used_at AS lastUsedAt,
             k.project_name AS projectName,k.toc_account_id IS NOT NULL AS isPersonal,
+            k.customer_ref AS customerRef,k.toc_account_id AS accountId,
             strftime('%Y-%m-%dT%H:%M:%SZ',COALESCE(MIN(p.operator_expiry,p.owner_expiry),
                 p.operator_expiry,p.owner_expiry),'unixepoch') AS effectiveExpiresAt,
             (COALESCE(p.operator_networks,'')!='' OR COALESCE(p.owner_networks,'')!='') AS hasIpLimits
@@ -2289,11 +2416,12 @@ class Database:
             """, (account_id,)).fetchone()
             return dict(row)
 
-    def create_api_key(self, key_id: str, name: str, prefix: str, key_hash: str, project_name: str) -> None:
+    def create_api_key(self, key_id: str, name: str, prefix: str, key_hash: str, project_name: str,
+                       customer_ref: str | None = None) -> None:
         with self.connect() as connection:
             connection.execute(
-                "INSERT INTO api_keys (id, name, key_prefix, key_hash, project_name) VALUES (?, ?, ?, ?, ?)",
-                (key_id, name, prefix, key_hash, project_name),
+                "INSERT INTO api_keys (id, name, key_prefix, key_hash, project_name,customer_ref) VALUES (?,?,?,?,?,?)",
+                (key_id, name, prefix, key_hash, project_name,customer_ref),
             )
 
     def disable_api_key(self, key_id: str) -> bool:
@@ -2324,6 +2452,32 @@ class Database:
             )
         return "enabled"
 
+    @staticmethod
+    def _retired_marker(key_hash: str) -> bytes:
+        return hashlib.sha256(b"star-proxy:key-risk:retired:v1\0" + key_hash.encode()).digest()
+
+    def remember_retirement(self, connection: sqlite3.Connection, key_id: str) -> None:
+        """Called inside a validated rotation or deletion transaction, before overwriting the verifier."""
+        row = connection.execute("""
+            SELECT key_hash,id,project_name,key_prefix,generation,customer_ref,toc_account_id
+            FROM api_keys WHERE id=?
+        """, (key_id,)).fetchone()
+        connection.execute("""
+            INSERT INTO key_risk_retired(
+                marker,api_key_id,project_name,key_prefix,generation,customer_ref,toc_account_id,expires_at)
+            VALUES (?,?,?,?,?,?,?,datetime('now',?))
+        """, (self._retired_marker(row["key_hash"]), row["id"], row["project_name"], row["key_prefix"],
+              row["generation"], row["customer_ref"], row["toc_account_id"], f"+{self.REQUEST_LOG_RETENTION_DAYS} days"))
+
+    def retired_identity_for_log(self, key_hash: str) -> dict[str, Any] | None:
+        """Lookup for audit metadata only, after returning an invalid-credential response."""
+        with self.connect() as connection:
+            row = connection.execute("""
+                SELECT api_key_id AS id,project_name AS projectName,key_prefix,generation,customer_ref,toc_account_id
+                FROM key_risk_retired WHERE marker=? AND expires_at>CURRENT_TIMESTAMP
+            """, (self._retired_marker(key_hash),)).fetchone()
+        return self._dict(row)
+
     def delete_api_key(self, key_id: str) -> str | None:
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -2335,6 +2489,7 @@ class Database:
                 return None
             if row["status"] != "disabled":
                 return "active"
+            self.remember_retirement(connection, key_id)
             has_inference_history = connection.execute(
                 "SELECT EXISTS(SELECT 1 FROM inference_tasks WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM inference_usage WHERE api_key_id=?) OR "
@@ -2382,7 +2537,8 @@ class Database:
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT k.id,k.project_name AS projectName, policy.operator_networks,policy.operator_expiry,"
+                "SELECT k.id,k.project_name AS projectName,k.key_prefix,k.generation,k.customer_ref,k.toc_account_id,"
+                "policy.operator_networks,policy.operator_expiry,"
                 "policy.owner_networks,policy.owner_expiry FROM api_keys k "
                 "LEFT JOIN api_key_access policy ON policy.key_id=k.id "
                 "LEFT JOIN toc_accounts a ON a.id=k.toc_account_id "
@@ -2397,7 +2553,7 @@ class Database:
     def find_api_key_any_status(self, key_hash: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT id, project_name AS projectName, status FROM api_keys "
+                "SELECT id, project_name AS projectName, status,key_prefix,generation,customer_ref,toc_account_id FROM api_keys "
                 "WHERE key_hash = ? LIMIT 1",
                 (key_hash,),
             ).fetchone()
@@ -2438,14 +2594,33 @@ class Database:
         source_ip: str | None,
         user_agent: str | None,
         is_model_call: bool,
-    ) -> None:
+        identity: dict[str, Any] | None = None,
+        single_turn: bool | None = None,
+    ) -> bool:
+        subject = None
+        if identity:
+            if identity["toc_account_id"]:
+                subject = f"account:{identity['toc_account_id']}"
+            elif identity["customer_ref"]:
+                subject = f"customer:{identity['customer_ref']}"
+            else:
+                subject = f"key:{api_key_id}"
         with self.connect() as connection:
+            if model_alias and not connection.execute(
+                "SELECT 1 FROM model_catalog WHERE alias=?", (model_alias,)
+            ).fetchone():
+                model_alias = None
+            if model_alias and is_model_call:
+                params = json.loads(request_params_json)
+                params["body"] = {"model": model_alias}
+                request_params_json = json.dumps(params, separators=(",", ":"))
             cursor = connection.execute(
                 "INSERT OR IGNORE INTO request_logs "
                 "(api_key_id,project_name,action,status_code,duration_ms,log_type,request_id,"
                 "method,path,route_template,model_alias,request_params_json,response_summary_json,"
-                "success,error_code,error_message,response_bytes,source_ip,user_agent,is_model_call) "
-                "VALUES (?,?,?,?,?,'http',?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "success,error_code,error_message,response_bytes,source_ip,user_agent,is_model_call,"
+                "key_generation,key_prefix,subject,single_turn) "
+                "VALUES (?,?,?,?,?,'http',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     api_key_id,
                     project_name,
@@ -2466,6 +2641,10 @@ class Database:
                     (source_ip or "")[:128] or None,
                     (user_agent or "")[:512] or None,
                     int(is_model_call),
+                    identity["generation"] if identity else None,
+                    identity["key_prefix"] if identity else None,
+                    subject,
+                    single_turn,
                 ),
             )
             if cursor.rowcount:
@@ -2481,6 +2660,7 @@ class Database:
                     (f"-{self.REQUEST_LOG_RETENTION_DAYS} days",),
                 )
                 self._request_logs_pruned_on = str(prune_day)
+        return bool(cursor.rowcount)
 
     def create_asset_record(
         self,
@@ -2600,6 +2780,34 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    # Legacy records may contain full request/response bodies, dynamic paths,
+    # user agents and upstream error strings. Suppress those columns in SQL
+    # for both the list and export while the original retention window runs out.
+    _CALL_LOG_COLUMNS = """
+        SELECT r.id,r.request_id AS requestId,r.api_key_id AS apiKeyId,
+            COALESCE(k.name,'已删除 Key') AS apiKeyName,
+            COALESCE(r.key_prefix,'') AS apiKeyPrefix,r.project_name AS projectName,
+            r.subject,r.key_generation AS keyGeneration,r.method,
+            u.input_tokens AS inputTokens,u.output_tokens AS outputTokens,
+            CASE WHEN r.key_generation IS NULL THEN '[legacy]' ELSE r.path END AS path,
+            CASE WHEN r.key_generation IS NULL THEN '[legacy]' ELSE r.route_template END AS routeTemplate,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.action END AS action,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.model_alias END AS modelAlias,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.request_params_json ELSE '{}' END AS requestParamsJson,
+            r.status_code AS statusCode,r.success,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.response_summary_json ELSE '{}' END AS responseSummaryJson,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.error_code END AS errorCode,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.error_message END AS errorMessage,
+            r.duration_ms AS durationMs,r.response_bytes AS responseBytes,r.source_ip AS sourceIp,
+            CASE WHEN r.key_generation IS NOT NULL THEN r.user_agent END AS userAgent,
+            r.is_model_call AS isModelCall,r.created_at AS createdAt
+        FROM request_logs r LEFT JOIN api_keys k ON k.id=r.api_key_id
+        LEFT JOIN inference_usage u ON u.request_id=r.request_id AND u.api_key_id=r.api_key_id
+            AND u.project_name=r.project_name AND u.status='succeeded' AND r.success=1
+            AND r.route_template IN ('/v1/chat/completions','/v1/responses')
+            AND r.key_generation IS NOT NULL
+    """
+
     def list_api_call_logs(
         self,
         *,
@@ -2621,10 +2829,15 @@ class Database:
         if api_key_id:
             clauses.append("r.api_key_id=?")
             parameters.append(api_key_id)
-        if search:
-            clauses.append("(r.path LIKE ? OR r.route_template LIKE ? OR r.action LIKE ?)")
+        if search and re.fullmatch(r"req_[0-9a-f]{32}", search):
+            # Alert drill-downs use the unique server request ID index. Avoid
+            # scanning every log for a high-volume key to match a substring.
+            clauses.append("r.request_id=?")
+            parameters.append(search)
+        elif search:
+            clauses.append("(r.route_template LIKE ? OR r.action LIKE ? OR r.request_id=? OR r.source_ip=?)")
             pattern = f"%{search}%"
-            parameters.extend((pattern, pattern, pattern))
+            parameters.extend((pattern, pattern, search, search))
         if model_alias:
             clauses.append("r.model_alias LIKE ?")
             parameters.append(f"%{model_alias}%")
@@ -2645,18 +2858,7 @@ class Database:
                 ).fetchone()[0]
             )
             rows = connection.execute(
-                "SELECT r.id,r.request_id AS requestId,r.api_key_id AS apiKeyId,"
-                "COALESCE(k.name,'已删除 Key') AS apiKeyName,"
-                "COALESCE(k.key_prefix,'') AS apiKeyPrefix,r.project_name AS projectName,"
-                "r.method,r.path,r.route_template AS routeTemplate,r.action,"
-                "r.model_alias AS modelAlias,r.request_params_json AS requestParamsJson,"
-                "r.status_code AS statusCode,r.success,"
-                "r.response_summary_json AS responseSummaryJson,r.error_code AS errorCode,"
-                "r.error_message AS errorMessage,r.duration_ms AS durationMs,"
-                "r.response_bytes AS responseBytes,r.source_ip AS sourceIp,"
-                "r.user_agent AS userAgent,r.is_model_call AS isModelCall,"
-                "r.created_at AS createdAt FROM request_logs r "
-                "LEFT JOIN api_keys k ON k.id=r.api_key_id "
+                self._CALL_LOG_COLUMNS +
                 f"WHERE {where} ORDER BY r.id DESC LIMIT ? OFFSET ?",
                 (*parameters, limit, offset),
             ).fetchall()
@@ -2684,6 +2886,14 @@ class Database:
                 "FROM api_keys WHERE id=? LIMIT 1",
                 (api_key_id,),
             ).fetchone()
+            if row is None:
+                # A previously unused key can be physically removed before its
+                # first denied request. Keep that incident's export available.
+                row = connection.execute("""
+                    SELECT api_key_id AS id,'已删除 Key' AS name,key_prefix AS keyPrefix,project_name AS projectName
+                    FROM request_logs WHERE api_key_id=? AND log_type='http' AND key_generation IS NOT NULL
+                    AND created_at>=datetime('now','-30 days') ORDER BY id DESC LIMIT 1
+                """, (api_key_id,)).fetchone()
         return self._dict(row)
 
     def iter_api_call_logs_export(
@@ -2703,18 +2913,7 @@ class Database:
         while last_id < max_id:
             with self.connect() as connection:
                 rows = connection.execute(
-                    "SELECT r.id,r.request_id AS requestId,r.api_key_id AS apiKeyId,"
-                    "COALESCE(k.name,'已删除 Key') AS apiKeyName,"
-                    "COALESCE(k.key_prefix,'') AS apiKeyPrefix,r.project_name AS projectName,"
-                    "r.method,r.path,r.route_template AS routeTemplate,r.action,"
-                    "r.model_alias AS modelAlias,r.request_params_json AS requestParamsJson,"
-                    "r.status_code AS statusCode,r.success,"
-                    "r.response_summary_json AS responseSummaryJson,r.error_code AS errorCode,"
-                    "r.error_message AS errorMessage,r.duration_ms AS durationMs,"
-                    "r.response_bytes AS responseBytes,r.source_ip AS sourceIp,"
-                    "r.user_agent AS userAgent,r.is_model_call AS isModelCall,"
-                    "r.created_at AS createdAt FROM request_logs r "
-                    "LEFT JOIN api_keys k ON k.id=r.api_key_id "
+                    self._CALL_LOG_COLUMNS +
                     "WHERE r.log_type='http' AND r.api_key_id=? AND r.id>? AND r.id<=? "
                     "AND r.created_at>=datetime('now','-30 days') ORDER BY r.id LIMIT ?",
                     (api_key_id, last_id, max_id, batch_size),
@@ -2754,10 +2953,15 @@ class Database:
             # sorts every matching row (including large payload pages) before
             # LIMIT, which can stall the whole console on a large log database.
             recent = connection.execute("""
-                SELECT r.action,r.method,r.path,r.route_template AS routeTemplate,
+                SELECT CASE WHEN r.key_generation IS NOT NULL
+                        OR (length(r.action)<=128 AND r.action NOT GLOB '*[^a-zA-Z0-9_]*'
+                            AND instr(lower(r.action),'vap_live_')=0)
+                    THEN r.action ELSE 'legacy' END AS action,
+                    r.method,CASE WHEN r.key_generation IS NOT NULL THEN r.path END AS path,
+                    CASE WHEN r.key_generation IS NOT NULL THEN r.route_template END AS routeTemplate,
                     r.project_name AS projectName,r.api_key_id AS apiKeyId,
                     COALESCE(k.name,'已删除 Key') AS apiKeyName,
-                    COALESCE(k.key_prefix,'') AS apiKeyPrefix,
+                    COALESCE(r.key_prefix,'') AS apiKeyPrefix,
                     r.status_code AS statusCode,r.duration_ms AS durationMs,
                     r.created_at AS createdAt
                 FROM request_logs r NOT INDEXED LEFT JOIN api_keys k ON k.id=r.api_key_id

@@ -17,6 +17,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
     label: "工作台",
     items: [
       { id: "overview", label: "概览", title: "概览", description: "查看当前项目、请求与模型用量。" },
+      { id: "key-risks", label: "风险告警", title: "风险告警", description: "排查密钥共用、访问被拒和批量生成的异常信号。" },
     ],
   },
   {

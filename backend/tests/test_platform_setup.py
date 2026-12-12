@@ -1,4 +1,5 @@
 import json
+import secrets
 import sqlite3
 from contextlib import closing
 
@@ -37,6 +38,39 @@ def test_preflight_is_read_only_and_prepares_an_offline_snapshot(tmp_path, capsy
     assert main(options) == 0
     assert main([*options, "--require-workspace"]) == 1
     assert db.resolve_project_name("keep_me") == "keep_me"
+
+
+def test_preflight_reports_coverage_without_opening_incidents_or_exposing_configuration(tmp_path):
+    secret = secrets.token_urlsafe(36)
+    endpoint = "https://alert.example.test/receiver"
+    settings = build_settings(tmp_path / "audit.db", key_risk_webhook_url=endpoint,
+                              key_risk_webhook_secret=secret, key_risk_scan_seconds=180)
+    db = Database(settings.database_path)
+    db.initialize()
+    db.create_project("acct", "Test", "")
+    db.create_api_key("k1", "Test", "masked", "synthetic-hash", "acct")
+    db.create_api_key("k2", "Test", "masked", "assigned", "acct", "C-1234")
+    report = prepare(settings, False)
+    assert report["keyRisk"] == {
+        "scanSeconds": 180, "webhookConfigured": True, "unassignedEnterpriseKeys": 1, "openIncidents": 0,
+    }
+    assert secret not in str(report) and endpoint not in str(report)
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM key_risk_checks").fetchone()[0] == 0
+        c.execute("DROP TRIGGER api_key_generation")
+    with pytest.raises(ValueError, match="版本变更"):
+        prepare(settings, False)
+    assert prepare(settings, True)["keyRisk"] == report["keyRisk"]
+    with db.connect() as c:
+        c.execute("DELETE FROM key_risk_state")
+    with pytest.raises(ValueError, match="处理进度"):
+        prepare(settings, False)
+    db.initialize()
+    with db.connect() as c:
+        c.execute("ALTER TABLE key_risk_incidents DROP COLUMN closed_reason")
+    with pytest.raises(ValueError, match="数据结构"):
+        prepare(settings, False)
+    assert prepare(settings, True)["keyRisk"] == report["keyRisk"]
 
 
 def test_preflight_rejects_unrelated_files_and_mismatched_keys(tmp_path):

@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="6a1f7bac564ed8d726d1e1f1e8249a51ec4f70af2f9a70ecc749d3f51c76feda"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="8ee0035a48d58f8a35a38f9e12cd63a24bc079d78fef2ee8f1ccd2ae8b438be0"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #155eef;
   --line: #dedede;
@@ -484,6 +484,8 @@ tbody tr:last-child td { border: none; }
 <h2 id="start--快速开始">快速开始</h2>
 <h3 id="start--准备业务-key">准备业务 Key</h3>
 <p>以下 curl 示例使用 Bash，在你自己的服务器执行。不要将 Key 放进浏览器、公开仓库或 URL。</p>
+<p>每个应用使用独立的业务 Key。请在获授权的范围内调用，不得擅自转售、转交密钥或将输出用于未经授权的模型蒸馏。开始大规模评测或批处理前，请与服务方核对用途、出口网段和配额。如果密钥可能泄露，立即停用并提供请求 ID 和时间协助排查，切勿发送完整密钥。</p>
+<p>为定位异常使用，平台按 Key 记录请求 ID、接口、时间、来源 IP、客户端类型、模型和结果状态等调用元数据，调用明细滚动保留 30 天。新调用日志不保存提示词或模型回复正文。异常事件、账单、任务与安全审计另行管理。</p>
 <div class="code-block"><div class="code-head"><span>bash</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>export BASE_URL=&quot;https://api.richbest.cn&quot;
 export API_KEY=&quot;替换为管理员签发的业务Key&quot;
 

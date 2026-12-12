@@ -102,6 +102,16 @@ python3 deploy/volcengine/station.py status
 - Key 白名单和到期时间分别由运营方与个人持有人维护。两个来源范围同时生效，以更早的到期时间为准。轮换保留用量、权限、配额和历史，旧密钥立即失效。管理员写入要求当前密码。详细接口见 [部署与安全说明](../../backend/DEPLOYMENT.md)。
 - SEO 是搜索引擎优化，让搜索引擎理解公开页面，帮助用户通过搜索找到站点。`/workspace/`、`/workspace/models/`、`/workspace/docs/` 预渲染 HTML，并输出标题、摘要、规范链接、结构化数据、`/robots.txt` 和 `/sitemap.xml`。控制台、登录和个人工作台使用 `noindex`。访问权限由服务端校验。收录和排名由搜索引擎决定，详见 [Google 搜索中心](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)。
 
+### 下游业务 Key 风险排查
+
+在 `station.py check` 的 `keyRisk` 一栏核对巡检间隔、是否配置站外通知、待核查事件数，以及尚未登记客户编号的活跃企业 Key 数量 `unassignedEnterpriseKeys`。预检只读取数据库。缺少检测表、版本触发器或处理进度会阻止预检通过。未登记编号不会阻断原有调用，请按签发记录补齐客户对应关系。
+
+单实例 API 启动时自动恢复检测并定期巡检，无需浏览器、系统定时器或外部队列。普通管理员在 **风险告警** 查看待核查事件和巡检记录。上线前为每位企业客户的不同应用分别发 Key，并登记统一客户编号。在隔离环境运行 `python tools/verify_platform_local.py --nginx <nginx路径>`，检查可信来源、白名单被拒、请求定位和轮换后拒绝旧告警停用新密钥。
+
+默认站外通知关闭。需要通知时，将 `KEY_RISK_WEBHOOK_URL` 和 `KEY_RISK_WEBHOOK_SECRET` 一起放到受保护的 `shared/backend.env` 或部署平台 Secret。接收端由运营方控制，地址仅使用 HTTPS 443，地址中不得包含密钥。签名密钥单独随机生成。接收端按事件编号去重，须先完成模拟验收。磁盘告警邮箱用途不变。变量、验签、阈值和恢复步骤见[排查手册](../../backend/DEPLOYMENT.md#业务-key-风险排查)。
+
+网关的常规访问日志只写服务分类、方法、状态、耗时和网关请求编号等字段，不复制动态请求路径。Uvicorn 镜像禁用原始访问日志。支付回调保持独立的固定路径日志，转发契约不变。切勿把鉴权数据写入路径或查询串，错误日志、导出和旧备份仍按敏感数据管理。
+
 ## 已有服务器升级与回滚
 
 1. 不运行 `init`。确认原 Compose 项目名、环境变量、域名、端口、网段和数据位置。工具沿用项目名 `avatar-proxy`。确认备份可恢复，保留上一版发布目录、镜像标识、数据库和原配置中的所有加密密钥。首次升级若沿用已有 `admin_totp.key` 或 `provider_credentials.key`，保留文件及权限，切勿重新生成。

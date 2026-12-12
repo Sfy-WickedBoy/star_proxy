@@ -28,6 +28,9 @@ const auditLabels: Record<string, string> = {
   "apikey.enable": "启用 API Key", "apikey.disable": "禁用 API Key",
   "apikey.delete": "注销 API Key", "apikey.bind_project": "调整所属项目",
   "apikey.access": "修改 IP 或到期限制",
+  "apikey.logs_export": "导出 Key 调用日志", "key_risk.scan": "手动排查密钥风险",
+  "key_risk.suspend": "根据告警停用 Key", "key_risk.resolve": "完成告警复核",
+  "key_risk.dismiss": "标记告警误报", "key_risk.retry": "重发风险通知",
 };
 
 type SecurityAlert = {

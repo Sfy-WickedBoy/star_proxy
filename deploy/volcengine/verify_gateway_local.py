@@ -184,6 +184,8 @@ def verify(nginx, origin):
             if path == "/":
                 check("noindex" in headers["X-Robots-Tag"], "console indexing")
         request("/health", compat=True)
+        request("/v1/loopback-path-only?api_key=loopback-query-only",
+                headers={"Authorization": "Bearer loopback-header-only"})
         request("/video/", status=404, compat=True)
         public = ["/workspace/", "/workspace/docs/", "/workspace/models/"]
         for path in public:
@@ -218,7 +220,10 @@ def verify(nginx, origin):
         check(all(received[k] == v for k, v in sent.items()), "callback headers")
         check(received["Host"] == "payments.example.test" and received["X-Forwarded-Proto"] == "https", "callback upstream")
         logs = (directory / "logs" / "access.log").read_bytes()
-        check(all(marker not in logs for marker in [b"loopback-query-only", b"local-test-", b"local-fixture"]), "sensitive logs")
+        check(b"service=relay" in logs and CALLBACK.encode() in logs, "separate access logs")
+        check(all(marker not in logs for marker in [
+            b"loopback-path-only", b"loopback-header-only", b"loopback-query-only", b"local-test-", b"local-fixture"
+        ]), "sensitive logs")
     print("本机 HTTPS 网关、公开与私有页面、站点地图、API、模拟支付回调均已通过")
 
 

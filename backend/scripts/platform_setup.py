@@ -20,7 +20,9 @@ from app.toc_readiness import evaluate_toc_readiness
 
 CORE = {"projects", "api_keys", "admin_users", "admin_audit_logs"}
 REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc_sessions",
-                   "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events"}
+                   "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events",
+                   "request_logs", "inference_usage", "key_risk_state", "key_risk_checks", "key_risk_minutes",
+                   "key_risk_networks", "key_risk_incidents", "key_risk_retired"}
 
 
 class ReadOnlyDatabase(Database):
@@ -37,6 +39,31 @@ def check(db: sqlite3.Connection, required: set[str]) -> None:
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not required <= tables:
         raise ValueError("数据库缺少预期表，请检查文件路径与版本")
+
+
+def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
+    """Offline readiness only. Do not advance the monitor or send notifications."""
+    columns = {
+        "api_keys": {"generation", "customer_ref", "toc_account_id"},
+        "request_logs": {"key_generation", "key_prefix", "subject", "single_turn"},
+        "key_risk_incidents": {"closed_reason", "closed_through", "delivery", "next_attempt"},
+    }
+    for table, expected in columns.items():
+        if not expected <= {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:
+            raise ValueError("密钥风险排查数据结构未就绪，请核对迁移版本")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='api_key_generation' "
+                      "AND tbl_name='api_keys'").fetchone():
+        raise ValueError("缺少 Key 版本变更触发器，请检查迁移")
+    if not db.execute("SELECT 1 FROM key_risk_state WHERE id=1 AND cursor>=0").fetchone():
+        raise ValueError("缺少有效的密钥风险处理进度，请检查数据库")
+    return {
+        "scanSeconds": settings.key_risk_scan_seconds,
+        "webhookConfigured": bool(settings.key_risk_webhook_url),
+        "unassignedEnterpriseKeys": db.execute(
+            "SELECT COUNT(*) FROM api_keys WHERE status='active' AND toc_account_id IS NULL AND customer_ref IS NULL"
+        ).fetchone()[0],
+        "openIncidents": db.execute("SELECT COUNT(*) FROM key_risk_incidents WHERE status='open'").fetchone()[0],
+    }
 
 
 def snapshot(source: sqlite3.Connection, directory: Path) -> Path:
@@ -82,6 +109,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         raise ValueError("找不到数据库，首次初始化请使用 --prepare")
     with reader.connect() as db:
         check(db, REQUIRED)
+        key_risk = check_key_risk(db, settings)
         if production:
             verify_deployment_keys(settings, db)
         if not sms_key_matches(db, settings):
@@ -97,7 +125,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         ).fetchone()[0]
     readiness = evaluate_toc_readiness(settings, reader)
     return {
-        "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts,
+        "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts, "keyRisk": key_risk,
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "smsConfigured": settings.toc_sms_configured, "emailConfigured": settings.toc_email_delivery_configured,

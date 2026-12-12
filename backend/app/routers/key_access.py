@@ -11,6 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, fie
 from ..admin_auth import AdminPrincipal
 from ..errors import ApiError
 from ..network_policy import normalize_networks
+from ..schemas import CustomerRef
 from ..security import BusinessAdminDependency, generate_api_key, hash_api_key
 
 router = APIRouter(tags=["API Key 访问管理"])
@@ -33,6 +34,7 @@ class Access(Version):
 
 class OperatorAccess(Access):
     currentPassword: SecretStr = Field(min_length=1, max_length=256)
+    customerRef: CustomerRef | None = None
 
 
 class OperatorRotation(Version):
@@ -41,7 +43,7 @@ class OperatorRotation(Version):
 
 def _read(connection: sqlite3.Connection, key_id: str, owner: str | None) -> sqlite3.Row:
     row = connection.execute(
-        "SELECT k.id,k.key_prefix,k.status,k.toc_account_id,p.operator_networks,p.operator_expiry,"
+        "SELECT k.id,k.key_prefix,k.status,k.toc_account_id,k.customer_ref,p.operator_networks,p.operator_expiry,"
         "p.owner_networks,p.owner_expiry,COALESCE(p.revision,0) AS revision "
         "FROM api_keys k LEFT JOIN api_key_access p ON p.key_id=k.id "
         "WHERE k.id=? AND k.status!='deleted' AND (? IS NULL OR k.toc_account_id=?)",
@@ -68,6 +70,7 @@ def _view(row: sqlite3.Row, scope: str) -> dict:
         "otherRestrictions": bool(row[f"{other}_networks"] or row[f"{other}_expiry"]),
         "canRotate": row["status"] == "active" and (scope == "owner" or row["toc_account_id"] is None),
         "keyPrefix": row["key_prefix"],
+        **({"customerRef": row["customer_ref"]} if scope == "operator" else {}),
         "revision": row["revision"],
     }
 
@@ -97,6 +100,10 @@ def _access(request: Request, key_id: str, admin: AdminPrincipal | None = None,
             raise ApiError("此 Key 已更改，请重新打开设置", 409, "api_key_revision_conflict")
         connection.execute("INSERT OR IGNORE INTO api_key_access(key_id) VALUES (?)", (key_id,))
         if isinstance(change, Access):
+            if isinstance(change, OperatorAccess) and change.customerRef:
+                if row["toc_account_id"] or (row["customer_ref"] and row["customer_ref"] != change.customerRef):
+                    raise ApiError("仅可为未登记客户的企业 Key 添加客户编号", 409, "customer_ref_fixed")
+                connection.execute("UPDATE api_keys SET customer_ref=? WHERE id=?", (change.customerRef, key_id))
             expiry = int(change.expiresAt.timestamp()) if change.expiresAt is not None else None
             if expiry is not None and expiry <= int(time.time()) and expiry != row[f"{scope}_expiry"]:
                 raise ApiError("到期时间必须晚于现在", 422, "invalid_key_expiry")
@@ -109,6 +116,7 @@ def _access(request: Request, key_id: str, admin: AdminPrincipal | None = None,
             if not _view(row, scope)["canRotate"]:
                 raise ApiError("仅允许持有人轮换启用中的 API Key", 409, "api_key_rotation_forbidden")
             secret = generate_api_key()
+            db.remember_retirement(connection, key_id)
             connection.execute(
                 "UPDATE api_keys SET key_hash=?,key_prefix=? WHERE id=?",
                 (hash_api_key(secret), secret[:16] + "…", key_id),

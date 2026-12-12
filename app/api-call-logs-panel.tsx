@@ -2,6 +2,7 @@
 
 import {
   Braces,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -16,7 +17,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
 
-export type LogScope = { projectName: string; apiKeyId: string };
+export type LogScope = {
+  projectName: string;
+  apiKeyId: string;
+  incident?: { id: number; keyName: string; prefix: string; requestId?: string };
+};
 type Project = { name: string; displayName: string };
 type ApiKey = { id: string; name: string; keyPrefix: string; projectName: string };
 
@@ -26,6 +31,10 @@ type CallLog = {
   apiKeyId: string;
   apiKeyName: string;
   apiKeyPrefix: string;
+  keyGeneration?: number;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  subject?: string;
   projectName: string;
   method: string;
   path: string;
@@ -89,18 +98,21 @@ export default function ApiCallLogsPanel({
   apiKeys,
   adminApi,
   initialScope,
+  onReturn,
 }: {
   initialScope?: LogScope;
+  onReturn?: () => void;
   projects: Project[];
   apiKeys: ApiKey[];
   adminApi: AdminApi;
 }) {
   const [project, setProjectName] = useState(initialScope?.projectName ?? "");
   const [keyId, setApiKeyId] = useState(initialScope?.apiKeyId ?? "");
-  const projectName = projects.some((item) => item.name === project) ? project : "";
+  const incident = initialScope?.incident;
+  const projectName = projects.some((item) => item.name === project) || (incident && project === initialScope?.projectName) ? project : "";
   const pending = useRef<AbortController | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
-  const [filters, setFilters] = useState(defaultFilters);
+  const [showFilters, setShowFilters] = useState(Boolean(incident?.requestId));
+  const [filters, setFilters] = useState({ ...defaultFilters, search: incident?.requestId ?? "" });
   const filtered = Boolean(filters.search || filters.model || filters.success || filters.hours);
   const [items, setItems] = useState<CallLog[]>([]);
   const [total, setTotal] = useState(0);
@@ -110,16 +122,19 @@ export default function ApiCallLogsPanel({
   const [loading, setLoading] = useState(Boolean(initialScope));
   const [error, setError] = useState("");
 
-  const availableKeys = useMemo(
-    () => apiKeys.filter((key) => Boolean(projectName) && key.projectName === projectName),
-    [apiKeys, projectName],
-  );
+  const availableKeys = useMemo(() => {
+    const keys = apiKeys.filter((key) => Boolean(projectName) && key.projectName === projectName);
+    // An alert can outlive a project binding or a key in the current directory.
+    if (incident && initialScope && projectName === initialScope.projectName && !keys.some((key) => key.id === initialScope.apiKeyId)) {
+      keys.unshift({ id: initialScope.apiKeyId, name: incident.keyName + "（历史）", keyPrefix: incident.prefix, projectName });
+    }
+    return keys;
+  }, [apiKeys, initialScope, incident, projectName]);
   const selectedKey = availableKeys.find((key) => key.id === keyId);
   const apiKeyId = selectedKey?.id ?? "";
 
-  const load = useCallback(async () => {
-    // Keep the visible row and its potentially large payload stable while the
-    // operator is inspecting it. Polling resumes as soon as the row is closed.
+  const load = useCallback(async (passive = false) => {
+    // Freeze the selected record until the operator closes it.
     if (!apiKeyId) {
       expandedRef.current = null;
       setExpanded(null);
@@ -144,7 +159,9 @@ export default function ApiCallLogsPanel({
       if (filters.model.trim()) query.set("model", filters.model.trim());
       if (filters.success) query.set("success", filters.success);
       if (filters.hours) query.set("from", new Date(Date.now() - Number(filters.hours) * 3600000).toISOString());
-      const data = await adminApi(`/api/internal/call-logs?${query.toString()}`, { signal: controller.signal });
+      const data = await adminApi(`/api/internal/call-logs?${query.toString()}`, {
+        signal: controller.signal, headers: passive ? { "X-Console-Poll": "1" } : undefined,
+      });
       // A refresh may already be in flight when the operator opens a row.
       // Ignore that stale response instead of replacing the row under them.
       if (controller.signal.aborted || expandedRef.current !== null) return;
@@ -164,7 +181,7 @@ export default function ApiCallLogsPanel({
   useEffect(() => {
     const delay = filters.search || filters.model ? 280 : 0;
     const timer = window.setTimeout(() => void load(), delay);
-    const interval = apiKeyId ? window.setInterval(() => void load(), 5000) : undefined;
+    const interval = apiKeyId ? window.setInterval(() => { if (!document.hidden) void load(true); }, 5000) : undefined;
     return () => {
       pending.current?.abort();
       pending.current = null;
@@ -197,8 +214,9 @@ export default function ApiCallLogsPanel({
     <main className="content callLogsConsole">
       <div className="pageIntro">
         <div>
+          {incident && onReturn && <button className="consoleDrillLink" type="button" onClick={onReturn}><ArrowLeft size={18} />返回告警 #{incident.id}</button>}
           <h2>业务调用日志</h2>
-          <p>完整记录该 Key 的业务请求参数与返回结果，敏感字段自动脱敏，仅滚动保留近 30 天。</p>
+          <p>保留近 30 天的请求 ID、来源、接口、用量特征和结果状态。新日志不保存提示词和回复正文。</p>
         </div>
         <span className={`callLogLive${apiKeyId ? " active" : ""}`}>
           <i />{expanded !== null ? "详情查看中" : apiKeyId ? "实时更新" : "等待选择 Key"}
@@ -223,6 +241,8 @@ export default function ApiCallLogsPanel({
                 }}
               >
                 <option value="">请选择客户项目</option>
+                {incident && projectName && !projects.some((item) => item.name === projectName) &&
+                  <option value={projectName}>{projectName}（历史）</option>}
                 {projects.map((project) => (
                   <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>
                 ))}
@@ -254,7 +274,7 @@ export default function ApiCallLogsPanel({
           </button>}
           {apiKeyId && <div id="log-filters" className={`callLogFilters callLogSearch${showFilters ? " open" : ""}`} role="group" aria-label="筛选调用日志">
             <label>接口路径
-              <input type="search" maxLength={128} placeholder="按路径或操作搜索" value={filters.search}
+              <input type="search" maxLength={128} placeholder="路径、请求 ID 或 IP" value={filters.search}
                 onChange={(event) => updateFilters({ search: event.target.value })} />
             </label>
             <label>模型 ID
@@ -338,14 +358,20 @@ export default function ApiCallLogsPanel({
                     <span><b>来源 IP</b>{item.sourceIp || "未记录"}</span>
                     <span><b>操作</b>{item.action}</span>
                     <span><b>模型请求</b>{item.isModelCall ? "是" : "否"}</span>
-                    <span><b>User-Agent</b>{item.userAgent || "未记录"}</span>
+                    <span><b>客户端类型</b>{item.userAgent || "未记录"}</span>
+                    <span><b>调用归属</b>{item.subject?.replace(/^(customer|key|account):/, "") || "历史记录"}</span>
+                    <span><b>Key 版本</b>{item.keyGeneration ?? "未记录"}</span>
+                    {item.isModelCall && ["/v1/chat/completions", "/v1/responses"].includes(item.routeTemplate) && <>
+                      <span><b>输入 Token</b>{item.inputTokens?.toLocaleString() ?? "未知"}</span>
+                      <span><b>输出 Token</b>{item.outputTokens?.toLocaleString() ?? "未知"}</span>
+                    </>}
                   </div>
                   {!item.success && (item.errorCode || item.errorMessage) && (
                     <div className="callLogError"><b>{item.errorCode || `HTTP ${item.statusCode}`}</b><span>{item.errorMessage}</span></div>
                   )}
                   <div className="callLogPayloads">
-                    <article><header>完整请求参数（已脱敏）</header><pre>{pretty(item.requestParams)}</pre></article>
-                    <article><header>完整返回结果（已脱敏）</header><pre>{pretty(item.responseSummary)}</pre></article>
+                    <article><header>请求元数据</header><pre>{pretty(item.requestParams)}</pre></article>
+                    <article><header>响应元数据</header><pre>{pretty(item.responseSummary)}</pre></article>
                   </div>
                 </div>
               )}

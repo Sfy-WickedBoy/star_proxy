@@ -25,6 +25,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, u
 
 import AdminPanel from "./admin-panel";
 import KeyAccessDialog from "./key-access-dialog";
+import KeyRiskCenter from "./key-risk-center";
 import { isAdminSection, operatorNavGroups, superAdminNavGroups, type AdminSection } from "./admin-sections";
 import { AdminApiError, isPasswordChangeRequired, isSessionError, refreshAdminCsrf, requestAdminApi, type AdminApi, type AdminUser } from "./admin-api";
 import ApiCallLogsPanel, { type LogScope } from "./api-call-logs-panel";
@@ -50,6 +51,8 @@ type Project = {
 
 type ApiKey = {
   isPersonal?: boolean;
+  customerRef?: string | null;
+  accountId?: string | null;
   hasIpLimits?: boolean;
   effectiveExpiresAt?: string | null;
   id: string;
@@ -117,7 +120,7 @@ type QuotaUsage = {
   cleanupObjects: CleanupObject[];
 };
 
-type Tab = "overview" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
+type Tab = "overview" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
 type AuthStatus = "checking" | "anonymous" | "password_change_required" | "totp_required" | "totp_setup_required" | "recovery_codes" | "authenticated";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -171,7 +174,7 @@ export default function ConsolePage() {
   const [copyNotice, setCopyNotice] = useState("");
   const [accessKey, setAccessKey] = useState<ApiKey | null>(null);
   const [projectForm, setProjectForm] = useState({ name: "", displayName: "", description: "" });
-  const [keyForm, setKeyForm] = useState({ name: "", projectName: "" });
+  const [keyForm, setKeyForm] = useState({ name: "", projectName: "", customerRef: "" });
   const [showProjectForm, setShowProjectForm] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectCreateError, setProjectCreateError] = useState("");
@@ -209,7 +212,7 @@ export default function ConsolePage() {
     setShowKeyForm(false);
     setCreatingKey(false);
     setKeyCreateError("");
-    setKeyForm({ name: "", projectName: "" });
+    setKeyForm({ name: "", projectName: "", customerRef: "" });
     setShowPasswordForm(false);
     setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setMfaInput("");
@@ -452,11 +455,12 @@ export default function ConsolePage() {
     setKeyCreateError("");
     setCreatingKey(true);
     try {
-      const data = await adminApi("/api/internal/apikey/create", { method: "POST", body: JSON.stringify(keyForm) });
+      const data = await adminApi("/api/internal/apikey/create", { method: "POST",
+        body: JSON.stringify({ ...keyForm, customerRef: keyForm.customerRef || undefined }) });
       if (session !== sessionVersion.current) return;
       setCopyNotice("");
       setSecret(data.secret as string);
-      setKeyForm({ name: "", projectName: "" });
+      setKeyForm({ name: "", projectName: "", customerRef: "" });
       setShowKeyForm(false);
       await loadAll();
     } catch (caught) {
@@ -543,17 +547,25 @@ export default function ConsolePage() {
       refreshBusy={loading}
       systemCaption={API_BASE_URL}
       onMenuOpenChange={setMenuOpen}
-      onSelect={(id) => { if (isAdminSection(id) || ["overview", "projects", "keys", "logs", "models", "rate-limits", "prices", "billing", "quotas", "integration"].includes(id)) navigateTab(id as Tab); }}
+      onSelect={(id) => { if (sections.some((section) => section.id === id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
       onRefresh={currentUser?.role !== "super_admin" ? () => void loadAll() : undefined}
       onChangePassword={() => { setAuthMessage(""); setShowPasswordForm(true); }}
       onLogout={() => void logout()}
     >
 
+        {authStatus === "authenticated" && currentUser?.role === "admin" && <KeyRiskCenter
+          active={tab === "key-risks"} adminApi={adminApi} refreshing={loading}
+          onOpen={() => navigateTab("key-risks")} onLogs={showKeyLogs} onChanged={loadAll}
+          onAccess={(id) => {
+            const item = apiKeys.find((key) => key.id === id);
+            if (item) setAccessKey(item);
+            else setError("此 Key 已变更，请刷新后重新核对。");
+          }} />}
         {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={navigateTab} apiKeys={apiKeys} projects={projects} onLogs={showKeyLogs} />}
         {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel projects={projects} onKeys={(projectName) => { setKeyProject(projectName); navigateTab("keys"); }} onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }} onDelete={setProjectToDelete} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} onAccess={setAccessKey} projects={projects} projectFilter={keyProject} onProject={setKeyProject} onLogs={showKeyLogs} onCreate={(projectName) => { setKeyForm((current) => ({ ...current, projectName: businessProjects.find((project) => project.name === (projectName || current.projectName))?.name || businessProjects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
-        {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel initialScope={logScope} projects={projects} apiKeys={apiKeys} adminApi={adminApi} />}
+        {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel initialScope={logScope} projects={projects} apiKeys={apiKeys} adminApi={adminApi} onReturn={() => navigateTab("key-risks")} />}
         {currentUser?.role !== "super_admin" && tab === "models" && (loadedLists.projects ? <ModelRelayPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "rate-limits" && (loadedLists.keys && loadedLists.projects ? <ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目和 API Key…" : "项目或 API Key 列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "prices" && <ModelPriceTable adminApi={adminApi} />}
@@ -638,8 +650,14 @@ export default function ConsolePage() {
         </div>
       </Modal>}
 
-      {showKeyForm && <Modal title="生成业务 API Key" onClose={() => { if (!creatingKey) { setShowKeyForm(false); setKeyCreateError(""); } }}><form onSubmit={createKey} className="stackForm">
+      {showKeyForm && <Modal title="生成业务 API Key" onClose={() => { if (!creatingKey) {
+        setShowKeyForm(false); setKeyCreateError(""); setKeyForm({ name: "", projectName: "", customerRef: "" });
+      } }}><form onSubmit={createKey} className="stackForm">
         <label>Key 名称<input required value={keyForm.name} onChange={(event) => setKeyForm({ ...keyForm, name: event.target.value })} placeholder="customer-production" /></label>
+        <label>客户编号（可选）<input value={keyForm.customerRef} autoComplete="off" maxLength={26} pattern="C-[A-Z0-9]{2,24}"
+          onChange={(event) => setKeyForm({ ...keyForm, customerRef: event.target.value.trim().toUpperCase() })} placeholder="C-1001" />
+          <small>同一客户使用相同编号，便于跨 Key 排查。用 C- 加 2 至 24 位大写字母或数字，登记后固定。请勿填写手机号或密钥。</small>
+        </label>
         <label>绑定项目<select required value={keyForm.projectName} onChange={(event) => setKeyForm({ ...keyForm, projectName: event.target.value })}><option value="">选择项目</option>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label>
         <div className="note">用户只获得这一枚业务 Key，不会接触火山 AK/SK 或方舟 API Key。</div>
         {keyCreateError && <div role="alert" className="formError">{keyCreateError}</div>}
@@ -772,7 +790,7 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
   const expired = (key: ApiKey) => key.status === "active" && Boolean(key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date());
   const filtered = apiKeys.filter((key) =>
     (!project || key.projectName === project) && (!status || (expired(key) ? "expired" : key.status) === status)
-    && [key.name, key.keyPrefix, key.projectName].some((text) => text.toLocaleLowerCase().includes(query)));
+    && [key.name, key.keyPrefix, key.projectName, key.customerRef, key.accountId, key.id].some((text) => text?.toLocaleLowerCase().includes(query)));
   const hasFilters = Boolean(project || status || query);
   const clear = () => { setSearch(""); setStatus(""); onProject(""); };
 
@@ -786,7 +804,7 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
       <ConsoleSectionHeading title="API Key 目录" description={hasFilters ? `匹配 ${filtered.length} / ${apiKeys.length} 个凭证` : `已配置 ${apiKeys.length} 个凭证`} />
       <div className="keyDirectoryFilters" role="group" aria-label="筛选 API Key">
         <label><Search size={18} /><input type="search" aria-label="搜索 API Key" value={search}
-          placeholder="搜索名称、前缀或项目名" autoComplete="off" onChange={(event) => setSearch(event.target.value)} /></label>
+          placeholder="搜索名称、前缀、客户编号或项目" autoComplete="off" onChange={(event) => setSearch(event.target.value)} /></label>
         <select aria-label="按项目筛选 Key" value={project} onChange={(event) => onProject(event.target.value)}>
           <option value="">全部项目</option>
           {projects.map((item) => <option key={item.name} value={item.name}>{item.displayName} / {item.name}</option>)}
@@ -799,6 +817,8 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
       <div className="dataTable keyTable consoleTable"><div className="tableRow tableHead"><span>凭证</span><span>Key 前缀</span><span>绑定项目</span><span>最近使用</span><span>状态</span><span>操作</span></div>
         {filtered.map((key) => <div className="tableRow" key={key.id}>
           <span data-label="凭证"><b>{key.name}</b><small>{formatTime(key.createdAt)}</small>
+            {key.customerRef && <small>客户 {key.customerRef}</small>}
+            {key.accountId && <small>账户 {key.accountId}</small>}
             {projects.some((item) => item.name === key.projectName) &&
               <button type="button" className="consoleDrillLink" aria-label={`查看 ${key.name} 的调用日志`}
                 onClick={() => onLogs({ projectName: key.projectName, apiKeyId: key.id })}>

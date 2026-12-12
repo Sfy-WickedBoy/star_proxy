@@ -159,20 +159,22 @@ def create_api_key(payload: ApiKeyCreate, request: Request, admin: AdminDependen
     secret = generate_api_key()
     key_id = generate_key_id()
     prefix = f"{secret[:16]}…"
-    db.create_api_key(key_id, payload.name.strip(), prefix, hash_api_key(secret), project_name)
+    db.create_api_key(key_id, payload.name.strip(), prefix, hash_api_key(secret), project_name, payload.customer_ref)
     result = {
         "apiKey": {
             "id": key_id,
             "name": payload.name.strip(),
             "keyPrefix": prefix,
             "projectName": project_name,
+            "customerRef": payload.customer_ref,
             "status": "active",
         },
         "secret": secret,
     }
     audit_action(
         request, admin, "apikey.create", "api_key", key_id,
-        after={"name": payload.name.strip(), "projectName": project_name, "status": "active"},
+        after={"name": payload.name.strip(), "projectName": project_name, "status": "active",
+               "customerRef": payload.customer_ref},
     )
     return result
 
@@ -249,23 +251,27 @@ _CALL_LOG_EXPORT_COLUMNS = (
     ("日志 ID", "id"),
     ("时间", "createdAt"),
     ("项目", "projectName"),
+    ("调用归属", "subject"),
+    ("Key ID", "apiKeyId"),
+    ("Key 版本", "keyGeneration"),
     ("业务 Key 名称", "apiKeyName"),
     ("业务 Key 掩码", "apiKeyPrefix"),
     ("请求 ID", "requestId"),
     ("方法", "method"),
     ("接口", "routeTemplate"),
-    ("实际路径", "path"),
     ("操作", "action"),
     ("模型", "modelAlias"),
     ("模型调用", "isModelCall"),
+    ("文本输入 Token", "inputTokens"),
+    ("文本输出 Token", "outputTokens"),
     ("状态码", "statusCode"),
     ("成功", "success"),
     ("耗时（毫秒）", "durationMs"),
     ("返回字节数", "responseBytes"),
     ("来源 IP", "sourceIp"),
-    ("User-Agent", "userAgent"),
-    ("完整请求参数（已脱敏）", "requestParamsJson"),
-    ("完整返回结果（已脱敏）", "responseSummaryJson"),
+    ("客户端类型", "userAgent"),
+    ("请求元数据", "requestParamsJson"),
+    ("响应元数据", "responseSummaryJson"),
     ("错误代码", "errorCode"),
     ("错误信息", "errorMessage"),
 )
@@ -273,7 +279,7 @@ _CALL_LOG_EXPORT_COLUMNS = (
 
 def _csv_safe(value: object) -> str:
     text = "" if value is None else str(value)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
         return f"'{text}"
     return text
 
@@ -297,12 +303,13 @@ def _call_log_csv(db: Database, api_key_id: str) -> Iterator[str]:
 @router.get("/call-logs/export.csv")
 def export_call_logs(
     request: Request,
-    _: AdminDependency,
+    admin: AdminDependency,
     api_key_id: str = Query(alias="apiKeyId", min_length=1, max_length=128),
 ) -> StreamingResponse:
     db = database(request)
     if db.get_api_key_log_identity(api_key_id) is None:
         raise ApiError("API Key 不存在", 404, "api_key_not_found")
+    audit_action(request, admin, "apikey.logs_export", "api_key", api_key_id, after={"days": 30})
     return StreamingResponse(
         _call_log_csv(db, api_key_id),
         media_type="text/csv",

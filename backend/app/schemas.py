@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt, field_validator, model_validator
 
@@ -300,9 +300,13 @@ class ProjectDelete(ApiModel):
     name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
 
 
+CustomerRef = Annotated[str, Field(pattern=r"^C-[A-Z0-9]{2,24}$")]
+
+
 class ApiKeyCreate(ApiModel):
     name: str = Field(min_length=1, max_length=100)
     project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
+    customer_ref: CustomerRef | None = None
 
 
 class ApiKeyDisable(ApiModel):

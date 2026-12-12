@@ -47,6 +47,9 @@ def require_admin_session(
         csrf_cookie,
         csrf_header,
         require_csrf=request.method.upper() not in {"GET", "HEAD", "OPTIONS"},
+        # Passive inbox and call-log refreshes still require a valid session,
+        # but must never keep an unattended administrator signed in.
+        user_activity=not (request.method == "GET" and request.headers.get("X-Console-Poll") == "1"),
     )
 
 
@@ -82,10 +85,12 @@ def _authenticate_key(
     if not row:
         known = database.find_api_key_any_status(hash_api_key(credentials.credentials))
         if known:
+            request.state.api_key_identity = known
             request.state.api_key_id = known["id"]
             request.state.api_project_name = known.get("projectName") or "unbound"
         raise ApiError("API Key 无效或已禁用", 401, "invalid_api_key")
     project_name = (row.get("projectName") or "").strip()
+    request.state.api_key_identity = row
     request.state.api_key_id = row["id"]
     request.state.api_project_name = project_name or "unbound"
     host = request.client.host if request.client else None

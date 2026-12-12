@@ -12,6 +12,7 @@ type KeyPolicy = {
   otherRestrictions: boolean;
   canRotate: boolean;
   keyPrefix: string;
+  customerRef?: string | null;
 };
 
 type DialogProps = {
@@ -38,7 +39,8 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
   const [ips, setIps] = useState("");
   const [expiry, setExpiry] = useState("");
   const [password, setPassword] = useState("");
-  const changed = policy && (ips !== policy.allowedIps.join("\n") || expiry !== localTime(policy.expiresAt));
+  const [customerRef, setCustomerRef] = useState("");
+  const changed = policy && (ips !== policy.allowedIps.join("\n") || expiry !== localTime(policy.expiresAt) || Boolean(customerRef));
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -62,7 +64,7 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
   }, [adminApi, attempt, path]);
 
   function reload() {
-    setPolicy(undefined); setPassword(""); setRotate(false); setProblem("");
+    setPolicy(undefined); setPassword(""); setCustomerRef(""); setRotate(false); setProblem("");
     setAttempt((value) => value + 1);
   }
 
@@ -79,7 +81,8 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
     try {
       const data = await adminApi(path + (rotate ? "/rotate" : "/access"), {
         method: rotate ? "POST" : "PUT",
-        body: JSON.stringify(rotate ? auth : { ...auth, allowedIps, expiresAt: expiry ? new Date(expiry).toISOString() : null }),
+        body: JSON.stringify(rotate ? auth : { ...auth, customerRef: customerRef || undefined,
+          allowedIps, expiresAt: expiry ? new Date(expiry).toISOString() : null }),
       });
       if (ref.current?.isConnected) onSaved(rotate ? data.secret as string : undefined);
     } catch (error) {
@@ -98,6 +101,12 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
       {!policy && !problem && <p role="status">正在读取访问设置…</p>}
       {policy && (rotate ? <p role="alert">旧密钥将立即失效，正在使用它的应用需要更新。访问限制、额度和调用历史将保留。新密钥只显示一次。</p> : <>
         {item.isPersonal && <p>个人密钥仅允许用户本人轮换。管理员与用户的限制同时生效。</p>}
+        {!item.isPersonal && (policy.customerRef ? <p>客户编号 <b>{policy.customerRef}</b></p> :
+          <label>客户编号（可选）
+            <input value={customerRef} autoComplete="off" disabled={busy} maxLength={26} pattern="C-[A-Z0-9]{2,24}"
+              placeholder="C-1001" onChange={(event) => setCustomerRef(event.target.value.trim().toUpperCase())} />
+            <small>使用 C- 加 2 至 24 位大写字母或数字。登记后固定，后续调用按此编号汇总。请勿填写手机号或密钥。</small>
+          </label>)}
         <label>IP 白名单
           <textarea value={ips} spellCheck={false} disabled={busy} rows={3} maxLength={4096}
             placeholder={"203.0.113.10\n2001:db8::/48"} onChange={(event) => setIps(event.target.value)} />

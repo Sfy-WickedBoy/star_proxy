@@ -107,6 +107,10 @@ async def create_video_task(
         )
         raise
     request.app.state.toc_wallet.attach_task(reservation_id, str(data["id"]))
+    metadata = data.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("draft_task_id"):
+        # Verified local reference, including when replaying an idempotent task.
+        request.state.draft_task_id = metadata["draft_task_id"]
     return JSONResponse(content={"id": data["id"]})
 
 

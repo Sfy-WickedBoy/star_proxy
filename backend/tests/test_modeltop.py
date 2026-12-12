@@ -54,7 +54,8 @@ def test_images_protocol_real_usage_billing_idempotency_logs(tmp_path, model):
             assert connection.execute("SELECT generated_images,input_tokens,output_tokens FROM inference_usage").fetchone()[:] == (1,222,4160)
             row = dict(connection.execute("SELECT u.*,m.modality,c.provider,t.metadata_json FROM inference_usage u JOIN model_catalog m ON m.alias=u.model_alias JOIN provider_channels c ON c.id=u.channel_id JOIN inference_tasks t ON t.id=u.task_id").fetchone())
             log = connection.execute("SELECT request_params_json,response_summary_json FROM request_logs WHERE path='/v1/images/generations' AND status_code=200 AND log_type='http' LIMIT 1").fetchone()
-            assert json.loads(log[0])["body"] == payload
+            assert json.loads(log[0])["body"] == {"model": alias}
+            assert payload["prompt"] not in log[0] and "aW1hZ2U=" not in log[1]
             assert json.loads(log[1])["body"]["usage"] == response.json()["usage"]
             assert response.json()["usage"] == {"input_tokens": 2, "input_images": 0, "output_images": 1, "total_tokens": 2}
             assert key not in log[0] + log[1] and "secret-modeltop" not in log[0] + log[1]

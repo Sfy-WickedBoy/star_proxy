@@ -535,6 +535,7 @@ class AdminAuthService:
         csrf_header: str | None,
         *,
         require_csrf: bool,
+        user_activity: bool = True,
     ) -> AdminPrincipal:
         if not token:
             raise ApiError("请先登录控制台", 401, "admin_session_required")
@@ -565,7 +566,8 @@ class AdminAuthService:
                 raise ApiError("CSRF 令牌无效", 403, "invalid_csrf_token")
             if require_csrf and (not csrf_header or not hmac.compare_digest(csrf_header, csrf_cookie)):
                 raise ApiError("CSRF 令牌无效", 403, "invalid_csrf_token")
-            connection.execute("UPDATE admin_sessions SET last_seen_at=? WHERE id=?", (now, row["id"]))
+            if user_activity:
+                connection.execute("UPDATE admin_sessions SET last_seen_at=? WHERE id=?", (now, row["id"]))
         return AdminPrincipal(
             id=row["admin_user_id"],
             username=row["username"],

@@ -3,14 +3,15 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .network_policy import normalize_networks
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
+                                      hide_input_in_errors=True)
 
     volcengine_access_key: str = ""
     volcengine_secret_key: str = ""
@@ -28,6 +29,37 @@ class Settings(BaseSettings):
     admin_cookie_secure: bool = True
     admin_ip_allowlist: str = ""
     trusted_proxy_cidrs: str = ""
+
+    key_risk_scan_seconds: int = Field(default=300, ge=30, le=3600)
+    key_risk_networks: int = Field(default=5, ge=2, le=10000)
+    key_risk_network_calls: int = Field(default=12, ge=2, le=1_000_000)
+    key_risk_denials: int = Field(default=8, ge=2, le=1_000_000)
+    key_risk_burst_calls: int = Field(default=60, ge=2, le=1_000_000)
+    key_risk_burst_tokens: int = Field(default=60_000, ge=1)
+    key_risk_volume_calls: int = Field(default=240, ge=2, le=1_000_000)
+    key_risk_daily_calls: int = Field(default=300, ge=2, le=10_000_000)
+    key_risk_daily_tokens: int = Field(default=300_000, ge=1)
+    key_risk_daily_hours: int = Field(default=6, ge=2, le=24)
+    key_risk_webhook_url: str = Field(default="", repr=False)
+    key_risk_webhook_secret: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def validate_key_risk_webhook(self):
+        secret = self.key_risk_webhook_secret
+        url = self.key_risk_webhook_url
+        if not url and not secret:
+            return self
+        target = urlsplit(url)
+        if (target.scheme != "https" or not target.hostname or target.username is not None
+                or target.password is not None or target.query or target.fragment
+                or target.port not in (None, 443) or "\\" in url or any(c.isspace() for c in url)):
+            raise ValueError("风险通知需使用不含凭证、查询参数或片段的 HTTPS 地址")
+        if not secret or len(secret.get_secret_value().strip()) < 32 or secret in (
+            self.provider_credential_encryption_key, self.admin_totp_encryption_key,
+            self.toc_sms_hmac_key, self.toc_sms_secret_key, self.smtp_password, self.toc_email_smtp_password,
+        ):
+            raise ValueError("风险通知需配置独立且至少 32 位的签名密钥")
+        return self
 
     @field_validator("admin_ip_allowlist", "trusted_proxy_cidrs")
     @classmethod

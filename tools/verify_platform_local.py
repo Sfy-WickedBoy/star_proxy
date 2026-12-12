@@ -120,6 +120,7 @@ def bootstrap(origin, ca, mailbox):
         network = send(owner, "/api/internal/admin/security/login-policy")["network"]
         check(network["allowedIps"] == [HOST] and network["sourceIp"] == HOST, "trusted gateway")
         send(owner, "/api/internal/project/list", status=403)
+        send(owner, "/api/internal/key-risks", status=403)
         created = send(owner, "/api/internal/admin/users", {
             "username": "operator", "displayName": "本机运营", "currentPassword": owner_password,
         }, status=201, csrf=owner_token)
@@ -163,20 +164,43 @@ def flows(settings, password, mailbox):
         send(operator, operator_path + "/rotate", auth, status=409, csrf=token)
         send(operator, operator_path + "/access", {**auth, "allowedIps": ["192.0.2.0/24"], "expiresAt": None},
              method="PUT", csrf=token)
-        send(customer, "/v1/models", bearer=original, status=403)
+        cases = "/api/internal/key-risks"
+        send(customer, cases + "/summary", status=401)
+        for _ in range(8):
+            send(customer, "/v1/models", bearer=original, status=403)
+        send(operator, cases + "/scan", {}, status=403)
+        send(operator, cases + "/scan", {}, csrf=token)
+        case, = send(operator, cases + "?rule=access_denied")["items"]
+        check(case["apiKeyId"] == key_id and case["subject"] == "account:" + account["id"]
+              and case["evidence"]["denials"] == 8 and original not in str(case), "denial attribution")
+        log, = send(operator, "/api/internal/call-logs?search=" + case["evidence"]["requestId"])["items"]
+        check(log["sourceIp"] == HOST and log["errorCode"] == "api_key_ip_denied", "incident drill-down")
         send(operator, operator_path + "/access", {**auth, "revision": 1, "allowedIps": [HOST], "expiresAt": None},
              method="PUT", csrf=token)
         send(customer, user_path + "/access", {"revision": 2, "allowedIps": [HOST], "expiresAt": None},
              method="PUT", csrf=csrf)
         rotated = send(customer, user_path + "/rotate", {"revision": 3}, csrf=csrf)
         send(customer, "/v1/models", bearer=original, status=401)
+        send(operator, cases + "/scan", {}, csrf=token)
+        retired, = send(operator, cases + "?rule=access_denied")["items"]
+        check(retired["generation"] == case["generation"] and not retired["canSuspend"]
+              and retired["evidence"]["errorCode"] == "invalid_api_key"
+              and retired["evidence"]["denials"] == 9, "retired key remains traceable only as a rejected credential")
         secret = rotated["secret"]
         check(original != secret and rotated["otherRestrictions"], "rotation preserves operator restrictions")
+        decision = {"action": "suspend", "apiKeyId": key_id, "generation": case["generation"], "currentPassword": password}
+        endpoint = f"{cases}/{case['id']}/decision"
+        send(operator, endpoint, decision, status=409, csrf=token)
+        send(operator, endpoint, {**decision, "action": "dismiss"}, csrf=token)
+        check(not send(operator, cases)["items"], "alert acknowledgement")
         send(operator, f"/api/internal/billing/toc/accounts/{account['id']}/wallet/grants",
              {"amountYuan": "1.00", "reason": "本机模拟", "sourceId": "demo-credit", "currentPassword": password}, csrf=token)
         response = send(customer, "/v1/chat/completions",
                         {"model": MODEL, "messages": [{"role": "user", "content": "local"}]}, bearer=secret)
         check(response["choices"][0]["message"]["content"].startswith("本地模拟"), "mocked inference")
+        logs = send(operator, "/api/internal/call-logs?apiKeyId=" + key_id)
+        check("本地模拟响应" not in str(logs) and "messages" not in str(logs)
+              and secret not in str(logs) and original not in str(logs), "call metadata only")
         wallet = send(customer, "/api/customer/wallet")["wallet"]
         check(int(wallet["reservedMicros"]) == 0 and 0 < int(wallet["availableMicros"]) < 1_000_000, "settlement")
         check(send(customer, "/api/customer/usage")["usage"], "customer usage")
@@ -189,7 +213,7 @@ def flows(settings, password, mailbox):
         check(secret not in str(events) and original not in str(events), "secret redaction")
         send(customer, "/api/customer/auth/logout", {}, csrf=csrf)
         send(customer, "/api/customer/keys", status=401)
-    print("本机验证完成，覆盖真实管理员会话、模拟短信、密钥管理、模拟推理、余额结算和安全审计")
+    print("本机验证完成，覆盖真实管理员会话、模拟短信、密钥管理、异常检测与复核、模拟推理、余额结算和安全审计")
 
 
 def verify_restart():

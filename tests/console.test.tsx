@@ -202,6 +202,8 @@ function installFetch(data: MockData = {}) {
     if (/\/api\/internal\/auth\/sessions\/[^/]+$/.test(url.pathname) && init?.method === "DELETE") return jsonResponse({ revoked: true, sessionId: "session-old" });
     if (url.pathname === "/api/internal/project/list") return jsonResponse({ projects });
     if (url.pathname === "/api/internal/apikey/list") return jsonResponse({ apiKeys });
+    if (url.pathname === "/api/internal/key-risks/summary") return jsonResponse({ pending: 0, high: 0, degraded: false, intervalSeconds: 300 });
+    if (url.pathname === "/api/internal/key-risks") return jsonResponse({ items: [], total: 0 });
     if (url.pathname === "/api/internal/apikey/create") return jsonResponse({ secret: "test-only-local" }, 201);
     if (url.pathname === "/api/internal/model-rate/settings" && init?.method === "PUT") return jsonResponse({ enabled: JSON.parse(String(init.body)).enabled });
     if (url.pathname === "/api/internal/model-rate/settings") return jsonResponse({ enabled: true, overrides: [], keys: [], models: [{ model: "glm-5.2", displayName: "GLM 5.2", modality: "text", limits: { inference: { defaultQps: 5, maxQps: 50 }, query: { defaultQps: 5, maxQps: 20 }, cancel: { defaultQps: 2, maxQps: 20 } } }] });
@@ -490,12 +492,14 @@ describe("内部控制台", () => {
     await user.click(await screen.findByRole("button", { name: "生成 API Key" }));
     const form = screen.getByRole("dialog", { name: "生成业务 API Key" });
     await user.type(within(form).getByLabelText("Key 名称"), "脚本");
+    await user.type(within(form).getByLabelText(/客户编号/), "c-1001");
     await user.click(within(form).getByRole("button", { name: "生成 API Key" }));
     const result = await screen.findByRole("dialog", { name: "立即保存 API Key" });
     expect(within(result).getByText("test-only-local")).toBeVisible();
     await user.click(within(result).getByRole("button", { name: "复制 API Key" }));
     expect(await within(result).findByRole("status")).toHaveTextContent("手动复制");
     expect(calls.filter((call) => call.path === "/api/internal/apikey/create")).toHaveLength(1);
+    expect(JSON.parse(String(calls.find((call) => call.path === "/api/internal/apikey/create")?.init?.body))).toMatchObject({ customerRef: "C-1001" });
     await user.click(within(result).getByRole("button", { name: "关闭" }));
     expect(screen.queryByText("test-only-local")).not.toBeInTheDocument();
     expect(JSON.stringify(window.localStorage)).not.toContain("test-only-local");
@@ -970,6 +974,7 @@ describe("内部控制台", () => {
     const nav = screen.getByRole("navigation", { name: "控制台导航" });
     const labels = ["安全管理", "管理员账号", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
     expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(labels);
+    expect(calls.some((call) => call.path.includes("/key-risks"))).toBe(false);
     await screen.findByText("超级管理员账号已登录");
     expect(screen.queryByRole("heading", { name: "供应商渠道" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "管理员账号" })).not.toBeInTheDocument();
