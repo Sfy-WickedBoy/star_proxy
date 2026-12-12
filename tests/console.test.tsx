@@ -23,6 +23,7 @@ type MockData = {
   modeltop?: boolean;
   channelCreateCsrfOnce?: boolean;
   channelCreateIdentityChange?: boolean;
+  recent?: Array<Record<string, unknown>>;
   overviewTokenUsage?: number;
   overviewTokenIncomplete?: number;
 };
@@ -195,7 +196,7 @@ function installFetch(data: MockData = {}) {
     if (url.pathname === "/api/internal/model-rate/settings" && init?.method === "PUT") return jsonResponse({ enabled: JSON.parse(String(init.body)).enabled });
     if (url.pathname === "/api/internal/model-rate/settings") return jsonResponse({ enabled: true, overrides: [], keys: [], models: [{ model: "glm-5.2", displayName: "GLM 5.2", modality: "text", limits: { inference: { defaultQps: 5, maxQps: 50 }, query: { defaultQps: 5, maxQps: 20 }, cancel: { defaultQps: 2, maxQps: 20 } } }] });
     if (url.pathname === "/api/internal/model-rate/monitor") return jsonResponse({ points: [], complete: true, lastFlush: "2026-12-03T10:00:00Z" });
-    if (url.pathname === "/api/internal/overview") return jsonResponse({ stats: { projects: projects.length, activeKeys: apiKeys.length, requestsTotal: 5891, errorsTotal: 8, assetsTotal: 573, uploadsTotal: 32, uploadBytesTotal: 137153741, modelCalls: 126, tokenUsage: data.overviewTokenUsage ?? 982144, tokenUsageIncompleteCalls: data.overviewTokenIncomplete ?? 0 }, recent: [] });
+    if (url.pathname === "/api/internal/overview") return jsonResponse({ stats: { projects: projects.length, activeKeys: apiKeys.length, requestsTotal: 5891, errorsTotal: 8, assetsTotal: 573, uploadsTotal: 32, uploadBytesTotal: 137153741, modelCalls: 126, tokenUsage: data.overviewTokenUsage ?? 982144, tokenUsageIncompleteCalls: data.overviewTokenIncomplete ?? 0 }, recent: data.recent ?? [] });
     if (url.pathname === "/api/internal/call-logs") return jsonResponse({ items: [{ id: 1, requestId: "request-log-1", apiKeyId: "key-a", apiKeyName: "生产 Key", apiKeyPrefix: "vap_live_a…", projectName: "customer_a", method: "POST", path: "/v1/chat/completions", routeTemplate: "/v1/chat/completions", action: "chat_completions", modelAlias: "glm-5.2", requestParams: { body: { model: "glm-5.2", messages: [{ role: "user", content: "测试" }] } }, statusCode: 200, success: true, responseSummary: { contentType: "application/json", bodyBytes: 256 }, durationMs: 831, responseBytes: 256, sourceIp: "10.0.0.8", userAgent: "OpenAI/Python", isModelCall: true, createdAt: "2026-09-11 08:00:00" }], total: 1, limit: 50, offset: 0 });
     if (url.pathname === "/api/internal/quota/events") return jsonResponse({ events });
     if (url.pathname === "/api/internal/quota/audits") return jsonResponse({ audits });
@@ -438,6 +439,45 @@ describe("内部控制台", () => {
       "/api/internal/call-logs/export.csv?apiKeyId=key-a",
     );
     expect(calls.some((call) => call.path.startsWith("/api/internal/call-logs?") && call.path.includes("apiKeyId=key-a"))).toBe(true);
+  });
+
+  it("项目直达 Key 目录，支持组合筛选并带入该 Key 的调用日志", async () => {
+    const { calls } = installFetch();
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "项目" }));
+    await user.click(await screen.findByRole("button", { name: "查看 客户 A 的 API Keys" }));
+    expect(screen.getByLabelText("按项目筛选 Key")).toHaveValue("customer_a");
+    expect(screen.queryByText("批处理 Key")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("按状态筛选 Key"), "disabled");
+    expect(screen.getByText("没有符合条件的 API Key")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getByText("批处理 Key")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("搜索 API Key"), "生产");
+    expect(screen.queryByText("批处理 Key")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "查看 生产 Key 的调用日志" }));
+    expect(screen.getByLabelText("客户项目")).toHaveValue("customer_a");
+    expect(screen.getByLabelText("业务 Key")).toHaveValue("key-a");
+    expect(await screen.findByText("/v1/chat/completions")).toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith("/api/internal/call-logs?apiKeyId=key-a"))).toBe(true);
+    await user.click(screen.getByRole("button", { name: "概览" }));
+    await user.click(screen.getByRole("button", { name: "调用日志" }));
+    expect(screen.getByLabelText("业务 Key")).toBeDisabled();
+    expect(screen.queryByText("/v1/chat/completions")).not.toBeInTheDocument();
+  });
+
+  it("最近请求只对当前项目仍匹配的 Key 提供日志跳转", async () => {
+    const row = {
+      action: "chat", method: "POST", path: "/v1/chat/completions", projectName: "customer_a",
+      apiKeyId: "key-a", apiKeyName: "生产 Key", statusCode: 200, durationMs: 156, createdAt: "2026-12-11 08:00:00",
+    };
+    installFetch({ recent: [row, { ...row, apiKeyId: "key-b", apiKeyName: "旧绑定" }, { ...row, apiKeyId: "unknown", apiKeyName: "已删除 Key" }] });
+    const user = await login();
+    const open = await screen.findByRole("button", { name: "查看 生产 Key 的调用日志" });
+    expect(screen.queryByRole("button", { name: /旧绑定|已删除 Key/ })).not.toBeInTheDocument();
+    expect(screen.getByText("已删除 Key")).toBeInTheDocument();
+    await user.click(open);
+    expect(screen.getByLabelText("业务 Key")).toHaveValue("key-a");
+    expect(await screen.findByText("request-log-1")).toBeInTheDocument();
   });
 
   it("接入说明使用统一 HTML 文档并提供独立阅读和下载", async () => {

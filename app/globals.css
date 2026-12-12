@@ -2269,85 +2269,77 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 
 .consoleRoot .callLogWorkspace {
   display: grid;
-  grid-template-columns: minmax(210px, 0.24fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 16px;
 }
 
 .consoleRoot .callLogScope {
-  position: sticky;
-  top: 114px;
   display: grid;
-  gap: 18px;
-  padding: 17px;
+  gap: 16px;
+  padding: 18px;
   border: 1px solid var(--console-line);
   border-radius: var(--console-radius);
   background: var(--console-surface);
+  container-type: inline-size;
 }
-
-.consoleRoot .callLogScopeHeading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.consoleRoot .callLogScopeHeading > span {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--console-surface);
-  color: var(--console-ink);
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.consoleRoot .callLogScopeHeading b,
-.consoleRoot .callLogScopeHeading small,
-.consoleRoot .callLogScopeNote b,
-.consoleRoot .callLogScopeNote small {
-  display: block;
-}
-
-.consoleRoot .callLogScopeHeading b,
-.consoleRoot .callLogScopeNote b {
-  color: var(--console-ink);
-  font-size: 1rem;
-}
-
-.consoleRoot .callLogScopeHeading small,
-.consoleRoot .callLogScopeNote small {
-  margin-top: 4px;
-  color: var(--console-ink);
-  font-size: 1rem;
-  line-height: 1.55;
-}
-
-.consoleRoot .callLogSelectors {
-  display: grid;
-  gap: 13px;
-}
-
-.consoleRoot .callLogScope .callLogSelectors {
-  grid-template-columns: minmax(0, 1fr);
+.consoleRoot .callLogScope .callLogFilters {
   padding: 0;
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.consoleRoot .callLogScope .callLogSearch {
+  grid-template-columns: repeat(2, minmax(0, 1.4fr)) repeat(2, minmax(130px, .8fr)) auto;
+  align-items: end;
+}
+.consoleRoot .callLogScope label { min-width: 0; }
+.consoleRoot .callLogScope :is(input, select) { min-height: 44px; font-weight: 400; }
+.consoleRoot .callLogScope input::placeholder, .consoleRoot .keyDirectoryFilters input::placeholder { color: #000; opacity: 1; }
+@container (max-width: 790px) {
+  .consoleRoot .callLogScope .callLogSearch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .consoleRoot .callLogScope .callLogSearch button { grid-column: 1 / -1; }
+}
+.consoleRoot .callLogScope .callLogFilterToggle { display: none; }
+@container (max-width: 600px) {
+  .consoleRoot .callLogScope .callLogFilterToggle { display: inline-flex; justify-self: start; }
+  .consoleRoot .callLogScope .callLogSearch:not(.open) { display: none; }
+}
+@container (max-width: 460px) {
+  .consoleRoot .callLogScope .callLogSelectors { grid-template-columns: minmax(0, 1fr); }
+  .consoleRoot .callLogScope .callLogSearch label:has(input) { grid-column: 1 / -1; }
 }
 
-.consoleRoot .callLogScope .callLogSelectors label {
+.consoleRoot .callLogExportNote { padding-inline: 20px; }
+.consoleRoot .callLogTable { container-type: inline-size; }
+.consoleRoot .callLogTable .tableRow {
   min-width: 0;
+  gap: 12px;
+  grid-template-columns: 1.25fr 1.4fr 2.2fr 1.2fr 64px 82px 80px 40px;
 }
-
-.consoleRoot .callLogScopeNote {
-  padding-top: 13px;
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  border-top: 1px solid var(--console-line);
-  color: var(--console-ink);
+.consoleRoot .callLogTable .tableRow > span { overflow-wrap: anywhere; min-width: 0; }
+.consoleRoot .callLogTable .callLogRoute { overflow: visible; white-space: normal; flex-wrap: wrap; }
+.consoleRoot .callLogTable .callLogExpand { width: 40px; height: 40px; }
+.consoleRoot .callLogId { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; }
+.consoleRoot .callLogId code { user-select: all; overflow-wrap: anywhere; }
+@container (max-width: 960px) {
+  .consoleRoot .callLogTable .tableHead { display: none; }
+  .consoleRoot .callLogEntry .tableRow {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px;
+    padding: 16px;
+  }
+  .callLogEntry [data-label] { display: block; }
+  .callLogEntry [data-label]::before { content: attr(data-label); display: block; font-weight: 600; margin-bottom: 4px; }
+  .callLogEntry .callLogTime svg { display: none; }
+  .callLogEntry [data-label="接口"], .callLogEntry [data-label="业务 Key / 项目"] { grid-column: span 2; }
+  .callLogEntry .tableRow small { white-space: normal; }
+}
+@container (max-width: 620px) {
+  .consoleRoot .callLogEntry .tableRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .consoleRoot .callLogDetail { padding: 14px; }
+  .consoleRoot .callLogMeta, .consoleRoot .callLogPayloads { grid-template-columns: minmax(0, 1fr); }
 }
 
 .consoleRoot .callLogLedger {
@@ -3010,10 +3002,6 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 }
 
 @media (max-width: 1050px) {
-  .consoleRoot .callLogWorkspace {
-    grid-template-columns: minmax(190px, 0.32fr) minmax(0, 1fr);
-  }
-
   .consoleRoot .billingHero {
     grid-template-columns: 1fr;
   }
@@ -3183,13 +3171,11 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 }
 
 @media (max-width: 760px) {
-  .consoleRoot .callLogWorkspace,
   .consoleRoot .rateWorkspaceBody,
   .consoleRoot .tocWalletLayout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .consoleRoot .callLogScope,
   .consoleRoot .tocWalletAccountPanel {
     position: static;
   }
@@ -3311,7 +3297,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 @media (max-width: 960px) {
   .consoleRoot .panelHead { flex-wrap: wrap; }
   .consoleRoot .panelHead > * { min-width: 0; max-width: 100%; }
-  .consoleRoot .callLogScope, .consoleRoot .tocWalletAccountPanel { top: 94px; }
+  .consoleRoot .tocWalletAccountPanel { top: 94px; }
 }
 @media (max-width: 760px) {
   .consoleRoot .panelHead, .consoleRoot .adminConsole > .adminSection > .panelHead {
@@ -3339,20 +3325,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   .consoleRoot .relaySummary article > span, .consoleRoot .billingStats article > span { display: none; }
   .consoleRoot :is(.relayIntroCopy, .billingHeroCopy, .modelPriceHeroCopy) > span { display: none; }
   .consoleRoot .callLogPanelActions { justify-content: flex-start; }
-  .consoleRoot .callLogTable .tableHead { display: none; }
-  .consoleRoot .callLogEntry .tableRow {
-    min-width: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 12px;
-    padding: 16px;
-  }
-  .callLogEntry [data-label] { display: block; }
-  .callLogEntry [data-label]::before { content: attr(data-label); display: block; font-weight: 600; }
-  .callLogEntry .callLogTime svg { display: none; }
-  .callLogEntry [data-label="接口"], .callLogEntry [data-label="业务 Key / 项目"] { grid-column: 1 / -1; }
-  .callLogEntry .callLogRoute, .callLogEntry .tableRow small { white-space: normal; }
+
 }
 @media (max-width: 600px) {
   .consoleRoot .rateKeyMetrics { padding-inline: 0; }
@@ -3375,4 +3348,43 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   .consoleRoot .ledgerRow b { white-space: normal; }
   .consoleRoot .backupActions, .consoleRoot .callLogPagination { flex-wrap: wrap; }
   .consoleRoot .callLogPagination { justify-content: flex-start; gap: 8px; }
+}
+
+/* Project, credential and log navigation */
+.consoleRoot .consoleDrillLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0;
+  background: #fff;
+  border: 0;
+  color: #000;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.consoleRoot .consoleDrillLink svg { flex: none; transition: transform 150ms ease; }
+.consoleRoot .consoleDrillLink:hover { color: var(--console-action); text-decoration: underline; text-underline-offset: 4px; }
+.consoleRoot .consoleDrillLink:hover svg { transform: translateX(2px); }
+.consoleRoot .keyDirectoryFilters {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(240px, 1fr) minmax(155px, .72fr) minmax(112px, .36fr) auto;
+  margin: 16px clamp(12px, 2vw, 22px);
+}
+.consoleRoot .keyDirectoryFilters label { position: relative; display: flex; align-items: center; min-width: 0; }
+.consoleRoot .keyDirectoryFilters label svg { position: absolute; left: 12px; pointer-events: none; }
+.consoleRoot .keyDirectoryFilters :is(input, select) { min-height: 44px; width: 100%; min-width: 0; }
+.consoleRoot .keyDirectoryFilters input { padding-left: 40px; }
+@media (max-width: 1020px) {
+  .consoleRoot .keyDirectoryFilters { grid-template-columns: minmax(0, 1fr) minmax(110px, .6fr) auto; }
+  .consoleRoot .keyDirectoryFilters label { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .consoleRoot .keyDirectoryFilters { grid-template-columns: minmax(0, 1fr) minmax(110px, .6fr); }
+  .consoleRoot .keyDirectoryFilters button { grid-column: 1 / -1; }
+  .consoleRoot .consoleDrillLink { min-height: 44px; }
 }

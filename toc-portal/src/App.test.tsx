@@ -5,13 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { AuthPanel } from "./auth-page";
 import { clearCustomerSessionState } from "./api";
-import type { CustomerApiKey } from "./api";
+import type { CustomerApiKey, TocModel } from "./api";
 
 const account = { id: "account-current", email: "customer@example.test" };
 const csrfToken = "csrf-test-token";
 const syntheticSecret = `vap_live_${"x".repeat(32)}`;
 
-const sampleModels = [
+async function pasteInto(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, value: string) {
+  await user.click(field);
+  await user.paste(value);
+}
+
+const sampleModels: TocModel[] = [
   {
     id: "text-example",
     displayName: "示例文本模型",
@@ -290,13 +295,13 @@ describe("ToC 工作台", () => {
     await screen.findByRole("heading", { name: "登录工作台" });
     expect(screen.queryByRole("button", { name: "重发验证邮件" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "立即注册" }));
-    await user.type(screen.getByLabelText("邮箱地址"), account.email);
+    await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
     const password = screen.getByLabelText("密码");
-    await user.type(password, account.email);
+    await pasteInto(user, password, account.email);
     expect(screen.getByRole("button", { name: "发送验证码" })).toBeDisabled();
     await user.clear(password);
-    await user.type(password, "a-secure-test-password");
-    await user.type(screen.getByLabelText("确认密码"), "a-secure-test-password");
+    await pasteInto(user, password, "a-secure-test-password");
+    await pasteInto(user, screen.getByLabelText("确认密码"), "a-secure-test-password");
     await user.click(screen.getByRole("button", { name: "发送验证码" }));
     expect(await screen.findByRole("heading", { name: "验证邮箱" })).toBeInTheDocument();
     expect(screen.getByText("60 秒后可重新发送")).toBeDisabled();
@@ -336,20 +341,20 @@ describe("ToC 工作台", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "登录工作台" });
     await user.click(screen.getByRole("button", { name: "立即注册" }));
-    await user.type(screen.getByLabelText("邮箱地址"), account.email);
-    await user.type(screen.getByLabelText("密码"), "a-secure-test-password");
+    await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
+    await pasteInto(user, screen.getByLabelText("密码"), "a-secure-test-password");
 
     expect(screen.getByText("长度为 14 至 128 个字符")).toBeInTheDocument();
     expect(screen.getByText("不能与邮箱地址相同")).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "发送验证码" });
     expect(submit).toBeDisabled();
-    await user.type(screen.getByLabelText("确认密码"), "a-different-test-password");
+    await pasteInto(user, screen.getByLabelText("确认密码"), "a-different-test-password");
     expect(submit).toBeDisabled();
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/api/customer/auth/register"))).toBe(false);
 
     const confirmation = screen.getByLabelText("确认密码");
     await user.clear(confirmation);
-    await user.type(confirmation, "a-secure-test-password");
+    await pasteInto(user, confirmation, "a-secure-test-password");
     expect(submit).toBeEnabled();
     await user.click(submit);
     expect(await screen.findByRole("alert")).toHaveTextContent("账户服务暂未就绪，请联系平台管理员完成工作台配置。");
@@ -371,13 +376,13 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/reset-password?token=reset-one-time-token");
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("新密码"), "a-new-secure-test-password");
+    await pasteInto(user, screen.getByLabelText("新密码"), "a-new-secure-test-password");
     const reset = screen.getByRole("button", { name: "保存新密码" });
     expect(reset).toBeDisabled();
-    await user.type(screen.getByLabelText("确认新密码"), "a-different-secure-test-password");
+    await pasteInto(user, screen.getByLabelText("确认新密码"), "a-different-secure-test-password");
     expect(reset).toBeDisabled();
     await user.clear(screen.getByLabelText("确认新密码"));
-    await user.type(screen.getByLabelText("确认新密码"), "a-new-secure-test-password");
+    await pasteInto(user, screen.getByLabelText("确认新密码"), "a-new-secure-test-password");
     expect(reset).toBeEnabled();
     await user.click(reset);
     expect(await screen.findByText("密码已重置，请使用新密码登录")).toBeInTheDocument();
@@ -508,5 +513,203 @@ describe("ToC 工作台", () => {
     await user.click(screen.getByRole("button", { name: "API Keys" }));
     expect(await screen.findByRole("heading", { name: "登录工作台" })).toBeInTheDocument();
     expect(screen.getByText("登录已过期，请重新登录。")).toBeInTheDocument();
+  });
+});
+
+describe("工作台模型发现与用量联动", () => {
+  const key: CustomerApiKey = {
+    id: "key-usage-scope", name: "灰度环境", keyPrefix: "vap_live_demo…", status: "disabled",
+    createdAt: "2026-12-12T00:00:00Z", lastUsedAt: null,
+  };
+
+  it("组合筛选、切换列表和复制模型 ID 不会误开详情，返回时保留选择", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    expect(await screen.findByText("¥0.2")).toBeInTheDocument();
+    expect(screen.getByText("¥0.6")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "列表" }));
+    await user.selectOptions(screen.getByLabelText("模型厂商"), "示例供应商");
+    await user.selectOptions(screen.getByLabelText("模型能力"), "流式");
+    await user.type(screen.getByLabelText("搜索模型"), "示例 chat");
+    await user.click(screen.getByLabelText("仅看已定价"));
+    expect(screen.getByText("找到 1 个模型")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "复制模型 ID text-example" }));
+    expect(await navigator.clipboard.readText()).toBe("text-example");
+    expect(window.location.pathname).toBe("/workspace/app/");
+    await user.click(screen.getByRole("link", { name: "示例文本模型 模型详情" }));
+    expect(screen.getByRole("link", { name: "返回模型目录" })).toHaveAttribute("href", expect.stringContaining("priced=1&layout=list"));
+    await user.click(screen.getByRole("link", { name: "返回模型目录" }));
+    expect(await screen.findByLabelText("模型能力")).toHaveValue("流式");
+    expect(screen.getByRole("button", { name: "列表" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getByText("共 2 个模型")).toBeInTheDocument();
+    expect(window.location.search).toBe("?layout=list");
+  });
+
+  it("对比跨筛选保留，最多三个模型，可清空；未公布价格不会显示为零元", async () => {
+    const user = userEvent.setup();
+    await openWorkspace({ models: [
+      ...sampleModels, { ...sampleModels[0], id: "other", displayName: "未定价文本", prices: [] },
+      { ...sampleModels[1], id: "extra", displayName: "其他图像" },
+    ] });
+    await user.click(await screen.findByLabelText("对比 示例文本模型"));
+    await user.click(screen.getByRole("button", { name: "图像" }));
+    await user.click(screen.getByLabelText("对比 示例图像模型"));
+    await user.click(screen.getByRole("button", { name: "全部 4" }));
+    await user.click(screen.getByLabelText("对比 未定价文本"));
+    expect(screen.getByLabelText("对比 其他图像")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /对比模型（3/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "模型对比" }));
+    expect(dialog.getByRole("table")).toHaveTextContent("每 1,000 Token");
+    expect(dialog.getByRole("table")).toHaveTextContent("每 1 张");
+    expect(dialog.getByRole("table")).toHaveTextContent("价格暂未公布");
+    expect(dialog.queryByText("¥0")).not.toBeInTheDocument();
+    await user.click(dialog.getByLabelText("关闭对比"));
+    await user.click(screen.getByLabelText("移除 示例文本模型"));
+    expect(screen.getByLabelText("对比 其他图像")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "清空" }));
+    expect(screen.queryByLabelText("已选对比模型")).not.toBeInTheDocument();
+  });
+
+  it("在快速接入切换模型、接口和语言时复制匹配的请求，且不发起推理请求", async () => {
+    const user = userEvent.setup();
+    await openWorkspace({ models: [{ ...sampleModels[0], capabilities: { chat: true, responses: true } }, sampleModels[1]] });
+    await user.click(screen.getByRole("button", { name: "快速接入" }));
+    await user.click(await screen.findByRole("button", { name: "Responses" }));
+    await user.click(screen.getByRole("button", { name: "cURL" }));
+    await user.click(screen.getByRole("button", { name: "复制接入示例" }));
+    expect(await navigator.clipboard.readText()).toContain("/v1/responses");
+    await user.selectOptions(screen.getByLabelText("选择接入模型"), "image-example");
+    expect(screen.queryByRole("button", { name: "Responses" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "复制接入示例" }));
+    const image = await navigator.clipboard.readText();
+    expect(image).toContain("/v1/images/generations");
+    expect(image).toContain('"model": "image-example"');
+    expect(image).toContain("Idempotency-Key");
+    await user.click(screen.getByRole("button", { name: "查询可用模型" }));
+    expect(screen.getByText("GET /v1/models")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/customer/"))).toBe(true);
+  });
+
+  it("从停用 Key 打开用量，快捷日期仅更新请求列表，ID 查询在本地完成", async () => {
+    const user = userEvent.setup();
+    await openWorkspace({ keys: [key], usage: [{
+      id: "item1", requestId: "req-sample", taskId: "task-sample", apiKeyName: key.name, apiKeyId: key.id,
+      model: "text-example", modality: "text", status: "succeeded", usageStatus: "partial",
+      usage: { inputTokens: 15, outputTokens: null }, usageUnit: "tokens", createdAt: key.createdAt,
+    }] });
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    await user.click(await screen.findByRole("button", { name: "查看 灰度环境 用量" }));
+    await screen.findByText("部分用量未知");
+    expect(screen.getByLabelText("API Key")).toHaveValue(key.id);
+    expect(window.location.href).not.toContain(key.id);
+    expect(window.location.href).not.toContain(key.keyPrefix);
+    const before = fetchMock.mock.calls.length;
+    await user.click(screen.getByText("近 7 天"));
+    await user.click(await screen.findByText("请求详情"));
+    await user.click(screen.getByRole("button", { name: "复制请求 ID req-sample" }));
+    expect(await navigator.clipboard.readText()).toBe("req-sample");
+    expect(screen.getByText("15")).toBeInTheDocument();
+    expect(screen.getByText("task-sample")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("在当前记录中搜索"), "不存在");
+    expect(screen.getByText("没有符合条件的记录")).toBeInTheDocument();
+    const calls = fetchMock.mock.calls.slice(before);
+    expect(calls).toHaveLength(1);
+    const { pathname, searchParams } = new URL(String(calls[0][0]), window.location.origin);
+    expect(pathname).toBe("/api/customer/usage");
+    expect(searchParams.get("keyId")).toBe(key.id);
+    expect(Date.parse(searchParams.get("endDate")!) - Date.parse(searchParams.get("startDate")!)).toBe(6 * 86400000);
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getByLabelText("API Key")).toHaveValue("");
+    expect(await screen.findByText("部分用量未知")).toBeInTheDocument();
+  });
+
+  it("从详情按模型查询，切换条件时放弃旧请求，日期反向时不再发请求", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    const previous = apiHandler;
+    let pendingSignal: AbortSignal | undefined;
+    let complete!: (response: Response) => void;
+    apiHandler = (url, init) => {
+      if (url === "/api/customer/usage?model=text-example") {
+        pendingSignal = init?.signal ?? undefined;
+        return new Promise((resolve) => { complete = resolve; });
+      }
+      return previous(url, init);
+    };
+    await user.click(await screen.findByRole("link", { name: "示例文本模型 模型详情" }));
+    await user.click(screen.getByRole("button", { name: "查看用量" }));
+    expect(screen.getByLabelText("模型")).toHaveValue("text-example");
+    expect(pendingSignal?.aborted).toBe(false);
+    await user.selectOptions(screen.getByLabelText("模型"), "image-example");
+    expect(pendingSignal?.aborted).toBe(true);
+    complete(jsonResponse({ error: { message: "过期请求" } }, 503));
+    expect(await screen.findByText("没有符合条件的记录")).toBeInTheDocument();
+    expect(screen.queryByText("过期请求")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("开始日期"), "2026-12-10");
+    const before = fetchMock.mock.calls.length;
+    await user.type(screen.getByLabelText("结束日期"), "2026-12-01");
+    expect(screen.getByRole("alert")).toHaveTextContent("开始日期不能晚于结束日期");
+    expect(fetchMock.mock.calls).toHaveLength(before);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/customer/models")).toHaveLength(1);
+  });
+});
+
+describe("工作台异常恢复", () => {
+  it("注销后登录另一账户重新读取目录，不保留对比和筛选", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    await user.click(await screen.findByLabelText("对比 示例文本模型"));
+    await user.click(screen.getByRole("button", { name: "文本" }));
+    await user.click(screen.getByRole("button", { name: "账号安全" }));
+    await user.click(screen.getByRole("button", { name: "退出登录" }));
+    await screen.findByRole("heading", { name: "登录工作台" });
+    expect(window.location.search).toBe("");
+    const next = { id: "other-account", email: "other@example.test" };
+    configureApi({ models: [sampleModels[1]] });
+    const previous = apiHandler;
+    apiHandler = (url, init) => url.endsWith("/auth/login")
+      ? Promise.resolve(jsonResponse({ account: next, csrfToken: "test-next" })) : previous(url, init);
+    await pasteInto(user, screen.getByLabelText("邮箱地址"), next.email);
+    await pasteInto(user, screen.getByLabelText("密码"), "a-secure-example-password");
+    await user.click(screen.getByRole("button", { name: "登录工作台" }));
+    expect(await screen.findByText("全部 1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "示例图像模型" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("已选对比模型")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/customer/models")).toHaveLength(2);
+  });
+
+  it("复制失败时提供手动复制提示，目录加载失败可原地重试", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    await openWorkspace({ modelStatus: 503 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("模型目录暂不可用");
+    configureApi();
+    await user.click(screen.getByRole("button", { name: "重新加载" }));
+    await user.click(await screen.findByRole("button", { name: "复制模型 ID text-example" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("复制失败，请手动复制");
+    expect(screen.getByText("text-example")).toBeVisible();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/customer/auth/session")).toHaveLength(1);
+  });
+
+  it("用量接口错误不会清空余额和当前筛选，重试不会重载其他数据", async () => {
+    const user = userEvent.setup();
+    await openWorkspace();
+    const previous = apiHandler;
+    apiHandler = (url, init) => url.startsWith("/api/customer/usage?")
+      ? Promise.resolve(jsonResponse({ error: { message: "用量暂时无法读取" } }, 503)) : previous(url, init);
+    await user.click(await screen.findByRole("link", { name: "示例图像模型 模型详情" }));
+    await user.click(screen.getByRole("button", { name: "查看用量" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("用量暂时无法读取");
+    expect(screen.getByLabelText("模型")).toHaveValue("image-example");
+    expect(screen.getByLabelText("账户额度")).toHaveTextContent("¥0.00");
+    expect(screen.queryByText("没有符合条件的记录")).not.toBeInTheDocument();
+    apiHandler = previous;
+    const before = fetchMock.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByText("没有符合条件的记录")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.slice(before).map(([url]) => url)).toEqual(["/api/customer/usage?model=image-example"]);
   });
 });

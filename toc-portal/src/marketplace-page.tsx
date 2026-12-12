@@ -1,108 +1,129 @@
-import { type MouseEventHandler, useEffect, useMemo, useState } from "react";
-import { AlertCircle, ChevronRight, Search } from "./icons";
+import { type MouseEventHandler, useMemo } from "react";
+import { AlertCircle, ChevronRight, Layers3, Menu, Search, X } from "./icons";
+import type { TocModel } from "./api";
+import { catalogItem, catalogSearch, filterCatalog, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
+import { CopyableId } from "./copy-button";
+import { modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
+import { ModelComparison } from "./model-comparison";
 
-import { CustomerApiError, customerApi, type TocModel } from "./api";
-import { modelBranding } from "./model-brand-icons";
-import { capabilityLabels, modalityIcons, modalityLabels, modelDescription } from "./model-catalog";
-import { ModelDetailPage } from "./model-detail-page";
-
-type MarketplacePageProps = {
-  initialSearch: string;
-  modelId: string | null;
+type Props = {
+  models: TocModel[];
+  month: string | null;
+  loading: boolean;
+  error: string;
+  filters: CatalogFilters;
+  selected: string[];
+  onSelect: (ids: string[]) => void;
+  onFilters: (filters: CatalogFilters) => void;
+  onRetry: () => void;
   onNavigate: MouseEventHandler<HTMLAnchorElement>;
 };
 
-function friendlyError(error: unknown) {
-  return error instanceof CustomerApiError ? error.message : "无法加载模型，请稍后重试。";
+function PricePreview({ model }: { model: TocModel }) {
+  const prices = pricePreview(model.prices);
+  return <div className="modelRates">
+    {prices.length ? prices.map(({ label, amount, unit }) =>
+      <div key={label + unit}><span>{label}</span><span><strong>{amount}</strong> / {unit}</span></div>
+    ) : <span>价格暂未公布</span>}
+  </div>;
 }
 
-function readModality(value: string | null): TocModel["modality"] | "all" {
-  if (value === "text" || value === "image" || value === "video" || value === "audio" || value === "embedding") return value;
-  return "all";
-}
-
-function detailHref(modelId: string, query: string, modality: TocModel["modality"] | "all") {
-  const params = new URLSearchParams();
-  if (query.trim()) params.set("q", query.trim());
-  if (modality !== "all") params.set("modality", modality);
-  const search = params.size ? `?${params.toString()}` : "";
-  return `/workspace/app/models/${encodeURIComponent(modelId)}${search}`;
-}
-
-export function MarketplacePage({ initialSearch, modelId, onNavigate }: MarketplacePageProps) {
-  const initialParams = useMemo(() => new URLSearchParams(initialSearch), [initialSearch]);
-  const [models, setModels] = useState<TocModel[]>([]);
-  const [month, setMonth] = useState("");
-  const [query, setQuery] = useState(() => initialParams.get("q") ?? "");
-  const [modality, setModality] = useState<TocModel["modality"] | "all">(() => readModality(initialParams.get("modality")));
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let current = true;
-    void Promise.resolve().then(() => current ? customerApi<{ month: string | null; data: TocModel[] }>("/api/customer/models") : undefined)
-      .then((data) => {
-        if (!current || !data) return;
-        setModels(data.data ?? []);
-        setMonth(data.month ?? "");
-        setError("");
-      })
-      .catch((caught: unknown) => { if (current) setError(friendlyError(caught)); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, []);
-
-  const modalities = useMemo(() => [...new Set(models.map((model) => model.modality))], [models]);
-  const catalog = useMemo(() => models.map((model) => {
-    const capabilities = capabilityLabels(model);
-    const searchable = [model.id, model.displayName, model.manufacturer, ...capabilities].join(" ").toLocaleLowerCase();
-    return { model, searchable, capabilities };
-  }), [models]);
-  const filteredModels = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    return catalog.filter(({ model, searchable }) =>
-      (modality === "all" || model.modality === modality) && searchable.includes(normalized));
-  }, [catalog, modality, query]);
-  const filters: Array<TocModel["modality"] | "all"> = ["all", ...modalities];
-
-  if (modelId) {
-    return <ModelDetailPage model={models.find((item) => item.id === modelId)} loading={loading}
-      error={error} returnSearch={initialSearch} onNavigate={onNavigate} />;
-  }
+export function MarketplacePage({ models, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+  const catalog = useMemo(() => models.map(catalogItem), [models]);
+  const modalities = [...new Set(models.map((model) => model.modality))];
+  const vendors = [...new Set(catalog.map((item) => item.vendor))].sort((a, b) => a.localeCompare(b, "zh-CN"));
+  const features = [...new Set(catalog.flatMap((item) => item.features))];
+  const results = filterCatalog(catalog, filters);
+  const search = catalogSearch(filters);
+  const active = filters.query || filters.modality !== "all" || filters.vendor || filters.capability || filters.priced;
+  const chosen = selected.flatMap((id) => models.filter((item) => item.id === id));
+  const change = (update: Partial<CatalogFilters>) => onFilters({ ...filters, ...update });
+  const clear = () => onFilters({ ...readCatalogFilters(""), list: filters.list });
 
   return (
     <section className="marketplacePage">
       <div className="pageTitleRow">
-        <div><h1>模型广场</h1><p className="pageSubtitle">浏览平台模型目录、能力与计价信息。</p></div>
-        <span className="catalogMonth">{month ? `${month} 计价月份` : "平台模型目录"}</span>
+        <h1>模型广场</h1>
+        <div className="segmentGroup" role="group" aria-label="目录视图">
+          <button aria-pressed={!filters.list} onClick={() => change({ list: false })}><Layers3 size={18} />卡片</button>
+          <button aria-pressed={filters.list} onClick={() => change({ list: true })}><Menu size={18} />列表</button>
+        </div>
+        <span className="catalogMonth">{month && `${month} · `}人民币税前价</span>
       </div>
-
-      <div className="marketTools">
-        <label className="searchBox"><Search size={18} /><input aria-label="搜索模型" placeholder="按名称、厂商或能力搜索" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
-          {filters.map((item) => <button key={item} className={modality === item ? "selected" : ""} aria-pressed={modality === item} onClick={() => setModality(item)}>{item === "all" ? `全部 ${models.length}` : modalityLabels[item]}</button>)}
+          <button aria-pressed={filters.modality === "all"} className={filters.modality === "all" ? "selected" : ""}
+            onClick={() => change({ modality: "all" })}>全部 {models.length}</button>
+          {modalities.map((item) => {
+            const Icon = modalityIcons[item];
+            return <button key={item} className={filters.modality === item ? "selected" : ""} aria-pressed={filters.modality === item}
+              onClick={() => change({ modality: item })}><Icon size={18} />{modalityLabels[item]}</button>;
+          })}
         </div>
       </div>
-
-      {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}<button className="textButton" onClick={() => window.location.reload()}>重新加载</button></div>}
+      <div className="marketTools">
+        <div className="searchBox">
+          <Search size={19} /><input aria-label="搜索模型" placeholder="搜索名称、模型 ID 或能力" value={filters.query}
+            onChange={(event) => change({ query: event.target.value })} />
+          {filters.query && <button aria-label="清空搜索" onClick={() => change({ query: "" })}><X size={18} /></button>}
+        </div>
+        <select aria-label="模型厂商" value={filters.vendor} onChange={(event) => change({ vendor: event.target.value })}>
+          <option value="">全部厂商</option>
+          {filters.vendor && !vendors.includes(filters.vendor) && <option>{filters.vendor}</option>}
+          {vendors.map((vendor) => <option key={vendor}>{vendor}</option>)}
+        </select>
+        <select aria-label="模型能力" value={filters.capability} onChange={(event) => change({ capability: event.target.value })}>
+          <option value="">全部能力</option>
+          {filters.capability && !features.includes(filters.capability) && <option>{filters.capability}</option>}
+          {features.map((feature) => <option key={feature}>{feature}</option>)}
+        </select>
+        <label className="checkOption"><input type="checkbox" checked={filters.priced}
+          onChange={(event) => change({ priced: event.target.checked })} />仅看已定价</label>
+      </div>
+      {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}
+        <button className="textButton" onClick={onRetry}>重新加载</button></div>}
       {loading ? <div className="modelGrid" aria-label="模型加载中" aria-busy="true">{[1, 2, 3].map((item) => <div key={item} className="modelSkeleton" />)}</div> : !error && (
         <section className="catalogColumn" aria-label="平台模型目录">
-          <div className="catalogHeading"><h2>平台模型</h2><span aria-live="polite">{filteredModels.length} 个</span></div>
-          {filteredModels.length === 0 ? <div className="emptyPanel"><Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b><p>{models.length ? "试试其他关键词或类型。" : "稍后再来查看模型目录。"}</p>{models.length > 0 && <button className="textButton" onClick={() => { setQuery(""); setModality("all"); }}>清除筛选</button>}</div> : (
-            <div className="modelGrid">
-              {filteredModels.map(({ model, capabilities }) => {
+          <div className="catalogHeading">
+            <span aria-live="polite">{active ? `找到 ${results.length} 个模型` : `共 ${models.length} 个模型`}</span>
+            {active && <button className="textButton" onClick={clear}>清除筛选</button>}
+            <span className={chosen.length === 3 ? "catalogHint full" : "catalogHint"}>{chosen.length === 3 ? "已选满 3 个，请先移除一个再添加" : "选择 2–3 个模型对比价格与能力"}</span>
+          </div>
+          {!results.length ? <div className="emptyPanel">
+            <Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b>
+            <p>{models.length ? "试试其他关键词，或清除筛选条件。" : "稍后再来查看模型目录。"}</p>
+          </div> : (
+            <div className={filters.list ? "modelGrid asList" : "modelGrid"}>
+              {results.map(({ model, vendor, features, brand }) => {
                 const Icon = modalityIcons[model.modality];
-                const brand = modelBranding(model);
-                return <a key={model.id} className="modelCard" data-model={model.id} href={detailHref(model.id, query, modality)} onClick={onNavigate} aria-label={`${model.displayName} 模型详情`}>
-                  <div className="modelCardTop"><span className="modelIcon">{brand ? <img className="providerLogo" src={brand.src} title={brand.label} alt="" aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}</span><span className="modelPills"><i className={`modalityPill ${model.modality}`}>{modalityLabels[model.modality]}</i><i className="catalogPill">目录</i></span></div>
-                  <h3>{model.displayName}</h3><code className="modelId">{model.id}</code>
-                  <p>{modelDescription(model)}</p>
-                  <div className="capabilityTags">{capabilities.slice(0, 4).map((item) => <span key={item}>{item}</span>)}</div>
-                  <div className="modelCardFoot"><span>{model.prices.length ? "计价信息已发布" : "价格暂未公布"}</span><b>模型详情 <ChevronRight size={14} /></b></div>
-                </a>;
+                const checked = selected.includes(model.id);
+                return <article key={model.id} className={`modelCard${checked ? " chosen" : ""}`} data-model={model.id}>
+                  <div className="modelIdentity">
+                    <a aria-label={`${model.displayName} 模型详情`} href={`/workspace/app/models/${encodeURIComponent(model.id)}${search}`}
+                      onClick={onNavigate} className="modelLink">
+                      <span className="modelVendor">
+                        {brand ? <img className="providerLogo" src={brand.src} alt="" /> : <Icon size={22} />}
+                        {vendor} · {modalityLabels[model.modality]}{!model.prices.length && " · 目录收录"}
+                      </span>
+                      <h3>{model.displayName}</h3>
+                    </a>
+                    <CopyableId value={model.id} />
+                  </div>
+                  <div className="capabilityTags">{features.map((item) => <span key={item}>{item}</span>)}</div>
+                  <PricePreview model={model} />
+                  <div className="modelCardFoot">
+                    <label className="checkOption"><input type="checkbox" aria-label={`对比 ${model.displayName}`} checked={checked}
+                      disabled={!checked && chosen.length >= 3}
+                      onChange={() => onSelect(checked ? selected.filter((id) => id !== model.id) : [...selected, model.id])} />
+                      {checked ? "已选对比" : "对比"}
+                    </label>
+                    <b aria-hidden="true">模型详情 <ChevronRight size={16} /></b>
+                  </div>
+                </article>;
               })}
             </div>
           )}
+          {chosen.length > 0 && <ModelComparison search={search} models={chosen} onSelect={onSelect} onNavigate={onNavigate} />}
         </section>
       )}
     </section>

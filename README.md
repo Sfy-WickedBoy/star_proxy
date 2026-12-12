@@ -48,7 +48,7 @@ ToB 客户由管理员创建项目并分发业务 API Key；ToC 用户可在独�
 | 调用日志 | 客户文档 |
 |---|---|
 | [![逐Key调用日志](docs/screenshots/call-logs.jpg)](docs/screenshots/call-logs.jpg) | [![内嵌接口文档](docs/screenshots/api-docs.jpg)](docs/screenshots/api-docs.jpg) |
-| 先项目后Key，查看脱敏请求与返回，导出近30天明细。 | 按供应商和模型分类，支持独立阅读、搜索和下载HTML。 |
+| 从概览或 Key 目录定位调用日志，按路径、模型、结果和时间筛选。CSV 导出该 Key 近 30 天的全部日志。 | 按供应商和模型分类，支持独立阅读、搜索和下载HTML。 |
 
 ### 超级管理员：七个独立目录
 
@@ -85,7 +85,7 @@ ToB 客户由管理员创建项目并分发业务 API Key；ToC 用户可在独�
 | 模块 | 能力 | 边界 |
 |---|---|---|
 | 客户与Key | 火山ProjectName校验、项目隔离、多Key、启停和子额度 | Bearer Key与管理员Session不能互相替代 |
-| ToC 自助工作台 | 邮箱账户、模型广场、多个业务Key、余额和用量记录 | 独立客户Session仅访问 `/api/customer/*`；余额由管理员手动发放 |
+| ToC 自助工作台 | 邮箱账户、模型比价与接入示例、多个业务 Key、按模型或 Key 查询用量 | 独立客户Session仅访问 `/api/customer/*`；余额由管理员手动发放 |
 | 模型中转 | 火山方舟、DeepSeek 官方、BytePlus ModelArk、豆包语音、MaxModel、阿里百炼、MiniMax、ModelTop等适配 | MaxModel 有 113 个静态目录模型；阿里百炼开放当前可调用的 11 个同名模型；未绑定可用渠道的项目模型不可调用 |
 | 多模态API | Chat、Responses、图片、异步视频、向量、语音合成/识别和音频生成 | 按模型能力选接口，不是全模型全协议兼容 |
 | 素材 | 图片/视频/音频、URL登记、素材组、TOS中转及清理 | 上传与登记分两步，assetId不代表已可用 |

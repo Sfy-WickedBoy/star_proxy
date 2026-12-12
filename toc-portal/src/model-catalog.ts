@@ -32,6 +32,7 @@ export function capabilityLabels(model: TocModel) {
   const caps = model.capabilities;
   if (model.modality === "text") {
     return [
+      ...(model.id === "doubao-seed-translation" && caps.responses ? ["翻译"] : []),
       ...(caps.chat ? ["Chat"] : []),
       ...(caps.responses ? ["Responses"] : []),
       ...(caps.stream ? ["流式"] : []),
@@ -53,54 +54,79 @@ export function capabilityLabels(model: TocModel) {
       ...(caps.cancelSupported ? ["支持取消"] : []),
     ];
   }
-  return [];
+  if (model.modality === "embedding") return caps.embeddings ? ["向量化"] : [];
+  return [...(caps.speech ? ["语音合成"] : []), ...(caps.transcriptions ? ["语音识别"] : [])];
 }
 
-export function modelDescription(model: TocModel) {
-  if (model.modality === "text") return "对话、推理和文本生成";
-  if (model.modality === "image") return "图像生成能力与接入方式";
-  if (model.modality === "video") return "视频生成能力与接入方式";
-  return "查看模型能力与接入方式";
+export function priceAmount(value: string) {
+  return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 }
 
 export function requestLimitLabel(model: TocModel) {
   const limits = model.requestLimits;
-  if (!limits) return "以模型目录为准";
-  if (model.modality === "text") {
-    return `请求体 ≤${Math.round(limits.maxRequestBytes / 1024)} KiB · 最多 ${limits.maxMessages} 条消息 · 输出 ≤${limits.maxOutputTokens} Token · 单次预占 ≤¥${limits.maxReservationYuan}`;
+  if (!limits) return "暂未公布";
+  const parts = [];
+  if (limits.maxRequestBytes) parts.push(`请求体 ≤ ${limits.maxRequestBytes / 1024} KiB`);
+  if (limits.maxMessages) parts.push(`最多 ${limits.maxMessages} 条消息`);
+  if (limits.maxOutputTokens) parts.push(`输出 ≤ ${limits.maxOutputTokens.toLocaleString("zh-CN")} Token`);
+  if (limits.maxImagesPerRequest) parts.push(`最多生成 ${limits.maxImagesPerRequest} 张`);
+  if (limits.maxReferenceImages) parts.push(`最多 ${limits.maxReferenceImages} 张参考图`);
+  if ((limits.maxImagesPerRequest ?? 0) + (limits.maxReferenceImages ?? 0) > 4) {
+    parts.push("生成图与参考图合计 ≤ 4 张");
   }
-  if (model.modality === "image") {
-    return `单次最多 ${limits.maxImagesPerRequest} 张（含参考图）· 输出尺寸 ≤2K · 单次预占 ≤¥${limits.maxReservationYuan}`;
+  if (limits.maxOutputPixels) parts.push(`输出 ≤ ${limits.maxOutputPixels.toLocaleString("zh-CN")} 像素`);
+  if (limits.maxDurationSeconds) {
+    const min = limits.minDurationSeconds;
+    parts.push(min ? `时长 ${min}–${limits.maxDurationSeconds} 秒` : `时长 ≤ ${limits.maxDurationSeconds} 秒`);
   }
-  if (model.modality === "video") {
-    const resolutions = limits.supportedResolutions?.join("、") || `≤${limits.maxResolution}`;
-    return `时长 ${limits.minDurationSeconds}–${limits.maxDurationSeconds} 秒 · 支持 ${resolutions} · 单次预占 ≤¥${limits.maxReservationYuan}`;
-  }
-  return "以模型目录为准";
+  if (limits.supportedResolutions?.length) parts.push(limits.supportedResolutions.join(" / "));
+  else if (limits.maxResolution) parts.push(`分辨率 ≤ ${limits.maxResolution}`);
+  if (limits.maxReservationYuan) parts.push(`单次预占 ≤ ¥${priceAmount(limits.maxReservationYuan)}`);
+  return parts.join(" · ") || "暂未公布";
 }
 
-export function modelSnippet(model: TocModel) {
-  const prefix = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${window.location.origin}/v1",\n    api_key="<YOUR_API_KEY>",\n)\n\n`;
-  if (model.modality === "text" && model.capabilities.chat) {
-    return `${prefix}response = client.chat.completions.create(\n    model="${model.id}",\n    messages=[{"role": "user", "content": "你好"}],\n)\nprint(response.choices[0].message.content)`;
-  }
-  if (model.modality === "text" && model.capabilities.responses) {
-    return `${prefix}response = client.responses.create(\n    model="${model.id}",\n    input="你好",\n)\nprint(response.output_text)`;
-  }
-  if (model.modality === "image") {
-    return `${prefix}result = client.images.generate(\n    model="${model.id}",\n    prompt="描述你想生成的图像",\n    n=1,\n    extra_headers={"Idempotency-Key": "<UNIQUE_REQUEST_ID>"},\n)\nprint(result.data[0].url)`;
-  }
-  if (model.modality === "video") {
-    const duration = model.requestLimits?.maxDurationSeconds ?? 10;
-    const resolutions = model.requestLimits?.supportedResolutions ?? ["720p"];
-    const resolution = resolutions.includes("720p") ? "720p" : resolutions[0] ?? "720p";
-    return `curl -X POST "${window.location.origin}/api/v3/contents/generations/tasks" \\\n  -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" \\\n  -H "Idempotency-Key: <UNIQUE_REQUEST_ID>" \\\n  -d '{"model":"${model.id}","duration":${duration},"resolution":"${resolution}","content":[{"type":"text","text":"描述你想生成的视频"}]}'`;
-  }
-  return `curl "${window.location.origin}/v1/models" \\\n  -H "Authorization: Bearer <YOUR_API_KEY>"`;
+const dimensionLabels: Record<string, string> = {
+  "tokens:0-32000": "输入 0–32,000 Token",
+  "tokens:32001-128000": "输入 32,001–128,000 Token",
+  "output:le2610000": "输出 ≤ 2,610,000 像素",
+  "output:gt2610000": "输出 > 2,610,000 像素",
+};
+
+export function priceLabel(price: ModelPrice) {
+  if (price.dimension === "input:after_first") return "第 2 张起的参考图";
+  return metricLabels[price.metric] ?? price.metric;
 }
 
 export function unitLabel(price: ModelPrice) {
   const count = price.unitSize.toLocaleString("zh-CN");
-  const dimension = price.dimension ? ` · ${price.dimension}` : "";
+  const dimension = price.dimension && price.dimension !== "input:after_first"
+    ? ` · ${dimensionLabels[price.dimension] ?? price.dimension}` : "";
   return `每 ${count} ${price.unit}${dimension}`;
+}
+
+// Keep the original decimal strings. Only group tariffs with matching units.
+export function pricePreview(prices: ModelPrice[]) {
+  const groups = new Map<string, ModelPrice[]>();
+  for (const price of prices) {
+    const key = JSON.stringify([priceLabel(price), price.unitSize, price.unit]);
+    const group = groups.get(key) ?? [];
+    group.push(price);
+    groups.set(key, group);
+  }
+  const order = ["输入 Token", "输出 Token", "生成图片", "视频时长"];
+  const rank = (price: ModelPrice) => {
+    const index = order.indexOf(priceLabel(price));
+    return index < 0 ? order.length : index;
+  };
+  return Array.from(groups.values()).sort(([a], [b]) => rank(a) - rank(b)).slice(0, 2).map((group) => {
+    const [first] = group;
+    const values = [...new Set(group.map((price) => priceAmount(price.effectivePriceYuan)))]
+      .sort((a, b) => Number(a) - Number(b));
+    const range = values.length > 1 ? `–${values.at(-1)}` : "";
+    return {
+      label: priceLabel(first),
+      amount: `¥${values[0]}${range}`,
+      unit: first.unitSize === 1 ? first.unit : first.unitSize === 1_000_000 ? "100 万 " + first.unit : `${first.unitSize.toLocaleString("zh-CN")} ${first.unit}`,
+    };
+  });
 }

@@ -65,6 +65,7 @@ export type ApiSession = {
 export type RelayModel = {
   id: string;
   object: "model";
+  manufacturer: string;
   displayName: string;
   modality: "text" | "image" | "video" | "embedding" | "audio";
   capabilities: Record<string, unknown>;
@@ -403,6 +404,7 @@ export async function listRelayModels(apiKey: string): Promise<RelayModel[]> {
       {
         id,
         object: "model" as const,
+        manufacturer: firstString(item, ["manufacturer"]),
         displayName: firstString(item, ["display_name", "displayName"], id),
         modality: modality as RelayModel["modality"],
         capabilities: isRecord(item.capabilities) ? item.capabilities : {},
@@ -411,15 +413,63 @@ export async function listRelayModels(apiKey: string): Promise<RelayModel[]> {
   });
 }
 
-export function testRelayText(apiKey: string, model: string, prompt: string) {
+export type ProjectPrice = {
+  metric: string;
+  dimension: string;
+  unitSize: number;
+  effectiveYuan: string;
+};
+
+export type ProjectPriceBook = {
+  month: string;
+  enabled: boolean;
+  prices: Map<string, ProjectPrice[]>;
+};
+
+export async function listRelayPricing(apiKey: string, signal: AbortSignal): Promise<ProjectPriceBook> {
+  const { body } = await relayRequest("/v1/pricing", apiKey, { signal });
+  if (body.currency !== "CNY" || body.tax_inclusive !== false || !Array.isArray(body.data)
+    || typeof body.billing_enabled !== "boolean") throw new Error("无法识别当前项目价目");
+  const prices = new Map<string, ProjectPrice[]>();
+  for (const item of body.data) {
+    if (!isRecord(item) || typeof item.id !== "string" || item.configured !== true || !Array.isArray(item.prices)) continue;
+    const rules = item.prices.filter(isRecord).flatMap((price): ProjectPrice[] => {
+      if (typeof price.metric !== "string" || typeof price.unit_size !== "number" ||
+        !Number.isSafeInteger(price.unit_size) || price.unit_size < 1 ||
+        typeof price.effective_price_yuan !== "string" || !/^\d+(?:\.\d+)?$/.test(price.effective_price_yuan)) return [];
+      return [{
+        metric: price.metric,
+        dimension: firstString(price, ["dimension"]),
+        unitSize: price.unit_size,
+        effectiveYuan: price.effective_price_yuan,
+      }];
+    });
+    if (rules.length && rules.length === item.prices.length) prices.set(item.id, rules);
+  }
+  return { month: firstString(body, ["month"]), enabled: body.billing_enabled, prices };
+}
+
+export function testRelayText(
+  apiKey: string, model: string, prompt: string,
+  options: { responses?: boolean; image?: string } = {},
+) {
+  if (options.responses) {
+    const input = options.image
+      ? [{ role: "user", content: [
+          { type: "input_image", image_url: options.image }, { type: "input_text", text: prompt },
+        ] }]
+      : prompt;
+    return relayRequest("/v1/responses", apiKey, {
+      method: "POST",
+      body: JSON.stringify({ model, input, max_output_tokens: 512 }),
+    });
+  }
+  const content = options.image
+    ? [{ type: "image_url", image_url: { url: options.image } }, { type: "text", text: prompt }]
+    : prompt;
   return relayRequest("/v1/chat/completions", apiKey, {
     method: "POST",
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: prompt }],
-      stream: false,
-      max_tokens: 512,
-    }),
+    body: JSON.stringify({ model, messages: [{ role: "user", content }], stream: false, max_tokens: 512 }),
   });
 }
 

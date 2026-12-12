@@ -2,6 +2,10 @@ import {
   AudioLines,
   Bot,
   CheckCircle2,
+  Check,
+  ChevronDown,
+  Copy,
+  Search,
   Clock3,
   Image as ImageIcon,
   KeyRound,
@@ -28,14 +32,18 @@ import {
   testRelayAudioGeneration,
   testRelayTranslation,
   testRelayTextStream,
+  testRelayText,
   testRelayVideo,
   type RelayApiResult,
   type RelayModel,
   type RelayPlatformUsage,
 } from "./api";
+import ModelPricing from "./ModelPricing";
 
 type PlaygroundResult = RelayApiResult & {
   elapsedMs: number;
+  modelId: string;
+  mode: string;
   modality: RelayModel["modality"];
 };
 
@@ -143,6 +151,44 @@ function ModelIcon({ modality }: { modality: RelayModel["modality"] }) {
   return <MessageSquareText size={19} />;
 }
 
+const modelTypes = { text: "文本", image: "图片", video: "视频", embedding: "向量", audio: "音频" };
+
+function modelFeatures(model: RelayModel) {
+  const caps = model.capabilities;
+  switch (model.modality) {
+    case "text":
+      if (caps.translation) return "翻译 · Responses";
+      return [
+        caps.chat && "Chat", caps.responses && "Responses",
+        caps.vision || caps.imageInput ? "识图" : "", caps.stream && caps.chat && "流式",
+      ].filter(Boolean).join(" · ") || "文本对话";
+    case "image": return caps.imageInput ? "生图 · 改图" : "图片生成";
+    case "video": return caps.imageRequired ? "图生视频" : caps.image ? "文生视频 · 图生视频" : "视频生成";
+    case "embedding": return caps.multimodal ? "多模态向量" : "文本向量";
+    case "audio": return caps.transcriptions ? "录音识别" : caps.speech ? "语音合成" : "音频生成";
+  }
+}
+
+function CopyId({ value, label }: { value: string; label: string }) {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+  async function copy() {
+    try { await navigator.clipboard.writeText(value); setMessage("已复制"); }
+    catch { setMessage("请手动复制"); }
+  }
+
+  return <div className="modelLabCopy">
+    <code>{value}</code>
+    <button type="button" onClick={() => void copy()} aria-label={`复制${label}`} title={`复制${label}`}>
+      {message === "已复制" ? <Check size={16} /> : <Copy size={16} />}{message}
+    </button>
+  </div>;
+}
+
 export default function ModelPlayground({
   apiKey,
   apiKeyValid,
@@ -152,6 +198,12 @@ export default function ModelPlayground({
 }) {
   const [models, setModels] = useState<RelayModel[]>([]);
   const [modelId, setModelId] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const pickerToggle = useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = useState("");
+  const [modality, setModality] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [textMode, setTextMode] = useState("");
   const [prompt, setPrompt] = useState("");
   const [referenceImage, setReferenceImage] = useState("");
   const [duration, setDuration] = useState("5");
@@ -182,10 +234,26 @@ export default function ModelPlayground({
     () => models.find((item) => item.id === modelId) ?? models[0],
     [modelId, models],
   );
+  const filteredModels = useMemo(() => {
+    const terms = query.trim().toLocaleLowerCase().split(/\s+/);
+    return models.filter((model) => {
+      if (modality && model.modality !== modality) return false;
+      const text = [model.displayName, model.id, model.manufacturer, modelTypes[model.modality], modelFeatures(model)]
+        .join(" ").toLocaleLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
+  }, [models, modality, query]);
+  const selectionChanged = Boolean(modelId && selectedModel && selectedModel.id !== modelId);
+  const selectionVisible = filteredModels.some((model) => model.id === selectedModel?.id);
   const isTranslation = selectedModel?.capabilities.translation === true;
-  const supportsTextStream =
-    selectedModel?.modality === "text" &&
-    selectedModel.capabilities.stream === true;
+  const modes = selectedModel?.modality === "text" && !isTranslation ? [
+    ...(selectedModel.capabilities.chat && selectedModel.capabilities.stream ? ["流式 Chat"] : []),
+    ...(selectedModel.capabilities.chat ? ["Chat"] : []),
+    ...(selectedModel.capabilities.responses ? ["Responses"] : []),
+  ] : [];
+  const mode = modes.includes(textMode) ? textMode : modes[0];
+  const supportsTextStream = mode === "流式 Chat";
+  const unsupported = selectedModel?.modality === "text" && !isTranslation && !mode;
 
   useEffect(() => {
     if (!apiKeyValid) return undefined;
@@ -199,11 +267,7 @@ export default function ModelPlayground({
         const items = await listRelayModels(apiKey);
         if (disposed) return;
         setModels(items);
-        setModelId((current) =>
-          items.some((item) => item.id === current)
-            ? current
-            : items[0]?.id || "",
-        );
+        setModelId((current) => current || items[0]?.id || "");
       } catch (caught) {
         if (!disposed)
           setError(
@@ -217,12 +281,12 @@ export default function ModelPlayground({
     return () => {
       disposed = true;
     };
-  }, [apiKey, apiKeyValid]);
+  }, [apiKey, apiKeyValid, revision]);
 
   useEffect(() => () => streamController.current?.abort(), []);
 
   async function runTest() {
-    if (requestInFlight.current) return;
+    if (requestInFlight.current || loadingModels || refreshing || selectionChanged || !selectionVisible || unsupported) return;
     if (!selectedModel) return setError("当前项目没有已启用的可用模型");
     const isTranscription = selectedModel.capabilities.transcriptions === true;
     if (!isTranscription && prompt.trim().length < 2)
@@ -254,6 +318,11 @@ export default function ModelPlayground({
             targetLanguage,
             sourceLanguage || undefined,
           );
+        } else if (!supportsTextStream) {
+          response = await testRelayText(apiKey, model.id, prompt.trim(), {
+            responses: mode === "Responses",
+            image: model.capabilities.imageInput === true ? referenceImage.trim() || undefined : undefined,
+          });
         } else {
           const controller = new AbortController();
           streamController.current = controller;
@@ -336,6 +405,8 @@ export default function ModelPlayground({
         ...response,
         elapsedMs: Math.round(performance.now() - startedAt),
         modality: model.modality,
+        modelId: model.id,
+        mode: mode || modelFeatures(model),
       });
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") {
@@ -365,7 +436,7 @@ export default function ModelPlayground({
       setResult({
         ...response,
         elapsedMs: Math.round(performance.now() - startedAt),
-        modality: "video",
+        modality: "video", modelId: result.modelId, mode: result.mode,
       });
     } catch (caught) {
       setError(
@@ -387,7 +458,7 @@ export default function ModelPlayground({
       setResult({
         ...response,
         elapsedMs: Math.round(performance.now() - startedAt),
-        modality: "audio",
+        modality: "audio", modelId: result.modelId, mode: result.mode,
       });
     } catch (caught) {
       setError(
@@ -465,25 +536,10 @@ export default function ModelPlayground({
         <button
           type="button"
           className="secondaryButton"
-          disabled={loadingModels}
+          disabled={loadingModels || running || refreshing}
           onClick={() => {
-            setLoadingModels(true);
-            setError("");
-            void listRelayModels(apiKey)
-              .then((items) => {
-                setModels(items);
-                setModelId((current) =>
-                  items.some((item) => item.id === current)
-                    ? current
-                    : items[0]?.id || "",
-                );
-              })
-              .catch((caught) =>
-                setError(
-                  caught instanceof Error ? caught.message : "模型列表加载失败",
-                ),
-              )
-              .finally(() => setLoadingModels(false));
+            setPickerOpen(true);
+            setRevision((current) => current + 1);
           }}
         >
           {loadingModels ? (
@@ -500,7 +556,8 @@ export default function ModelPlayground({
           {error}
         </div>
       ) : null}
-      {!loadingModels && !models.length ? (
+      {loadingModels && !models.length && <p className="officialEmpty" role="status">正在读取可用模型…</p>}
+      {!loadingModels && !error && !models.length ? (
         <div className="officialEmpty modelLabEmpty">
           <Bot size={30} />
           <b>当前项目暂无可测试模型</b>
@@ -511,232 +568,250 @@ export default function ModelPlayground({
       {models.length ? (
         <div className="modelLabWorkbench">
           <div className="modelLabComposer">
-            <div
-              className="modelLabModelGrid"
-              role="group"
-              aria-label="可测试模型"
-            >
-              {models.map((model) => (
-                <button
-                  type="button"
-                  disabled={running}
-                  key={model.id}
-                  aria-pressed={selectedModel?.id === model.id}
-                  className={selectedModel?.id === model.id ? "selected" : ""}
-                  onClick={() => {
-                    setModelId(model.id);
-                    setResult(null);
-                    setStreamingText("");
-                    setError("");
-                  }}
-                >
-                  <span className={model.modality}>
-                    <ModelIcon modality={model.modality} />
-                  </span>
-                  <b>{model.id}</b>
-                  <small>
-                    {model.modality === "text"
-                      ? model.capabilities.vision === true
-                        ? "识图 / 对话"
-                        : "文本对话"
-                      : model.modality === "image"
-                        ? model.capabilities.imageInput === true
-                          ? "生图 / 改图"
-                          : "图片生成"
-                        : model.modality === "video"
-                          ? "视频生成"
-                          : model.modality === "embedding"
-                            ? "多模态向量"
-                            : model.capabilities.transcriptions === true
-                              ? "录音识别"
-                              : model.capabilities.speech === true
-                                ? "语音合成"
-                                : "音频生成"}
-                  </small>
-                  {selectedModel?.id === model.id ? (
-                    <CheckCircle2 size={16} />
-                  ) : null}
+            <section className="modelLabSelector" aria-label="选择测试模型">
+              <div className="modelLabSelection">
+                <b>当前模型</b>
+                {selectionChanged ? <span>请重新选择模型</span> :
+                  <CopyId key={selectedModel.id} value={selectedModel.id} label="模型 ID" />}
+                <button type="button" ref={pickerToggle} onClick={() => setPickerOpen((open) => !open)}
+                  aria-expanded={pickerOpen} aria-controls="lab-model-picker">
+                  {pickerOpen ? "收起列表" : "更换模型"}<ChevronDown size={17} />
                 </button>
-              ))}
-            </div>
-
-            {!isTranscription ? (
-              <div className="modelLabPrompt">
-                <label htmlFor="model-test-prompt">测试提示词</label>
-                <textarea
-                  id="model-test-prompt"
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  maxLength={4000}
-                  rows={6}
-                  placeholder={
-                    isTranslation
-                      ? "输入需要翻译的文本"
-                      : selectedModel?.capabilities.vision === true
-                        ? "例如：请详细描述参考图片中的人物、场景和文字"
-                        : selectedModel?.modality === "text"
-                          ? "例如：用三句话介绍人工智能的实际用途"
-                          : selectedModel?.modality === "embedding"
-                            ? "输入需要向量化的文本"
-                            : selectedModel?.modality === "audio"
-                              ? isSpeech
-                                ? "输入需要合成语音的文本"
-                                : "描述想要生成的音乐、音效或声音"
-                              : selectedModel?.modality === "image"
-                                ? "例如：电影感产品摄影，暖色灯光，精致细节"
-                                : "例如：海边日出，镜头缓慢向前推进"
-                  }
-                />
-                <span>{prompt.length}/4000</span>
               </div>
-            ) : null}
-
-            {isTranscription ? (
-              <div className="modelLabVideoFields">
-                <label>
-                  公网音频 URL（必填）
-                  <input
-                    type="url"
-                    required
-                    value={audioUrl}
-                    onChange={(event) => setAudioUrl(event.target.value)}
-                    placeholder="https://example.com/audio.mp3"
-                  />
-                </label>
-              </div>
-            ) : null}
-            {isSpeech ? (
-              <div className="modelLabVideoFields">
-                <label>
-                  TTS 2.0 音色 ID
-                  <input
-                    required
-                    value={voice}
-                    onChange={(event) => setVoice(event.target.value)}
-                    placeholder="zh_female_vv_uranus_bigtts"
-                  />
-                </label>
-              </div>
-            ) : null}
-
-            {isTranslation ? (
-              <div className="modelLabVideoFields">
-                <label>
-                  源语言
-                  <select
-                    value={sourceLanguage}
-                    onChange={(event) => setSourceLanguage(event.target.value)}
-                  >
-                    <option value="">自动识别</option>
-                    <option value="zh">中文</option>
-                    <option value="en">英语</option>
-                    <option value="ja">日语</option>
-                    <option value="ko">韩语</option>
-                    <option value="fr">法语</option>
-                    <option value="de">德语</option>
-                    <option value="es">西班牙语</option>
-                  </select>
-                </label>
-                <label>
-                  目标语言
-                  <select
-                    value={targetLanguage}
-                    onChange={(event) => setTargetLanguage(event.target.value)}
-                  >
-                    <option value="en">英语</option>
-                    <option value="zh">中文</option>
-                    <option value="ja">日语</option>
-                    <option value="ko">韩语</option>
-                    <option value="fr">法语</option>
-                    <option value="de">德语</option>
-                    <option value="es">西班牙语</option>
-                  </select>
-                </label>
-              </div>
-            ) : null}
-
-            {supportsReferenceImage || selectedModel?.modality === "video" ? (
-              <div className="modelLabVideoFields">
-                {supportsReferenceImage ? (
+              <div id="lab-model-picker" hidden={!pickerOpen}>
+                <div className="modelLabFilters">
                   <label>
-                    参考图片 URL{videoRequiresImage ? "（必填）" : "（可选）"}
+                    <Search size={18} />
+                    <input type="search" value={query} aria-label="搜索可用模型" placeholder="搜索名称、ID、厂商或能力"
+                      onChange={(event) => setQuery(event.target.value)} />
+                  </label>
+                  <select value={modality} aria-label="模型类型" onChange={(event) => setModality(event.target.value)}>
+                    <option value="">全部类型</option>
+                    {[...new Set(models.map((model) => model.modality))].map((type) =>
+                      <option key={type} value={type}>{modelTypes[type]}</option>)}
+                  </select>
+                </div>
+                <div className="modelLabMatch">
+                  <span aria-live="polite">{filteredModels.length} / {models.length} 个模型</span>
+                  {(query || modality) && <button type="button" onClick={() => { setQuery(""); setModality(""); }}>清除筛选</button>}
+                </div>
+                <div className="modelLabModelGrid" role="group" aria-label="可测试模型">
+                  {filteredModels.map((model) => (
+                    <button
+                      type="button"
+                      disabled={running || refreshing || loadingModels}
+                      key={model.id}
+                      aria-pressed={modelId === model.id}
+                      className={modelId === model.id ? "selected" : ""}
+                      onClick={() => {
+                        setPickerOpen(false);
+                        pickerToggle.current?.focus();
+                        if (model.id === modelId) return;
+                        setModelId(model.id);
+                        setTextMode("");
+                        setResult(null);
+                        setStreamingText("");
+                        setError("");
+                      }}
+                    >
+                      <span className={model.modality}><ModelIcon modality={model.modality} /></span>
+                      <b>{model.id}</b>
+                      <small>{modelFeatures(model)}</small>
+                      {modelId === model.id && <CheckCircle2 size={16} />}
+                    </button>
+                  ))}
+                  {!filteredModels.length && <p role="status">没有匹配的模型，请更换关键词或清除筛选。</p>}
+                </div>
+              </div>
+              {selectionChanged && <p role="status">原模型已不在可用列表中，请重新选定测试模型。</p>}
+              {!selectionChanged && (!pickerOpen || filteredModels.length > 0) && !selectionVisible && <p role="status">当前模型不在筛选结果中。请重新选择模型或清除筛选后再发送。</p>}
+              {!selectionChanged && unsupported && <p role="status">该模型没有可用于测试的文本接口。</p>}
+              {!selectionChanged && modes.length > 1 && <div className="modelLabModes" role="group" aria-label="文本请求方式">
+                {modes.map((item) => <button type="button" key={item} disabled={running || loadingModels || refreshing}
+                  aria-pressed={mode === item} onClick={() => setTextMode(item)}>{item}</button>)}
+              </div>}
+            </section>
+
+            {!selectionChanged && <>
+              {!isTranscription ? (
+                <div className="modelLabPrompt">
+                  <label htmlFor="model-test-prompt">测试提示词</label>
+                  <textarea
+                    id="model-test-prompt"
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    maxLength={4000}
+                    rows={6}
+                    placeholder={
+                      isTranslation
+                        ? "输入需要翻译的文本"
+                        : selectedModel?.capabilities.vision === true
+                          ? "例如：请详细描述参考图片中的人物、场景和文字"
+                          : selectedModel?.modality === "text"
+                            ? "例如：用三句话介绍人工智能的实际用途"
+                            : selectedModel?.modality === "embedding"
+                              ? "输入需要向量化的文本"
+                              : selectedModel?.modality === "audio"
+                                ? isSpeech
+                                  ? "输入需要合成语音的文本"
+                                  : "描述想要生成的音乐、音效或声音"
+                                : selectedModel?.modality === "image"
+                                  ? "例如：电影感产品摄影，暖色灯光，精致细节"
+                                  : "例如：海边日出，镜头缓慢向前推进"
+                    }
+                  />
+                  <span>{prompt.length}/4000</span>
+                </div>
+              ) : null}
+
+              {isTranscription ? (
+                <div className="modelLabVideoFields">
+                  <label>
+                    公网音频 URL（必填）
                     <input
                       type="url"
-                      required={videoRequiresImage}
-                      value={referenceImage}
-                      onChange={(event) =>
-                        setReferenceImage(event.target.value)
-                      }
-                      placeholder="https://..."
+                      required
+                      value={audioUrl}
+                      onChange={(event) => setAudioUrl(event.target.value)}
+                      placeholder="https://example.com/audio.mp3"
                     />
                   </label>
-                ) : null}
-                {selectedModel?.modality === "video" ? (
+                </div>
+              ) : null}
+              {isSpeech ? (
+                <div className="modelLabVideoFields">
                   <label>
-                    视频时长
+                    TTS 2.0 音色 ID
+                    <input
+                      required
+                      value={voice}
+                      onChange={(event) => setVoice(event.target.value)}
+                      placeholder="zh_female_vv_uranus_bigtts"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              {isTranslation ? (
+                <div className="modelLabVideoFields">
+                  <label>
+                    源语言
                     <select
-                      value={duration}
-                      onChange={(event) => setDuration(event.target.value)}
+                      value={sourceLanguage}
+                      onChange={(event) => setSourceLanguage(event.target.value)}
                     >
-                      <option value="5">5 秒</option>
-                      <option value="8">8 秒</option>
-                      <option value="10">10 秒</option>
+                      <option value="">自动识别</option>
+                      <option value="zh">中文</option>
+                      <option value="en">英语</option>
+                      <option value="ja">日语</option>
+                      <option value="ko">韩语</option>
+                      <option value="fr">法语</option>
+                      <option value="de">德语</option>
+                      <option value="es">西班牙语</option>
                     </select>
                   </label>
-                ) : null}
-              </div>
-            ) : null}
+                  <label>
+                    目标语言
+                    <select
+                      value={targetLanguage}
+                      onChange={(event) => setTargetLanguage(event.target.value)}
+                    >
+                      <option value="en">英语</option>
+                      <option value="zh">中文</option>
+                      <option value="ja">日语</option>
+                      <option value="ko">韩语</option>
+                      <option value="fr">法语</option>
+                      <option value="de">德语</option>
+                      <option value="es">西班牙语</option>
+                    </select>
+                  </label>
+                </div>
+              ) : null}
 
-            <div className="modelLabSubmitRow">
-              <span>
-                <KeyRound size={14} />
-                使用当前登录 Key，不会在页面显示完整密钥
-                {supportsTextStream ? (
-                  <em>
-                    <Radio size={12} />
-                    流式输出
-                  </em>
-                ) : isTranslation ? (
-                  <em>Responses 翻译</em>
-                ) : null}
-              </span>
-              <div className="modelLabActions">
-                {running && supportsTextStream ? (
+              {supportsReferenceImage || selectedModel?.modality === "video" ? (
+                <div className="modelLabVideoFields">
+                  {supportsReferenceImage ? (
+                    <label>
+                      参考图片 URL{videoRequiresImage ? "（必填）" : "（可选）"}
+                      <input
+                        type="url"
+                        required={videoRequiresImage}
+                        value={referenceImage}
+                        onChange={(event) =>
+                          setReferenceImage(event.target.value)
+                        }
+                        placeholder="https://..."
+                      />
+                    </label>
+                  ) : null}
+                  {selectedModel?.modality === "video" ? (
+                    <label>
+                      视频时长
+                      <select
+                        value={duration}
+                        onChange={(event) => setDuration(event.target.value)}
+                      >
+                        <option value="5">5 秒</option>
+                        <option value="8">8 秒</option>
+                        <option value="10">10 秒</option>
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <ModelPricing key={revision} apiKey={apiKey} modelId={selectedModel.id} />
+              <div className="modelLabSubmitRow">
+                <span>
+                  <KeyRound size={14} />
+                  使用当前登录 Key，不会在页面显示完整密钥
+                  {supportsTextStream ? (
+                    <em>
+                      <Radio size={12} />
+                      流式输出
+                    </em>
+                  ) : isTranslation ? (
+                    <em>Responses 翻译</em>
+                  ) : null}
+                </span>
+                <div className="modelLabActions">
+                  {running && supportsTextStream ? (
+                    <button
+                      type="button"
+                      className="modelLabStopButton"
+                      onClick={stopStream}
+                    >
+                      <Square size={13} fill="currentColor" />
+                      停止生成
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="modelLabStopButton"
-                    onClick={stopStream}
+                    className="modelLabRunButton"
+                    disabled={
+                      running || refreshing || loadingModels || !selectionVisible || unsupported ||
+                      !selectedModel ||
+                      (!isTranscription && prompt.trim().length < 2) ||
+                      (isTranscription && !audioUrl.trim()) ||
+                      (isSpeech && !voice.trim()) ||
+                      Boolean(videoRequiresImage && !referenceImage.trim())
+                    }
+                    onClick={() => void runTest()}
                   >
-                    <Square size={13} fill="currentColor" />
-                    停止生成
+                    {running ? (
+                      <LoaderCircle size={17} className="spin" />
+                    ) : (
+                      <Send size={17} />
+                    )}
+                    {running
+                      ? supportsTextStream
+                        ? "正在流式生成"
+                        : "正在调用模型"
+                      : "发送真实测试"}
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="modelLabRunButton"
-                  disabled={
-                    running ||
-                    !selectedModel ||
-                    (!isTranscription && prompt.trim().length < 2) ||
-                    (isTranscription && !audioUrl.trim()) ||
-                    (isSpeech && !voice.trim()) ||
-                    Boolean(videoRequiresImage && !referenceImage.trim())
-                  }
-                  onClick={() => void runTest()}
-                >
-                  {running ? (
-                    <LoaderCircle size={17} className="spin" />
-                  ) : (
-                    <Send size={17} />
-                  )}
-                  {running
-                    ? supportsTextStream
-                      ? "正在流式生成"
-                      : "正在调用模型"
-                    : "发送真实测试"}
-                </button>
+                </div>
               </div>
-            </div>
+            </>}
           </div>
 
           <aside
@@ -777,7 +852,7 @@ export default function ModelPlayground({
                 <p>
                   {isTranslation
                     ? "正在翻译文本，请稍候。"
-                    : "图片和视频模型可能需要更长时间，请不要重复提交。"}
+                    : "请等待模型返回结果，避免重复提交。"}
                 </p>
               </div>
             ) : null}
@@ -788,6 +863,7 @@ export default function ModelPlayground({
                     <CheckCircle2 size={16} />
                     HTTP {result.status}
                   </span>
+                  <small>{result.modelId} · {result.mode}</small>
                   <small>
                     <Clock3 size={13} />
                     {result.elapsedMs.toLocaleString("zh-CN")} ms
@@ -905,7 +981,7 @@ export default function ModelPlayground({
                 {result.requestId ? (
                   <div className="modelLabRequestId">
                     <span>Request ID</span>
-                    <code>{result.requestId}</code>
+                    <CopyId key={result.requestId} value={result.requestId} label="请求 ID" />
                   </div>
                 ) : null}
               </>

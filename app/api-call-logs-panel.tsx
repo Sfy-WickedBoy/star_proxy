@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock3,
+  Copy,
   Download,
   XCircle,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
 
+export type LogScope = { projectName: string; apiKeyId: string };
 type Project = { name: string; displayName: string };
 type ApiKey = { id: string; name: string; keyPrefix: string; projectName: string };
 
@@ -45,6 +47,24 @@ type CallLog = {
 };
 
 const PAGE_SIZE = 50;
+const defaultFilters = { search: "", model: "", success: "", hours: "" };
+
+function RequestId({ value }: { value: string }) {
+  const [message, setMessage] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setMessage("已复制");
+    } catch {
+      setMessage("请手动复制");
+    }
+  }
+
+  return <div className="callLogId">
+    <b>请求 ID</b><code>{value}</code>
+    <button type="button" className="consoleDrillLink" onClick={() => void copy()}><Copy size={16} />{message || "复制请求 ID"}</button>
+  </div>;
+}
 
 function formatTime(value: string) {
   const normalized = value.endsWith("Z") ? value : `${value}Z`;
@@ -68,37 +88,50 @@ export default function ApiCallLogsPanel({
   projects,
   apiKeys,
   adminApi,
+  initialScope,
 }: {
+  initialScope?: LogScope;
   projects: Project[];
   apiKeys: ApiKey[];
   adminApi: AdminApi;
 }) {
-  const [projectName, setProjectName] = useState("");
-  const [apiKeyId, setApiKeyId] = useState("");
+  const [project, setProjectName] = useState(initialScope?.projectName ?? "");
+  const [keyId, setApiKeyId] = useState(initialScope?.apiKeyId ?? "");
+  const projectName = projects.some((item) => item.name === project) ? project : "";
+  const pending = useRef<AbortController | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState(defaultFilters);
+  const filtered = Boolean(filters.search || filters.model || filters.success || filters.hours);
   const [items, setItems] = useState<CallLog[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(null);
   const expandedRef = useRef<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(initialScope));
   const [error, setError] = useState("");
 
   const availableKeys = useMemo(
     () => apiKeys.filter((key) => Boolean(projectName) && key.projectName === projectName),
     [apiKeys, projectName],
   );
-  const selectedKey = useMemo(() => apiKeys.find((key) => key.id === apiKeyId), [apiKeys, apiKeyId]);
+  const selectedKey = availableKeys.find((key) => key.id === keyId);
+  const apiKeyId = selectedKey?.id ?? "";
 
   const load = useCallback(async () => {
     // Keep the visible row and its potentially large payload stable while the
     // operator is inspecting it. Polling resumes as soon as the row is closed.
-    if (expandedRef.current !== null) return;
     if (!apiKeyId) {
+      expandedRef.current = null;
+      setExpanded(null);
+      setLoading(false);
       setItems([]);
       setTotal(0);
       setError("");
       return;
     }
+    if (expandedRef.current !== null || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
     setLoading(true);
     setError("");
     try {
@@ -107,36 +140,58 @@ export default function ApiCallLogsPanel({
         limit: String(PAGE_SIZE),
         offset: String(offset),
       });
-      const data = await adminApi(`/api/internal/call-logs?${query.toString()}`);
+      if (filters.search.trim()) query.set("search", filters.search.trim());
+      if (filters.model.trim()) query.set("model", filters.model.trim());
+      if (filters.success) query.set("success", filters.success);
+      if (filters.hours) query.set("from", new Date(Date.now() - Number(filters.hours) * 3600000).toISOString());
+      const data = await adminApi(`/api/internal/call-logs?${query.toString()}`, { signal: controller.signal });
       // A refresh may already be in flight when the operator opens a row.
       // Ignore that stale response instead of replacing the row under them.
-      if (expandedRef.current !== null) return;
+      if (controller.signal.aborted || expandedRef.current !== null) return;
       const nextItems = (data.items ?? []) as CallLog[];
       setItems(nextItems);
       setTotal(Number(data.total ?? 0));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "调用日志加载失败");
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "调用日志加载失败");
     } finally {
-      setLoading(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
-  }, [adminApi, apiKeyId, offset]);
+  }, [adminApi, apiKeyId, filters, offset]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
+    const delay = filters.search || filters.model ? 280 : 0;
+    const timer = window.setTimeout(() => void load(), delay);
     const interval = apiKeyId ? window.setInterval(() => void load(), 5000) : undefined;
     return () => {
+      pending.current?.abort();
+      pending.current = null;
       window.clearTimeout(timer);
       if (interval) window.clearInterval(interval);
     };
-  }, [apiKeyId, load]);
+  }, [apiKeyId, filters.search, filters.model, load]);
 
   const first = total ? offset + 1 : 0;
   const last = Math.min(offset + PAGE_SIZE, total);
 
-  const closeExpanded = () => {
+  const resetResults = (willLoad: boolean) => {
+    pending.current?.abort();
+    pending.current = null;
+    setItems([]);
+    setTotal(0);
+    setError("");
+    setLoading(willLoad);
     expandedRef.current = null;
     setExpanded(null);
   };
+
+  function updateFilters(next: Partial<typeof defaultFilters>) {
+    resetResults(true);
+    setOffset(0);
+    setFilters((current) => ({ ...current, ...next }));
+  }
 
   return (
     <main className="content callLogsConsole">
@@ -150,11 +205,10 @@ export default function ApiCallLogsPanel({
         </span>
       </div>
 
-      {error && <div className="errorBanner"><XCircle size={16} />{error}</div>}
+      {apiKeyId && error && <div role="alert" className="errorBanner"><XCircle size={16} />{error}</div>}
 
       <div className="callLogWorkspace">
         <aside className="callLogScope" aria-label="调用日志范围">
-          <div className="callLogScopeHeading"><span>01</span><div><b>选择数据范围</b><small>先选项目，再选业务 Key</small></div></div>
           <section className="callLogFilters callLogSelectors">
             <label>
               客户项目
@@ -164,7 +218,8 @@ export default function ApiCallLogsPanel({
                   setProjectName(event.target.value);
                   setApiKeyId("");
                   setOffset(0);
-                  closeExpanded();
+                  setFilters(defaultFilters);
+                  resetResults(false);
                 }}
               >
                 <option value="">请选择客户项目</option>
@@ -181,7 +236,8 @@ export default function ApiCallLogsPanel({
                 onChange={(event) => {
                   setApiKeyId(event.target.value);
                   setOffset(0);
-                  closeExpanded();
+                  setFilters(defaultFilters);
+                  resetResults(Boolean(event.target.value));
                 }}
               >
                 <option value="">{projectName ? "请选择业务 Key" : "请先选择客户项目"}</option>
@@ -191,14 +247,41 @@ export default function ApiCallLogsPanel({
               </select>
             </label>
           </section>
-          <div className="callLogScopeNote"><Braces size={15} /><span><b>隐私保护</b><small>日志中的敏感字段已自动脱敏，仅保留近 30 天。</small></span></div>
+          {apiKeyId && <button type="button" className="callLogFilterToggle consoleDrillLink"
+            aria-controls="log-filters" aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}>
+            {showFilters ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            {showFilters ? "收起筛选" : filtered ? "调整筛选（已应用）" : "筛选日志"}
+          </button>}
+          {apiKeyId && <div id="log-filters" className={`callLogFilters callLogSearch${showFilters ? " open" : ""}`} role="group" aria-label="筛选调用日志">
+            <label>接口路径
+              <input type="search" maxLength={128} placeholder="按路径或操作搜索" value={filters.search}
+                onChange={(event) => updateFilters({ search: event.target.value })} />
+            </label>
+            <label>模型 ID
+              <input type="search" maxLength={128} placeholder="全部模型" value={filters.model}
+                onChange={(event) => updateFilters({ model: event.target.value })} />
+            </label>
+            <label>请求结果
+              <select value={filters.success} onChange={(event) => updateFilters({ success: event.target.value })}>
+                <option value="">全部结果</option><option value="false">仅失败</option><option value="true">仅成功</option>
+              </select>
+            </label>
+            <label>时间范围
+              <select value={filters.hours} onChange={(event) => updateFilters({ hours: event.target.value })}>
+                <option value="">近 30 天</option><option value="1">近 1 小时</option>
+                <option value="24">近 24 小时</option><option value="168">近 7 天</option>
+              </select>
+            </label>
+            <button type="button" className="consoleButton consoleButtonQuiet" disabled={!filtered}
+              onClick={() => updateFilters(defaultFilters)}>清除筛选</button>
+          </div>}
         </aside>
 
       <section className="panel callLogPanel callLogLedger">
         <div className="panelHead">
           <div>
             <h3>调用明细</h3>
-            <p>{selectedKey ? `${selectedKey.name}  /  共 ${total.toLocaleString()} 条，当前显示 ${first.toLocaleString()}–${last.toLocaleString()}` : "选择业务 Key 后自动展示调用记录"}</p>
+            <p>{selectedKey && loading && !items.length ? "正在读取日志…" : selectedKey ? `${selectedKey.name}  /  共 ${total.toLocaleString()} 条，当前显示 ${first.toLocaleString()}–${last.toLocaleString()}` : "选择业务 Key 后自动展示调用记录"}</p>
           </div>
           <div className="callLogPanelActions">
             <span className="callLogPrivacy"><Braces size={14} />按时间倒序</span>
@@ -213,12 +296,13 @@ export default function ApiCallLogsPanel({
             )}
           </div>
         </div>
+        {apiKeyId && filtered && <p className="callLogExportNote">筛选仅影响页面显示，导出包含该 Key 近 30 天的全部日志。</p>}
         <div className="dataTable callLogTable">
           <div className="tableRow tableHead">
             <span>时间</span><span>业务 Key / 项目</span><span>接口</span><span>模型</span>
             <span>结果</span><span>耗时</span><span>返回量</span><span />
           </div>
-          {items.map((item) => (
+          {apiKeyId && items.map((item) => (
             <div className="callLogEntry" key={item.id}>
               <div className="tableRow">
                 <span data-label="时间" className="callLogTime"><Clock3 size={13} />{formatTime(item.createdAt)}</span>
@@ -249,6 +333,7 @@ export default function ApiCallLogsPanel({
               </div>
               {expanded === item.id && (
                 <div className="callLogDetail">
+                  {item.requestId && <RequestId value={item.requestId} />}
                   <div className="callLogMeta">
                     <span><b>来源 IP</b>{item.sourceIp || "未记录"}</span>
                     <span><b>操作</b>{item.action}</span>
@@ -267,16 +352,16 @@ export default function ApiCallLogsPanel({
             </div>
           ))}
           {!apiKeyId && !loading && <div className="emptyRow">请先选择客户项目，再选择要查看的业务 Key</div>}
-          {apiKeyId && !items.length && !loading && <div className="emptyRow">该业务 Key 暂无调用日志</div>}
+          {apiKeyId && !error && !items.length && !loading && <div className="emptyRow">{filtered ? "没有符合条件的调用日志" : "该业务 Key 暂无调用日志"}</div>}
           {loading && !items.length && <div className="emptyRow">正在加载调用日志…</div>}
         </div>
         {apiKeyId && total > PAGE_SIZE && (
           <div className="callLogPagination">
-            <button className="secondary" type="button" disabled={offset === 0 || loading} onClick={() => { closeExpanded(); setOffset(Math.max(0, offset - PAGE_SIZE)); }}>
+            <button className="secondary" type="button" disabled={offset === 0 || loading} onClick={() => { resetResults(true); setOffset(Math.max(0, offset - PAGE_SIZE)); }}>
               <ChevronLeft size={15} />上一页
             </button>
             <span>第 {Math.floor(offset / PAGE_SIZE) + 1} 页</span>
-            <button className="secondary" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => { closeExpanded(); setOffset(offset + PAGE_SIZE); }}>
+            <button className="secondary" type="button" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => { resetResults(true); setOffset(offset + PAGE_SIZE); }}>
               下一页<ChevronRight size={15} />
             </button>
           </div>

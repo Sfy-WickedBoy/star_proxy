@@ -1,8 +1,8 @@
-import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import {
   type CustomerAccount,
-  type WalletSnapshot,
+  type TocModel,
   clearCustomerSessionState,
   customerApi,
   setCustomerCsrfToken,
@@ -10,13 +10,17 @@ import {
 import type { AuthView, CustomerSession } from "./auth-page";
 import { DeveloperDocsPage } from "./developer-docs-page";
 import { LandingPage } from "./landing-page";
+import { catalogSearch } from "./catalog-filters";
+import { ModelDetailPage } from "./model-detail-page";
+import { useCustomerData } from "./use-customer-data";
+import { detailId, useWorkspaceNavigation, type WorkspaceView } from "./workspace-navigation";
 import { MarketplacePage } from "./marketplace-page";
 import { Brand } from "./portal-brand";
 import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
-import { KeysPage, QuickstartPage, SecurityPage, UsagePage } from "./workspace-pages";
+import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
+import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
 
-type WorkspaceView = "marketplace" | "keys" | "usage" | "quickstart" | "security";
 type PortalRoute =
   | { kind: "home" | "docs" | "app" | "verify-email" | "reset-password" | "not-found" }
   | { kind: "model-detail"; modelId: string };
@@ -33,14 +37,8 @@ function resolvePortalRoute(pathname: string): PortalRoute {
   if (path === "/workspace/app") return { kind: "app" };
   if (path === "/workspace/verify-email") return { kind: "verify-email" };
   if (path === "/workspace/reset-password") return { kind: "reset-password" };
-  const detailMatch = path.match(/^\/workspace\/app\/models\/([^/]+)$/);
-  if (detailMatch) {
-    try {
-      return { kind: "model-detail", modelId: decodeURIComponent(detailMatch[1]) };
-    } catch {
-      return { kind: "not-found" };
-    }
-  }
+  const modelId = detailId(path);
+  if (modelId) return { kind: "model-detail", modelId };
   return { kind: "not-found" };
 }
 
@@ -105,51 +103,6 @@ function App() {
   const [authNotice, setAuthNotice] = useState(() => initialRoute.path.endsWith("/verify-email") && !initialRoute.token
     ? "验证链接无效或已过期，请重新申请验证邮件。"
     : "");
-  const [activeView, setActiveView] = useState<WorkspaceView>("marketplace");
-  const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
-  const [balanceLoading, setBalanceLoading] = useState(false);
-  const [mobileNav, setMobileNav] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const content = useRef<HTMLElement>(null);
-  const [modelId, setModelId] = useState(initialRoute.route.kind === "model-detail" ? initialRoute.route.modelId : null);
-
-  useEffect(() => {
-    const restoreCatalog = () => {
-      const route = resolvePortalRoute(window.location.pathname);
-      if (route.kind !== "app" && route.kind !== "model-detail") return;
-      setModelId(route.kind === "model-detail" ? route.modelId : null);
-      setActiveView("marketplace");
-      setMobileNav(false);
-    };
-    window.addEventListener("popstate", restoreCatalog);
-    return () => window.removeEventListener("popstate", restoreCatalog);
-  }, []);
-
-  function changeView(view: WorkspaceView) {
-    setMobileNav(false);
-    setActiveView(view);
-    content.current?.focus({ preventScroll: true });
-    if (window.scrollY) window.scrollTo({ top: 0 });
-  }
-
-  function navigateCatalog(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const link = event.currentTarget;
-    const route = resolvePortalRoute(link.pathname);
-    if (route.kind !== "app" && route.kind !== "model-detail") return;
-    event.preventDefault();
-    if (route.kind === "app" && window.history.state?.fromCatalog) {
-      window.history.back();
-      return;
-    }
-    if (route.kind === "model-detail") {
-      window.history.replaceState(null, "", `/workspace/app/${link.search}`);
-    }
-    window.history.pushState({ fromCatalog: route.kind === "model-detail" }, "", link.href);
-    setModelId(route.kind === "model-detail" ? route.modelId : null);
-    changeView("marketplace");
-  }
-
   useEffect(() => {
     let current = true;
     const route = initialRoute.route;
@@ -168,8 +121,6 @@ function App() {
         setCustomerCsrfToken(data.csrfToken);
         setAccount(data.account);
         setAuthNotice("");
-        setBalanceLoading(true);
-        setActiveView("marketplace");
         setAuthView("authenticated");
       }).catch((caught: unknown) => {
         if (!current) return;
@@ -190,7 +141,6 @@ function App() {
         if (!current || !data) return;
         setCustomerCsrfToken(data.csrfToken);
         setAccount(data.account);
-        setBalanceLoading(true);
         setAuthView("authenticated");
       })
       .catch(() => { if (current) setAuthView("login"); });
@@ -201,7 +151,6 @@ function App() {
     const expire = () => {
       clearCustomerSessionState();
       setAccount(null);
-      setWallet(null);
       setAuthNotice("登录已过期，请重新登录。");
       setAuthView("login");
     };
@@ -209,22 +158,11 @@ function App() {
     return () => window.removeEventListener("customer-session-expired", expire);
   }, []);
 
-  useEffect(() => {
-    if (authView !== "authenticated") return;
-    let current = true;
-    void Promise.resolve().then(() => customerApi<{ wallet: WalletSnapshot }>("/api/customer/wallet"))
-      .then((data) => { if (current) setWallet(data.wallet); })
-      .catch(() => { if (current) setWallet(null); })
-      .finally(() => { if (current) setBalanceLoading(false); });
-    return () => { current = false; };
-  }, [authView]);
-
   function login(session: CustomerSession) {
+    if (initialRoute.route.kind === "reset-password") window.history.replaceState(null, "", "/workspace/app/");
     setCustomerCsrfToken(session.csrfToken);
     setAccount(session.account);
     setAuthNotice("");
-    setBalanceLoading(true);
-    setActiveView("marketplace");
     setAuthView("authenticated");
   }
 
@@ -232,8 +170,8 @@ function App() {
     try { await customerApi("/api/customer/auth/logout", { method: "POST" }); }
     catch { /* Expired sessions are cleared locally below. */ }
     clearCustomerSessionState();
+    window.history.replaceState(null, "", "/workspace/app/");
     setAccount(null);
-    setWallet(null);
     setAuthView("login");
     setAuthNotice("已退出工作台。");
   }
@@ -258,6 +196,31 @@ function App() {
     );
   }
 
+  return <Workspace key={account.id} account={account} onLogout={() => void logout()} />;
+}
+
+function Workspace({ account, onLogout }: { account: CustomerAccount; onLogout: () => void }) {
+  const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } = useWorkspaceNavigation();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [usageFilters, setUsageFilters] = useState<UsageFilters>({});
+  const wallet = useCustomerData<WalletResponse>("/api/customer/wallet");
+  const catalog = useCustomerData<{ month: string | null; data: TocModel[] }>("/api/customer/models");
+  const models = catalog.data?.data ?? [];
+  const catalogState = {
+    loading: catalog.loading, error: catalog.error, month: catalog.data?.month ?? null, onRetry: catalog.reload,
+  };
+
+  function newKey() {
+    changeView("keys");
+    window.requestAnimationFrame(() => document.getElementById("new-key-name")?.focus());
+  }
+
+  function showUsage(scope: UsageFilters) {
+    setUsageFilters(scope);
+    changeView("usage");
+  }
+
   return (
     <div className="workspaceShell">
       {!modelId && <header className="workspaceHeader" onKeyDown={(event) => {
@@ -269,16 +232,28 @@ function App() {
         <div className="workspaceIdentity"><Brand /><span>开发者工作台</span></div>
         <button ref={menuButton} className="mobileMenuButton" aria-label={mobileNav ? "关闭导航" : "打开导航"} aria-controls="workspace-nav" aria-expanded={mobileNav} onClick={() => setMobileNav((open) => !open)}>{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
         <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} />
-        <AppHeader account={account} availableYuan={wallet?.availableYuan ?? null} loadingBalance={balanceLoading} onCreateKey={() => changeView("keys")} onShowWallet={() => changeView("usage")} onShowSecurity={() => changeView("security")} />
+        <AppHeader account={account} availableYuan={wallet.data?.wallet.availableYuan ?? null} loadingBalance={wallet.loading} onCreateKey={newKey} onShowWallet={() => changeView("usage")} onShowSecurity={() => changeView("security")} />
       </header>}
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
-          {activeView === "marketplace" && <MarketplacePage initialSearch={window.location.search} modelId={modelId} onNavigate={navigateCatalog} />}
-          {activeView === "keys" && <KeysPage />}
-          {activeView === "usage" && <UsagePage />}
-          {activeView === "quickstart" && <QuickstartPage />}
-          {activeView === "security" && <SecurityPage account={account} onLogout={() => void logout()} />}
+          {modelId ? (
+            <ModelDetailPage model={models.find((item) => item.id === modelId)} {...catalogState}
+              returnSearch={catalogSearch(filters)} onNavigate={navigateCatalog}
+              onKeys={() => changeView("keys")} onUsage={(model) => showUsage({ model })} />
+          ) : activeView === "marketplace" && (
+            <MarketplacePage models={models} {...catalogState} filters={filters} onFilters={updateFilters}
+              selected={selected} onSelect={setSelected} onNavigate={navigateCatalog} />
+          )}
+          {activeView === "keys" && <KeysPage onUsage={(keyId) => showUsage({ keyId })} />}
+          {activeView === "usage" && (
+            <UsagePage filters={usageFilters} onFilters={setUsageFilters} walletData={wallet} models={models}
+              catalogError={catalog.error} onReloadModels={catalog.reload} />
+          )}
+          {activeView === "quickstart" && (
+            <QuickstartPage models={models} {...catalogState} onKeys={() => changeView("keys")} />
+          )}
+          {activeView === "security" && <SecurityPage account={account} onLogout={onLogout} />}
         </main>
       </div>
     </div>

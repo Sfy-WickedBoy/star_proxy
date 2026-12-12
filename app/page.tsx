@@ -15,6 +15,7 @@ import {
   Cpu,
   Plus,
   RotateCcw,
+  Search,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -25,7 +26,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, u
 import AdminPanel from "./admin-panel";
 import { isAdminSection, operatorNavGroups, superAdminNavGroups, type AdminSection } from "./admin-sections";
 import { AdminApiError, isPasswordChangeRequired, isSessionError, refreshAdminCsrf, requestAdminApi, type AdminApi, type AdminUser } from "./admin-api";
-import ApiCallLogsPanel from "./api-call-logs-panel";
+import ApiCallLogsPanel, { type LogScope } from "./api-call-logs-panel";
 import BillingPanel from "./billing-panel";
 import ModelPriceTable from "./model-price-table";
 import ModelRelayPanel from "./model-relay-panel";
@@ -124,6 +125,20 @@ function formatTime(value?: string) {
 
 export default function ConsolePage() {
   const [tab, setTab] = useState<Tab>("overview");
+  const [keyProject, setKeyProject] = useState("");
+  const [logScope, setLogScope] = useState<LogScope | undefined>();
+
+  function showKeyLogs(scope: LogScope) {
+    setLogScope(scope);
+    setTab("logs");
+  }
+
+  function navigateTab(next: Tab) {
+    if (next === tab) return;
+    setLogScope(undefined);
+    setTab(next);
+  }
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatus>("checking");
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
@@ -166,6 +181,8 @@ export default function ConsolePage() {
     setCsrfToken("");
     setProjects([]);
     setApiKeys([]);
+    setKeyProject("");
+    setLogScope(undefined);
     setOverview(null);
     setLoadedLists({ projects: false, keys: false });
     setQuotaEvents([]);
@@ -486,17 +503,17 @@ export default function ConsolePage() {
       refreshBusy={loading}
       systemCaption={API_BASE_URL}
       onMenuOpenChange={setMenuOpen}
-      onSelect={(id) => { if (isAdminSection(id) || ["overview", "projects", "keys", "logs", "models", "rate-limits", "prices", "billing", "quotas", "integration"].includes(id)) setTab(id as Tab); }}
+      onSelect={(id) => { if (isAdminSection(id) || ["overview", "projects", "keys", "logs", "models", "rate-limits", "prices", "billing", "quotas", "integration"].includes(id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
       onRefresh={currentUser?.role !== "super_admin" ? () => void loadAll() : undefined}
       onChangePassword={() => { setAuthMessage(""); setShowPasswordForm(true); }}
       onLogout={() => void logout()}
     >
 
-        {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={setTab} />}
-        {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel projects={projects} onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }} onDelete={setProjectToDelete} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
-        {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} projects={projects} onCreate={() => { setKeyForm((current) => ({ ...current, projectName: current.projectName || projects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
-        {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} />}
+        {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={navigateTab} apiKeys={apiKeys} projects={projects} onLogs={showKeyLogs} />}
+        {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel projects={projects} onKeys={(projectName) => { setKeyProject(projectName); navigateTab("keys"); }} onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }} onDelete={setProjectToDelete} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
+        {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} projects={projects} projectFilter={keyProject} onProject={setKeyProject} onLogs={showKeyLogs} onCreate={(projectName) => { setKeyForm((current) => ({ ...current, projectName: projectName || current.projectName || projects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
+        {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel initialScope={logScope} projects={projects} apiKeys={apiKeys} adminApi={adminApi} />}
         {currentUser?.role !== "super_admin" && tab === "models" && (loadedLists.projects ? <ModelRelayPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "rate-limits" && (loadedLists.keys && loadedLists.projects ? <ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目和 API Key…" : "项目或 API Key 列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "prices" && <ModelPriceTable adminApi={adminApi} />}
@@ -596,7 +613,13 @@ export default function ConsolePage() {
   );
 }
 
-function OverviewPanel({ overview, onNavigate }: { overview: Overview | null; onNavigate: (tab: "integration" | "logs") => void }) {
+function OverviewPanel({ overview, onNavigate, projects, apiKeys, onLogs }: {
+  overview: Overview | null;
+  onNavigate: (tab: "integration" | "logs") => void;
+  projects: Project[];
+  apiKeys: ApiKey[];
+  onLogs: (scope: LogScope) => void;
+}) {
   const stats = overview?.stats;
   const count = (value?: number) => value?.toLocaleString("zh-CN") ?? "—";
   const tokenValue = overview && stats?.tokenUsage === 0 && stats.tokenUsageIncompleteCalls
@@ -630,12 +653,30 @@ function OverviewPanel({ overview, onNavigate }: { overview: Overview | null; on
         title="最近请求"
         actions={<button type="button" className="consoleButton consoleButtonQuiet" onClick={() => onNavigate("logs")}>查看调用日志<ArrowRight size={17} /></button>}
       />
-      <div className="dataTable recentTable consoleTable"><div className="tableRow tableHead"><span>接口</span><span>API Key</span><span>项目</span><span>状态</span><span>耗时</span><span>时间</span></div>{overview?.recent.length ? overview.recent.map((row, index) => <div className="tableRow" key={row.createdAt + "-" + index}><span data-label="接口" className="mono">{row.method ? row.method + " " : ""}{row.routeTemplate || row.path || row.action}</span><span data-label="API Key">{row.apiKeyName || row.apiKeyPrefix || "—"}</span><span data-label="项目">{row.projectName}</span><span data-label="状态"><i className={"httpStatus " + (row.statusCode < 400 ? "ok" : "bad")}>{row.statusCode}</i></span><span data-label="耗时">{row.durationMs} ms</span><span data-label="时间">{formatTime(row.createdAt)}</span></div>) : <div className="emptyRow">{overview ? "暂无调用记录" : "正在加载最近请求…"}</div>}</div>
+      <div className="dataTable recentTable consoleTable">
+        <div className="tableRow tableHead"><span>接口</span><span>API Key</span><span>项目</span><span>状态</span><span>耗时</span><span>时间</span></div>
+        {overview?.recent.length ? overview.recent.map((row, index) => {
+          const key = apiKeys.find((item) => item.id === row.apiKeyId && item.projectName === row.projectName);
+          const label = row.apiKeyName || row.apiKeyPrefix || "—";
+          return <div className="tableRow" key={row.createdAt + "-" + index}>
+            <span data-label="接口" className="mono">{row.method ? row.method + " " : ""}{row.routeTemplate || row.path || row.action}</span>
+            <span data-label="API Key">
+              {key && projects.some((project) => project.name === row.projectName)
+                ? <button className="consoleDrillLink" aria-label={`查看 ${label} 的调用日志`}
+                    onClick={() => onLogs({ projectName: row.projectName, apiKeyId: key.id })}>{label}<ArrowRight size={16} /></button>
+                : label}
+            </span>
+            <span data-label="项目">{row.projectName}</span>
+            <span data-label="状态"><i className={"httpStatus " + (row.statusCode < 400 ? "ok" : "bad")}>{row.statusCode}</i></span>
+            <span data-label="耗时">{row.durationMs} ms</span><span data-label="时间">{formatTime(row.createdAt)}</span>
+          </div>;
+        }) : <div className="emptyRow">{overview ? "暂无调用记录" : "正在加载最近请求…"}</div>}
+      </div>
     </section>
   </div>;
 }
 
-function ProjectsPanel({ projects, onCreate, onDelete }: { projects: Project[]; onCreate: () => void; onDelete: (project: Project) => void }) {
+function ProjectsPanel({ projects, onCreate, onDelete, onKeys }: { projects: Project[]; onKeys: (projectName: string) => void; onCreate: () => void; onDelete: (project: Project) => void }) {
   return <div className="content consolePage">
     <ConsolePageHeading title="项目空间" description="项目名必须与火山方舟控制台中的真实 ProjectName 一致。" actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />新建项目</button>} />
     <section className="consoleDataSurface">
@@ -645,7 +686,11 @@ function ProjectsPanel({ projects, onCreate, onDelete }: { projects: Project[]; 
           <div className="projectIdentity" data-label="项目"><span className="projectIcon">{project.displayName.slice(0, 1).toUpperCase()}</span><span><b>{project.displayName}</b><code>{project.name}</code></span></div>
           <span data-label="说明">{project.description || "暂无描述"}</span>
           <span data-label="有效 Key">{project.activeKeyCount || 0}</span>
-          <span data-label="全部 Key">{project.keyCount || 0}</span>
+          <span data-label="全部 Key">
+            <button className="consoleDrillLink" onClick={() => onKeys(project.name)} aria-label={`查看 ${project.displayName} 的 API Keys`}>
+              {project.keyCount || 0}<ArrowRight size={16} />
+            </button>
+          </span>
           <span data-label="素材">{project.activeAssetCount || 0}</span>
           <span data-label="操作"><button className="consoleIconButton consoleDangerIcon" type="button" onClick={() => onDelete(project)} aria-label={"删除项目 " + project.displayName}><Trash2 size={15} /></button></span>
         </div>)}
@@ -655,21 +700,66 @@ function ProjectsPanel({ projects, onCreate, onDelete }: { projects: Project[]; 
   </div>;
 }
 
-function KeysPanel({ apiKeys, projects, onCreate, onDisable, onEnable, onDelete, onBind }: { apiKeys: ApiKey[]; projects: Project[]; onCreate: () => void; onDisable: (id: string) => Promise<void>; onEnable: (key: ApiKey) => Promise<void>; onDelete: (key: ApiKey) => Promise<void>; onBind: (id: string, project: string) => Promise<void> }) {
+function KeysPanel({ apiKeys, projects, projectFilter, onProject, onLogs, onCreate, onDisable, onEnable, onDelete, onBind }: {
+  apiKeys: ApiKey[];
+  projects: Project[];
+  projectFilter: string;
+  onProject: (name: string) => void;
+  onLogs: (scope: LogScope) => void;
+  onCreate: (project: string) => void;
+  onDisable: (id: string) => Promise<void>;
+  onEnable: (key: ApiKey) => Promise<void>;
+  onDelete: (key: ApiKey) => Promise<void>;
+  onBind: (id: string, project: string) => Promise<void>;
+}) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const project = projects.some((item) => item.name === projectFilter) ? projectFilter : "";
+  const query = search.trim().toLocaleLowerCase();
+  const filtered = apiKeys.filter((key) =>
+    (!project || key.projectName === project) && (!status || key.status === status)
+    && [key.name, key.keyPrefix, key.projectName].some((text) => text.toLocaleLowerCase().includes(query)));
+  const hasFilters = Boolean(project || status || query);
+  const clear = () => { setSearch(""); setStatus(""); onProject(""); };
+
   return <div className="content consolePage">
-    <ConsolePageHeading title="访问凭证" description="完整业务 Key 只会在创建成功后显示一次。" actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate} disabled={!projects.length}><Plus size={16} />生成 API Key</button>} />
+    <ConsolePageHeading title="访问凭证" description="完整业务 Key 只会在创建成功后显示一次。" actions={
+      <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)} disabled={!projects.length}>
+        <Plus size={16} />生成 API Key
+      </button>
+    } />
     <section className="consoleDataSurface">
-      <ConsoleSectionHeading title="API Key 目录" description={"已配置 " + apiKeys.length + " 个凭证"} />
+      <ConsoleSectionHeading title="API Key 目录" description={hasFilters ? `匹配 ${filtered.length} / ${apiKeys.length} 个凭证` : `已配置 ${apiKeys.length} 个凭证`} />
+      <div className="keyDirectoryFilters" role="group" aria-label="筛选 API Key">
+        <label><Search size={18} /><input type="search" aria-label="搜索 API Key" value={search}
+          placeholder="搜索名称、前缀或项目名" autoComplete="off" onChange={(event) => setSearch(event.target.value)} /></label>
+        <select aria-label="按项目筛选 Key" value={project} onChange={(event) => onProject(event.target.value)}>
+          <option value="">全部项目</option>
+          {projects.map((item) => <option key={item.name} value={item.name}>{item.displayName} / {item.name}</option>)}
+        </select>
+        <select aria-label="按状态筛选 Key" value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value="">全部状态</option><option value="active">有效</option><option value="disabled">已禁用</option>
+        </select>
+        <button type="button" className="consoleButton consoleButtonQuiet" disabled={!hasFilters} onClick={clear}>清除筛选</button>
+      </div>
       <div className="dataTable keyTable consoleTable"><div className="tableRow tableHead"><span>凭证</span><span>Key 前缀</span><span>绑定项目</span><span>最近使用</span><span>状态</span><span>操作</span></div>
-        {apiKeys.map((key) => <div className="tableRow" key={key.id}>
-          <span data-label="凭证"><b>{key.name}</b><small>{formatTime(key.createdAt)} 创建</small></span>
+        {filtered.map((key) => <div className="tableRow" key={key.id}>
+          <span data-label="凭证"><b>{key.name}</b><small>{formatTime(key.createdAt)} 创建</small>
+            {projects.some((item) => item.name === key.projectName) &&
+              <button type="button" className="consoleDrillLink" aria-label={`查看 ${key.name} 的调用日志`}
+                onClick={() => onLogs({ projectName: key.projectName, apiKeyId: key.id })}>
+                <Activity size={16} />调用日志
+              </button>}
+          </span>
           <span className="mono" data-label="Key 前缀">{key.keyPrefix}</span>
           <span data-label="绑定项目"><select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{projects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select></span>
           <span data-label="最近使用">{formatTime(key.lastUsedAt)}</span>
           <span data-label="状态"><i className={"state " + key.status}>{key.status === "active" ? "有效" : "已禁用"}</i></span>
           <span className="keyActions" data-label="操作">{key.status === "active" ? <button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDisable(key.id)}>禁用</button> : <><button type="button" className="consoleButton consoleButtonQuiet" onClick={() => void onEnable(key)}><RotateCcw size={14} />启用</button><button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDelete(key)}><Trash2 size={14} />删除</button></>}</span>
         </div>)}
-        {!apiKeys.length && <ConsoleEmptyState title="还没有 API Key" description={projects.length ? "为客户创建业务凭证并绑定到所属项目。" : "先创建项目空间，再生成对应的业务凭证。"} action={projects.length ? <button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />生成 API Key</button> : undefined} />}
+        {apiKeys.length > 0 && !filtered.length && <ConsoleEmptyState title="没有符合条件的 API Key"
+          description="可以更换项目、状态或搜索关键词。" />}
+        {!apiKeys.length && <ConsoleEmptyState title="还没有 API Key" description={projects.length ? "为客户创建业务凭证并绑定到所属项目。" : "先创建项目空间，再生成对应的业务凭证。"} action={projects.length ? <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)}><Plus size={16} />生成 API Key</button> : undefined} />}
       </div>
     </section>
   </div>;
