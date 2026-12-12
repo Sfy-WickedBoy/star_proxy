@@ -6,9 +6,9 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "demo": "uv run --directory backend --frozen --no-install-project python ../tools/local_demo.py",
-    "local": "uv run --directory backend --frozen --no-install-project python ../tools/local_demo.py --keep-data",
-    "verify:local": "uv run --directory backend --frozen --no-install-project python ../tools/verify_platform_local.py --http --build",
+    "demo": "uv run --directory backend --frozen python ../tools/local_demo.py",
+    "local": "uv run --directory backend --frozen python ../tools/local_demo.py --keep-data",
+    "verify:local": "uv run --directory backend --frozen python ../tools/verify_platform_local.py --http --build",
     "docs:build": "npm --prefix tools/client-docs run build",
     "docs:check": "npm --prefix tools/client-docs run check",
     "docs:test": "npm --prefix tools/client-docs test",

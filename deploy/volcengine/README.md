@@ -117,8 +117,8 @@ python3 deploy/volcengine/station.py status
 
 ```bash
 python3 deploy/volcengine/test_station.py
-uv run --directory backend --frozen --no-install-project python ../deploy/volcengine/verify_gateway_local.py --nginx nginx
-uv run --directory backend --frozen --no-install-project python ../tools/verify_platform_local.py --nginx nginx
+uv run --directory backend --frozen python ../deploy/volcengine/verify_gateway_local.py --nginx nginx
+uv run --directory backend --frozen python ../tools/verify_platform_local.py --nginx nginx
 ```
 
 部署命令测试使用模拟进程。网关检查只使用回环端口、临时证书和模拟上游，验证静态路由、索引与缓存、回调方法、超时配置、正文哈希和签名头。联合验证覆盖管理员首次改密与 TOTP、角色边界、手机号登录、密钥访问限制与轮换、模拟推理、结算和审计。它们不会验证真实云账号的授权、短信送达或生产证书。
