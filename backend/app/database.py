@@ -165,6 +165,38 @@ CREATE TABLE IF NOT EXISTS toc_accounts (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS toc_phone_key_check (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    fingerprint TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS toc_phone_identities (
+    account_id TEXT PRIMARY KEY REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    phone_hash TEXT NOT NULL UNIQUE,
+    masked_number TEXT NOT NULL,
+    verified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS toc_sms_challenges (
+    id TEXT PRIMARY KEY,
+    phone_hash TEXT NOT NULL,
+    client_hash TEXT NOT NULL,
+    account_id TEXT REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    code_digest TEXT,
+    issued_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
+    sent INTEGER NOT NULL DEFAULT 0 CHECK(sent IN (0,1))
+);
+CREATE INDEX IF NOT EXISTS idx_sms_phone_time ON toc_sms_challenges(phone_hash,issued_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sms_client_time ON toc_sms_challenges(client_hash,issued_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sms_time ON toc_sms_challenges(issued_at);
+CREATE TABLE IF NOT EXISTS toc_security_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    key_id TEXT,
+    source_ip TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_toc_security_account ON toc_security_events(account_id,id DESC);
 CREATE TABLE IF NOT EXISTS toc_sessions (
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
@@ -219,6 +251,14 @@ CREATE TABLE IF NOT EXISTS api_keys (
     deleted_at TEXT,
     FOREIGN KEY(project_name) REFERENCES projects(name),
     FOREIGN KEY(toc_account_id) REFERENCES toc_accounts(id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS api_key_access (
+    key_id TEXT PRIMARY KEY REFERENCES api_keys(id) ON DELETE CASCADE,
+    operator_networks TEXT NOT NULL DEFAULT '',
+    operator_expiry INTEGER,
+    owner_networks TEXT NOT NULL DEFAULT '',
+    owner_expiry INTEGER,
+    revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0)
 );
 CREATE TABLE IF NOT EXISTS toc_wallet_accounts (
     account_id TEXT PRIMARY KEY,
@@ -466,6 +506,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     after_json TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit_logs(target_type,id DESC);
 CREATE TABLE IF NOT EXISTS admin_users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -2084,23 +2125,29 @@ class Database:
                 (name,),
             ).fetchone() is not None
 
+    _KEY_LIST = """
+        SELECT k.id,k.name,k.key_prefix AS keyPrefix,k.status,k.created_at AS createdAt,k.last_used_at AS lastUsedAt,
+            k.project_name AS projectName,k.toc_account_id IS NOT NULL AS isPersonal,
+            strftime('%Y-%m-%dT%H:%M:%SZ',COALESCE(MIN(p.operator_expiry,p.owner_expiry),
+                p.operator_expiry,p.owner_expiry),'unixepoch') AS effectiveExpiresAt,
+            (COALESCE(p.operator_networks,'')!='' OR COALESCE(p.owner_networks,'')!='') AS hasIpLimits
+        FROM api_keys k LEFT JOIN api_key_access p ON p.key_id=k.id WHERE k.status!='deleted'
+    """
+
     def list_api_keys(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
-            rows = connection.execute("""
-                SELECT id, name, key_prefix AS keyPrefix, project_name AS projectName, status,
-                    created_at AS createdAt, last_used_at AS lastUsedAt
-                FROM api_keys WHERE status != 'deleted' ORDER BY created_at DESC
-            """).fetchall()
-        return [dict(row) for row in rows]
+            rows = connection.execute(self._KEY_LIST + " ORDER BY k.created_at DESC,k.id").fetchall()
+        return [dict(row, isPersonal=bool(row["isPersonal"]), hasIpLimits=bool(row["hasIpLimits"])) for row in rows]
 
     def list_toc_accounts_for_admin(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute("""
-                SELECT a.id, a.email, a.status, a.email_verified_at AS emailVerifiedAt,
+                SELECT a.id, a.email, p.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
                     a.disabled_at AS disabledAt, a.created_at AS createdAt,
                     COUNT(k.id) AS totalKeyCount,
                     SUM(CASE WHEN k.status='active' THEN 1 ELSE 0 END) AS activeKeyCount
                 FROM toc_accounts a
+                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
                 LEFT JOIN api_keys k ON k.toc_account_id=a.id AND k.status!='deleted'
                 GROUP BY a.id
                 ORDER BY a.created_at DESC, a.id
@@ -2109,14 +2156,19 @@ class Database:
 
     def list_toc_api_keys(self, account_id: str) -> list[dict[str, Any]]:
         with self.connect() as connection:
-            rows = connection.execute("""
-                SELECT id, name, key_prefix AS keyPrefix, status,
-                    created_at AS createdAt, last_used_at AS lastUsedAt
-                FROM api_keys
-                WHERE toc_account_id=?
-                ORDER BY created_at DESC, id
-            """, (account_id,)).fetchall()
-        return [dict(row) for row in rows]
+            rows = connection.execute(
+                self._KEY_LIST + " AND k.toc_account_id=? ORDER BY k.created_at DESC,k.id", (account_id,)
+            ).fetchall()
+        public = ("id", "name", "keyPrefix", "status", "createdAt", "lastUsedAt", "effectiveExpiresAt")
+        return [{**{key: row[key] for key in public}, "hasIpLimits": bool(row["hasIpLimits"])} for row in rows]
+
+    @staticmethod
+    def record_customer_event(connection: sqlite3.Connection, account_id: str, action: str,
+                              source_ip: str | None, key_id: str | None = None) -> None:
+        connection.execute(
+            "INSERT INTO toc_security_events(account_id,action,key_id,source_ip) VALUES (?,?,?,?)",
+            (account_id, action, key_id, source_ip),
+        )
 
     def create_toc_api_key(
         self,
@@ -2127,16 +2179,18 @@ class Database:
         prefix: str,
         key_hash: str,
         configured_project_name: str,
+        source_ip: str | None = None,
     ) -> dict[str, Any] | None:
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             account = connection.execute(
-                "SELECT status,email_verified_at FROM toc_accounts WHERE id=?", (account_id,)
+                "SELECT a.status,COALESCE(a.email_verified_at,p.verified_at) AS verified "
+                "FROM toc_accounts a LEFT JOIN toc_phone_identities p ON p.account_id=a.id WHERE a.id=?", (account_id,)
             ).fetchone()
             project = connection.execute(
                 "SELECT name FROM projects WHERE name=? COLLATE NOCASE", (configured_project_name,)
             ).fetchone()
-            if account is None or account["status"] != "active" or account["email_verified_at"] is None:
+            if account is None or account["status"] != "active" or account["verified"] is None:
                 return None
             if project is None or connection.execute(
                 "SELECT 1 FROM api_keys WHERE project_name=? AND toc_account_id IS NULL LIMIT 1",
@@ -2148,6 +2202,7 @@ class Database:
                 "VALUES (?,?,?,?,?,?, 'active')",
                 (key_id, name, prefix, key_hash, project["name"], account_id),
             )
+            self.record_customer_event(connection, account_id, "key.created", source_ip, key_id)
             row = connection.execute("""
                 SELECT id, name, key_prefix AS keyPrefix, status,
                     created_at AS createdAt, last_used_at AS lastUsedAt
@@ -2155,7 +2210,7 @@ class Database:
             """, (key_id, account_id)).fetchone()
             return dict(row)
 
-    def disable_toc_api_key(self, account_id: str, key_id: str) -> bool:
+    def disable_toc_api_key(self, account_id: str, key_id: str, source_ip: str | None = None) -> bool:
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
@@ -2168,6 +2223,7 @@ class Database:
                     "UPDATE api_keys SET status='disabled' WHERE id=? AND toc_account_id=? AND status='active'",
                     (key_id, account_id),
                 )
+                self.record_customer_event(connection, account_id, "key.disabled", source_ip, key_id)
         return True
 
     def disable_toc_account_by_admin(
@@ -2221,11 +2277,12 @@ class Database:
                 connection=connection,
             )
             row = connection.execute("""
-                SELECT a.id, a.email, a.status, a.email_verified_at AS emailVerifiedAt,
+                SELECT a.id, a.email, p.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
                     a.disabled_at AS disabledAt, a.created_at AS createdAt,
                     COUNT(k.id) AS totalKeyCount,
                     SUM(CASE WHEN k.status='active' THEN 1 ELSE 0 END) AS activeKeyCount
                 FROM toc_accounts a
+                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
                 LEFT JOIN api_keys k ON k.toc_account_id=a.id AND k.status!='deleted'
                 WHERE a.id=?
                 GROUP BY a.id
@@ -2244,12 +2301,17 @@ class Database:
             cursor = connection.execute(
                 "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND status = 'active'", (key_id,)
             )
+            if cursor.rowcount:
+                owner = connection.execute("SELECT toc_account_id FROM api_keys WHERE id=?", (key_id,)).fetchone()
+                if owner[0]:
+                    self.record_customer_event(connection, owner[0], "key.operator_disabled", None, key_id)
         return cursor.rowcount > 0
 
     def enable_api_key(self, key_id: str) -> str | None:
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT status FROM api_keys WHERE id = ? AND status != 'deleted'",
+                "SELECT status FROM api_keys WHERE id = ? AND status != 'deleted' AND toc_account_id IS NULL",
                 (key_id,),
             ).fetchone()
             if row is None:
@@ -2264,8 +2326,9 @@ class Database:
 
     def delete_api_key(self, key_id: str) -> str | None:
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT status FROM api_keys WHERE id = ? AND status != 'deleted'",
+                "SELECT status FROM api_keys WHERE id = ? AND status != 'deleted' AND toc_account_id IS NULL",
                 (key_id,),
             ).fetchone()
             if row is None:
@@ -2311,7 +2374,7 @@ class Database:
     def bind_api_key_project(self, key_id: str, project_name: str) -> bool:
         with self.connect() as connection:
             cursor = connection.execute(
-                "UPDATE api_keys SET project_name = ? WHERE id = ? AND status != 'deleted'",
+                "UPDATE api_keys SET project_name = ? WHERE id = ? AND status != 'deleted' AND toc_account_id IS NULL",
                 (project_name, key_id),
             )
         return cursor.rowcount > 0
@@ -2319,10 +2382,13 @@ class Database:
     def find_api_key(self, key_hash: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT k.id,k.project_name AS projectName FROM api_keys k "
+                "SELECT k.id,k.project_name AS projectName, policy.operator_networks,policy.operator_expiry,"
+                "policy.owner_networks,policy.owner_expiry FROM api_keys k "
+                "LEFT JOIN api_key_access policy ON policy.key_id=k.id "
                 "LEFT JOIN toc_accounts a ON a.id=k.toc_account_id "
+                "LEFT JOIN toc_phone_identities p ON p.account_id=a.id "
                 "WHERE k.key_hash=? AND k.status='active' AND "
-                "(k.toc_account_id IS NULL OR (a.status='active' AND a.email_verified_at IS NOT NULL)) "
+                "(k.toc_account_id IS NULL OR (a.status='active' AND COALESCE(a.email_verified_at,p.verified_at) IS NOT NULL)) "
                 "LIMIT 1",
                 (key_hash,),
             ).fetchone()

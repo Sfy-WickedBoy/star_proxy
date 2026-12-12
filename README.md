@@ -2,7 +2,7 @@
 
 **面向 ToB 与 ToC 客户的多供应商 AI 网关、火山素材管理和工作台。**
 
-ToB 客户由管理员创建项目并分发业务 API Key；ToC 用户可在独立工作台注册、浏览模型广场并自行创建多个 Key。两类客户调用模型时都使用 `vap_live_*` Bearer Key。ToC 账户共享一个平台专用火山项目，免费余额由管理员手动发放，不开放在线充值；供应商凭证始终留在服务端。
+游客可在 [模型广场](toc-portal/README.md) 查找、对比模型并查看接入示例。个人用户用手机号或邮箱登录后自行创建 API Key，多把密钥共享该账户的余额。企业客户由运营管理员开通项目并签发业务密钥。调用模型使用 `vap_live_*` Bearer Key，供应商凭据只保存在服务端。个人余额由运营管理员发放，当前未开放在线充值。
 
 [界面预览](#界面预览) · [核心能力](#核心能力) · [系统架构](#系统架构) · [快速开始](#快速开始) · [客户接入](#客户接入) · [安全与运维](#安全与运维) · [生产部署](#生产部署) · [文档导航](#文档导航)
 
@@ -140,6 +140,21 @@ ToC客户程序 ───────────── Bearer业务Key ──�
 
 ## 快速开始
 
+### 一条命令试用全站
+
+安装 Node.js 22.13 或更高版本、npm、uv 和 Python 3.11+。在仓库根目录的交互终端执行以下命令，Windows PowerShell 可用 `npm.cmd run local`。
+
+```bash
+npm run local
+```
+
+首次运行会安装依赖并构建前端。服务只监听 `127.0.0.1:3818`，需要换端口时使用 `npm run local -- --port 3918`。同一版本构建完成后可用 `npm run local -- --skip-build`。模拟库在 Windows 的 `%LOCALAPPDATA%\StarProxy\sandbox` 或 Linux 的 `~/.local/share/star-proxy/sandbox`。本机模式不向云端发送短信、邮件或生成请求。不要把终端重定向到文件。
+
+1. 打开 [公开首页](http://127.0.0.1:3818/workspace/)，浏览模型并比较价格。在 [个人工作台](http://127.0.0.1:3818/workspace/app/) 选择手机验证码，使用测试号码 `13800000000`。每次验证码只显示在启动终端。
+2. 打开 [管理控制台](http://127.0.0.1:3818/)，使用 `owner` 和终端随机生成的初始密码。首次改密、设置 TOTP 后创建普通管理员，再用该账号登录并完成改密。
+3. 普通管理员在客户余额页面给刚才的测试账户发放体验额度。回到个人工作台创建密钥，在安全设置中检查来源 IP 和到期时间。用本机密钥登录 [模型测试](http://127.0.0.1:3818/lab/) 发送模拟对话，或使用快速接入示例向本地 `/v1/chat/completions` 调用 `glm-5.2`，查看用量和余额。模拟上游仅提供 Chat 响应，目录中的其他型号供浏览。
+4. 在密钥设置里轮换，再检查账号安全记录。按 Ctrl+C 停止。再次执行 `npm run local` 可继续使用同一份模拟数据。需要临时体验可改用 `npm run demo`，退出后会清除当次数据。`npm run verify:local` 能在临时库自动验收主要流程。正式服务的配置见下文，[火山引擎部署包说明](deploy/volcengine/README.md) 涵盖初始化、发布和回滚。
+
 ### 1. 环境准备
 
 - Node.js `>=22.13.0`，npm。
@@ -153,7 +168,7 @@ ToC客户程序 ───────────── Bearer业务Key ──�
 
 ```powershell
 cd backend
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 uv sync --extra test
 ```
 
@@ -162,7 +177,11 @@ uv sync --extra test
 | 配置 | 用途 |
 |---|---|
 | `DATABASE_PATH` | SQLite持久化位置 |
-| `ADMIN_COOKIE_SECURE` | 本地HTTP设false，生产HTTPS必须true |
+| `ADMIN_COOKIE_SECURE / TOC_COOKIE_SECURE` | 本机 HTTP 设为 false，生产 HTTPS 必须为 true |
+| `ADMIN_IP_ALLOWLIST` | 管理 API 的来源 IP 或 CIDR 白名单，空值沿用原来的开放来源策略 |
+| `TRUSTED_PROXY_CIDRS` | 允许覆盖来源地址的直连网关，直连开发时留空 |
+| `TOC_SHARED_PROJECT_NAME / TOC_PUBLIC_BASE_URL` | 个人工作台专用资源项目和实际同源根地址 |
+| `TOC_SMS_* / TOC_EMAIL_*` | 火山引擎短信或独立事务邮件。启用任一种后才开放对应登录方式 |
 | `VOLCENGINE_ACCESS_KEY / VOLCENGINE_SECRET_KEY` | 素材和真实项目校验，仅服务端使用 |
 | `TOS_*` | 文件中转 |
 | `MODEL_CHANNEL_FAILURE_THRESHOLD` | 项目模型渠道连续故障阈值，默认 3，范围 1～100 |
@@ -174,8 +193,9 @@ uv sync --extra test
 首次初始化唯一超级管理员，再启动服务：
 
 ```powershell
+uv run python -m scripts.platform_setup --prepare
 uv run python -m app.admin_cli create --username admin --display-name "系统管理员"
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 初始密码只显示一次；首次登录需改密并绑定TOTP，不要把密码、二维码或恢复码写入README或Git。
@@ -194,7 +214,7 @@ npm run dev -- --host 127.0.0.1 --port 3001
 
 ### 4. 启动 ToC 工作台（可选）
 
-先由普通管理员创建平台专用项目并配置模型渠道组，再由超级管理员准备对应渠道和模型销售价；该项目不能绑定 ToB Key，也不能启用 B2B 月结。配置独立事务邮件和 `TOC_SHARED_PROJECT_NAME` 后，用户才能注册并查询模型。普通管理员通过控制台手动发放账户余额。
+无需登录即可访问首页、公开模型和接入文档。开放账户功能时，先配置 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`（本地开发填 `http://127.0.0.1:3003`），并按 [后端部署指南](backend/DEPLOYMENT.md) 准备独立事务邮件或火山短信。普通管理员创建专用项目，超级管理员准备渠道和模型销售价，普通管理员再配置模型渠道组并发放账户余额。此项目不能绑定企业 Key 或启用 B2B 月结。
 
 ```powershell
 cd toc-portal
@@ -267,7 +287,8 @@ MaxModel 当前完整模型 ID、厂商组、endpoint 及阿里百炼同名模�
 - 超管由CLI初始化，控制台只能创建普通管理员。禁用、改密、重置和换绑按规则撤销相关会话。
 - 手机先安装可信Authenticator。TOTP确认换绑前旧设备有效；确认后旧验证器和旧恢复码失效，新恢复码只显示一次。
 - 免TOTP登录默认关闭，开启需密码、新动态码及风险确认，不取消敏感操作原有再认证。
-- 登录来源IP用于审计，不是管理员登录白名单。QPM限流不等于完整客户IP白名单。
+- `ADMIN_IP_ALLOWLIST` 作用于全部管理接口，包括登录。超级管理员可查看服务识别的当前来源和生效规则，修改由服务器端完成。
+- 个人用户管理自己的 Key，普通管理员为业务 Key 签发和轮换，可叠加个人 Key 的访问限制。两方白名单都配置时必须同时满足，有效期取较早时间。轮换立即废止旧密钥，保留 Key ID、权限、配额与用量。
 - 供应商凭证和SMTP授权码不回显；浏览器不持久化管理Secret。
 
 ### 备份、邮件与日志
@@ -286,7 +307,11 @@ MaxModel 当前完整模型 ID、厂商组、endpoint 及阿里百炼同名模�
 
 ## 生产部署
 
-配置见 [Compose](deploy/volcengine/compose.yaml)，详细步骤见 [部署说明](backend/DEPLOYMENT.md)。该文件含服务器路径和证书挂载，**不是无需配置的一键通用模板**。
+按 [火山引擎单机部署指南](deploy/volcengine/README.md) 核对 [Compose](deploy/volcengine/compose.yaml)、持久卷、密钥及 TLS。详细运维要求见 [后端部署说明](backend/DEPLOYMENT.md)。域名沿用 `api.richbest.cn`，公网 HTTPS 走 443，辅助入口 8088 默认只绑定本机。
+
+### 游客访问与 SEO
+
+SEO（搜索引擎优化）帮助搜索引擎理解公开页面，让用户通过搜索找到模型和接入文档。构建时为 `/workspace/`、`/workspace/models/`、`/workspace/docs/` 输出完整 HTML、独立标题与摘要、规范链接、Open Graph 和 JSON-LD，并生成 `/robots.txt` 与 `/sitemap.xml`。实时价格仍由公开目录接口提供。管理控制台、登录与个人工作台标记为 `noindex`，访问控制由后端独立执行。收录时间与排名由搜索引擎决定。参见 [Google 搜索中心](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)。
 
 发布顺序：**本地测试 → 一致性备份和密钥保护 → 新Release构建 → 隔离预检 → 只替换变更服务 → 健康与鉴权检查 → 必要时平滑reload网关 → 保留回滚点。**
 

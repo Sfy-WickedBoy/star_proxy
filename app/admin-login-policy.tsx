@@ -6,11 +6,13 @@ import type { AdminApi, AdminUser } from "./admin-api";
 import DialogBackdrop from "./dialog-backdrop";
 
 type LoginPolicy = { loginTotpBypass: boolean; totpEnabled: boolean };
+type AdminNetwork = { sourceIp: string | null; allowedIps: string[] };
 
 export default function AdminLoginPolicy({ adminApi, onRotate, onUserChanged, blocked = false }: {
   adminApi: AdminApi; onRotate: () => void; onUserChanged?: (user: AdminUser) => void; blocked?: boolean;
 }) {
   const [policy, setPolicy] = useState<LoginPolicy | null>(null);
+  const [network, setNetwork] = useState<AdminNetwork>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -28,7 +30,7 @@ export default function AdminLoginPolicy({ adminApi, onRotate, onUserChanged, bl
       if (!next || typeof next.loginTotpBypass !== "boolean" || typeof next.totpEnabled !== "boolean") {
         throw new Error("无法读取登录安全设置");
       }
-      setPolicy(next); setError("");
+      setPolicy(next); setNetwork(result.network as AdminNetwork | undefined); setError("");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "读取登录安全设置失败"); }
     finally { setLoading(false); }
   }, [adminApi]);
@@ -65,6 +67,12 @@ export default function AdminLoginPolicy({ adminApi, onRotate, onUserChanged, bl
       {target === null && error && <div className="loginPolicyFeedback formError" role="alert">{error}<button className="secondary" type="button" onClick={() => void load()} disabled={loading}>重新读取</button></div>}
       {message && <div className="loginPolicyFeedback monitorSuccess" role="status"><ShieldCheck size={14} />{message}</div>}
     </section>
+    {network && <section className="panel adminSection ipAllowlistPanel">
+      <h3>管理端 IP 白名单</h3>
+      <p>当前来源 <code>{network.sourceIp || "未知"}</code> · {network.allowedIps.length ? "仅允许以下地址访问管理接口" : "尚未限制来源 IP"}</p>
+      {network.allowedIps.length > 0 && <ul>{network.allowedIps.map((ip) => <li key={ip}><code>{ip}</code></li>)}</ul>}
+      <p>通过服务器的 <code>ADMIN_IP_ALLOWLIST</code> 修改。更新前请核对当前出口 IP，保留服务器恢复入口。</p>
+    </section>}
     {target !== null && <DialogBackdrop><section className="modal loginPolicyModal" role="dialog" aria-modal="true" aria-labelledby="login-policy-title">
       <header><div><p className="securityEyebrow">登录安全设置</p><h2 id="login-policy-title">{target ? "开启免TOTP登录" : "恢复TOTP登录"}</h2></div><button type="button" aria-label="关闭登录安全设置" onClick={close} disabled={saving}><X size={18} /></button></header>
       <form className="stackForm" onSubmit={save}>

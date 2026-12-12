@@ -8,6 +8,29 @@ from app.toc_model_catalog import TocModelCatalog
 from test_toc_api_keys import customer_headers, ready_client, seed_customer_session
 
 
+def test_guest_catalog_is_public_read_only_and_has_no_project_terms(tmp_path, client_factory, monkeypatch):
+    with client_factory(tmp_path / "public.db") as client:
+        state = client.app.state
+
+        def reject_terms(*args):
+            raise AssertionError("public catalog must not access customer terms")
+
+        monkeypatch.setattr(state.billing, "project_terms", reject_terms)
+        response = client.get("/api/public/models?projectName=private", headers={"Authorization": "Bearer invalid"})
+        assert response.status_code == 200, response.text
+        assert response.headers["cache-control"].startswith("public")
+        assert "set-cookie" not in response.headers and "discount" not in response.text
+        data = response.json()["data"]
+        assert data and all("provider" not in row and "upstreamModel" not in row for row in data)
+        assert all(p["listPriceYuan"] == p["effectivePriceYuan"] for row in data for p in row["prices"])
+        monkeypatch.setattr(state.provider_relay, "catalog", reject_terms)
+        assert response.json() == client.get("/api/public/models").json()
+        assert client.post("/api/public/models").status_code == 405
+        for private in ("/api/customer/models", "/api/customer/wallet", "/api/customer/keys",
+                        "/api/customer/security/events", "/api/internal/apikey/list", "/v1/models"):
+            assert client.get(private).status_code == 401
+
+
 class FakeProviderRelay:
     def __init__(self, models: list[dict[str, Any]]) -> None:
         self.models = models

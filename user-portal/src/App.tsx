@@ -37,6 +37,7 @@ import ModelPlayground from "./ModelPlayground";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
 import {
   DEFAULT_MODEL,
+  LOCAL_LAB,
   VIDEO_MODELS,
   assetContentItem,
   assetReferenceLabel,
@@ -469,7 +470,7 @@ function VideoDetailView({ record, task, onBack, onRegenerate, onEdit, onRemove 
 }
 
 function App() {
-  const [workspace, setWorkspace] = useState<Workspace>("create");
+  const [workspace, setWorkspace] = useState<Workspace>(LOCAL_LAB ? "models" : "create");
   const [apiKey, setApiKey] = useState("");
   const [loginDraft, setLoginDraft] = useState(() => sessionStorage.getItem(SESSION_KEY) || "");
   const [rememberKey, setRememberKey] = useState(() => Boolean(sessionStorage.getItem(SESSION_KEY)));
@@ -711,7 +712,7 @@ function App() {
     setTaskHistory([]);
     setTaskSnapshots({});
     setSelectedAssets([]);
-    setWorkspace("create");
+    setWorkspace(LOCAL_LAB ? "models" : "create");
     startNewConversation();
   }
 
@@ -938,8 +939,8 @@ function App() {
         </header>
         <main id="login" className="loginMain">
           <section className="loginCard" aria-labelledby="login-title">
-            <h1 id="login-title">{checking ? "正在恢复登录" : "登录创作空间"}</h1>
-            <p>{checking ? "正在验证当前标签页保存的凭证" : "请输入管理员分配的业务 API Key。"}</p>
+            <h1 id="login-title">{checking ? "正在恢复登录" : LOCAL_LAB ? "本机模型测试" : "登录创作空间"}</h1>
+            <p>{checking ? "正在验证当前标签页保存的凭证" : LOCAL_LAB ? "请使用本机工作台生成的测试密钥，勿填生产密钥。" : "请输入当前项目的业务 API Key。"}</p>
             <form className="loginForm" onSubmit={loginWithApiKey}>
               <label className="loginKeyLabel" htmlFor="api-key-login">API Key</label>
               <div className="loginKeyField">
@@ -967,9 +968,9 @@ function App() {
   return (
     <div className="officialShell">
       <header className="officialHeader">
-        <a className="officialBrand" href="#main" onClick={() => changeWorkspace("create")}>{brand}</a>
+        <a className="officialBrand" href={LOCAL_LAB ? "/workspace/" : "#main"} onClick={() => { if (!LOCAL_LAB) changeWorkspace("create"); }}>{brand}</a>
         <nav className="officialNav" aria-label="工作区">
-          {workspaceItems.map(({ id, label, icon: Icon }) => (
+          {workspaceItems.filter(({ id }) => !LOCAL_LAB || id === "models").map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-current={workspace === id ? "page" : undefined} onClick={() => changeWorkspace(id)}>
               <Icon size={18} />{label}
             </button>

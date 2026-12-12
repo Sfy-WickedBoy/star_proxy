@@ -2,12 +2,21 @@
 
 ToC 用户使用独立账户会话访问工作台；模型调用仍使用业务 Bearer Key。工作台账户、模型广场、多 Key、钱包、用量筛选和错误约定如下。
 
+## 游客访问
+
+公开首页为 `/workspace/`，模型广场为 `/workspace/models/`，开发文档为 `/workspace/docs/`。`GET /api/public/models` 允许匿名请求，响应可缓存 60 秒。目录包含模型 ID、公开能力与可展示的标价，不含个人数据、客户项目折扣、凭据或渠道配置。游客可以比较模型和复制示例。模型调用仍要求业务 Key，个人额度和历史记录需要登录。
+
 ## 账户与会话
 
 ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话与 ToB 管理员签发的业务 API Key 是两套凭据：账户 Cookie 只用于工作台账户接口，不能代替业务 Key 调用模型或素材接口。下面的认证接口相对 `TOC_PUBLIC_BASE_URL` 所配置的同源站点地址请求，JSON 请求使用 `Content-Type: application/json`。
 
 | 方法 | 路径 | 请求字段 | 说明 |
 |---|---|---|---|
+| `GET` | `/api/customer/auth/methods` | 无 | 获取当前可用的 `email` 和 `phone` 登录方式，均为布尔值。 |
+| `POST` | `/api/customer/auth/phone/request` | `phone` | 发送短信验证码，成功返回 HTTP 202 与 `resendAfterSeconds`。 |
+| `POST` | `/api/customer/auth/phone/login` | `phone`、`code` | 验证并登录。未绑定的手机号会创建独立账户，初始余额为零。 |
+| `POST` | `/api/customer/auth/phone/bind/request` | `phone` | 已登录的邮箱账户申请绑定，需同源会话与 CSRF 令牌。 |
+| `POST` | `/api/customer/auth/phone/bind` | `phone`、`code`、`currentPassword` | 完成绑定，返回 `phoneMasked` 并撤销其他会话。 |
 | `POST` | `/api/customer/auth/register` | `email`、`password` | 创建待验证账户并发送 6 位邮箱验证码，返回 HTTP 202 与 `resendAfterSeconds`。密码长度为 14–128 个字符，不能与邮箱相同。 |
 | `POST` | `/api/customer/auth/verify-email-code` | `email`、`code` | 验证 6 位验证码；有效期 10 分钟且只能使用一次。成功后立即激活账户、设置会话 Cookie 并返回 `account`、`csrfToken` 和 `absoluteExpiresAt`。 |
 | `POST` | `/api/customer/auth/verify-email` | `token` | 兼容已发出的旧验证链接；成功后同样立即登录。 |
@@ -17,6 +26,14 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 | `POST` | `/api/customer/auth/logout` | 无 | 需要有效会话和 CSRF 校验；撤销当前会话并清除 Cookie。 |
 | `POST` | `/api/customer/auth/password-reset/request` | `email` | 请求密码重置邮件，返回 HTTP 202。 |
 | `POST` | `/api/customer/auth/password-reset/complete` | `token`、`newPassword` | 使用一次性重置令牌修改密码；完成后撤销该账户的全部会话。 |
+
+### 手机登录与绑定
+
+`phone` 使用中国大陆 11 位手机号码，可以带 `+86`。短信申请和登录须发送匹配站点的 `Origin`，否则返回 `403 customer_origin_failed`。`code` 是 6 位数字字符串，保留开头的零。5 分钟内有效，每条最多验证 5 次，重发至少间隔 60 秒。同一号码每小时最多发送 5 条、滚动 24 小时最多 10 条，同一来源 IP 每小时最多 20 条。站点可另设总上限。
+
+已有邮箱账户请先登录后绑定，避免产生新账户。绑定验证码与登录验证码分开使用，已绑定号码不能自动换绑或合并。账户响应的 `account.phoneMasked` 仅在绑定后出现，纯手机账户的 `account.email` 为空字符串。请用 `account.id` 识别账户。
+
+短信错误包括 `422 invalid_phone`、`400 phone_verification_failed`、`403 phone_binding_verification_failed`、`409 phone_already_bound`、`429 sms_cooldown`、`429 sms_rate_limited`、`503 sms_unavailable`。收到冷却提示后按 `Retry-After` 等待。验证码不能重复使用。
 
 ### 模型广场目录
 
@@ -53,8 +70,12 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 
 | 方法 | 路径 | 请求字段 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/customer/keys` | 无 | 返回当前账户的 Key 列表：`id`、`name`、`keyPrefix`、`status`、`createdAt`、`lastUsedAt`。不返回完整 Key 或校验哈希。 |
+| `GET` | `/api/customer/keys` | 无 | 返回当前账户的 Key 列表：`id`、`name`、`keyPrefix`、`status`、`createdAt`、`lastUsedAt`、`effectiveExpiresAt` 和 `hasIpLimits`。不返回完整 Key 或校验哈希。 |
 | `POST` | `/api/customer/keys` | `name` | 需要会话与 CSRF 校验。创建成功返回 HTTP 201，以及 `apiKey` 摘要和仅在本次响应出现的 `secret` 完整 Key。 |
+| `GET` | `/api/customer/keys/{keyId}/access` | 无 | 查询个人策略、版本和合并后的限制状态。 |
+| `PUT` | `/api/customer/keys/{keyId}/access` | `revision`、`allowedIps`、`expiresAt` | 完整替换本人设置的限制。 |
+| `POST` | `/api/customer/keys/{keyId}/rotate` | `revision` | 轮换本人启用中的 Key，返回策略和一次性 `secret`。 |
+| `GET` | `/api/customer/security/events` | 可选查询参数 `before` | 返回本人的 `events` 和 `hasMore`，按 ID 逆序，每页最多 20 项。 |
 | `PUT` | `/api/customer/keys/{keyId}/disable` | 无 | 需要会话与 CSRF 校验；只允许停用当前账户自己的 Key。成功返回 `{"disabled":true}`。 |
 
 `status` 为 `active`、`disabled` 或 `deleted`；`deleted` 表示管理员已删除但系统为保留历史而留下的 Key 记录。下列 curl 命令中的 Cookie、Origin 和 CSRF 环境变量应从当前同源登录会话取得；浏览器工作台会自动携带 Cookie。
@@ -70,7 +91,23 @@ curl "$BASE_URL/api/customer/keys" \
   -d '{"name":"生产服务"}'
 ```
 
-`secret` 是完整的 `vap_live_*` 业务 Key，只在创建响应中返回一次；列表和后续接口不会再次显示。请在创建后立即保存到安全的 Secret 存储中。后续模型或素材请求继续使用与 ToB 相同的 Bearer 鉴权头：`Authorization: Bearer <完整业务 Key>`；工作台会话 Cookie 不能代替它。
+`secret` 仅在创建或轮换成功的响应中展示一次。请立即保存到受保护的密钥存储中。业务接口使用 `Authorization: Bearer <完整业务 Key>`，工作台会话仅用于账户接口。
+
+### 白名单、到期与轮换
+
+先读取 `access`。使用返回的整数 `revision` 提交修改，冲突时返回 `409 api_key_revision_conflict`。请先重新读取并核对新策略。`allowedIps` 最多包含 64 条 IPv4、IPv6 或网络起始地址正确的 CIDR，空数组解除本人设置的来源限制。`expiresAt` 是带时区的未来时间，传 `null` 解除本人设置的到期限制。
+
+```json
+{
+  "revision": 0,
+  "allowedIps": ["192.0.2.10", "2001:db8:42::/48"],
+  "expiresAt": null
+}
+```
+
+请将示例地址换成应用服务器的真实出口地址。个人规则和管理员规则分别校验，取最早到期时间。`otherRestrictions` 表示另一方也设置了限制。`effectiveExpiresAt`、`hasIpLimits`、`canRotate` 和 `keyPrefix` 分别表示实际到期时间、是否限制 IP、能否轮换和当前前缀。到期或网络不符会在计费前返回 `401 api_key_expired` 或 `403 api_key_ip_denied`。非法到期时间返回 `422 invalid_key_expiry`。
+
+轮换保留原 ID、项目、访问规则、用量和账本，旧密钥立即失效。已停用的密钥不能轮换，返回 `409 api_key_rotation_forbidden`。安全记录包含 `id`、`action`、`createdAt`、可空的 `sourceIp` 和 `keyName`。下一页使用上一页最后一条的 `id` 作为 `before`。记录可用于核对登录、绑定、密码重置、退出和密钥变更。
 
 停用示例：
 
@@ -102,7 +139,7 @@ Key 名称为空或超过 100 个字符时返回 HTTP 422 参数校验错误，�
 
 登录创建 `toc_session`（HttpOnly）和 `toc_csrf` Cookie，路径均为 `/`，SameSite 为 `Lax`；是否设置 Secure 属性由 `TOC_COOKIE_SECURE` 控制，生产环境必须启用。会话同时受空闲时限和绝对时限约束，默认分别为 30 分钟和 12 小时，活动请求会刷新空闲时限但不能超过绝对时限。浏览器应从登录或 `GET /api/customer/auth/session` 响应取得 `csrfToken`，后续写请求把它放入 `X-CSRF-Token` 请求头。
 
-除注册、邮箱验证/重发、登录和两条密码重置接口外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有写请求还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
+除登录方式查询、短信登录及其验证码申请、注册、邮箱验证/重发、登录和两条密码重置接口外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有需要会话的写请求还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
 
 业务错误采用 `{"error":{"code":"...","message":"..."}}` 结构；客户认证接口的参数校验错误采用 `{"detail":[{"loc":[...],"msg":"...","type":"..."}]}`，不会回显密码、令牌或其他提交字段。常见状态码包括：HTTP 401 `customer_session_required`（会话缺失、过期或已撤销）、HTTP 401 `invalid_customer_credentials`、HTTP 403 `customer_csrf_failed`、HTTP 422 `invalid_email` / `invalid_customer_password`，以及 HTTP 503 `toc_workbench_unavailable`（注册、验证、登录或密码重置接口所需的共享项目、事务邮件或启用条件未就绪）。
 

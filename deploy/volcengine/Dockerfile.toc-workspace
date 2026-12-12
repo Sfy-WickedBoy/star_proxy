@@ -5,6 +5,8 @@ COPY toc-portal/package.json toc-portal/package-lock.json ./
 RUN npm ci
 
 COPY toc-portal/ ./
+ARG TOC_SITE_ORIGIN=https://api.richbest.cn
+ENV TOC_SITE_ORIGIN=${TOC_SITE_ORIGIN}
 RUN npm run build
 
 FROM docker.m.daocloud.io/library/nginx:1.27-alpine

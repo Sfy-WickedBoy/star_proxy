@@ -1,0 +1,143 @@
+"""Offline SQLite preflight. Never starts a server or contacts a delivery service."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from app.config import Settings
+from app.credential_checks import verify_deployment_keys
+from app.database import Database
+from app.toc_phone import sms_key_matches
+from app.toc_readiness import evaluate_toc_readiness
+
+CORE = {"projects", "api_keys", "admin_users", "admin_audit_logs"}
+REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc_sessions",
+                   "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events"}
+
+
+class ReadOnlyDatabase(Database):
+    @contextmanager
+    def connect(self):
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+            db.row_factory = sqlite3.Row
+            yield db
+
+
+def check(db: sqlite3.Connection, required: set[str]) -> None:
+    if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise ValueError("SQLite 完整性检查失败，请保留现场并检查备份")
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not required <= tables:
+        raise ValueError("数据库缺少预期表，请检查文件路径与版本")
+
+
+def snapshot(source: sqlite3.Connection, directory: Path) -> Path:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = directory / datetime.now(UTC).strftime("before-migration-%Y%m%dT%H%M%S%fZ.db")
+    # The SQLite online backup API also copies committed pages from the WAL.
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(fd)
+    with closing(sqlite3.connect(target)) as backup:
+        source.backup(backup)
+        check(backup, CORE)
+    return target
+
+
+def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = None,
+            *, production: bool = False) -> dict:
+    path = settings.database_path
+    if path.is_symlink():
+        raise ValueError("请直接指定数据库文件，拒绝通过符号链接执行迁移")
+    reader = ReadOnlyDatabase(path)
+    operation = "check"
+    backup = None
+    if production:
+        verify_deployment_keys(settings)
+    if migrate:
+        if path.exists():
+            with reader.connect() as db:
+                check(db, CORE)
+                if production:
+                    verify_deployment_keys(settings, db)
+                if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='toc_phone_key_check'").fetchone()
+                        and not sms_key_matches(db, settings)):
+                    raise ValueError("手机身份与当前 HMAC 密钥不匹配，请核对配套配置")
+                backup = snapshot(db, backup_directory or path.parent / "preflight")
+                operation = "migrate"
+        else:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            os.close(fd)
+            operation = "initialize"
+        Database(path).initialize()
+    elif not path.is_file():
+        raise ValueError("找不到数据库，首次初始化请使用 --prepare")
+    with reader.connect() as db:
+        check(db, REQUIRED)
+        if production:
+            verify_deployment_keys(settings, db)
+        if not sms_key_matches(db, settings):
+            raise ValueError("手机身份与当前 HMAC 密钥不匹配，请核对配套配置")
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("数据库存在外键异常，请核对备份与应用版本")
+        counts = {
+            table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in sorted(CORE | {"toc_accounts", "toc_security_events"})
+        }
+        super_admin = db.execute(
+            "SELECT COUNT(*) FROM admin_users WHERE role='super_admin' AND status='active'"
+        ).fetchone()[0]
+    readiness = evaluate_toc_readiness(settings, reader)
+    return {
+        "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts,
+        "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
+        "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
+        "smsConfigured": settings.toc_sms_configured, "emailConfigured": settings.toc_email_delivery_configured,
+        "adminIpRestricted": bool(settings.admin_ip_allowlist), "trustedProxyConfigured": bool(settings.trusted_proxy_cidrs),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="离线核验 SQLite、管理账号和工作台配置，默认只读")
+    parser.add_argument("--database", type=Path, help="指定数据库文件，默认使用 DATABASE_PATH")
+    parser.add_argument("--prepare", action="store_true", help="初始化新库，或在已停止 API 后备份并升级旧库")
+    parser.add_argument("--backup-directory", type=Path, help="迁移前回滚点，默认放在数据库同目录的 preflight 下")
+    parser.add_argument("--require-workspace", action="store_true", help="个人工作台或初始管理员未就绪时返回非零状态")
+    parser.add_argument("--production", action="store_true", help="检查火山引擎 HTTPS 网关的生产配置")
+    options = parser.parse_args(argv)
+    try:
+        settings = Settings(**({"database_path": options.database} if options.database else {}))
+        if options.production:
+            if not settings.admin_cookie_secure or not settings.toc_cookie_secure or settings.enable_api_docs:
+                raise ValueError("生产须开启安全 Cookie 并关闭内部 API 文档")
+            if settings.toc_public_base_url != "https://api.richbest.cn" or not settings.trusted_proxy_cidrs:
+                raise ValueError("请核对工作台域名及受信网关配置")
+            if settings.toc_sms_enabled and not settings.toc_sms_configured:
+                raise ValueError("短信登录已开启，请补全专用凭据和模板配置")
+        report = prepare(settings, options.prepare, options.backup_directory, production=options.production)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if options.require_workspace and (not report["personalWorkspace"] or report["activeSuperAdmins"] != 1):
+            return 1
+    except ValidationError as error:
+        fields = sorted({str(item["loc"][0]) for item in error.errors() if item["loc"]})
+        print("配置无效，请检查 " + ", ".join(fields), file=sys.stderr)
+        return 2
+    except (sqlite3.Error, OSError):
+        print("SQLite 检查失败，请核对路径、权限、磁盘空间和备份", file=sys.stderr)
+        return 2
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -21,7 +21,23 @@ def test_bypass_login_restore_and_credential_preservation(tmp_path):
     app = create_app(build_settings(tmp_path / "app.db"))
     with TestClient(app) as client:
         session, secret, codes = enroll_super(client, app)
-        assert client.get(URL).json()["policy"] == {"loginTotpBypass": False, "totpEnabled": True}
+        data = client.get(URL).json()
+        assert data["policy"] == {"loginTotpBypass": False, "totpEnabled": True}
+        assert data["network"] == {"sourceIp": "testclient", "allowedIps": []}
+        restricted = client.get("/api/internal/apikey/test-only/access")
+        assert restricted.status_code == 403 and restricted.json()["error"]["code"] == "super_admin_security_only"
+        for action in ("apikey.create", "apikey.access", "apikey.rotate"):
+            app.state.database.write_admin_audit(
+                actor="operator", actor_id=None, source_ip=None, user_agent=None,
+                action=action, target_type="api_key", target_id="test-key",
+            )
+        first = client.get("/api/internal/admin/audits?limit=2&keysOnly=true").json()
+        assert first["hasMore"] is True
+        assert [row["action"] for row in first["audits"]] == ["apikey.rotate", "apikey.access"]
+        last = client.get("/api/internal/admin/audits", params={
+            "before": first["audits"][-1]["id"], "keysOnly": True,
+        }).json()
+        assert last["hasMore"] is False and [row["action"] for row in last["audits"]] == ["apikey.create"]
         with app.state.database.connect() as connection:
             before = dict(connection.execute("SELECT * FROM admin_users WHERE username='owner'").fetchone())
             recovery_before = [tuple(row) for row in connection.execute("SELECT * FROM admin_recovery_codes")]

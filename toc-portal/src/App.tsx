@@ -10,6 +10,7 @@ import {
 import type { AuthView, CustomerSession } from "./auth-page";
 import { DeveloperDocsPage } from "./developer-docs-page";
 import { LandingPage } from "./landing-page";
+import { GuestCatalog } from "./guest-catalog";
 import { catalogSearch } from "./catalog-filters";
 import { ModelDetailPage } from "./model-detail-page";
 import { useCustomerData } from "./use-customer-data";
@@ -22,7 +23,7 @@ import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
 import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
 
 type PortalRoute =
-  | { kind: "home" | "docs" | "app" | "verify-email" | "reset-password" | "not-found" }
+  | { kind: "home" | "docs" | "guest" | "app" | "verify-email" | "reset-password" | "not-found" }
   | { kind: "model-detail"; modelId: string };
 
 const AuthPanel = lazy(async () => {
@@ -34,6 +35,7 @@ function resolvePortalRoute(pathname: string): PortalRoute {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/workspace" || path === "/") return { kind: "home" };
   if (path === "/workspace/docs") return { kind: "docs" };
+  if (path === "/workspace/models" || detailId(path, true)) return { kind: "guest" };
   if (path === "/workspace/app") return { kind: "app" };
   if (path === "/workspace/verify-email") return { kind: "verify-email" };
   if (path === "/workspace/reset-password") return { kind: "reset-password" };
@@ -81,7 +83,9 @@ function AppHeader({
           <Wallet size={16} /><span>可用额度</span><strong>{availableYuan ? `¥${availableYuan}` : loadingBalance ? "读取中" : "查看"}</strong>
         </button>
         <button className="button primary createKeyTop" aria-label="＋ 新建 API Key" onClick={onCreateKey}><span>＋</span><span className="createKeyLabel">新建 API Key</span></button>
-        <button className="avatarButton" aria-label={`账户 ${account.email}`} title={account.email} onClick={onShowSecurity}>{account.email.slice(0, 1).toUpperCase()}</button>
+        <button className="avatarButton" aria-label={`账户 ${account.email || account.phoneMasked}`} title={account.email || account.phoneMasked} onClick={onShowSecurity}>
+          {account.email ? account.email.slice(0, 1).toUpperCase() : <ShieldCheck size={20} />}
+        </button>
       </div>
   );
 }
@@ -182,6 +186,9 @@ function App() {
   if (initialRoute.route.kind === "docs") {
     return <DeveloperDocsPage />;
   }
+  if (initialRoute.route.kind === "guest") {
+    return <GuestCatalog />;
+  }
   if (initialRoute.route.kind === "not-found") {
     return <main className="publicRoutePlaceholder" data-testid="not-found-route"><h1>找不到这个页面</h1><a href="/workspace/">返回首页</a></main>;
   }
@@ -196,10 +203,13 @@ function App() {
     );
   }
 
-  return <Workspace key={account.id} account={account} onLogout={() => void logout()} />;
+  return <Workspace key={account.id} account={account} onLogout={() => void logout()}
+    onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />;
 }
 
-function Workspace({ account, onLogout }: { account: CustomerAccount; onLogout: () => void }) {
+function Workspace({ account, onLogout, onBound }: {
+  account: CustomerAccount; onLogout: () => void; onBound: (phoneMasked: string) => void;
+}) {
   const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } = useWorkspaceNavigation();
   const menuButton = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -253,7 +263,7 @@ function Workspace({ account, onLogout }: { account: CustomerAccount; onLogout: 
           {activeView === "quickstart" && (
             <QuickstartPage models={models} {...catalogState} onKeys={() => changeView("keys")} />
           )}
-          {activeView === "security" && <SecurityPage account={account} onLogout={onLogout} />}
+          {activeView === "security" && <SecurityPage account={account} onLogout={onLogout} onBound={onBound} />}
         </main>
       </div>
     </div>

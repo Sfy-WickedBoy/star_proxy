@@ -208,12 +208,15 @@ def measure_remote_duration(
     timeout_seconds: int = 30,
 ) -> Decimal:
     """Safely download a bounded public media URL and measure it locally."""
-    with tempfile.NamedTemporaryFile(prefix="platform-meter-", suffix=".media") as local:
+    # Close the writer before probing. Windows does not allow reopening a
+    # delete-on-close file, and the private directory still guarantees cleanup.
+    with tempfile.TemporaryDirectory(prefix="platform-meter-") as directory:
+        path = Path(directory) / "input.media"
         try:
-            fetch_media(url, local, max_bytes=max_bytes, timeout_seconds=timeout_seconds,
-                        allowed_hosts=allowed_hosts)
-            local.flush()
-            return measure_local_duration(Path(local.name), kind, ffprobe_path=ffprobe_path,
+            with path.open("xb") as local:
+                fetch_media(url, local, max_bytes=max_bytes, timeout_seconds=timeout_seconds,
+                            allowed_hosts=allowed_hosts)
+            return measure_local_duration(path, kind, ffprobe_path=ffprobe_path,
                                           max_bytes=max_bytes, timeout_seconds=timeout_seconds)
         except Exception as error:
             if isinstance(error, MediaMeasurementError):
@@ -243,8 +246,8 @@ def measure_base64_duration(
         raise MediaMeasurementError("媒体编码格式无效") from error
     if not content or len(content) > max_bytes:
         raise MediaMeasurementError("媒体大小超出计量限制")
-    with tempfile.NamedTemporaryFile(prefix="platform-meter-", suffix=".media") as local:
-        local.write(content)
-        local.flush()
-        return measure_local_duration(Path(local.name), kind, ffprobe_path=ffprobe_path,
+    with tempfile.TemporaryDirectory(prefix="platform-meter-") as directory:
+        path = Path(directory) / "input.media"
+        path.write_bytes(content)
+        return measure_local_duration(path, kind, ffprobe_path=ffprobe_path,
                                       max_bytes=max_bytes, timeout_seconds=timeout_seconds)

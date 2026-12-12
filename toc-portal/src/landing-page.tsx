@@ -1,63 +1,71 @@
-import { BrandWordmark } from "./portal-brand";
+import { useState } from "react";
+import { CopyButton } from "./copy-button";
+import { ArrowRight, BarChart3, KeyRound, Layers3 } from "./icons";
+import { requestExample, type Language } from "./model-examples";
+import { PublicFooter, PublicHeader } from "./public-header";
 
-const apiRoot = `${window.location.origin}/v1`;
+const links = [
+  { icon: Layers3, title: "挑选模型", body: "按厂商和能力筛选，并排对比价格和调用限制。", href: "/workspace/models/" },
+  { icon: KeyRound, title: "创建 API Key", body: "为不同应用分配密钥，设置访问 IP 和到期时间。", href: "/workspace/app/?view=keys" },
+  { icon: BarChart3, title: "核对用量", body: "按模型、Key 或日期查看记录，用请求 ID 定位一次调用。", href: "/workspace/app/?view=usage" },
+];
 
-export function LandingPage() {
+export function LandingPage({ origin = window.location.origin }: { origin?: string }) {
+  const [language, setLanguage] = useState<Language>("cURL");
+  const example = requestExample(origin, undefined, "models", language);
   return (
     <div className="publicSite landingSite">
-      <header className="publicNav">
-        <BrandWordmark href="/workspace/" ariaLabel="星辰模型开放平台首页" />
-        <nav aria-label="主导航">
-          <a href="/workspace/docs/">文档</a>
-          <a href="/workspace/app/">登录</a>
-          <a className="publicButton publicButtonPrimary" href="/workspace/app/">打开工作台</a>
-        </nav>
-      </header>
-
+      <PublicHeader current="home" />
       <main>
         <section className="landingHero">
           <div className="landingHeroCopy">
             <h1>一个入口，<br />管理模型调用。</h1>
-            <p>浏览开放模型、创建 API Key，并查看额度和请求用量。</p>
+            <p>用一套 API 接入文本、图片、视频和音频模型。先比较能力和价格，再把选好的模型接入应用。</p>
             <div className="landingActions">
-              <a className="publicButton publicButtonPrimary" href="/workspace/app/">打开工作台</a>
+              <a className="publicButton publicButtonPrimary" href="/workspace/models/">浏览模型 <ArrowRight size={19} /></a>
               <a className="publicButton publicButtonQuiet" href="/workspace/docs/">阅读 API 文档</a>
             </div>
           </div>
-
-          <section className="landingRequestCard" aria-label="模型目录请求示例">
-            <div className="requestCardTop"><span>查看可用模型</span><span className="requestMethod">GET</span></div>
-            <code className="requestEndpoint">{apiRoot}/models</code>
-            <pre><code>{`curl -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  "${apiRoot}/models"`}</code></pre>
-            <p>查询此 Key 可调用的模型，再按模型能力发起请求。</p>
+          <section className="landingRequestCard" aria-label="查询可用模型的代码示例">
+            <div className="requestCardTop">
+              <div className="segmentGroup" role="group" aria-label="代码示例语言">
+                {(["cURL", "Python"] as const).map((value) =>
+                  <button key={value} aria-pressed={value === language} onClick={() => setLanguage(value)}>{value}</button>)}
+              </div>
+              <CopyButton label="复制示例" value={example} />
+            </div>
+            <div className="landingCode">
+              <code className="requestEndpoint">GET /v1/models</code>
+              <pre><code>{example}</code></pre>
+            </div>
+            <p>在服务端替换 <code>&lt;YOUR_API_KEY&gt;</code>，即可查询这把 Key 能调用的模型。</p>
           </section>
         </section>
 
         <section className="landingFeatures" aria-labelledby="landing-features-title">
-          <div className="sectionIntro">
-            <h2 id="landing-features-title">从这三项任务开始</h2>
-          </div>
+          <div className="sectionIntro"><h2 id="landing-features-title">从选模型到查用量</h2></div>
           <div className="featureGrid">
-            <article className="featureCard"><span className="featureIndex">01</span><h3>选择模型</h3><p>按能力、限制和当前价格查看开放模型。</p></article>
-            <article className="featureCard"><span className="featureIndex">02</span><h3>管理 API Key</h3><p>按应用创建或停用 Key。完整密钥只显示一次。</p></article>
-            <article className="featureCard"><span className="featureIndex">03</span><h3>查看额度和用量</h3><p>核对可用余额、请求记录和待确认用量。</p></article>
+            {links.map(({ icon: Icon, title, href, body }) => (
+              <a key={title} className="featureCard" href={href}>
+                <Icon size={28} />
+                <h3>{title} <ArrowRight size={18} /></h3><p>{body}</p>
+              </a>
+            ))}
           </div>
         </section>
-
-        <section className="landingSteps" aria-labelledby="landing-steps-title">
-          <div className="stepsIntro"><h2 id="landing-steps-title">从模型目录开始接入</h2><p>API Key 用于服务端请求，账户登录用于管理工作台。</p></div>
-          <ol>
-            <li><span>1</span><div><h3>选择模型</h3><p>按目录中的能力选择接口和请求方式。</p></div></li>
-            <li><span>2</span><div><h3>创建 API Key</h3><p>复制完整 Key，并保存在服务端的密钥管理工具中。</p></div></li>
-            <li><span>3</span><div><h3>发送请求</h3><p>在 <code>Authorization: Bearer</code> 请求头中传入业务 Key。</p></div></li>
-          </ol>
+        <section className="landingSteps" aria-labelledby="landing-faq">
+          <div className="stepsIntro"><h2 id="landing-faq">接入前常见问题</h2></div>
+          <div className="landingAnswers">
+            <details><summary>可以先看价格再注册吗？</summary>
+              <p>可以。模型广场公开展示已发布的价格和计费单位。创建 API Key 后，使用 <code>GET /v1/pricing</code> 查询实际项目价格。</p></details>
+            <details><summary>模型广场里的模型都能直接调用吗？</summary>
+              <p>实际可用范围取决于项目配置。请先查询 <code>GET /v1/models</code>，再使用返回的模型 ID 和对应接口。</p></details>
+            <details><summary>怎样保护应用的 API Key？</summary>
+              <p>把密钥保存在服务端。在工作台设置来源 IP 和到期时间，发现泄露时立即停用或轮换。完整密钥只在创建和轮换时显示。</p></details>
+          </div>
         </section>
       </main>
-
-      <footer className="publicFooter">
-        <BrandWordmark href="/workspace/" />
-        <nav aria-label="页脚导航"><a href="/workspace/docs/">API 文档</a><a href="/workspace/app/">打开工作台</a></nav>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

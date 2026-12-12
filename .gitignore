@@ -25,8 +25,15 @@
 # misc
 .DS_Store
 *.pem
-provider_credentials.key
-smtp_settings.key
+*.key
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.env
+*.zip.sha256
 
 # debug
 npm-debug.log*

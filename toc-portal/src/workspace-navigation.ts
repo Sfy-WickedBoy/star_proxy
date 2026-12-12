@@ -8,8 +8,8 @@ function readWorkspaceView(): WorkspaceView {
   return value === "keys" || value === "usage" || value === "quickstart" || value === "security" ? value : "marketplace";
 }
 
-export function detailId(pathname: string) {
-  const match = pathname.match(/^\/workspace\/app\/models\/([^/]+)\/*$/);
+export function detailId(pathname: string, guest = false) {
+  const match = pathname.match(guest ? /^\/workspace\/models\/([^/]+)\/*$/ : /^\/workspace\/app\/models\/([^/]+)\/*$/);
   if (!match) return null;
   try {
     return decodeURIComponent(match[1]);
@@ -18,22 +18,23 @@ export function detailId(pathname: string) {
   }
 }
 
-export function useWorkspaceNavigation() {
-  const [modelId, setModelId] = useState(() => detailId(window.location.pathname));
-  const [activeView, setActiveView] = useState<WorkspaceView>(() => modelId ? "marketplace" : readWorkspaceView());
-  const [filters, setFilters] = useState(() => readCatalogFilters(window.location.search));
+export function useWorkspaceNavigation(guest = false) {
+  const root = guest ? "/workspace/models/" : "/workspace/app/";
+  const [modelId, setModelId] = useState(() => typeof window === "undefined" ? null : detailId(window.location.pathname, guest));
+  const [activeView, setActiveView] = useState<WorkspaceView>(() => guest || modelId ? "marketplace" : readWorkspaceView());
+  const [filters, setFilters] = useState(() => readCatalogFilters(typeof window === "undefined" ? "" : window.location.search));
   const [mobileNav, setMobileNav] = useState(false);
   const content = useRef<HTMLElement>(null);
   const restoreScroll = useRef<number | null>(null);
-  const catalogUrl = `/workspace/app/${catalogSearch(filters)}`;
+  const catalogUrl = `${root}${catalogSearch(filters)}`;
 
   useEffect(() => {
     const previous = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
     function restore() {
-      const id = detailId(window.location.pathname);
-      const view = id ? "marketplace" : readWorkspaceView();
-      if (!id && !/^\/workspace\/app\/?$/.test(window.location.pathname)) return;
+      const id = detailId(window.location.pathname, guest);
+      const view = guest || id ? "marketplace" : readWorkspaceView();
+      if (!id && window.location.pathname.replace(/\/?$/, "/") !== root) return;
       restoreScroll.current = window.history.state?.scrollY ?? 0;
       if (view === "marketplace") setFilters(readCatalogFilters(window.location.search));
       setActiveView(view);
@@ -45,7 +46,7 @@ export function useWorkspaceNavigation() {
       window.history.scrollRestoration = previous;
       window.removeEventListener("popstate", restore);
     };
-  }, []);
+  }, [guest, root]);
 
   useLayoutEffect(() => {
     if (restoreScroll.current === null) return;
@@ -69,7 +70,7 @@ export function useWorkspaceNavigation() {
   function updateFilters(next: CatalogFilters) {
     setFilters(next);
     if (next.query === filters.query || !next.query) {
-      window.history.replaceState(window.history.state, "", `/workspace/app/${catalogSearch(next)}`);
+      window.history.replaceState(window.history.state, "", `${root}${catalogSearch(next)}`);
     }
   }
 
@@ -95,7 +96,7 @@ export function useWorkspaceNavigation() {
   function navigateCatalog(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    const id = detailId(event.currentTarget.pathname);
+    const id = detailId(event.currentTarget.pathname, guest);
     if (!id && window.history.state?.fromCatalog) {
       window.history.back();
       return;

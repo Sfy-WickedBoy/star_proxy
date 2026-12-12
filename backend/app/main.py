@@ -17,6 +17,7 @@ from .config import Settings, get_settings
 from .database import Database
 from .errors import ApiError, install_error_handlers
 from .maintenance import MaintenanceGate
+from .network_policy import allowed, resolve_client
 from .model_rate_limit import ModelRateService
 from .security import ModelQuotaLifetimeMiddleware
 from .provider_relay import ProviderRelay
@@ -32,6 +33,7 @@ from .routers import (
     customer_models,
     customer_wallet,
     internal,
+    key_access,
     openai_compat,
     providers,
     vega,
@@ -41,6 +43,7 @@ from .storage import TosStorage
 from .system_monitor import DiskMonitor
 from .toc_auth import TocAuthService, TocEmailSender
 from .toc_model_catalog import TocModelCatalog
+from .toc_phone import PhoneLogin, VolcSmsSender
 from .toc_readiness import evaluate_toc_readiness
 from .toc_wallet import TocWalletService
 from .volcengine import VolcengineClient
@@ -49,6 +52,9 @@ from .vega_resources import VegaResources
 
 _PUBLIC_CUSTOMER_AUTH_PATHS = frozenset(
     {
+        "/api/customer/auth/methods",
+        "/api/customer/auth/phone/request",
+        "/api/customer/auth/phone/login",
         "/api/customer/auth/register",
         "/api/customer/auth/verify-email",
         "/api/customer/auth/verify-email-code",
@@ -93,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         database.initialize()
         app.state.toc_readiness = evaluate_toc_readiness(resolved, database)
         app.state.toc_auth = TocAuthService(database, resolved)
+        app.state.toc_phone = PhoneLogin(app.state.toc_auth, VolcSmsSender(resolved))
         app.state.toc_email_sender = TocEmailSender(resolved)
         volcengine = VolcengineClient(resolved, database)
         app.state.settings = resolved
@@ -222,7 +229,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def customer_session_boundary(request, call_next):
-        path = request.url.path
+        path = request.scope["path"]
+        if path in {"/api/customer/auth/phone/request", "/api/customer/auth/phone/login"} and request.method == "POST":
+            origin = _origin_tuple(request.headers.get("origin"))
+            if origin is None or origin != _origin_tuple(resolved.toc_public_base_url):
+                return JSONResponse(status_code=403, content={
+                    "error": {"code": "customer_origin_failed", "message": "请求来源校验失败"}
+                })
         if not path.startswith("/api/customer/") or path in _PUBLIC_CUSTOMER_AUTH_PATHS:
             return await call_next(request)
         if request.method.upper() == "OPTIONS":
@@ -264,13 +277,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if path.startswith("/api/customer/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
+
+    @app.middleware("http")
+    async def client_boundary(request, call_next):
+        host = resolve_client(request.scope, resolved.trusted_proxy_cidrs)
+        path = request.scope["path"]
+        internal = path.startswith("/api/internal/")
+        if internal and not allowed(host, resolved.admin_ip_allowlist):
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "admin_ip_denied", "message": "当前网络无权访问管理服务"}},
+                headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
+            )
+        response = await call_next(request)
+        if internal or path.startswith("/api/customer/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Robots-Tag"] = "noindex"
+        return response
+
     install_error_handlers(app)
     app.include_router(admin.router)
     app.include_router(auth.router)
     app.include_router(customer_auth.router)
     app.include_router(customer_keys.router)
     app.include_router(customer_models.router)
+    app.include_router(customer_models.public_router)
     app.include_router(customer_wallet.router)
+    app.include_router(key_access.router)
     app.include_router(internal.router)
     app.include_router(providers.router)
     app.include_router(billing.router)

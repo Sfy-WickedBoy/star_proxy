@@ -1,10 +1,12 @@
 # 公网 API 服务器部署
 
-此目录是一个可独立部署的 FastAPI 服务，不依赖内部控制台的运行进程。
+此目录是可独立部署的 FastAPI 服务。使用火山引擎单机部署包时，请先看 [发布、检查与回滚流程](../deploy/volcengine/README.md)。部署包从发布目录之外的 `shared/backend.env` 加载配置。
 
 ## 1. 配置
 
-复制 `.env.example` 为 `.env`，至少填写：
+仓库根目录及后端目录的独立 Compose 默认仅将 API 发布至 `127.0.0.1:8000`。如需外部代理接入，请核对防火墙与可信代理后指定 `API_BIND_ADDRESS`。火山部署包通过网关转发，不发布 8000。
+
+独立开发环境可从 `.env.example` 创建 `.env`，保留已有配置并按需填写下列参数。
 
 - `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY`
 - `TOS_BUCKET`、`TOS_PUBLIC_BASE_URL`（需要文件中转时）
@@ -13,11 +15,16 @@
 
 ### ToC 自助工作台前置条件
 
-ToC 需要额外设置 `TOC_SHARED_PROJECT_NAME`、`TOC_PUBLIC_BASE_URL` 和独立的 `TOC_EMAIL_SMTP_*`/`TOC_EMAIL_FROM` 事务邮件参数。工作台通过 `/workspace/` 发布；生产环境 `TOC_COOKIE_SECURE=true` 且公网地址必须使用 HTTPS。不要把事务邮件授权码写入仓库或前端环境变量。
+个人工作台使用 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`，并至少启用一种登录方式。地址应填写 HTTPS 根地址，不含 `/workspace/` 路径。生产环境使用 `TOC_COOKIE_SECURE=true`。`GET /api/customer/auth/methods` 只返回当前可用的方式。公开首页、文档、模型广场和 `GET /api/public/models` 不要求登录。
+
+- 邮箱登录需要单独的 `TOC_EMAIL_SMTP_*` 和 `TOC_EMAIL_FROM`。注册验证和密码找回与磁盘告警邮件使用独立配置。
+- 中国大陆手机号登录需要 `TOC_SMS_ENABLED=true`、`TOC_SMS_ACCESS_KEY`、`TOC_SMS_SECRET_KEY`、`TOC_SMS_ACCOUNT`、`TOC_SMS_SIGN`、`TOC_SMS_TEMPLATE_ID`、`TOC_SMS_TEMPLATE_VARIABLE` 和 `TOC_SMS_HMAC_KEY`。变量名默认 `code`。专用短信密钥只授予发送所需权限，签名、模板和短信账号必须已审核可用。参见 [火山引擎 SendSms](https://docs.volcengine.com/docs/sms-service/send-sms-send-sms-1?lang=zh) 和 [签名说明](https://docs.volcengine.com/docs/sms-service/call-method?lang=zh)。
+- 短信验证码为 6 位数字，5 分钟有效，最多尝试 5 次。单号间隔 60 秒，每小时 5 次、滚动 24 小时 10 次。每个来源地址每小时 20 次，站点滚动 24 小时上限由 `TOC_SMS_DAILY_LIMIT` 指定，默认 500。发送失败占用频控额度，避免超时重复发送。
+- 手机号首次验证创建零余额账户。已有邮箱用户应从账号安全页绑定，提交当前密码和单独的绑定验证码，成功后其他设备会话失效。不同账户不会自动合并。数据库保留脱敏号码和 HMAC 摘要，切勿替换、丢失或复用至少 32 个随机字符的 HMAC 密钥。
 
 `TOC_SHARED_PROJECT_NAME` 必须指向已在本地控制台创建并验证过的**平台专用项目**。该项目不得关联任何 ToB API Key，也不得在当前或未来账期启用 B2B 月结，否则 ToC 启动就绪检查会关闭工作台；已有 ToB 项目和调用不受影响。平台管理员仍通过现有项目模型渠道组统一控制 ToC 可用模型。
 
-ToC 邮件用于邮箱验证和密码找回，配置与磁盘告警发件账号、收件人及其加密密钥相互独立。邮件未配置、共享项目不存在、项目仍有 ToB Key 或月结启用时，ToC 注册与调用保持不可用；不会自动创建火山项目。管理员在控制台手动发放账户免费余额，不配置在线充值。
+工作台未就绪时不接受新注册、登录或新 Key 申请。已有账户和 Key 保留，关停登录不会自动吊销已签发的密钥。要停止账户的访问，由超级管理员执行账户停用，或由运营管理员禁用相关 Key。账户体验额度由普通管理员手动发放。
 
 多供应商模型中转始终开启，旧配置 `MULTI_PROVIDER_ENABLED` 不再控制功能。升级后，原先依靠该开关关闭中转的环境中，已启用且有可用渠道的项目模型将可由有效业务 Key 调用；升级前应检查项目权限。回滚到旧版本前需重新核对旧开关及模型访问状态。如果没有通过部署 Secret 提供 `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`，服务会在 SQLite 同目录自动生成 `provider_credentials.key` 并在后续启动时自动加载。该密钥不得复用 `ADMIN_TOTP_ENCRYPTION_KEY`，不得写入仓库、镜像或日志。生产环境仍推荐使用部署 Secret；使用自动密钥文件时必须确认数据库目录位于持久卷。SQLite 备份只包含供应商凭证密文，不包含主密钥；灾备时必须分开保管并同时恢复，否则已有渠道凭证无法解密。
 
@@ -27,26 +34,15 @@ ToC 邮件用于邮箱验证和密码找回，配置与磁盘告警发件账号�
 
 生产环境保持 `ENABLE_API_DOCS=false`。所有火山凭证只存在此服务器的环境变量中。管理员不再使用共享万能令牌，环境中不应继续配置 `CONSOLE_ADMIN_TOKEN`。
 
-数据库初始化后，通过服务器终端创建首位超级管理员：
+对于火山部署包，`station.py init` 在首次安装时生成互相独立的密钥。旧库必须沿用配套密钥。API 启动后，在交互式服务器终端执行 `python3 deploy/volcengine/station.py owner`，仅新库需要。独立运行后端时，在 `backend/` 下使用以下命令。
 
 ```bash
-docker compose exec api-server python -m app.admin_cli create \
-  --username admin --display-name "系统管理员"
+uv run python -m app.admin_cli create --username admin --display-name "系统管理员"
 ```
 
-命令生成高强度一次性初始密码并仅显示一次。首次登录必须修改密码并绑定 TOTP；恢复码只显示一次。系统只允许一个由 CLI 初始化的 `super_admin`，且该账号只能管理账号、安全告警、会话和备份，不能访问项目、API Key、额度等业务功能。后续账号由超级管理员创建并固定为普通 `admin`，日常业务必须使用普通管理员账号。
+命令仅显示一次随机初始密码。首次登录必须改密并绑定 TOTP，恢复码也只显示一次。系统只允许一个由 CLI 初始化的 `super_admin`，负责账号、安全、备份、渠道凭据和全局价目。超级管理员创建普通 `admin`，由普通管理员处理项目、API Key、额度与账务。
 
-生产环境先生成并持久化 TOTP 加密主密钥：
-
-```bash
-docker compose run --rm api-server python -m app.admin_cli generate-totp-key
-```
-
-把输出保存为受保护的 `ADMIN_TOTP_ENCRYPTION_KEY`，不要写入仓库或日志。若不显式配置，程序会在 SQLite 同目录生成 `admin_totp.key`，该文件必须与数据库分别保管并一同纳入灾备。超级管理员密码遗失时执行 `reset-password`；TOTP 设备与恢复码均遗失时执行：
-
-```bash
-docker compose exec api-server python -m app.admin_cli reset-totp --username admin
-```
+独立运行时如需显式设置 TOTP 加密密钥，首次创建管理员前使用 `python -m app.admin_cli generate-totp-key` 并将输出安全保存至 `ADMIN_TOTP_ENCRYPTION_KEY`。禁止记录到日志或仓库。留空时单机会在数据库同目录生成 `admin_totp.key`，须单独加密备份。超级管理员遗失密码时运行 `python -m app.admin_cli reset-password --username admin`，验证器和恢复码均遗失时运行 `python -m app.admin_cli reset-totp --username admin`。命令须在使用原数据库和密钥的后端环境内执行，用户名改为实际值。
 
 两种恢复操作都会撤销该超级管理员的全部旧会话，下一次登录必须重新完成安全设置。
 
@@ -58,11 +54,14 @@ docker compose exec api-server python -m app.admin_cli reset-totp --username adm
 
 ## 2. 启动
 
+火山引擎发布包使用仓库根目录下的工具。完成环境初始化、备份、停写和离线迁移后，再启动已构建镜像。完整步骤见 [火山引擎部署指南](../deploy/volcengine/README.md)。
+
 ```bash
-docker compose up -d --build
+python3 deploy/volcengine/station.py check
+python3 deploy/volcengine/station.py start
 ```
 
-该命令会一并构建并启动 `toc-workspace`。发布前确认 Compose 中 API 的 `env_file`、持久卷、HTTPS 证书挂载和 `PUBLIC_BASE_URL` 已按目标服务器设置；不要把生产环境文件复制进仓库。仅更新工作台静态资源时，可在服务器从目标版本构建并重建 `toc-workspace`，再更新 `api-gateway` 使新路由生效。发布后检查 `/workspace/` 能加载模型广场、`/health` 返回成功，以及客户接口返回 `Cache-Control: no-store`。
+API 保持单进程、单副本。工作台和网关需要同步发布。检查 `/workspace/`、`/workspace/models/`、`/workspace/docs/`、`/health` 以及管理和客户接口的 `Cache-Control: no-store`。仅升级静态服务后也要检查网关是否解析了新容器地址。
 
 健康检查：
 
@@ -80,15 +79,18 @@ curl https://api.example.com/health
 
 - `edge` 是控制台的同源代理，并对所有管理响应强制 `Cache-Control: no-store`；
 - `api.richbest.cn` 的 `/api/internal/*` 仅接受管理员 Session 和 CSRF，响应强制禁止缓存；
-- IP 地址只记录到登录、会话和审计信息，不用于登录限制、白名单或账号权限判断；
+- `ADMIN_IP_ALLOWLIST` 在管理登录和会话校验前生效，默认留空。最多 64 个 IPv4、IPv6 或严格 CIDR，英文逗号分隔。超级管理员可从安全管理查看当前来源和生效名单。请保留服务器控制台恢复通道。
+- 应用以直接连接地址为准，仅从 `TRUSTED_PROXY_CIDRS` 内的直连网关接受一条 `X-Real-IP`。网关必须覆盖该头。使用 `uvicorn app.main:app --no-proxy-headers`，后端 8000 端口不对外发布。多级代理需先在入口核实来源和地址重写，避免将所有客户识别为负载均衡器。
+- 普通管理员通过 `GET/PUT /api/internal/apikey/{id}/access` 查询和更新 `allowedIps`、`expiresAt`，写入须附 `revision` 和 `currentPassword`。`POST /api/internal/apikey/{id}/rotate` 仅对启用的企业 Key 开放，要求同样的版本与口令。版本冲突返回 409，刷新后重试。个人 Key 只由本人轮换，用户侧规则无法覆盖管理限制。详见 [客户接口](docs/client-api/toc-workspace.md)。
+- 超级管理员可按 `GET /api/internal/admin/audits?keysOnly=true&limit=100` 查看密钥操作，带上本页末项 ID 作为 `before` 继续。账户安全事件只向本人公开。密钥轮换保留 ID 与历史用量，明文仅在创建和轮换成功时返回一次。
 - Cookie 的 `Secure` 属性在生产必须开启。本地纯 HTTP 验收时才临时设置 `ADMIN_COOKIE_SECURE=false`。
 - `toc-workspace` 只提供静态资源，不保存账户或 API Key。`/api/customer/*` 的客户 Session Cookie 与 `/api/internal/*` 管理员 Cookie 相互隔离，工作台前端不会把完整业务 Key 写入浏览器持久存储。
 
 ### ToC 发布与回滚
 
-- 发布前完成 ToC 共享项目、销售价、项目渠道和独立事务邮件配置检查，并确认共享项目没有 ToB API Key、没有启用 B2B 月结。生产启用 `TOC_COOKIE_SECURE=true`，`TOC_PUBLIC_BASE_URL` 必须是工作台实际访问的 HTTPS 根地址。
-- 使用 `docker compose up -d --build` 构建发布。验证 `/workspace/`、注册/登录页面静态资源、`/api/customer/*` 的同源路由及 no-store 响应头，并回归健康检查、控制台、`/api/*`、`/api/internal/*`、`/v1/*` 和微信支付回调代理。
-- 若工作台静态页面发布异常，恢复上一版 `toc-workspace` 镜像并重建/重载网关；若需要关闭 ToC，可清空 `TOC_SHARED_PROJECT_NAME` 或撤销事务邮件配置后重启 API，使 ToC 就绪检查关闭功能。两种方式都保留 SQLite 中的 ToC 账户、Key、钱包及历史，不要手工删除迁移表或回滚数据库；ToB 项目和业务 Key 不受影响。
+- 发布前检查工作台专用项目、销售价、项目渠道、短信或事务邮件。共享项目不得包含 ToB Key 或启用 B2B 月结。生产开启 `TOC_COOKIE_SECURE=true`，`TOC_PUBLIC_BASE_URL` 必须是工作台实际访问的 HTTPS 根地址。
+- 先用 `tools/verify_platform_local.py` 做本地联合验证，再按部署包步骤发布。验证同源响应、缓存头、静态资源和网关。支付路径的回归只用本地模拟上游。
+- 静态页面异常时回到上一版 `toc-workspace` 镜像并重载网关。暂停个人注册与登录可清空 `TOC_SHARED_PROJECT_NAME`，或同时关闭短信和事务邮件后重启 API。停用入口前先核对仍有效的会话与密钥，按需撤销。保留 SQLite 账户、密钥、钱包和历史。
 
 ## 4. 持久化与扩容
 
@@ -156,15 +158,16 @@ CORS_ORIGINS=https://video.example.com
 
 ## 6. 数据库升级和回滚准备
 
-升级前停止写入并备份 SQLite 文件，随后执行完整性检查：
+先排空请求并停止写入，同时保存旧镜像、配套独立密钥和数据库。不要单独复制正在写入的 SQLite 主文件。独立运行时，在 `backend/` 目录指定现有库的实际路径。下面的准备命令在路径不存在时会初始化新库，升级时要先确认路径和挂载点。
 
 ```bash
-cp /opt/avatar-proxy/data/avatar_proxy.db \
-  /opt/avatar-proxy/backups/avatar_proxy-before-admin-auth.db
-sqlite3 /opt/avatar-proxy/backups/avatar_proxy-before-admin-auth.db 'PRAGMA integrity_check;'
+uv run python -m scripts.platform_setup --database /opt/avatar-proxy/data/avatar_proxy.db --prepare
+uv run python -m scripts.platform_setup --database /opt/avatar-proxy/data/avatar_proxy.db
 ```
 
-应用启动会幂等创建管理员账号、TOTP、恢复码、会话、安全告警、备份状态和审计所需表，不会自动生成管理员，也不会把旧共享令牌转换为账号。创建首位 `super_admin`，完成首次改密与 TOTP 绑定，再由它创建普通管理员；使用普通管理员验证原有项目/API Key 数据后，再移除旧环境变量。此次本地验收阶段不执行线上升级。
+工具在迁移旧库前使用 SQLite 备份 API 创建一致性快照并检查完整性。生产部署包的 `station.py prepare` 同时核对加密密钥，迁移后检查外键。`preflight` 回滚点需要单独管理保留周期和磁盘空间。
+
+应用启动会幂等创建管理员账号、TOTP、恢复码、会话、安全告警、备份状态和审计所需表，不会自动生成管理员，也不会把旧共享令牌转换为账号。创建首位 `super_admin`，完成首次改密与 TOTP 绑定，再由它创建普通管理员；使用普通管理员验证原有项目/API Key 数据后，再移除旧环境变量。
 
 启动时还会幂等写入内置官方价目，各由一条 `app_migrations` 记录控制，只执行一次：
 

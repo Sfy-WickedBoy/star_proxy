@@ -1,0 +1,244 @@
+"""End-to-end smoke test with the built console, Nginx, FastAPI, SQLite and in-memory delivery."""
+from __future__ import annotations
+
+import argparse
+import os
+import secrets
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+import httpx
+import pyotp
+import uvicorn
+
+from local_demo import HOST, MODEL, ROOT, application, build, console, loopback_only
+from demo_storage import demo_storage
+
+DEPLOY = ROOT / "deploy" / "volcengine"
+sys.path.insert(0, str(DEPLOY))
+from verify_gateway_local import check, echo, gateway, port  # noqa: E402
+
+
+@contextmanager
+def api_server(app, api_port):
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=api_port, proxy_headers=False,
+                                          access_log=False, log_level="warning"))
+    worker = threading.Thread(target=server.run, daemon=True)
+    worker.start()
+    try:
+        for _ in range(400):
+            if server.started:
+                break
+            if not worker.is_alive():
+                raise RuntimeError("本机 API 进程已退出")
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("本机 API 未正常启动")
+        yield
+    finally:
+        server.should_exit = True
+        worker.join(timeout=30)
+        check(not worker.is_alive(), "API shutdown")
+
+
+@contextmanager
+def environment(nginx):
+    with tempfile.TemporaryDirectory(prefix="star-proxy-check-") as temp, console() as console_port:
+        api, tls = port(), port()
+        origin = f"https://{HOST}:{tls}" if nginx else f"http://{HOST}:{api}"
+        mailbox = {}
+        previous = os.getcwd()
+        try:
+            os.chdir(temp)
+            app = application(Path(temp), origin, console_port, mailbox.__setitem__, https_proxy=bool(nginx))
+            if not nginx:
+                with api_server(app, api):
+                    yield origin, None, mailbox, app
+                return
+            with api_server(app, api), echo() as (mock, calls), gateway(nginx, mock, api, console_port, tls) as (_, _, conf):
+                yield origin, conf / "cert.pem", mailbox, app
+                check(not calls, "No payment requests expected")
+        finally:
+            os.chdir(previous)
+
+
+def send(client, path, body=None, *, status=200, method=None, csrf=None, bearer=None):
+    headers = {}
+    if csrf:
+        headers["X-CSRF-Token"] = csrf
+    if bearer:
+        headers["Authorization"] = "Bearer " + bearer
+    response = client.request(method or ("POST" if body is not None else "GET"), path, json=body, headers=headers)
+    check(response.status_code == status, f"{path} HTTP {response.status_code}, expected {status}")
+    if path.startswith(("/api/customer/", "/api/internal/")):
+        check("no-store" in response.headers.get("cache-control", ""), "private cache")
+    return response.json()
+
+
+def bootstrap(origin, ca, mailbox):
+    context = ssl.create_default_context(cafile=str(ca)) if ca else True
+    settings = dict(base_url=origin, verify=context, trust_env=False, headers={"Origin": origin}, timeout=25)
+    owner_password = "T!" + secrets.token_urlsafe(24) + "w9"
+    operator_password = "A!" + secrets.token_urlsafe(24) + "j7"
+    auth = "/api/internal/auth/"
+
+    def activate(session, name, initial, password):
+        login = send(session, auth + "login", {"username": name, "password": initial})
+        check(login["user"]["mustChangePassword"], "initial password")
+        send(session, auth + "change-password", {"currentPassword": initial, "newPassword": password},
+             csrf=login["csrfToken"])
+        return send(session, auth + "login", {"username": name, "password": password})["csrfToken"]
+
+    with httpx.Client(**settings) as owner, httpx.Client(**settings) as operator:
+        check(send(owner, "/health")["status"] == "ok", "health")
+        home = owner.get("/")
+        check(home.status_code == 200 and "Star Proxy" in home.text and "noindex" in home.headers["X-Robots-Tag"],
+              "built console")
+        if not ca:
+            lab = owner.get("/lab/")
+            check(lab.status_code == 200 and "/lab/assets/" in lab.text, "built local test client")
+            check(owner.get("/workspace?test=1").headers["location"] == origin + "/workspace/?test=1",
+                  "local canonical redirect")
+            for route in ("/workspace/", "/workspace/docs/", "/workspace/models/"):
+                page = owner.get(route)
+                check(page.status_code == 200 and "<h1>" in page.text and origin + route in page.text,
+                      "local public pages")
+            check("Disallow: /" in owner.get("/robots.txt").text, "local robots")
+            check(owner.get("/health", headers={"Host": "untrusted.invalid"}).status_code == 403, "demo host")
+            check(owner.get("/health", headers={"Origin": "https://untrusted.invalid"}).status_code == 403,
+                  "demo origin")
+        initial = mailbox.pop("本机管理员 owner 的一次性初始密码")
+        owner_token = activate(owner, "owner", initial, owner_password)
+        setup = send(owner, auth + "totp/setup", {}, csrf=owner_token)
+        send(owner, auth + "totp/confirm", {"code": pyotp.TOTP(setup["secret"]).now()}, csrf=owner_token)
+        network = send(owner, "/api/internal/admin/security/login-policy")["network"]
+        check(network["allowedIps"] == [HOST] and network["sourceIp"] == HOST, "trusted gateway")
+        send(owner, "/api/internal/project/list", status=403)
+        created = send(owner, "/api/internal/admin/users", {
+            "username": "operator", "displayName": "本机运营", "currentPassword": owner_password,
+        }, status=201, csrf=owner_token)
+        operator_token = activate(operator, "operator", created["initialPassword"], operator_password)
+        send(operator, "/api/internal/admin/users", status=403)
+        send(operator, "/api/internal/admin/audits", status=403)
+        send(operator, "/api/internal/project/list")
+        send(operator, auth + "logout", {}, csrf=operator_token)
+        send(owner, auth + "logout", {}, csrf=owner_token)
+    if ca:
+        env = {**os.environ, "ADMIN_VERIFY_PASSWORD": operator_password, "NO_PROXY": HOST, "no_proxy": HOST}
+        subprocess.run([sys.executable, str(DEPLOY / "verify_admin_auth.py"), "--base-url", origin,
+                        "--username", "operator", "--expect-no-store", "--ca-file", str(ca)],
+                       check=True, env=env, timeout=60)
+    return settings, operator_password
+
+
+def flows(settings, password, mailbox):
+    with httpx.Client(**settings) as customer, httpx.Client(**settings) as operator:
+        send(customer, "/api/customer/keys", status=401)
+        send(customer, "/v1/models", status=401)
+        catalog = send(customer, "/api/public/models")
+        check(any(row["id"] == MODEL and row["prices"] for row in catalog["data"]), "public pricing")
+        phone = "/api/customer/auth/phone/"
+        number = {"phone": "13800000000"}
+        send(customer, phone + "request", number, status=202)
+        session = send(customer, phone + "login", {**number, "code": mailbox.pop("短信验证码")})
+        csrf, account = session["csrfToken"], session["account"]
+        check(account["phoneMasked"] == "138****0000", "phone masking")
+        check(len(customer.cookies) == 2, "customer cookies")
+        send(customer, "/api/internal/apikey/list", status=401)
+        send(customer, "/api/customer/keys", {"name": "missing-csrf"}, status=403)
+        key = send(customer, "/api/customer/keys", {"name": "本机演示"}, status=201, csrf=csrf)
+        key_id, original = key["apiKey"]["id"], key["secret"]
+        check(any(row["id"] == MODEL for row in send(customer, "/v1/models", bearer=original)["data"]), "project catalog")
+        user_path = "/api/customer/keys/" + key_id
+        operator_path = "/api/internal/apikey/" + key_id
+        login = send(operator, "/api/internal/auth/login", {"username": "operator", "password": password})
+        token = login["csrfToken"]
+        auth = {"revision": 0, "currentPassword": password}
+        send(operator, operator_path + "/rotate", auth, status=409, csrf=token)
+        send(operator, operator_path + "/access", {**auth, "allowedIps": ["192.0.2.0/24"], "expiresAt": None},
+             method="PUT", csrf=token)
+        send(customer, "/v1/models", bearer=original, status=403)
+        send(operator, operator_path + "/access", {**auth, "revision": 1, "allowedIps": [HOST], "expiresAt": None},
+             method="PUT", csrf=token)
+        send(customer, user_path + "/access", {"revision": 2, "allowedIps": [HOST], "expiresAt": None},
+             method="PUT", csrf=csrf)
+        rotated = send(customer, user_path + "/rotate", {"revision": 3}, csrf=csrf)
+        send(customer, "/v1/models", bearer=original, status=401)
+        secret = rotated["secret"]
+        check(original != secret and rotated["otherRestrictions"], "rotation preserves operator restrictions")
+        send(operator, f"/api/internal/billing/toc/accounts/{account['id']}/wallet/grants",
+             {"amountYuan": "1.00", "reason": "本机模拟", "sourceId": "demo-credit", "currentPassword": password}, csrf=token)
+        response = send(customer, "/v1/chat/completions",
+                        {"model": MODEL, "messages": [{"role": "user", "content": "local"}]}, bearer=secret)
+        check(response["choices"][0]["message"]["content"].startswith("本地模拟"), "mocked inference")
+        wallet = send(customer, "/api/customer/wallet")["wallet"]
+        check(int(wallet["reservedMicros"]) == 0 and 0 < int(wallet["availableMicros"]) < 1_000_000, "settlement")
+        check(send(customer, "/api/customer/usage")["usage"], "customer usage")
+        send(customer, user_path + "/disable", method="PUT", csrf=csrf)
+        send(customer, "/v1/models", bearer=secret, status=401)
+        events = send(customer, "/api/customer/security/events")["events"]
+        actions = {item["action"] for item in events}
+        check({"login.phone", "key.created", "key.operator_access", "key.access", "key.rotated", "key.disabled"} <= actions,
+              "audit timeline")
+        check(secret not in str(events) and original not in str(events), "secret redaction")
+        send(customer, "/api/customer/auth/logout", {}, csrf=csrf)
+        send(customer, "/api/customer/keys", status=401)
+    print("本机验证完成，覆盖真实管理员会话、模拟短信、密钥管理、模拟推理、余额结算和安全审计")
+
+
+def verify_restart():
+    with tempfile.TemporaryDirectory(prefix="station-restart-test-") as directory:
+        sandbox = Path(directory) / "sandbox"
+        mailbox = {}
+        cookies = None
+        for attempt in range(2):
+            endpoint = port()
+            origin = f"http://{HOST}:{endpoint}"
+            with demo_storage(True, directory=sandbox) as db:
+                try:
+                    with demo_storage(True, directory=sandbox):
+                        raise AssertionError("concurrent simulator")
+                except RuntimeError as error:
+                    check("关闭" in str(error), "single instance lock")
+                app = application(db, origin, 0, mailbox.__setitem__, persistent=True)
+                with api_server(app, endpoint), httpx.Client(base_url=origin, trust_env=False,
+                        headers={"Origin": origin}, cookies=cookies, timeout=30) as client:
+                    if not attempt:
+                        check(bool(mailbox.pop("本机管理员 owner 的一次性初始密码")), "one-time password")
+                        number = {"phone": "13800000000"}
+                        send(client, "/api/customer/auth/phone/request", number, status=202)
+                        login = send(client, "/api/customer/auth/phone/login",
+                                     {**number, "code": mailbox.pop("短信验证码")})
+                        key = send(client, "/api/customer/keys", {"name": "演示"}, status=201, csrf=login["csrfToken"])
+                        cookies = client.cookies
+                    else:
+                        check(not mailbox, "restart issued an extra password")
+                        session = send(client, "/api/customer/auth/session")
+                        check(session["account"]["id"] == login["account"]["id"], "persistent account")
+                        send(client, "/api/auth/me", bearer=key["secret"])
+                        check(len(send(client, "/api/customer/security/events")["events"]) == 2, "persistent events")
+                        send(client, "/api/customer/auth/phone/request", number, status=429)
+    print("独立模拟库重启检查完成，单实例锁、账号、密钥、审计与短信频控均有效")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", action="store_true", help="先安装缺少的前端依赖并构建本机测试版本")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--nginx", default="nginx")
+    group.add_argument("--http", action="store_true", help="直接检查本地演示服务，无需 Nginx")
+    args = parser.parse_args()
+    if args.build:
+        build(f"http://{HOST}:3818")
+    sys.addaudithook(loopback_only)
+    with environment(None if args.http else args.nginx) as (site, cert, inbox, _):
+        config, operator_password = bootstrap(site, cert, inbox)
+        flows(config, operator_password, inbox)
+    if args.http:
+        verify_restart()

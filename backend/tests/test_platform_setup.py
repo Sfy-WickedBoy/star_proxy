@@ -1,0 +1,115 @@
+import json
+import sqlite3
+from contextlib import closing
+
+import pytest
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
+from app.admin_auth import AdminAuthService
+from app.backup import BackupManager
+from app.database import Database
+from app.errors import ApiError
+from app.provider_relay import CredentialVault
+from scripts.platform_setup import main, prepare
+from conftest import build_settings
+
+
+def test_preflight_is_read_only_and_prepares_an_offline_snapshot(tmp_path, capsys):
+    path = tmp_path / "fresh" / "db.sqlite"
+    options = ["--database", str(path)]
+    assert main(options) == 2 and not path.exists()
+    assert main([*options, "--prepare"]) == 0
+    assert json.loads(capsys.readouterr().out)["action"] == "initialize"
+    db = Database(path)
+    db.create_project("keep_me", "保留项目", "")
+    with db.connect() as connection:
+        connection.execute("DROP TABLE toc_phone_key_check")
+        assert main(options) == 2
+        assert main([*options, "--prepare", "--backup-directory", str(tmp_path / "backup")]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["action"] == "migrate"
+    assert report["tables"]["projects"] == 1 and report["integrity"] == report["foreignKeys"] == "ok"
+    with closing(sqlite3.connect(report["rollbackFile"])) as old:
+        assert old.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert old.execute("SELECT name FROM projects").fetchone()[0] == "keep_me"
+        assert old.execute("PRAGMA table_info(toc_phone_key_check)").fetchall() == []
+    assert main(options) == 0
+    assert main([*options, "--require-workspace"]) == 1
+    assert db.resolve_project_name("keep_me") == "keep_me"
+
+
+def test_preflight_rejects_unrelated_files_and_mismatched_keys(tmp_path):
+    path = tmp_path / "other.db"
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("CREATE TABLE unrelated(id TEXT)")
+    original = path.read_bytes()
+    with pytest.raises(ValueError, match="缺少预期表"):
+        prepare(build_settings(path), True)
+    assert original == path.read_bytes()
+    settings = build_settings(tmp_path / "db.sqlite", toc_sms_enabled=True)
+    Database(settings.database_path).initialize()
+    with Database(settings.database_path).connect() as connection:
+        connection.execute("INSERT INTO toc_phone_key_check(id,fingerprint) VALUES(1,'original')")
+    with pytest.raises(ValueError, match="HMAC"):
+        prepare(settings, False)
+
+
+def test_production_preflight_does_not_echo_secrets(monkeypatch, tmp_path, capsys):
+    options = ["--database", str(tmp_path / "test.db"), "--production", "--prepare"]
+    monkeypatch.setenv("ADMIN_COOKIE_SECURE", "false")
+    assert main(options) == 2
+    monkeypatch.setenv("ADMIN_COOKIE_SECURE", "true")
+    monkeypatch.setenv("TOC_PUBLIC_BASE_URL", "https://api.richbest.cn")
+    monkeypatch.setenv("TRUSTED_PROXY_CIDRS", "192.0.2.5")
+    monkeypatch.setenv("TOC_SMS_ENABLED", "true")
+    monkeypatch.setenv("TOC_SMS_SECRET_KEY", "unit-test-only")
+    assert main(options) == 2
+    monkeypatch.setenv("TOC_SMS_ENABLED", "false")
+    assert main(options) == 0
+    monkeypatch.setenv("ADMIN_IP_ALLOWLIST", "bad-ip-input")
+    assert main(options) == 2
+    output = capsys.readouterr()
+    assert "unit-test-only" not in output.out + output.err and "bad-ip-input" not in output.err
+
+
+def test_encrypted_upgrade_and_snapshot_refuse_unpaired_credentials(tmp_path):
+    settings = build_settings(tmp_path / "station.db", admin_totp_encryption_key="",
+                              provider_credential_encryption_key="")
+    db = Database(settings.database_path)
+    db.initialize()
+    db.create_project("example", "Test", "")
+    admin = AdminAuthService(db, settings)
+    admin.create_initial_super_admin("owner", "Test")
+    vault = CredentialVault(settings)
+    with db.connect() as connection:
+        connection.execute("UPDATE admin_users SET totp_secret_encrypted=?", (admin._encrypt_secret("dummy"),))
+        connection.execute("INSERT INTO provider_channels(id,project_name,name,provider) "
+                           "VALUES ('c','example','Channel','volcengine_ark')")
+        connection.execute("INSERT INTO provider_credentials(id,channel_id,secret_ciphertext,secret_hint) "
+                           "VALUES ('cred','c',?,'****')", (vault.encrypt("test-only"),))
+    assert prepare(settings, False, production=True)["activeSuperAdmins"] == 1
+    backup = BackupManager(db, settings)
+    identifier = backup.run_backup()["lastRun"]["backupId"]
+    assert backup.validate_backup(identifier)["valid"]
+    settings.provider_credential_encryption_key = SecretStr(Fernet.generate_key().decode())
+    with pytest.raises(ValueError, match="供应商密文"):
+        prepare(settings, True, production=True)
+    assert not (tmp_path / "preflight").exists()
+    with pytest.raises(ApiError) as error:
+        backup.validate_backup(identifier)
+    assert error.value.code == "admin_backup_provider_key_mismatch"
+    settings.admin_totp_encryption_key = settings.provider_credential_encryption_key
+    with pytest.raises(ValueError, match="独立加密"):
+        prepare(settings, False, production=True)
+    settings.provider_credential_encryption_key = None
+    with pytest.raises(ValueError, match="TOTP密文"):
+        prepare(settings, True, production=True)
+    settings.admin_totp_encryption_key = None
+    (tmp_path / "admin_totp.key").rename(tmp_path / "outside.key")
+    with pytest.raises(ValueError, match="缺少"):
+        prepare(settings, True, production=True)
+    assert not (tmp_path / "admin_totp.key").exists()
+    settings.admin_totp_encryption_key = SecretStr("invalid")
+    with pytest.raises(ValueError, match="格式无效"):
+        prepare(settings, False, production=True)

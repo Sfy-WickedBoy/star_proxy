@@ -1,11 +1,15 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck, X } from "./icons";
+import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck } from "./icons";
 
 import { customerApi, type CustomerAccount, type CustomerApiKey, type TocModel } from "./api";
 import { CopyButton } from "./copy-button";
 import { exampleEndpoints } from "./model-examples";
 import { RequestExample } from "./request-example";
 import { friendlyError, timeLabel } from "./portal-utils";
+import { KeyAccess, KeyDialog } from "./key-access";
+import { PhoneForm } from "./phone-form";
+import { SecurityEvents } from "./security-events";
+import { useCustomerData } from "./use-customer-data";
 
 export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
   const [keys, setKeys] = useState<CustomerApiKey[]>([]);
@@ -14,6 +18,7 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [name, setName] = useState("");
+  const [editing, setEditing] = useState<CustomerApiKey>();
   const [newSecret, setNewSecret] = useState("");
   const [newKeyName, setNewKeyName] = useState("");
   const [copied, setCopied] = useState(false);
@@ -56,6 +61,10 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
     finally { setBusy(false); }
   }
 
+  function clearSecret() {
+    setNewSecret(""); setNewKeyName(""); setCopied(false); setError("");
+  }
+
   async function copySecret() {
     try { await navigator.clipboard.writeText(newSecret); setCopied(true); }
     catch { setError("复制失败，请手动选择并复制密钥。"); }
@@ -63,7 +72,7 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
 
   return (
     <section className="standardPage keysPage">
-      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">按应用创建或停用 Key。账户模型权限与额度由所有 Key 共享。</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
+      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}</div>}
       {message && <div className="inlineNotice pageAlert" role="status"><CheckCircle2 size={16} />{message}</div>}
       <div className="keyWorkspaceGrid">
@@ -83,10 +92,16 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
           {loading ? <div className="listLoading"><LoaderCircle className="spin" />正在加载 Key…</div> : keys.length === 0 ? <div className="emptyPanel compactEmpty"><KeyRound size={22} /><b>还没有 API Key</b><p>创建 Key 后，即可从服务端调用模型。</p></div> : (
             <div className="keyCardList">
               {keys.map((key) => <article className="keyRow" key={key.id}>
-                <div className="keyCardHeading"><div className="keyName"><span className="keyRowIcon"><KeyRound size={16} /></span><b>{key.name}</b></div><span className={`statusBadge ${key.status}`}>{key.status === "active" ? "可用" : key.status === "disabled" ? "已停用" : "已删除"}</span>{key.status === "active" && <button className="quietDanger" disabled={busy} onClick={() => void disableKey(key)}>停用</button>}</div>
+                <div className="keyCardHeading"><div className="keyName"><span className="keyRowIcon"><KeyRound size={16} /></span><b>{key.name}</b></div><span className={`statusBadge ${key.status}`}>{key.status !== "active" ? "已停用" : key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date() ? "已到期" : "可用"}</span>{key.status === "active" && <button className="quietDanger" disabled={busy} onClick={() => void disableKey(key)}>停用</button>}</div>
                 <code className="keyPrefix">{key.keyPrefix}</code>
+                {(key.hasIpLimits || key.effectiveExpiresAt) && <div className="keyMeta">
+                  {key.hasIpLimits && <span>已限制来源 IP</span>}
+                  {key.effectiveExpiresAt && <span>到期时间 {timeLabel(key.effectiveExpiresAt)}</span>}
+                </div>}
                 <div className="keyMeta"><span>创建于 {timeLabel(key.createdAt)}</span><span>最近使用 {timeLabel(key.lastUsedAt)}</span>
                   <button className="textButton" aria-label={`查看 ${key.name} 用量`} onClick={() => onUsage(key.id)}><BarChart3 size={17} />查看用量</button>
+                  {key.status === "active" && <button className="textButton" aria-label={key.name + " 访问设置"} disabled={busy}
+                    onClick={() => { setEditing(key); setMessage(""); setError(""); }}><ShieldCheck size={17} />访问设置</button>}
                 </div>
               </article>)}
             </div>
@@ -94,7 +109,22 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
         </section>
       </div>
       <div className="keySafetyNote"><ShieldCheck size={17} /><span>Key 不会写入浏览器本地存储。请勿把它放进网页代码、公开仓库或 URL。</span></div>
-      {newSecret && <div className="modalBackdrop" role="presentation"><section className="secretDialog" role="dialog" aria-modal="true" aria-labelledby="secret-title"><button className="modalClose" aria-label="关闭密钥提示" onClick={() => { setNewSecret(""); setNewKeyName(""); setCopied(false); }}><X size={17} /></button><div className="secretIcon"><BadgeCheck size={24} /></div><h2 id="secret-title">保存 API Key</h2><p>「{newKeyName}」的完整 Key 只显示这一次。关闭后无法再查看。</p><div className="secretValue"><code>{newSecret}</code><button onClick={() => void copySecret()} aria-label="复制完整 API Key">{copied ? <Check size={17} /> : <Copy size={17} />}</button></div><div className="inlineNotice"><AlertCircle size={16} />请现在复制并安全保存。</div><button className="button primary secretDone" onClick={() => { setNewSecret(""); setNewKeyName(""); setCopied(false); }}>已安全保存</button></section></div>}
+      {editing && <KeyAccess key={editing.id} item={editing} onClose={() => setEditing(undefined)}
+        onSaved={(changes, secret) => {
+          setKeys((items) => items.map((key) => key.id === editing.id ? { ...key, ...changes } : key));
+          if (secret) { setNewSecret(secret); setNewKeyName(editing.name); }
+          else setMessage("已更新「" + editing.name + "」的访问设置。");
+          setEditing(undefined);
+        }} />}
+      {newSecret && <KeyDialog titleId="secret-title" onClose={clearSecret}>
+        <div className="secretIcon"><BadgeCheck size={24} /></div>
+        <h2 id="secret-title">保存 API Key</h2>
+        <p>「{newKeyName}」的完整 Key 只显示这一次。关闭后无法再查看。</p>
+        <div className="secretValue"><code>{newSecret}</code><button onClick={() => void copySecret()} aria-label="复制完整 API Key">
+          {copied ? <Check size={17} /> : <Copy size={17} />}</button></div>
+        <div className="inlineNotice"><AlertCircle size={16} />{error || "请现在复制并安全保存。"}</div>
+        <button className="button primary secretDone" onClick={clearSecret}>已安全保存</button>
+      </KeyDialog>}
     </section>
   );
 }
@@ -149,14 +179,31 @@ export function QuickstartPage({ models, loading, error, onRetry, onKeys }: Quic
   );
 }
 
-export function SecurityPage({ account, onLogout }: { account: CustomerAccount; onLogout: () => void }) {
+export function SecurityPage({ account, onLogout, onBound }: {
+  account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
+}) {
+  const [binding, setBinding] = useState(false);
+  const methods = useCustomerData<{ phone: boolean }>(account.phoneMasked ? null : "/api/customer/auth/methods");
   return (
     <section className="standardPage securityPage">
-      <div className="pageTitleRow"><div><h1>账号安全</h1><p className="pageSubtitle">管理登录邮箱与当前会话。</p></div></div>
+      <div className="pageTitleRow"><div><h1>账号安全</h1><p className="pageSubtitle">管理登录方式，查看账号和密钥的操作记录。</p></div></div>
       <div className="securityLayout">
         <section className="securityIdentityCard">
           <span className="securityCardIcon"><ShieldCheck size={22} /></span>
-          <div className="securityIdentity"><small>登录邮箱</small><h2>{account.email}</h2><p>用于登录和接收账户验证邮件。</p></div>
+          <div className="securityIdentity">
+            <small>{account.email ? "登录邮箱" : "登录手机"}</small>
+            <h2>{account.email || account.phoneMasked}</h2>
+            {account.email && account.phoneMasked && <p>已绑定手机 {account.phoneMasked}</p>}
+            {!account.phoneMasked && methods.data?.phone && <>
+              <button className="textButton" aria-expanded={binding} onClick={() => setBinding(!binding)}>
+                {binding ? "收起绑定" : "绑定手机号"}
+              </button>
+              {binding && <div className="bindingForm">
+                <p>绑定后可以用短信验证码登录此账号。其他浏览器上的登录会话将退出。</p>
+                <PhoneForm onBound={onBound} />
+              </div>}
+            </>}
+          </div>
           <span className="verifiedBadge"><CheckCircle2 size={15} />已验证</span>
           <div className="securityBoundary"><div><b>工作台登录</b><span>管理 API Key、额度和调用记录。</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
         </section>
@@ -167,6 +214,7 @@ export function SecurityPage({ account, onLogout }: { account: CustomerAccount; 
           <button className="button secondary" onClick={onLogout}><LogOut size={16} />退出登录</button>
         </aside>
       </div>
+      <SecurityEvents key={account.phoneMasked} />
     </section>
   );
 }

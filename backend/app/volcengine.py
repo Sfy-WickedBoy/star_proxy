@@ -34,6 +34,42 @@ def _hmac(key: bytes, value: str) -> bytes:
     return hmac.new(key, value.encode("utf-8"), hashlib.sha256).digest()
 
 
+def sign_volcengine_post(
+    action: str, request_payload: dict[str, Any], *,
+    access_key: str, secret_key: str, host: str, region: str, service: str, version: str,
+    content_type: str = "application/json",
+) -> tuple[str, bytes, dict[str, str]]:
+    body = json.dumps(request_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    payload_hash = _sha256(body)
+    x_date = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    short_date = x_date[:8]
+    query = f"Action={quote(action, safe='')}&Version={quote(version, safe='')}"
+    canonical_headers = (
+        f"content-type:{content_type}\nhost:{host}\n"
+        f"x-content-sha256:{payload_hash}\nx-date:{x_date}\n"
+    )
+    signed_headers = "content-type;host;x-content-sha256;x-date"
+    canonical_request = f"POST\n/\n{query}\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+    scope = f"{short_date}/{region}/{service}/request"
+    string_to_sign = f"HMAC-SHA256\n{x_date}\n{scope}\n{_sha256(canonical_request.encode('utf-8'))}"
+    k_date = _hmac(secret_key.encode("utf-8"), short_date)
+    k_region = _hmac(k_date, region)
+    k_service = _hmac(k_region, service)
+    k_signing = _hmac(k_service, "request")
+    signature = hmac.new(k_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+    authorization = (
+        f"HMAC-SHA256 Credential={access_key}/{scope}, "
+        f"SignedHeaders={signed_headers}, Signature={signature}"
+    )
+    headers = {
+        "content-type": content_type,
+        "host": host,
+        "x-content-sha256": payload_hash,
+        "x-date": x_date,
+        "authorization": authorization,
+    }
+    return f"https://{host}/?{query}", body, headers
+
 class VolcengineClient:
     def __init__(
         self,
@@ -79,36 +115,10 @@ class VolcengineClient:
         request_payload = dict(payload)
         if project_name:
             request_payload["ProjectName"] = project_name
-        body = json.dumps(request_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        payload_hash = _sha256(body)
-        x_date = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        short_date = x_date[:8]
-        query = f"Action={quote(action, safe='')}&Version={quote(VERSION, safe='')}"
-        canonical_headers = (
-            f"content-type:application/json\nhost:{host}\n"
-            f"x-content-sha256:{payload_hash}\nx-date:{x_date}\n"
+        return sign_volcengine_post(
+            action, request_payload, access_key=access_key, secret_key=secret_key,
+            host=host, region=REGION, service=SERVICE, version=VERSION,
         )
-        signed_headers = "content-type;host;x-content-sha256;x-date"
-        canonical_request = f"POST\n/\n{query}\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
-        scope = f"{short_date}/{REGION}/{SERVICE}/request"
-        string_to_sign = f"HMAC-SHA256\n{x_date}\n{scope}\n{_sha256(canonical_request.encode('utf-8'))}"
-        k_date = _hmac(secret_key.encode("utf-8"), short_date)
-        k_region = _hmac(k_date, REGION)
-        k_service = _hmac(k_region, SERVICE)
-        k_signing = _hmac(k_service, "request")
-        signature = hmac.new(k_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
-        authorization = (
-            f"HMAC-SHA256 Credential={access_key}/{scope}, "
-            f"SignedHeaders={signed_headers}, Signature={signature}"
-        )
-        headers = {
-            "content-type": "application/json",
-            "host": host,
-            "x-content-sha256": payload_hash,
-            "x-date": x_date,
-            "authorization": authorization,
-        }
-        return f"https://{host}/?{query}", body, headers
 
     def _signed_get_request(
         self,

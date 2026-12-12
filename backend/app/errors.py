@@ -26,14 +26,7 @@ class ApiError(Exception):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, error: RequestValidationError):
-        if (
-            request.url.path in {
-                "/api/internal/admin/system-monitor/email/settings",
-                "/api/internal/admin/security/login-policy",
-            }
-            or request.url.path.startswith("/api/customer/auth")
-            or request.url.path.startswith("/api/internal/billing/toc/")
-        ):
+        if request.scope["path"].startswith(("/api/internal/", "/api/customer/")):
             # Validation errors must never echo SMTP/admin passwords or TOTP codes.
             return JSONResponse(status_code=422, content={"detail": [
                 {"loc": item["loc"], "msg": item["msg"], "type": item["type"]}

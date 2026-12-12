@@ -459,6 +459,23 @@ def test_super_admin_can_validate_and_restore_server_backup(tmp_path: Path) -> N
     app = create_app(build_settings(tmp_path / "admin.db", admin_backup_retention=2))
     with TestClient(app) as client:
         session, secret, _ = enroll_super(client, app)
+        with app.state.database.connect() as connection:
+            connection.execute(
+                "INSERT INTO toc_accounts(id,email,email_normalized,password_hash,status) "
+                "VALUES ('acct','old@example.test','old@example.test','','active')"
+            )
+            connection.execute(
+                "INSERT INTO toc_sessions(id,account_id,token_hash,csrf_token_hash,idle_expires_at,absolute_expires_at) "
+                "VALUES ('session','acct','digest','csrf-digest','2100-01-01','2100-01-01')"
+            )
+            connection.execute(
+                "INSERT INTO toc_email_tokens(id,account_id,purpose,token_hash,expires_at) "
+                "VALUES ('email','acct','reset_password','digest','2100-01-01')"
+            )
+            connection.execute(
+                "INSERT INTO toc_sms_challenges(id,phone_hash,client_hash,code_digest,issued_at,sent) "
+                "VALUES ('sms','phone-digest','client-digest','code-digest',1,1)"
+            )
         backup_id = _create_restore_backup(app)
         with app.state.database.connect() as connection:
             connection.execute(
@@ -506,6 +523,9 @@ def test_super_admin_can_validate_and_restore_server_backup(tmp_path: Path) -> N
             active_sessions = connection.execute(
                 "SELECT COUNT(*) FROM admin_sessions WHERE revoked_at IS NULL"
             ).fetchone()[0]
+            assert connection.execute("SELECT revoked_at FROM toc_sessions WHERE id='session'").fetchone()[0]
+            assert connection.execute("SELECT consumed_at FROM toc_email_tokens WHERE id='email'").fetchone()[0]
+            assert connection.execute("SELECT code_digest FROM toc_sms_challenges WHERE id='sms'").fetchone()[0] is None
             alert = connection.execute(
                 "SELECT event_type,severity FROM admin_security_alerts "
                 "WHERE event_type='database_restored' ORDER BY id DESC LIMIT 1"

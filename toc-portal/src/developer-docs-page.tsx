@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
-import { BrandWordmark } from "./portal-brand";
+import { useState, useSyncExternalStore } from "react";
+import { PublicHeader, PublicFooter } from "./public-header";
 
-const apiRoot = `${window.location.origin}/v1`;
-const modelListExample = `curl -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  "${apiRoot}/models"`;
-const chatExample = `curl -X POST "${apiRoot}/chat/completions" \\\n  -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" \\\n  -d '{
+function examples(origin: string) {
+  const apiRoot = origin + "/v1";
+  const modelListExample = `curl -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  "${apiRoot}/models"`;
+  const chatExample = `curl -X POST "${apiRoot}/chat/completions" \\\n  -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" \\\n  -d '{
     "model": "<MODEL_ID>",
     "messages": [{"role": "user", "content": "你好"}]
   }'`;
+
+  return { apiRoot, modelListExample, chatExample };
+}
+
+function listenForSection(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
 function ExampleBlock({ title, example }: { title: string; example: string }) {
   const [copied, setCopied] = useState(false);
@@ -33,25 +42,13 @@ function ExampleBlock({ title, example }: { title: string; example: string }) {
   );
 }
 
-export function DeveloperDocsPage() {
-  const [section, setSection] = useState(() => window.location.hash || "#start");
-  useEffect(() => {
-    const syncSection = () => setSection(window.location.hash || "#start");
-    window.addEventListener("hashchange", syncSection);
-    return () => window.removeEventListener("hashchange", syncSection);
-  }, []);
+export function DeveloperDocsPage({ origin = window.location.origin }: { origin?: string }) {
+  const { apiRoot, modelListExample, chatExample } = examples(origin);
+  const section = useSyncExternalStore(listenForSection, () => window.location.hash || "#start", () => "#start");
 
   return (
     <div className="publicSite docsSite">
-      <header className="publicNav">
-        <BrandWordmark href="/workspace/" />
-        <nav aria-label="主导航">
-          <a href="/workspace/">首页</a>
-          <a href="/workspace/app/">登录</a>
-          <a className="publicButton publicButtonPrimary" href="/workspace/app/">打开工作台</a>
-        </nav>
-      </header>
-
+      <PublicHeader current="docs" />
       <main className="docsLayout">
         <aside className="docsSidebar">
           <p>开发文档</p>
@@ -102,15 +99,16 @@ export function DeveloperDocsPage() {
             <ul>
               <li>只在服务端保存 Key，不要写入网页代码、公开仓库或 URL。</li>
               <li>工作台登录 Cookie 不能代替业务 Key 调用模型。</li>
-              <li>完整 Key 只在创建时显示；关闭提示后无法再次查看。</li>
-              <li>用量按供应商返回的真实数据记录，部分结果可能待核对。</li>
+              <li>完整 Key 只在创建或轮换时显示一次。轮换后旧 Key 立即失效。</li>
+              <li>在访问设置中填写服务器出口 IP 或 CIDR 网段，支持 IPv4 和 IPv6。管理员和持有人的限制同时生效。</li>
             </ul>
-            <a className="docsWorkspaceLink" href="/workspace/app/">管理 API Key</a>
+            <p>遇到 <code>api_key_ip_denied</code> 时检查出口 IP，遇到 <code>api_key_expired</code> 时检查到期时间。登录后可在账号安全中查看操作记录。</p>
+            <a className="docsWorkspaceLink" href="/workspace/app/?view=keys">管理 API Key</a>
           </section>
         </article>
       </main>
 
-      <footer className="publicFooter"><BrandWordmark href="/workspace/" /><a href="/workspace/app/">打开工作台</a></footer>
+      <PublicFooter />
     </div>
   );
 }

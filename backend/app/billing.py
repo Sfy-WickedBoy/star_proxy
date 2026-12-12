@@ -720,19 +720,17 @@ class BillingManager:
 
     def public_rates(
         self,
-        project_name: str,
+        project_name: str | None,
         available_models: list[dict[str, Any]],
         model_filter: str | None = None,
     ) -> dict[str, Any]:
-        """Return the effective public price book for one authenticated project.
-
-        The catalog is supplied by ProviderRelay so callers can never discover a
-        model that their project has not enabled or whose channel is unavailable.
-        Prices remain global; the project term only supplies its billing switch
-        and discount for the effective-price projection.
+        """Project requests use their own terms. The public catalog passes None
+        to obtain list prices without reading any customer or project terms.
         """
         month = current_month()
-        terms = self.project_terms(project_name, month)
+        terms = self.project_terms(project_name, month) if project_name is not None else {
+            "enabled": False, "discountBps": 10_000,
+        }
         needle = str(model_filter or "").strip().casefold()
         data: list[dict[str, Any]] = []
         for available in available_models:

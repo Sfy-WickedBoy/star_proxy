@@ -13,6 +13,7 @@ from pillow_heif import register_heif_opener
 from app.config import Settings
 from app.errors import ApiError
 from app.main import create_app
+from app.toc_phone import VolcSmsSender
 from app.volcengine import VolcengineClient
 
 
@@ -46,6 +47,18 @@ def stub_volcengine_project_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"ProjectName": project_name, "Status": "active"}
 
     monkeypatch.setattr(VolcengineClient, "get_project", get_project)
+
+
+@pytest.fixture(autouse=True)
+def block_real_sms(monkeypatch: pytest.MonkeyPatch) -> None:
+    send = VolcSmsSender.send
+
+    def mock_only(sender: VolcSmsSender, phone: str, code: str) -> None:
+        if sender.transport is None:
+            raise AssertionError("SMS tests require a mock transport")
+        send(sender, phone, code)
+
+    monkeypatch.setattr(VolcSmsSender, "send", mock_only)
 
 
 @pytest.fixture(autouse=True)

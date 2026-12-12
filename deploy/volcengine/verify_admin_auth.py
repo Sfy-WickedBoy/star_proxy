@@ -11,13 +11,14 @@ import argparse
 import getpass
 import json
 import os
+import ssl
 import sys
 from dataclasses import dataclass
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.parse import urljoin
 from urllib.parse import urlparse
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import HTTPCookieProcessor, HTTPSHandler, Request, build_opener
 
 
 @dataclass
@@ -32,6 +33,7 @@ def _request(opener, base_url: str, path: str, *, method: str = "GET", body=None
     request_headers = {"accept": "application/json", **(headers or {})}
     if payload is not None:
         request_headers["content-type"] = "application/json"
+        request_headers["Origin"] = base_url.rstrip("/")
     request = Request(
         urljoin(f"{base_url.rstrip('/')}/", path.lstrip("/")),
         data=payload,
@@ -52,7 +54,7 @@ def _request(opener, base_url: str, path: str, *, method: str = "GET", body=None
 
 def _assert_status(result: Result, expected: int, label: str) -> None:
     if result.status != expected:
-        raise AssertionError(f"{label}: expected HTTP {expected}, got {result.status}: {result.body}")
+        raise AssertionError(f"{label}: expected HTTP {expected}, got {result.status}")
 
 
 def _assert_no_store(result: Result, label: str) -> None:
@@ -65,15 +67,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="验证管理员会话、CSRF、角色和同源代理")
     parser.add_argument("--base-url", default="http://127.0.0.1:3001", help="控制台 origin")
     parser.add_argument("--username", required=True)
+    parser.add_argument("--ca-file", help="用于验证本机测试证书的 CA 文件")
+    parser.add_argument("--totp", action="store_true", help="从终端安全读取超级管理员动态验证码")
     parser.add_argument(
         "--expect-no-store",
         action="store_true",
         help="验证生产控制台网关强制返回 Cache-Control: no-store",
     )
     arguments = parser.parse_args()
+    origin = urlparse(arguments.base_url)
+    if (not origin.hostname or origin.username or origin.password or origin.path not in {"", "/"}
+            or origin.query or origin.fragment or not (
+                origin.scheme == "https"
+                or (origin.scheme == "http" and origin.hostname in {"127.0.0.1", "::1", "localhost"})
+            )):
+        parser.error("仅接受 HTTPS 站点根地址或本机 HTTP 根地址")
     password = os.environ.get("ADMIN_VERIFY_PASSWORD") or getpass.getpass("管理员密码：")
+    credentials = {"username": arguments.username, "password": password}
+    if arguments.totp:
+        credentials["totpCode"] = getpass.getpass("验证器动态验证码：")
 
-    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    opener = build_opener(HTTPCookieProcessor(CookieJar()),
+                          HTTPSHandler(context=ssl.create_default_context(cafile=arguments.ca_file)))
     checks: list[tuple[str, Result]] = []
 
     anonymous = _request(opener, arguments.base_url, "/api/internal/auth/me")
@@ -94,7 +109,7 @@ def main() -> int:
         arguments.base_url,
         "/api/internal/auth/login",
         method="POST",
-        body={"username": arguments.username, "password": password},
+        body=credentials,
     )
     _assert_status(login, 200, "login")
     checks.append(("login", login))
@@ -145,7 +160,7 @@ def main() -> int:
         return 0
 
     projects = _request(opener, arguments.base_url, "/api/internal/project/list")
-    _assert_status(projects, 200, "business console access")
+    _assert_status(projects, 403 if user.get("role") == "super_admin" else 200, "business console access")
     checks.append(("business console access", projects))
 
     users = _request(opener, arguments.base_url, "/api/internal/admin/users")

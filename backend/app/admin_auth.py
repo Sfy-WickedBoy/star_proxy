@@ -68,11 +68,13 @@ class AdminAuthService:
 
     def _load_fernet(self) -> Fernet:
         configured = self.settings.admin_totp_encryption_key
-        if configured is not None:
+        if configured is not None and configured.get_secret_value():
             key = configured.get_secret_value().encode("ascii")
         else:
             key_path = self.database.path.parent / "admin_totp.key"
             key_path.parent.mkdir(parents=True, exist_ok=True)
+            if key_path.is_symlink():
+                raise RuntimeError("管理员密钥文件不能是符号链接")
             try:
                 descriptor = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             except FileExistsError:
@@ -1093,15 +1095,19 @@ class AdminAuthService:
             rows = connection.execute("SELECT * FROM admin_users ORDER BY created_at,id").fetchall()
         return [self._user_payload(row) for row in rows]
 
-    def list_audits(self, actor: AdminPrincipal, limit: int = 100) -> list[dict[str, Any]]:
+    def list_audits(self, actor: AdminPrincipal, limit: int = 100, *, before: int | None = None,
+                    keys_only: bool = False) -> list[dict[str, Any]]:
         self.require_super_admin(actor)
+        condition = "WHERE id < ?" if before is not None else "WHERE 1=1"
+        if keys_only:
+            condition += " AND target_type='api_key'"
         with self.database.connect() as connection:
             rows = connection.execute(
                 "SELECT id,actor,actor_id AS actorId,source_ip AS sourceIp,user_agent AS userAgent,"
                 "action,target_type AS targetType,target_id AS targetId,before_json AS beforeJson,"
                 "after_json AS afterJson,outcome,created_at AS createdAt "
-                "FROM admin_audit_logs ORDER BY id DESC LIMIT ?",
-                (limit,),
+                f"FROM admin_audit_logs {condition} ORDER BY id DESC LIMIT ?",
+                (before, limit) if before is not None else (limit,),
             ).fetchall()
         return [dict(row) for row in rows]
 

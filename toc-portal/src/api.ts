@@ -33,12 +33,13 @@ export async function customerApi<T = Record<string, unknown>>(
   }
   if (writes.has(method) && csrfToken) headers.set("x-csrf-token", csrfToken);
 
+  const isPublic = path.startsWith("/api/public/");
   const response = await fetch(path, {
     ...init,
     method,
     headers,
-    credentials: "same-origin",
-    cache: "no-store",
+    credentials: isPublic ? "omit" : "same-origin",
+    cache: isPublic ? "default" : "no-store",
   });
   const data: unknown = response.status === 204 ? {} : await response.json().catch(() => null);
   if (!response.ok) {
@@ -54,7 +55,11 @@ export async function customerApi<T = Record<string, unknown>>(
       error?: { message?: unknown; code?: unknown };
       detail?: unknown;
     } : {};
-    const message = typeof body.error?.message === "string"
+    const first = Array.isArray(body.detail) ? body.detail[0] : undefined;
+    const message = first?.loc?.[1] === "allowedIps"
+      ? "请检查 IP 或 CIDR 网段。网段须从网络地址开始，例如 192.0.2.0/24。"
+      : first?.loc?.[1] === "expiresAt" ? "请检查到期时间。"
+      : typeof body.error?.message === "string"
       ? body.error.message
       : typeof body.detail === "string"
         ? body.detail
@@ -68,7 +73,7 @@ export async function customerApi<T = Record<string, unknown>>(
   return data as T;
 }
 
-export type CustomerAccount = { id: string; email: string };
+export type CustomerAccount = { id: string; email: string; phoneMasked?: string };
 
 export type ModelPrice = {
   metric: string;
@@ -109,6 +114,8 @@ export type CustomerApiKey = {
   status: "active" | "disabled" | "deleted";
   createdAt: string;
   lastUsedAt: string | null;
+  hasIpLimits?: boolean;
+  effectiveExpiresAt?: string | null;
 };
 
 export type WalletSnapshot = {

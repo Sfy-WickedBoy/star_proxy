@@ -1,8 +1,9 @@
 from fastapi import APIRouter, BackgroundTasks, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from ..errors import ApiError
 from ..toc_auth import EmailAction
+from ..toc_phone import RESEND_INTERVAL
 from ..toc_readiness import evaluate_toc_readiness
 
 
@@ -31,9 +32,32 @@ class PasswordReset(TokenRequest):
     newPassword: str
 
 
+class PhoneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(min_length=1, max_length=32)
+
+
+class PhoneCode(PhoneRequest):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PhoneBinding(PhoneCode):
+    currentPassword: SecretStr = Field(min_length=1, max_length=128)
+
+
+def _phone_ready(request: Request) -> None:
+    settings = request.app.state.settings
+    if not settings.toc_sms_configured or not evaluate_toc_readiness(settings, request.app.state.database).ready:
+        raise ApiError("短信验证暂不可用", 503, "sms_unavailable")
+
+
+def _source(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
 def _require_ready(request: Request) -> None:
     readiness = evaluate_toc_readiness(request.app.state.settings, request.app.state.database)
-    if not readiness.ready:
+    if not readiness.ready or not request.app.state.settings.toc_email_delivery_configured:
         raise ApiError("ToC 工作台暂不可用", 503, "toc_workbench_unavailable")
 
 
@@ -44,6 +68,10 @@ def _queue_action(request: Request, background_tasks: BackgroundTasks, action: E
 
 def _authenticated_customer_response(request: Request, response: Response, session: dict[str, object]) -> dict[str, object]:
     settings = request.app.state.settings
+    if request.scope["path"] != "/api/customer/auth/phone/login":
+        db = request.app.state.database
+        with db.connect() as connection:
+            db.record_customer_event(connection, session["account"]["id"], "login.email", _source(request))
     response.set_cookie(
         key="toc_session",
         value=str(session["sessionToken"]),
@@ -68,6 +96,46 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
         "csrfToken": session["csrfToken"],
         "absoluteExpiresAt": session["absoluteExpiresAt"],
     }
+
+
+@router.get("/methods")
+def methods(request: Request) -> dict[str, bool]:
+    settings = request.app.state.settings
+    ready = evaluate_toc_readiness(settings, request.app.state.database).ready
+    return {"email": ready and settings.toc_email_delivery_configured, "phone": ready and settings.toc_sms_configured}
+
+
+@router.post("/phone/request", status_code=202)
+def request_phone_login(payload: PhoneRequest, request: Request) -> dict:
+    _phone_ready(request)
+    request.app.state.toc_phone.send(payload.phone, _source(request))
+    return {"resendAfterSeconds": RESEND_INTERVAL}
+
+
+@router.post("/phone/login")
+def phone_login(payload: PhoneCode, request: Request, response: Response) -> dict:
+    _phone_ready(request)
+    session = request.app.state.toc_phone.verify(payload.phone, payload.code, _source(request))
+    return _authenticated_customer_response(request, response, session)
+
+
+@router.post("/phone/bind/request", status_code=202)
+def request_binding(payload: PhoneRequest, request: Request) -> dict:
+    _phone_ready(request)
+    principal = request.state.toc_principal
+    if principal.phone_masked or not principal.email:
+        raise ApiError("此账号已绑定手机号", 409, "phone_already_bound")
+    request.app.state.toc_phone.send(payload.phone, _source(request), principal.account_id)
+    return {"resendAfterSeconds": RESEND_INTERVAL}
+
+
+@router.post("/phone/bind")
+def bind_phone(payload: PhoneBinding, request: Request) -> dict:
+    _phone_ready(request)
+    return request.app.state.toc_phone.verify(
+        payload.phone, payload.code, _source(request), request.state.toc_principal,
+        payload.currentPassword.get_secret_value(),
+    )
 
 
 @router.post("/register", status_code=202)
@@ -133,7 +201,8 @@ def current_session(request: Request) -> dict[str, object]:
         raise ApiError("客户会话无效或已过期", 401, "customer_session_required")
     return {
         "authenticated": True,
-        "account": {"id": principal.account_id, "email": principal.email},
+        "account": {"id": principal.account_id, "email": principal.email,
+                    **({"phoneMasked": principal.phone_masked} if principal.phone_masked else {})},
         "csrfToken": csrf_token,
     }
 
@@ -142,6 +211,9 @@ def current_session(request: Request) -> dict[str, object]:
 def logout(request: Request, response: Response) -> dict[str, str]:
     principal = request.state.toc_principal
     request.app.state.toc_auth.revoke_session(principal.session_id)
+    db = request.app.state.database
+    with db.connect() as connection:
+        db.record_customer_event(connection, principal.account_id, "logout", _source(request))
     secure = request.app.state.settings.toc_cookie_secure
     response.delete_cookie("toc_session", path="/", secure=secure, httponly=True, samesite="lax")
     response.delete_cookie("toc_csrf", path="/", secure=secure, httponly=False, samesite="lax")
@@ -163,5 +235,5 @@ def request_password_reset(
 @router.post("/password-reset/complete")
 def complete_password_reset(payload: PasswordReset, request: Request) -> dict[str, str]:
     _require_ready(request)
-    request.app.state.toc_auth.reset_password(payload.token, payload.newPassword)
+    request.app.state.toc_auth.reset_password(payload.token, payload.newPassword, _source(request))
     return {"message": "密码已重置，请使用新密码登录"}

@@ -1,0 +1,3 @@
+# The tokenizer checks the exact bytes packaged by the vendor.
+*.tiktoken -text
+*.sh text eol=lf

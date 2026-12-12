@@ -7,11 +7,12 @@ import { capabilityLabels, modalityLabels, priceAmount, priceLabel, requestLimit
 type Props = {
   models: TocModel[];
   search: string;
+  modelBase: string;
   onSelect: (ids: string[]) => void;
   onNavigate: MouseEventHandler<HTMLAnchorElement>;
 };
 
-function ComparisonDialog({ models, search, onNavigate, onClose }: Omit<Props, "onSelect"> & { onClose: () => void }) {
+function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Omit<Props, "onSelect"> & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const metrics = [...new Set(models.flatMap((model) => model.prices.map(priceLabel)))];
   useEffect(() => {
@@ -33,7 +34,7 @@ function ComparisonDialog({ models, search, onNavigate, onClose }: Omit<Props, "
           <thead><tr>
             <th scope="col">模型</th>
             {models.map((model) => <th key={model.id} scope="col">
-              <a className="textButton" href={`/workspace/app/models/${encodeURIComponent(model.id)}${search}`}
+              <a className="textButton" href={`${modelBase}${encodeURIComponent(model.id)}${search}`}
                 onClick={onNavigate}>{model.displayName} <ArrowRight size={16} /></a>
             </th>)}
           </tr></thead>
@@ -63,7 +64,7 @@ function ComparisonDialog({ models, search, onNavigate, onClose }: Omit<Props, "
   );
 }
 
-export function ModelComparison({ models, onSelect, search, onNavigate }: Props) {
+export function ModelComparison({ models, modelBase, onSelect, search, onNavigate }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <aside className="comparisonTray" aria-label="已选对比模型">
@@ -77,7 +78,7 @@ export function ModelComparison({ models, onSelect, search, onNavigate }: Props)
       <button type="button" className="button primary" disabled={models.length < 2} onClick={() => setOpen(true)}>
         {models.length === 1 ? "再选一个模型" : `对比模型（${models.length}/3）`}
       </button>
-      {open && <ComparisonDialog models={models} search={search} onNavigate={onNavigate} onClose={() => setOpen(false)} />}
+      {open && <ComparisonDialog modelBase={modelBase} models={models} search={search} onNavigate={onNavigate} onClose={() => setOpen(false)} />}
     </aside>
   );
 }

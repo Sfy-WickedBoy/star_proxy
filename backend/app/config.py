@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .network_policy import normalize_networks
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -24,6 +26,14 @@ class Settings(BaseSettings):
     upload_max_bytes: int = Field(default=200 * 1024 * 1024, gt=0, le=512 * 1024 * 1024)
     ffprobe_path: str = "ffprobe"
     admin_cookie_secure: bool = True
+    admin_ip_allowlist: str = ""
+    trusted_proxy_cidrs: str = ""
+
+    @field_validator("admin_ip_allowlist", "trusted_proxy_cidrs")
+    @classmethod
+    def validate_networks(cls, value: str) -> str:
+        return ",".join(normalize_networks(value.split(","))) if value.strip() else ""
+
     admin_session_idle_seconds: int = Field(default=30 * 60, ge=60, le=24 * 60 * 60)
     admin_session_absolute_seconds: int = Field(default=12 * 60 * 60, ge=300, le=7 * 24 * 60 * 60)
     admin_login_window_seconds: int = Field(default=15 * 60, ge=60, le=24 * 60 * 60)
@@ -56,6 +66,15 @@ class Settings(BaseSettings):
     toc_shared_project_name: str = ""
     toc_public_base_url: str = ""
     toc_cookie_secure: bool = True
+    toc_sms_enabled: bool = False
+    toc_sms_access_key: SecretStr | None = None
+    toc_sms_secret_key: SecretStr | None = None
+    toc_sms_hmac_key: SecretStr | None = None
+    toc_sms_account: str = ""
+    toc_sms_sign: str = ""
+    toc_sms_template_id: str = ""
+    toc_sms_template_variable: str = Field(default="code", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
+    toc_sms_daily_limit: int = Field(default=500, ge=1, le=100000)
     toc_email_smtp_host: str = ""
     toc_email_smtp_port: int = Field(default=587, ge=1, le=65535)
     toc_email_smtp_username: str = ""
@@ -134,6 +153,17 @@ class Settings(BaseSettings):
             for address in self.alert_email_recipients.replace(";", ",").split(",")
             if address.strip()
         ]
+
+    @property
+    def toc_sms_configured(self) -> bool:
+        return bool(
+            self.toc_sms_enabled and self.toc_public_base_url and self.toc_sms_account.strip()
+            and self.toc_sms_sign.strip() and self.toc_sms_template_id.strip()
+            and self.toc_sms_access_key and self.toc_sms_access_key.get_secret_value().strip()
+            and self.toc_sms_secret_key and self.toc_sms_secret_key.get_secret_value().strip()
+            and self.toc_sms_hmac_key and len(self.toc_sms_hmac_key.get_secret_value().strip()) >= 32
+            and self.toc_sms_secret_key != self.toc_sms_hmac_key
+        )
 
     @property
     def toc_email_delivery_configured(self) -> bool:

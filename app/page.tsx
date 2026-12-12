@@ -24,6 +24,7 @@ import {
 import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import AdminPanel from "./admin-panel";
+import KeyAccessDialog from "./key-access-dialog";
 import { isAdminSection, operatorNavGroups, superAdminNavGroups, type AdminSection } from "./admin-sections";
 import { AdminApiError, isPasswordChangeRequired, isSessionError, refreshAdminCsrf, requestAdminApi, type AdminApi, type AdminUser } from "./admin-api";
 import ApiCallLogsPanel, { type LogScope } from "./api-call-logs-panel";
@@ -38,6 +39,7 @@ import DialogBackdrop from "./dialog-backdrop";
 import { CLIENT_DOCS_URL } from "./client-docs-manifest";
 
 type Project = {
+  isPersonalWorkspace?: boolean;
   name: string;
   displayName: string;
   description: string;
@@ -47,6 +49,9 @@ type Project = {
 };
 
 type ApiKey = {
+  isPersonal?: boolean;
+  hasIpLimits?: boolean;
+  effectiveExpiresAt?: string | null;
   id: string;
   name: string;
   keyPrefix: string;
@@ -119,7 +124,7 @@ const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:
 
 function formatTime(value?: string) {
   if (!value) return "从未";
-  const normalized = value.endsWith("Z") ? value : `${value}Z`;
+  const normalized = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`;
   return new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(normalized));
 }
 
@@ -161,13 +166,18 @@ export default function ConsolePage() {
   const loadVersion = useRef(0);
   const [quotaEvents, setQuotaEvents] = useState<QuotaEvent[]>([]);
   const [quotaAudits, setQuotaAudits] = useState<QuotaAudit[]>([]);
+  const sessionVersion = useRef(0);
   const [secret, setSecret] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
+  const [accessKey, setAccessKey] = useState<ApiKey | null>(null);
   const [projectForm, setProjectForm] = useState({ name: "", displayName: "", description: "" });
   const [keyForm, setKeyForm] = useState({ name: "", projectName: "" });
   const [showProjectForm, setShowProjectForm] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectCreateError, setProjectCreateError] = useState("");
   const [showKeyForm, setShowKeyForm] = useState(false);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [keyCreateError, setKeyCreateError] = useState("");
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState(false);
 
@@ -177,6 +187,7 @@ export default function ConsolePage() {
 
   const clearSession = useCallback((message = "") => {
     loadVersion.current += 1;
+    sessionVersion.current += 1;
     setCurrentUser(null);
     setCsrfToken("");
     setProjects([]);
@@ -188,6 +199,17 @@ export default function ConsolePage() {
     setQuotaEvents([]);
     setQuotaAudits([]);
     setSecret("");
+    setCopyNotice("");
+    setAccessKey(null);
+    setShowProjectForm(false);
+    setCreatingProject(false);
+    setProjectForm({ name: "", displayName: "", description: "" });
+    setProjectCreateError("");
+    setProjectToDelete(null);
+    setShowKeyForm(false);
+    setCreatingKey(false);
+    setKeyCreateError("");
+    setKeyForm({ name: "", projectName: "" });
     setShowPasswordForm(false);
     setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setMfaInput("");
@@ -425,14 +447,31 @@ export default function ConsolePage() {
 
   async function createKey(event: FormEvent) {
     event.preventDefault();
+    if (creatingKey) return;
+    const session = sessionVersion.current;
+    setKeyCreateError("");
+    setCreatingKey(true);
     try {
       const data = await adminApi("/api/internal/apikey/create", { method: "POST", body: JSON.stringify(keyForm) });
+      if (session !== sessionVersion.current) return;
+      setCopyNotice("");
       setSecret(data.secret as string);
       setKeyForm({ name: "", projectName: "" });
       setShowKeyForm(false);
       await loadAll();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "生成 API Key 失败");
+      if (session === sessionVersion.current) setKeyCreateError(caught instanceof Error ? caught.message : "生成 API Key 失败");
+    } finally {
+      if (session === sessionVersion.current) setCreatingKey(false);
+    }
+  }
+
+  async function copySecret() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopyNotice("已复制，请妥善保管。");
+    } catch {
+      setCopyNotice("浏览器未允许复制，请选中密钥手动复制。");
     }
   }
 
@@ -483,6 +522,7 @@ export default function ConsolePage() {
     }
   }
 
+  const businessProjects = projects.filter((project) => !project.isPersonalWorkspace);
   return (
     <ConsoleShell
       activeId={tab}
@@ -512,7 +552,7 @@ export default function ConsolePage() {
 
         {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={navigateTab} apiKeys={apiKeys} projects={projects} onLogs={showKeyLogs} />}
         {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel projects={projects} onKeys={(projectName) => { setKeyProject(projectName); navigateTab("keys"); }} onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }} onDelete={setProjectToDelete} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
-        {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} projects={projects} projectFilter={keyProject} onProject={setKeyProject} onLogs={showKeyLogs} onCreate={(projectName) => { setKeyForm((current) => ({ ...current, projectName: projectName || current.projectName || projects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
+        {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} onAccess={setAccessKey} projects={projects} projectFilter={keyProject} onProject={setKeyProject} onLogs={showKeyLogs} onCreate={(projectName) => { setKeyForm((current) => ({ ...current, projectName: businessProjects.find((project) => project.name === (projectName || current.projectName))?.name || businessProjects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel initialScope={logScope} projects={projects} apiKeys={apiKeys} adminApi={adminApi} />}
         {currentUser?.role !== "super_admin" && tab === "models" && (loadedLists.projects ? <ModelRelayPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "rate-limits" && (loadedLists.keys && loadedLists.projects ? <ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目和 API Key…" : "项目或 API Key 列表加载失败，请点击右上角刷新重试。"}</div>)}
@@ -598,16 +638,25 @@ export default function ConsolePage() {
         </div>
       </Modal>}
 
-      {showKeyForm && <Modal title="生成业务 API Key" onClose={() => setShowKeyForm(false)}><form onSubmit={createKey} className="stackForm">
+      {showKeyForm && <Modal title="生成业务 API Key" onClose={() => { if (!creatingKey) { setShowKeyForm(false); setKeyCreateError(""); } }}><form onSubmit={createKey} className="stackForm">
         <label>Key 名称<input required value={keyForm.name} onChange={(event) => setKeyForm({ ...keyForm, name: event.target.value })} placeholder="customer-production" /></label>
-        <label>绑定项目<select required value={keyForm.projectName} onChange={(event) => setKeyForm({ ...keyForm, projectName: event.target.value })}><option value="">选择项目</option>{projects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label>
+        <label>绑定项目<select required value={keyForm.projectName} onChange={(event) => setKeyForm({ ...keyForm, projectName: event.target.value })}><option value="">选择项目</option>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label>
         <div className="note">用户只获得这一枚业务 Key，不会接触火山 AK/SK 或方舟 API Key。</div>
-        <button className="primary wide">生成 API Key</button>
+        {keyCreateError && <div role="alert" className="formError">{keyCreateError}</div>}
+        <button className="primary wide" disabled={creatingKey}>{creatingKey ? "正在生成…" : "生成 API Key"}</button>
       </form></Modal>}
+
+      {accessKey && <KeyAccessDialog item={accessKey} adminApi={adminApi} onClose={() => setAccessKey(null)}
+        onSaved={(nextSecret) => {
+          setAccessKey(null);
+          if (nextSecret) { setCopyNotice(""); setSecret(nextSecret); }
+          void loadAll();
+        }} />}
 
       {secret && <Modal title="立即保存 API Key" onClose={() => setSecret("")}><div className="secretBox">
         <p>完整 Key 只显示一次。请通过安全渠道交付给用户。</p><code>{secret}</code>
-        <button className="primary wide" onClick={() => void navigator.clipboard.writeText(secret)}><Clipboard size={17} />复制 API Key</button>
+        <button className="primary wide" onClick={() => void copySecret()}><Clipboard size={17} />复制 API Key</button>
+        {copyNotice && <p role="status">{copyNotice}</p>}
       </div></Modal>}
     </ConsoleShell>
   );
@@ -700,13 +749,14 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys }: { projects: Pro
   </div>;
 }
 
-function KeysPanel({ apiKeys, projects, projectFilter, onProject, onLogs, onCreate, onDisable, onEnable, onDelete, onBind }: {
+function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLogs, onCreate, onDisable, onEnable, onDelete, onBind }: {
   apiKeys: ApiKey[];
   projects: Project[];
   projectFilter: string;
   onProject: (name: string) => void;
   onLogs: (scope: LogScope) => void;
   onCreate: (project: string) => void;
+  onAccess: (key: ApiKey) => void;
   onDisable: (id: string) => Promise<void>;
   onEnable: (key: ApiKey) => Promise<void>;
   onDelete: (key: ApiKey) => Promise<void>;
@@ -714,17 +764,21 @@ function KeysPanel({ apiKeys, projects, projectFilter, onProject, onLogs, onCrea
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const businessProjects = projects.filter((project) => !project.isPersonalWorkspace);
   const project = projects.some((item) => item.name === projectFilter) ? projectFilter : "";
+  const personalOnly = projects.some((item) => item.name === project && item.isPersonalWorkspace);
+  const canCreate = businessProjects.length > 0 && !personalOnly;
   const query = search.trim().toLocaleLowerCase();
+  const expired = (key: ApiKey) => key.status === "active" && Boolean(key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date());
   const filtered = apiKeys.filter((key) =>
-    (!project || key.projectName === project) && (!status || key.status === status)
+    (!project || key.projectName === project) && (!status || (expired(key) ? "expired" : key.status) === status)
     && [key.name, key.keyPrefix, key.projectName].some((text) => text.toLocaleLowerCase().includes(query)));
   const hasFilters = Boolean(project || status || query);
   const clear = () => { setSearch(""); setStatus(""); onProject(""); };
 
   return <div className="content consolePage">
-    <ConsolePageHeading title="访问凭证" description="完整业务 Key 只会在创建成功后显示一次。" actions={
-      <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)} disabled={!projects.length}>
+    <ConsolePageHeading title="访问凭证" description={personalOnly ? "此项目仅供个人工作台使用，用户登录后自行创建和轮换密钥。" : "完整业务 Key 仅在创建或轮换成功时显示一次。"} actions={
+      <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)} disabled={!canCreate}>
         <Plus size={16} />生成 API Key
       </button>
     } />
@@ -738,28 +792,40 @@ function KeysPanel({ apiKeys, projects, projectFilter, onProject, onLogs, onCrea
           {projects.map((item) => <option key={item.name} value={item.name}>{item.displayName} / {item.name}</option>)}
         </select>
         <select aria-label="按状态筛选 Key" value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">全部状态</option><option value="active">有效</option><option value="disabled">已禁用</option>
+          <option value="">全部状态</option><option value="active">有效</option><option value="expired">已到期</option><option value="disabled">已禁用</option>
         </select>
         <button type="button" className="consoleButton consoleButtonQuiet" disabled={!hasFilters} onClick={clear}>清除筛选</button>
       </div>
       <div className="dataTable keyTable consoleTable"><div className="tableRow tableHead"><span>凭证</span><span>Key 前缀</span><span>绑定项目</span><span>最近使用</span><span>状态</span><span>操作</span></div>
         {filtered.map((key) => <div className="tableRow" key={key.id}>
-          <span data-label="凭证"><b>{key.name}</b><small>{formatTime(key.createdAt)} 创建</small>
+          <span data-label="凭证"><b>{key.name}</b><small>{formatTime(key.createdAt)}</small>
             {projects.some((item) => item.name === key.projectName) &&
               <button type="button" className="consoleDrillLink" aria-label={`查看 ${key.name} 的调用日志`}
                 onClick={() => onLogs({ projectName: key.projectName, apiKeyId: key.id })}>
                 <Activity size={16} />调用日志
               </button>}
           </span>
-          <span className="mono" data-label="Key 前缀">{key.keyPrefix}</span>
-          <span data-label="绑定项目"><select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{projects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select></span>
-          <span data-label="最近使用">{formatTime(key.lastUsedAt)}</span>
-          <span data-label="状态"><i className={"state " + key.status}>{key.status === "active" ? "有效" : "已禁用"}</i></span>
-          <span className="keyActions" data-label="操作">{key.status === "active" ? <button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDisable(key.id)}>禁用</button> : <><button type="button" className="consoleButton consoleButtonQuiet" onClick={() => void onEnable(key)}><RotateCcw size={14} />启用</button><button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDelete(key)}><Trash2 size={14} />删除</button></>}</span>
+          <span className="mono" data-label="Key 前缀">{key.keyPrefix}
+            <small>{key.isPersonal ? "个人" : "业务"}{key.hasIpLimits ? " · IP 白名单" : ""}</small>
+          </span>
+          <span data-label="绑定项目">{key.isPersonal ? <span>{key.projectName}</span> : <select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select>}</span>
+          <span data-label="最近使用">{formatTime(key.lastUsedAt)}
+            {key.effectiveExpiresAt && <small>{formatTime(key.effectiveExpiresAt)} 到期</small>}
+          </span>
+          <span data-label="状态"><i className={"state " + key.status}>{key.status !== "active" ? "已禁用" : expired(key) ? "已到期" : "有效"}</i></span>
+          <span className="keyActions" data-label="操作">
+            {key.status === "active" ? <>
+              <button type="button" className="consoleButton consoleButtonQuiet" aria-label={"访问设置 " + key.name} onClick={() => onAccess(key)}>设置</button>
+              <button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDisable(key.id)}>禁用</button>
+            </> : key.isPersonal ? "已停用" : <>
+              <button type="button" className="consoleButton consoleButtonQuiet" onClick={() => void onEnable(key)}><RotateCcw size={14} />启用</button>
+              <button type="button" className="consoleButton consoleButtonDanger" onClick={() => void onDelete(key)}><Trash2 size={14} />删除</button>
+            </>}
+          </span>
         </div>)}
         {apiKeys.length > 0 && !filtered.length && <ConsoleEmptyState title="没有符合条件的 API Key"
           description="可以更换项目、状态或搜索关键词。" />}
-        {!apiKeys.length && <ConsoleEmptyState title="还没有 API Key" description={projects.length ? "为客户创建业务凭证并绑定到所属项目。" : "先创建项目空间，再生成对应的业务凭证。"} action={projects.length ? <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)}><Plus size={16} />生成 API Key</button> : undefined} />}
+        {!apiKeys.length && <ConsoleEmptyState title="还没有 API Key" description={personalOnly ? "用户创建个人密钥后，会显示在这里。" : canCreate ? "为客户创建业务凭证并绑定到所属项目。" : "先创建业务项目。个人工作台用户自行管理密钥。"} action={canCreate ? <button className="consoleButton consoleButtonPrimary" type="button" onClick={() => onCreate(project)}><Plus size={16} />生成 API Key</button> : undefined} />}
       </div>
     </section>
   </div>;

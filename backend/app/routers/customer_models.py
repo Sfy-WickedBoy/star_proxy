@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from ..errors import ApiError
 from ..toc_readiness import evaluate_toc_readiness
 
 
 router = APIRouter(prefix="/api/customer/models", tags=["ToC 模型广场"])
+public_router = APIRouter(prefix="/api/public", tags=["公开模型目录"])
+
+
+@public_router.get("/models")
+def guest_models(request: Request, response: Response) -> dict:
+    response.headers["Cache-Control"] = "public, max-age=60"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return request.app.state.toc_model_catalog.guest_catalog()
 
 
 def _shared_project_name(request: Request) -> str:

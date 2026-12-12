@@ -3388,3 +3388,38 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   .consoleRoot .keyDirectoryFilters button { grid-column: 1 / -1; }
   .consoleRoot .consoleDrillLink { min-height: 44px; }
 }
+
+.consoleRoot dialog.keyAccessDialog {
+  width: min(520px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--console-ink);
+  overflow-wrap: anywhere;
+}
+.consoleRoot .keyAccessDialog::backdrop { background: rgb(0 0 0 / 28%); backdrop-filter: blur(6px); }
+.consoleRoot .keyAccessDialog .stackForm { grid-template-columns: minmax(0, 1fr); }
+.consoleRoot .keyAccessDialog p { margin: 0; line-height: 1.6; }
+.consoleRoot .keyAccessDialog :is(input, textarea, label) { min-width: 0; width: 100%; }
+.consoleRoot .keyAccessDialog textarea {
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid var(--console-line);
+  border-radius: 10px;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+.consoleRoot .keyAccessDialog .consoleDrillLink { justify-self: start; }
+.consoleRoot .keyPolicyActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+
+.consoleRoot .ipAllowlistPanel { display: grid; gap: 10px; padding: 22px; overflow-wrap: anywhere; }
+.consoleRoot .ipAllowlistPanel :is(h3, p, ul) { margin: 0; }
+.consoleRoot .ipAllowlistPanel ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; }
+.consoleRoot .ipAllowlistPanel li { border: 1px solid var(--console-line); border-radius: 8px; padding: 6px 10px; }
+
+.consoleRoot .auditControls { flex-wrap: wrap; gap: 12px; }
+.consoleRoot .auditControls select { width: auto; max-width: 100%; }
+.consoleRoot .auditPager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 16px 20px; gap: 14px; }
+.consoleRoot .auditRow :is(code, small, b) { overflow-wrap: anywhere; }

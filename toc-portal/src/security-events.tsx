@@ -1,0 +1,58 @@
+import { useState } from "react";
+import { timeLabel } from "./portal-utils";
+import { useCustomerData } from "./use-customer-data";
+
+const events: Record<string, string> = {
+  "login.email": "邮箱登录",
+  "login.phone": "手机验证码登录",
+  "phone.bound": "绑定手机号",
+  "password.reset": "重置登录密码",
+  "logout": "退出工作台",
+  "key.created": "创建 API Key",
+  "key.rotated": "轮换 API Key",
+  "key.disabled": "停用 API Key",
+  "key.access": "调整访问设置",
+  "key.operator_access": "管理员调整访问限制",
+  "key.operator_disabled": "管理员停用 API Key",
+};
+
+type SecurityEvent = {
+  id: number; action: string; sourceIp: string | null; keyName: string | null; createdAt: string;
+};
+
+export function SecurityEvents() {
+  const [pages, setPages] = useState<number[]>([]);
+  const before = pages.at(-1);
+  const history = useCustomerData<{ events: SecurityEvent[]; hasMore: boolean }>(
+    "/api/customer/security/events" + (before ? `?before=${before}` : ""),
+  );
+  const entries = history.data?.events ?? [];
+  const last = entries.at(-1);
+
+  return (
+    <section className="securityEvents" aria-labelledby="event-heading" aria-busy={history.loading}>
+      <div className="sectionLabel">
+        <h2 id="event-heading">安全记录</h2>
+        <button className="textButton" disabled={history.loading} onClick={() => {
+          if (pages.length) setPages([]); else history.reload();
+        }}>刷新记录</button>
+      </div>
+      {history.loading ? <p role="status">正在加载记录…</p> : history.error ?
+        <p role="alert">无法加载安全记录，请重试。</p> : !entries.length ? <p>暂无安全记录。</p> : (
+          <ol>
+            {entries.map((item) => (
+              <li key={item.id}>
+                <div><b>{events[item.action] || item.action}</b>{item.keyName && <span> · {item.keyName}</span>}</div>
+                <span>{item.sourceIp}</span>
+                <time dateTime={item.createdAt}>{timeLabel(item.createdAt)}</time>
+              </li>
+            ))}
+          </ol>
+        )}
+      {(pages.length > 0 || history.data?.hasMore) && <div className="eventPager">
+        <button className="button" disabled={!pages.length || history.loading} onClick={() => setPages(pages.slice(0,-1))}>上一页</button>
+        <button className="button" disabled={!history.data?.hasMore || !last} onClick={() => last && setPages([...pages, last.id])}>下一页</button>
+      </div>}
+    </section>
+  );
+}

@@ -14,12 +14,12 @@ type Props = {
   returnSearch: string;
   onNavigate: MouseEventHandler<HTMLAnchorElement>;
   onRetry: () => void;
-  onKeys: () => void;
-  onUsage: (id: string) => void;
+  onKeys?: () => void;
+  onUsage?: (id: string) => void;
 };
 
 export function ModelDetailPage({ model, month, loading, error, returnSearch, onNavigate, onRetry, onKeys, onUsage }: Props) {
-  const backHref = `/workspace/app/${returnSearch}`;
+  const backHref = (onKeys ? "/workspace/app/" : "/workspace/models/") + returnSearch;
   const brand = model && modelBranding(model);
 
   return (
@@ -37,7 +37,7 @@ export function ModelDetailPage({ model, month, loading, error, returnSearch, on
               </div>
             </div>
             <div className="detailBadges">
-              <button className="button" onClick={() => onUsage(model.id)}><BarChart3 size={17} />查看用量</button>
+              {onUsage && <button className="button" onClick={() => onUsage(model.id)}><BarChart3 size={17} />查看用量</button>}
               <button className="button primary" onClick={() => document.getElementById("example")?.focus()}>接入示例 <ArrowRight size={17} /></button>
             </div>
           </header>
@@ -48,7 +48,7 @@ export function ModelDetailPage({ model, month, loading, error, returnSearch, on
             <ShieldCheck size={19} /><div><b>单次调用限制</b><small>{requestLimitLabel(model)}</small></div>
           </div>
           <section className="priceList" aria-label="当前计价">
-            <div className="sectionLabel"><h2>当前价格</h2><span>{month && `${month} · `}人民币税前价</span></div>
+            <div className="sectionLabel"><h2>{onKeys ? "当前价格" : "公开标价"}</h2><span>{month && `${month} · `}人民币税前价</span></div>
             {model.prices.length ? model.prices.map((price) =>
               <div className="priceRow" key={`${price.metric}:${price.dimension ?? ""}`}>
                 <span>{priceLabel(price)}<small>{unitLabel(price)}</small></span><strong>¥{priceAmount(price.effectivePriceYuan)}</strong>
@@ -60,7 +60,8 @@ export function ModelDetailPage({ model, month, loading, error, returnSearch, on
             <RequestExample model={model} />
           </section>
           <div className="detailActions">
-            <button className="button" onClick={onKeys}><KeyRound size={17} />管理 API Key</button>
+            {onKeys ? <button className="button" onClick={onKeys}><KeyRound size={17} />管理 API Key</button>
+              : <a className="button primary" href="/workspace/app/?view=keys"><KeyRound size={17} />登录并创建 API Key</a>}
             <a className="textButton" href="/workspace/docs/">API 文档 <ArrowRight size={16} /></a>
           </div>
         </article>

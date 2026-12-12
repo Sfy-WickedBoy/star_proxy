@@ -36,6 +36,7 @@ def create_customer_api_key(payload: TocApiKeyCreate, request: Request) -> dict:
         prefix=prefix,
         key_hash=hash_api_key(secret),
         configured_project_name=project_name,
+        source_ip=request.client.host if request.client else None,
     )
     if api_key is None:
         raise ApiError("ToC 工作台暂不可用", 503, "toc_workbench_unavailable")
@@ -45,6 +46,7 @@ def create_customer_api_key(payload: TocApiKeyCreate, request: Request) -> dict:
 @router.put("/{key_id}/disable")
 def disable_customer_api_key(key_id: str, request: Request) -> dict[str, bool]:
     account_id = request.state.toc_principal.account_id
-    if not request.app.state.database.disable_toc_api_key(account_id, key_id):
+    source_ip = request.client.host if request.client else None
+    if not request.app.state.database.disable_toc_api_key(account_id, key_id, source_ip):
         raise ApiError("API Key 不存在", 404, "toc_api_key_not_found")
     return {"disabled": True}

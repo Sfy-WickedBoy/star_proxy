@@ -112,12 +112,29 @@ input::placeholder { color: #000; opacity: 1; }
 .featureGrid { margin-top: 32px; gap: 0; }
 .featureCard { padding-inline: clamp(20px, 3vw, 40px); border-left: var(--line); }
 .featureCard:first-child { padding-left: 0; border-left: 0; }
-.featureIndex { display: block; margin-bottom: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.featureCard h3 { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.featureCard h3 svg { transition: transform 160ms; }
+.featureCard:hover h3 { color: var(--blue); }
+.featureCard:hover h3 svg { transform: translateX(4px); }
+.publicNav a[aria-current] { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 8px; }
+.landingCode { min-height: 11rem; display: grid; align-content: center; }
+.landingRequestCard pre { overflow-wrap: anywhere; }
+.guestNotice { margin: -10px 0 24px; }
+.guestCatalog .publicNav, .guestCatalog .publicFooter { width: min(1320px, 100% - 2 * var(--gutter)); }
+.landingAnswers details { border-bottom: var(--line); padding-block: 16px; }
+.landingAnswers details:first-child { padding-top: 0; }
+.landingAnswers summary { cursor: pointer; font-size: 1.125rem; font-weight: 600; }
+.landingAnswers summary:hover { color: var(--blue); }
+.landingAnswers details p { line-height: 1.85; }
+@media (max-width: 680px) {
+  .publicNav { flex-wrap: wrap; padding-block: 14px; gap: 12px; }
+  .publicNav nav, .publicFooter nav { width: 100%; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .publicNav nav a { min-height: 44px; display: inline-flex; align-items: center; }
+}
 .featureCard p, .landingSteps p { margin-top: 8px; }
 .landingSteps { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
-.landingSteps ol { display: grid; gap: 24px; list-style: none; padding: 0; margin: 0; }
-.landingSteps li, .quickstartGuide article { display: flex; align-items: start; gap: 16px; }
-.landingSteps li > span, .quickstartGuide article > span {
+.quickstartGuide article { display: flex; align-items: start; gap: 16px; }
+.quickstartGuide article > span {
   flex: none;
   display: grid;
   place-items: center;
@@ -434,10 +451,13 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .quietDanger { margin-left: auto; }
 .keyPrefix { display: block; margin: 10px 0; }
 .keyMeta { gap: 6px 24px; }
-.modalBackdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 20%); }
 .secretDialog {
-  position: relative;
-  width: min(100%, 500px);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  color: #000;
+  border: var(--line);
+  width: min(100% - 32px, 530px);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   padding: var(--inset);
@@ -481,7 +501,45 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .exampleNotes p + p { margin-top: 8px; }
 .modelChoice { display: grid; gap: 8px; font-weight: 600; grid-template-columns: minmax(0, 1fr); }
 .modelChoice select { font-weight: 400; }
-.keyMeta .textButton { margin-left: auto; }
+.keyMeta .textButton:first-of-type { margin-left: auto; }
+.keyDialog::backdrop { background: rgb(0 0 0 / 24%); }
+body:has(.keyDialog[open]) { overflow: hidden; }
+.keyDialog h2 { margin: 0 46px 10px 0; }
+.keyDialog .secretIcon + h2 { margin-top: 18px; }
+.keyDialog .secretValue code { min-width: 0; overflow-wrap: anywhere; }
+.accessEditor, .phoneForm { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.accessEditor, .bindingForm, .bindingForm form { margin-top: 20px; }
+.accessEditor label, .phoneForm label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.accessEditor :is(input,textarea), .phoneForm input {
+  font: inherit; font-weight: 400; color: #000; resize: vertical; background: #fff; width: 100%; min-width: 0;
+  border: var(--control); border-radius: 8px; min-height: 46px; padding: 9px 12px;
+}
+.accessEditor textarea { font-family: Consolas, monospace; line-height: 1.65; }
+.accessEditor textarea::placeholder { color: #000; opacity: 1; }
+.accessEditor :is(input,textarea):focus, .phoneForm input:focus { outline: 0; border-color: var(--blue); box-shadow: var(--focus); }
+.accessEditor .clearExpiry { justify-self: start; margin-top: -12px; }
+.accessActions, .eventPager { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.accessActions { padding-top: 16px; border-top: var(--line); }
+.accessActions > button { flex: 1; min-width: fit-content; }
+.phoneCodeLine { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 6px; }
+.phoneCodeLine .button { padding-inline: 10px; }
+.authExplore { margin-top: 12px; }
+.authCard .loginMethods { width: 100%; display: flex; margin-bottom: 20px; }
+.loginMethods button { flex: 1; min-height: 42px; }
+.phoneForm .pageAlert { margin-bottom: 0; }
+.securityEvents { padding: var(--inset); border: var(--line); border-radius: var(--radius); margin-top: 24px; }
+.securityEvents ol { padding: 0; list-style: none; margin: 0; }
+.securityEvents li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .6fr) auto; gap: 8px 24px; padding-block: 14px; border-top: var(--line); }
+.securityEvents .sectionLabel { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+@media (max-width: 740px) {
+  .securityEvents li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .securityEvents li > div { grid-column: 1 / -1; }
+  .keyMeta .textButton:first-of-type { margin-left: 0; }
+}
+@media (max-width: 380px) {
+  .securityEvents li, .phoneCodeLine { grid-template-columns: minmax(0,1fr); }
+  .loginMethods button { padding-inline: 4px; }
+}
 .usageFilterPanel > :is(div, p) { grid-column: 1 / -1; }
 .usageStream .searchBox { margin-bottom: 20px; }
 .requestDetails { margin-top: 12px; }
@@ -627,7 +685,7 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 @media (max-width: 600px) {
   .publicWordmark, .brandMark { font-size: 1rem; gap: 7px; }
   .publicWordmarkSymbol, .brandSymbol { height: 30px; width: 30px; }
-  .publicNav nav a:nth-child(2), .balancePill { display: none; }
+  .balancePill { display: none; }
   .publicNav .publicButton, .landingActions a, .filterChips button { padding-inline: 12px; }
   .publicNav { gap: 8px; }
   .landingHero { padding-block: 44px; }

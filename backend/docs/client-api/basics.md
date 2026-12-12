@@ -4,7 +4,7 @@
 
 ## 鉴权
 
-除 `/health` 外，请求都必须携带星辰平台签发的业务 API Key：
+模型和素材请求必须携带星辰平台签发的业务 API Key。`/health` 和 `/api/public/models` 可匿名读取，工作台账户接口使用独立会话。业务接口请求头格式如下：
 
 ```http
 Authorization: Bearer vap_live_xxx

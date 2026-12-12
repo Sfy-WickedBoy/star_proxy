@@ -1,6 +1,6 @@
 # 星辰模型开放平台 · ToC 客户端
 
-公开首页位于 `/`，开发文档位于 `/workspace/docs/`，登录和客户工作台位于 `/workspace/app/`。邮箱验证和密码重置继续使用 `/workspace/verify-email` 与 `/workspace/reset-password`。客户账户 Cookie 只访问同源 `/api/customer/*`；模型调用仍使用单独创建的 `vap_live_*` Bearer Key。完整 Key 只在创建响应后临时显示，不写入浏览器存储。
+生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，文档位于 `/workspace/docs/`。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
 
 ## 在工作台选择模型
 
@@ -12,9 +12,9 @@
 
 ## 本地启动
 
-需要 Node.js 20.19+ 或 22.12+。前端开发服务器监听 `127.0.0.1:3003`，并将 `/api/customer/*` 和 `/v1/*` 代理到本地 FastAPI `127.0.0.1:8000`。
+在仓库根目录运行 `npm run demo` 可以用模拟短信和临时账号测试全站，详见 [本地试用](../README.md#快速开始)。单独开发工作台时，需要 Node.js 20.19+ 或 22.12+。开发服务器监听 `127.0.0.1:3003`，将 `/api/public/*`、`/api/customer/*` 和 `/v1/*` 代理到本地 FastAPI `127.0.0.1:8000`。
 
-1. 按根目录和 `backend/DEPLOYMENT.md` 说明启动后端，并配置有效的 ToC 共享项目、事务邮件和安全 Cookie 设置。
+1. 按 [后端配置](../backend/DEPLOYMENT.md) 启动服务。要体验登录，配置专用项目、短信或事务邮件，以及本地同源地址和 Cookie。
 2. 安装并启动工作台：
 
    ```bash
@@ -23,7 +23,8 @@
    npm run dev
    ```
 
-3. 打开 <http://127.0.0.1:3003/> 查看公开首页；使用 <http://127.0.0.1:3003/workspace/app/> 进入工作台，使用 <http://127.0.0.1:3003/workspace/docs/> 查看接入说明。本地若尚未配置可用共享项目，认证与模型目录接口会按后端就绪状态返回错误；前端不会绕过后端设置。
+3. 打开 <http://127.0.0.1:3003/> 查看开发首页。可进入 [游客模型广场](http://127.0.0.1:3003/workspace/models/)、[个人工作台](http://127.0.0.1:3003/workspace/app/) 和 [开发文档](http://127.0.0.1:3003/workspace/docs/)。登录方式未配置时，保留游客入口。
+4. 首次手机号登录建立零余额账户。已有邮箱用户应从“账号安全”绑定手机，避免另建账户。创建或轮换密钥时请立即安全保存。IP 白名单与到期时间在密钥设置中维护。账号安全页可按时间翻阅本人的登录、绑定和密钥事件。
 
 ## 检查
 
@@ -35,4 +36,4 @@ npm test
 
 ## 生产路径
 
-静态产物使用 `/workspace/` 作为 Vite base，由 `deploy/volcengine` 中的独立静态服务提供。生产公开首页为 `/workspace/`，登录和工作台为 `/workspace/app/`，文档为 `/workspace/docs/`；验证和重置链接路径保持不变。API 继续同源经 HTTPS 网关转发。详细部署步骤、共享项目准备、邮件配置、月结关闭和回滚方式见根目录 `README.md` 与 `backend/DEPLOYMENT.md`。
+`npm run build` 使用 `/workspace/` 作为 Vite base，预渲染三个公开页面并生成站点地图。构建时设置 `TOC_SITE_ORIGIN` 为 HTTPS 站点根地址，默认 `https://api.richbest.cn`。Compose 从 `PUBLIC_BASE_URL` 注入。`dist/app/index.html` 是带 `noindex` 的私有页面外壳，部署时须配套使用 [静态站点配置](../deploy/volcengine/toc-workspace-nginx.conf)，避免公开首页覆盖工作台。真实价格和模型能力来自服务端，公开目录不会携带登录凭据。

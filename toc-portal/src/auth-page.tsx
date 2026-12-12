@@ -7,6 +7,8 @@ import { CustomerApiError, customerApi, type CustomerAccount } from "./api";
 import { OtpCodeInput } from "./otp-code-input";
 import { friendlyError } from "./portal-utils";
 import { Brand } from "./portal-brand";
+import { PhoneForm } from "./phone-form";
+import { useCustomerData } from "./use-customer-data";
 
 export type AuthView = "checking" | "login" | "register" | "verify" | "forgot" | "reset" | "authenticated";
 export type CustomerSession = { authenticated: true; account: CustomerAccount; csrfToken: string };
@@ -106,6 +108,11 @@ export function AuthPanel({
   onLogin: (session: CustomerSession) => void;
 }) {
   const [email, setEmail] = useState(initialEmail);
+  const [phoneMode, setPhoneMode] = useState(false);
+  const methods = useCustomerData<{ phone: boolean; email: boolean }>("/api/customer/auth/methods");
+  const usePhone = view === "login" && methods.data?.phone && (phoneMode || !methods.data.email);
+  const locating = view === "login" && methods.loading;
+  const unavailable = view === "login" && !locating && !methods.data?.phone && !methods.data?.email;
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -235,16 +242,28 @@ export function AuthPanel({
           <section className="authStory" aria-label="工作台简介">
             <h1>管理模型调用，<br />从这里开始。</h1>
             <p>选择模型、管理 API Key，并查看每次请求的用量。</p>
+            <a className="textButton authExplore" href="/workspace/models/">先浏览模型广场 →</a>
           </section>
           <section className="authCard" aria-labelledby="auth-title">
           <div className="authCardHead" key={view}><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
-            {view === "login" && "使用注册邮箱登录。"}
+            {locating && <span role="status">正在获取登录方式…</span>}
+            {view === "login" && !locating && (methods.error ? "暂时无法获取登录方式。" : unavailable ? "个人工作台暂未开放。" : usePhone ? "使用短信验证码登录。" : "使用注册邮箱登录。")}
             {view === "register" && "设置账户密码后，验证邮箱即可进入工作台。"}
             {view === "verify" && "输入邮件中的 6 位验证码，验证后即可进入工作台。"}
             {view === "forgot" && "输入邮箱地址，我们会发送重置链接。"}
             {view === "reset" && "密码长度需为 14 至 128 个字符。"}
           </p></div></div>
           {visibleMessage && <Alert className="authAlert" type="success" showIcon title={visibleMessage} role="status" />}
+          {view === "login" && methods.data?.phone && methods.data.email &&
+            <div className="segmentGroup loginMethods" role="group" aria-label="登录方式">
+              <button type="button" disabled={busy} aria-pressed={!usePhone} onClick={() => setPhoneMode(false)}>邮箱密码</button>
+              <button type="button" disabled={busy} aria-pressed={!!usePhone} onClick={() => setPhoneMode(true)}>手机验证码</button>
+            </div>}
+          {locating ? null : unavailable ? <div className="phoneForm">
+            <p role="status">你仍然可以浏览公开模型、比较价格和阅读接入文档。</p>
+            <a className="button primary" href="/workspace/models/">前往模型广场</a>
+            <button type="button" className="textButton" onClick={methods.reload}>重新检查登录方式</button>
+          </div> : usePhone ? <PhoneForm onLogin={onLogin} onBusy={setBusy} /> : <>
           {error && <Alert className="authAlert" type="error" showIcon title={error} role="alert" />}
           <Form component="form" className="authForm" layout="vertical" onFinish={() => void submit()} autoComplete="on">
             {(view === "login" || view === "register" || view === "forgot") && (
@@ -313,6 +332,7 @@ export function AuthPanel({
             {view === "forgot" && <button onClick={() => setView("login")}>返回登录</button>}
             {view === "reset" && !resetToken && <button onClick={() => setView("forgot")}>重发密码重置邮件</button>}
           </div>
+          </>}
           <p className="authFoot"><ShieldCheck size={15} />工作台登录态与模型调用 Key 分开管理。</p>
           </section>
         </div>

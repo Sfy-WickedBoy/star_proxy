@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, ArchiveRestore, CheckCircle2, Clipboard, DatabaseBackup, FileCheck2, HardDrive, KeyRound, LoaderCircle, Plus, RefreshCw, Save, ShieldAlert, ShieldCheck, Trash2, UserRoundCheck, UserRoundX, X } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AdminApi, AdminSession, AdminUser } from "./admin-api";
 import GlobalModelRatesPanel from "./global-model-rates-panel";
@@ -23,6 +23,13 @@ type AdminAudit = {
   createdAt: string;
 };
 
+const auditLabels: Record<string, string> = {
+  "apikey.create": "创建 API Key", "apikey.rotate": "轮换 API Key",
+  "apikey.enable": "启用 API Key", "apikey.disable": "禁用 API Key",
+  "apikey.delete": "注销 API Key", "apikey.bind_project": "调整所属项目",
+  "apikey.access": "修改 IP 或到期限制",
+};
+
 type SecurityAlert = {
   id: number;
   eventType: string;
@@ -41,6 +48,7 @@ type TocAccount = {
   email: string;
   status: "pending_email" | "active" | "disabled";
   emailVerifiedAt?: string | null;
+  phoneMasked?: string | null;
   disabledAt?: string | null;
   createdAt: string;
   totalKeyCount: number;
@@ -165,6 +173,10 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
   const [tocAccounts, setTocAccounts] = useState<TocAccount[]>([]);
   const [sessions, setSessions] = useState<AdminSession[]>([]);
   const [audits, setAudits] = useState<AdminAudit[]>([]);
+  const [auditKeysOnly, setAuditKeysOnly] = useState(false);
+  const [auditPages, setAuditPages] = useState<number[]>([]);
+  const [auditMore, setAuditMore] = useState(false);
+  const loadId = useRef(0);
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [backup, setBackup] = useState<BackupStatus | null>(null);
   const [backups, setBackups] = useState<BackupItem[]>([]);
@@ -195,6 +207,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
   const [totpRecoveryCopied, setTotpRecoveryCopied] = useState(false);
 
   const loadSecurityData = useCallback(async () => {
+    const id = ++loadId.current;
     setLoading(true);
     setError("");
     try {
@@ -213,8 +226,13 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
         setSessions((sessionData.sessions ?? []) as AdminSession[]);
         setAlerts((alertData.alerts ?? []) as SecurityAlert[]);
       } else if (section === "admin-audits") {
-        const data = await adminApi("/api/internal/admin/audits?limit=100");
+        const query = new URLSearchParams({ limit: "100" });
+        if (auditKeysOnly) query.set("keysOnly", "true");
+        if (auditPages.length) query.set("before", String(auditPages.at(-1)));
+        const data = await adminApi("/api/internal/admin/audits?" + query);
+        if (loadId.current !== id) return;
         setAudits((data.audits ?? []) as AdminAudit[]);
+        setAuditMore(Boolean(data.hasMore));
       } else if (section === "admin-backups") {
         const [status, list] = await Promise.all([
           adminApi("/api/internal/admin/backups/status"),
@@ -235,11 +253,12 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
         });
       }
     } catch (caught) {
+      if (loadId.current !== id) return;
       setError(caught instanceof Error ? caught.message : "管理员安全信息加载失败");
     } finally {
-      setLoading(false);
+      if (loadId.current === id) setLoading(false);
     }
-  }, [adminApi, section]);
+  }, [adminApi, section, auditKeysOnly, auditPages]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadSecurityData(), 0);
@@ -676,13 +695,13 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {section === "admin-users" && <section className="panel adminSection tocAdminAccounts">
       <div className="panelHead tocAccountHeading"><div><h3>ToC 用户账户</h3><p>停用会撤销账户会话并停用其全部业务 Key，已有用量和账本历史会保留。</p></div></div>
       <div className="dataTable adminTable">
-        <div className="tableRow tableHead"><span>客户邮箱</span><span>状态</span><span>Key</span><span>注册时间</span><span>邮箱验证</span><span>操作</span></div>
+        <div className="tableRow tableHead"><span>登录账号</span><span>状态</span><span>Key</span><span>注册时间</span><span>身份验证</span><span>操作</span></div>
         {tocAccounts.map((account) => <div className="tableRow" key={account.id}>
-          <div data-label="客户邮箱"><b>{account.email}</b><small>{account.id}</small></div>
+          <div data-label="登录账号"><b>{account.email || account.phoneMasked || account.id}</b>{account.email && account.phoneMasked && <small>{account.phoneMasked}</small>}<small>{account.id}</small></div>
           <span data-label="状态" className={`state ${account.status === "active" ? "active" : account.status === "disabled" ? "disabled" : "pending"}`}>{account.status === "active" ? "启用" : account.status === "disabled" ? "已停用" : "待验证"}</span>
           <span data-label="Key">{account.activeKeyCount} 启用 / {account.totalKeyCount} 个</span>
           <span data-label="注册时间">{formatTime(account.createdAt)}</span>
-          <span data-label="邮箱验证">{account.emailVerifiedAt ? formatTime(account.emailVerifiedAt) : "未验证"}</span>
+          <span data-label="身份验证">{account.emailVerifiedAt ? formatTime(account.emailVerifiedAt) : account.phoneMasked ? "手机已验证" : "未验证"}</span>
           <div data-label="操作" className="adminActions">
             <button className="dangerButton" disabled={Boolean(busyId) || account.status === "disabled"} onClick={() => { setTocDisableTarget(account); setTocDisableForm({ currentPassword: "", totpCode: "" }); }}>
               {busyId === `toc-${account.id}` ? <LoaderCircle size={13} className="spin" /> : <UserRoundX size={13} />}{account.status === "disabled" ? "已停用" : "停用账户"}
@@ -694,15 +713,29 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     </section>}
 
     {section === "admin-audits" && <section className="panel adminSection">
-      <div className="panelHead"><div><h3>管理员安全审计</h3><p>记录登录、改密、账号状态和会话撤销；来源 IP 仅用于追溯，不作为访问限制。</p></div></div>
-      <div className="auditList">
+      <div className="panelHead auditControls"><div><h3>管理员安全审计</h3><p>按时间查看管理员登录、账号变更和密钥操作。</p></div>
+        <select aria-label="筛选审计范围" disabled={loading} value={auditKeysOnly ? "keys" : "all"}
+          onChange={(event) => { setAudits([]); setAuditMore(false); setAuditPages([]); setAuditKeysOnly(event.target.value === "keys"); }}>
+          <option value="all">全部操作</option>
+          <option value="keys">仅 API Key 操作</option>
+        </select>
+      </div>
+      <div className="auditList" aria-busy={loading}>
         {audits.map((audit) => <div className="auditRow" key={audit.id}>
-          <div><b>{audit.action}</b><small>{audit.actor}  /  {audit.sourceIp || "未知 IP"}  /  {deviceLabel(audit.userAgent)}  /  {formatTime(audit.createdAt)}</small></div>
+          <div><b>{auditLabels[audit.action] || audit.action}</b><small>{audit.actor}  /  {audit.sourceIp || "未知 IP"}  /  {deviceLabel(audit.userAgent)}  /  {formatTime(audit.createdAt)}</small></div>
           <code>{audit.targetType}:{audit.targetId}</code>
           <span className={`auditOutcome ${audit.outcome}`}>{audit.outcome === "success" ? "成功" : audit.outcome}</span>
         </div>)}
-        {!loading && !audits.length && <div className="emptyRow">暂无管理员安全审计</div>}
+        {loading && !audits.length && <div className="emptyRow" role="status">正在读取审计记录…</div>}
+        {!loading && !error && !audits.length && <div className="emptyRow">暂无管理员安全审计</div>}
       </div>
+      {(auditMore || auditPages.length > 0) && <div className="auditPager">
+        <button type="button" className="secondary" disabled={loading || !auditPages.length}
+          onClick={() => { setAudits([]); setAuditPages(auditPages.slice(0, -1)); }}>上一页</button>
+        <span>第 {auditPages.length + 1} 页</span>
+        <button type="button" className="secondary" disabled={loading || !auditMore || !audits.length}
+          onClick={() => { setAuditPages([...auditPages, audits[audits.length - 1].id]); setAudits([]); }}>下一页</button>
+      </div>}
     </section>}
 
     {section === "admins" && <section className="panel adminSection">
@@ -740,7 +773,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {tocDisableTarget && section === "admin-users" && <DialogBackdrop><section className="modal" role="dialog" aria-modal="true" aria-labelledby="toc-disable-title">
       <header><div><h2 id="toc-disable-title">停用客户账户</h2></div><button onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }} aria-label="关闭"><X size={18} /></button></header>
       <form className="stackForm" onSubmit={disableTocAccount}>
-        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.email}</b><p>该账户的所有会话将被撤销，所有业务 Key 将停用；已产生的用量和账本历史保留。</p></div></div>
+        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.email || tocDisableTarget.phoneMasked || tocDisableTarget.id}</b><p>该账户的所有会话将被撤销，所有业务 Key 将停用；已产生的用量和账本历史保留。</p></div></div>
         <label>超级管理员当前密码<input type="password" autoComplete="current-password" required value={tocDisableForm.currentPassword} onChange={(event) => setTocDisableForm({ ...tocDisableForm, currentPassword: event.target.value })} /></label>
         <label>新一组 TOTP 动态验证码<input aria-label="停用 ToC 账户的 TOTP 动态验证码" type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} pattern="\d{6}" value={tocDisableForm.totpCode} onChange={(event) => setTocDisableForm({ ...tocDisableForm, totpCode: event.target.value.replace(/\D/g, "").slice(0, 6) })} /></label>
         <div className="passwordActions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }}>取消</button><button className="dangerButton" disabled={Boolean(busyId) || !tocDisableForm.currentPassword || tocDisableForm.totpCode.length !== 6}>{busyId === `toc-${tocDisableTarget.id}` ? <><LoaderCircle size={15} className="spin" />正在停用</> : "验证并停用"}</button></div>

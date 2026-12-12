@@ -8,6 +8,7 @@ import { ModelComparison } from "./model-comparison";
 
 type Props = {
   models: TocModel[];
+  guest?: boolean;
   month: string | null;
   loading: boolean;
   error: string;
@@ -28,7 +29,8 @@ function PricePreview({ model }: { model: TocModel }) {
   </div>;
 }
 
-export function MarketplacePage({ models, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+export function MarketplacePage({ models, guest = false, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+  const modelBase = guest ? "/workspace/models/" : "/workspace/app/models/";
   const catalog = useMemo(() => models.map(catalogItem), [models]);
   const modalities = [...new Set(models.map((model) => model.modality))];
   const vendors = [...new Set(catalog.map((item) => item.vendor))].sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -50,6 +52,7 @@ export function MarketplacePage({ models, month, loading, error, filters, onFilt
         </div>
         <span className="catalogMonth">{month && `${month} · `}人民币税前价</span>
       </div>
+      {guest && <p className="guestNotice">这里展示平台公开标价。登录后可创建 API Key，查询此 Key 实际可用的模型。</p>}
       <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
           <button aria-pressed={filters.modality === "all"} className={filters.modality === "all" ? "selected" : ""}
@@ -99,7 +102,7 @@ export function MarketplacePage({ models, month, loading, error, filters, onFilt
                 const checked = selected.includes(model.id);
                 return <article key={model.id} className={`modelCard${checked ? " chosen" : ""}`} data-model={model.id}>
                   <div className="modelIdentity">
-                    <a aria-label={`${model.displayName} 模型详情`} href={`/workspace/app/models/${encodeURIComponent(model.id)}${search}`}
+                    <a aria-label={`${model.displayName} 模型详情`} href={`${modelBase}${encodeURIComponent(model.id)}${search}`}
                       onClick={onNavigate} className="modelLink">
                       <span className="modelVendor">
                         {brand ? <img className="providerLogo" src={brand.src} alt="" /> : <Icon size={22} />}
@@ -123,7 +126,7 @@ export function MarketplacePage({ models, month, loading, error, filters, onFilt
               })}
             </div>
           )}
-          {chosen.length > 0 && <ModelComparison search={search} models={chosen} onSelect={onSelect} onNavigate={onNavigate} />}
+          {chosen.length > 0 && <ModelComparison modelBase={modelBase} search={search} models={chosen} onSelect={onSelect} onNavigate={onNavigate} />}
         </section>
       )}
     </section>

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from threading import Lock
+from time import monotonic
 from typing import Any
 
 from .billing import BillingManager
@@ -262,8 +264,19 @@ class TocModelCatalog:
     def __init__(self, provider_relay: ProviderRelay, billing: BillingManager) -> None:
         self.provider_relay = provider_relay
         self.billing = billing
+        self._guest_lock = Lock()
+        self._guest_snapshot: dict[str, Any] | None = None
+        self._guest_until = 0.0
 
-    def list_models(self, project_name: str) -> dict[str, Any]:
+    def guest_catalog(self) -> dict[str, Any]:
+        # Build once per minute, regardless of the visitor's headers or session.
+        with self._guest_lock:
+            if self._guest_snapshot is None or self._guest_until <= monotonic():
+                self._guest_snapshot = self.list_models(None)
+                self._guest_until = monotonic() + 60
+            return self._guest_snapshot
+
+    def list_models(self, project_name: str | None) -> dict[str, Any]:
         catalog = self.provider_relay.catalog()
         price_book = self.billing.public_rates(project_name, catalog)
         rates_by_model = {

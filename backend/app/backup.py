@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Settings
+from .credential_checks import verify_provider_key
 from .database import Database
 from .errors import ApiError
 from .maintenance import MaintenanceGate
+from .toc_phone import sms_key_matches
 
 
 BACKUP_ID_PATTERN = re.compile(r"^\d{8}-\d{6}-\d{6}$")
@@ -95,6 +97,15 @@ class BackupManager:
             super_count = connection.execute(
                 "SELECT COUNT(*) FROM admin_users WHERE role='super_admin' AND status='active'"
             ).fetchone()[0] if "admin_users" in tables else 0
+            if (check_integrity and "toc_phone_key_check" in tables
+                    and not sms_key_matches(connection, self.settings)):
+                raise ApiError("备份中的手机身份与当前 HMAC 密钥不匹配", 409, "admin_backup_sms_key_mismatch")
+            if check_integrity and "provider_credentials" in tables:
+                try:
+                    verify_provider_key(connection, self.settings)
+                except ValueError:
+                    raise ApiError("备份中的渠道凭据与当前加密密钥不匹配", 409,
+                                   "admin_backup_provider_key_mismatch") from None
             if check_integrity and not missing and self.totp_secret_validator:
                 columns = {
                     row["name"]
@@ -343,6 +354,10 @@ class BackupManager:
                 "WHERE revoked_at IS NULL",
                 (now,),
             )
+            # Restoring an older snapshot must not resurrect a consumed code or a logged-out session.
+            connection.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL")
+            connection.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL")
+            connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE code_digest IS NOT NULL")
             self.database.write_admin_audit(
                 actor=actor,
                 actor_id=actor_id,
@@ -386,6 +401,9 @@ class BackupManager:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
             if integrity != "ok":
                 raise RuntimeError(f"恢复后SQLite完整性检查失败：{integrity}")
+            verify_provider_key(connection, self.settings)
+            if not sms_key_matches(connection, self.settings):
+                raise RuntimeError("恢复后的手机身份与当前 HMAC 密钥不匹配")
             if self.totp_secret_validator:
                 rows = connection.execute(
                     "SELECT totp_secret_encrypted FROM admin_users "

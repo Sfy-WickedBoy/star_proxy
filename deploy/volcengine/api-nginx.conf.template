@@ -7,6 +7,8 @@ server {
     http2 on;
     server_name api.richbest.cn;
     server_tokens off;
+    # Do not log query strings, Referer or credentials on any ingress.
+    access_log /var/log/nginx/access.log minidrama_callback_safe;
 
     ssl_certificate /etc/letsencrypt/live/api.richbest.cn/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/api.richbest.cn/privkey.pem;
@@ -61,8 +63,16 @@ server {
         proxy_read_timeout 30s;
     }
 
+    location = /robots.txt {
+        proxy_pass http://toc-workspace:8080;
+    }
+
+    location = /sitemap.xml {
+        proxy_pass http://toc-workspace:8080;
+    }
+
     location = /workspace {
-        return 308 /workspace/;
+        return 308 /workspace/$is_args$args;
     }
 
     location ^~ /workspace/ {
@@ -182,6 +192,7 @@ server {
     }
 
     location / {
+        add_header X-Robots-Tag "noindex, nofollow" always;
         proxy_pass http://console:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

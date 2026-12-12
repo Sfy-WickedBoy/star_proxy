@@ -236,7 +236,12 @@ def disable_toc_account(
 
 @router.get("/admin/security/login-policy")
 def get_login_policy(request: Request, principal: AdminDependency) -> dict:
-    return {"policy": request.app.state.admin_auth.login_policy(principal)}
+    policy = request.app.state.admin_auth.login_policy(principal)
+    networks = request.app.state.settings.admin_ip_allowlist
+    return {
+        "policy": policy,
+        "network": {"sourceIp": _request_ip(request), "allowedIps": networks.split(",") if networks else []},
+    }
 
 
 @router.put("/admin/security/login-policy")
@@ -254,8 +259,11 @@ def list_admin_audits(
     request: Request,
     principal: AdminDependency,
     limit: int = Query(default=100, ge=1, le=500),
+    before: int | None = Query(default=None, gt=0, lt=2**63),
+    keys_only: bool = Query(default=False, alias="keysOnly"),
 ) -> dict:
-    return {"audits": request.app.state.admin_auth.list_audits(principal, limit)}
+    rows = request.app.state.admin_auth.list_audits(principal, limit + 1, before=before, keys_only=keys_only)
+    return {"audits": rows[:limit], "hasMore": len(rows) > limit}
 
 
 @router.get("/admin/security-alerts")

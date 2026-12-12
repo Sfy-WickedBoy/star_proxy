@@ -6,7 +6,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-    title: "Star Proxy · 内部控制台",
+  title: "Star Proxy · 内部控制台",
+  robots: { index: false, follow: false },
   description: "管理项目、业务 API Key，并验证独立部署的 Seedance 视频接口。",
   icons: { icon: "/ruichi-logo.jpg", shortcut: "/ruichi-logo.jpg", apple: "/ruichi-logo.jpg" },
   openGraph: {

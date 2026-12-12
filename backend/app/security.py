@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+import time
 import uuid
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .admin_auth import AdminPrincipal
 from .database import Database
 from .errors import ApiError
+from .network_policy import allowed
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -86,6 +88,14 @@ def _authenticate_key(
     project_name = (row.get("projectName") or "").strip()
     request.state.api_key_id = row["id"]
     request.state.api_project_name = project_name or "unbound"
+    host = request.client.host if request.client else None
+    now = int(time.time())
+    for scope in ("operator", "owner"):
+        expiry = row.get(f"{scope}_expiry")
+        if expiry is not None and expiry <= now:
+            raise ApiError("API Key 已到期", 401, "api_key_expired")
+        if not allowed(host, row.get(f"{scope}_networks") or ""):
+            raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
     if not project_name or not database.project_exists(project_name):
         raise ApiError("API Key 未绑定有效项目", 403, "invalid_project_binding")
     return ApiPrincipal(id=row["id"], project_name=project_name)

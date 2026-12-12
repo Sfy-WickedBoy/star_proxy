@@ -2,6 +2,9 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
 
+export const LOCAL_LAB = import.meta.env.BASE_URL === "/lab/" && API_BASE_URL === "" &&
+  window.location.hostname === "127.0.0.1" && window.location.pathname.startsWith("/lab/");
+
 export const DEFAULT_MODEL = "doubao-seedance-2.0";
 
 export type VideoModelOption = {

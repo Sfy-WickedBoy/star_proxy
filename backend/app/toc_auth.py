@@ -44,6 +44,7 @@ class TocPrincipal:
     email: str
     session_id: str
     csrf_token_hash: str
+    phone_masked: str | None = None
 
 
 def _digest(value: str) -> str:
@@ -279,8 +280,11 @@ class TocAuthService:
                 str(absolute_expires_at),
             ),
         )
+        identity = connection.execute(
+            "SELECT masked_number FROM toc_phone_identities WHERE account_id=?", (account_id,)
+        ).fetchone()
         return {
-            "account": {"id": account_id, "email": email},
+            "account": {"id": account_id, "email": email, **({"phoneMasked": identity[0]} if identity else {})},
             "sessionId": session_id,
             "sessionToken": session_token,
             "csrfToken": csrf_token,
@@ -405,7 +409,7 @@ class TocAuthService:
                 now=now,
             )
 
-    def reset_password(self, token: str, new_password: str) -> None:
+    def reset_password(self, token: str, new_password: str, source_ip: str | None = None) -> None:
         token_hash = _digest(token)
         now = int(self.clock())
         with self.database.connect() as connection:
@@ -459,6 +463,26 @@ class TocAuthService:
                 "DELETE FROM toc_auth_login_limits WHERE identifier_hash=?",
                 (_digest(f"login:{row['email_normalized']}"),),
             )
+            connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE account_id=?", (row["account_id"],))
+            self.database.record_customer_event(connection, row["account_id"], "password.reset", source_ip)
+
+    def verify_binding_password(self, account_id: str, password: str) -> str:
+        now = int(self.clock())
+        identifier = _digest(f"phone-bind:{account_id}")
+        self._check_login_limit(identifier, now)
+        with self.database.connect() as connection:
+            row = connection.execute(
+                "SELECT password_hash FROM toc_accounts WHERE id=? AND status='active' AND email_verified_at IS NOT NULL",
+                (account_id,),
+            ).fetchone()
+        try:
+            valid = row is not None and self.password_hasher.verify(row[0], password)
+        except VerificationError:
+            valid = False
+        if not valid:
+            self._record_login_failure(identifier, now)
+            raise ApiError("当前密码验证失败", 403, "phone_binding_verification_failed")
+        return row[0]
 
     def _check_login_limit(self, identifier_hash: str, now: int) -> None:
         with self.database.connect() as connection:
@@ -572,8 +596,9 @@ class TocAuthService:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT s.id,s.account_id,s.csrf_token_hash,s.last_seen_at,s.idle_expires_at,"
-                "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.email_verified_at "
+                "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.email_verified_at,p.masked_number "
                 "FROM toc_sessions s JOIN toc_accounts a ON a.id=s.account_id "
+                "LEFT JOIN toc_phone_identities p ON p.account_id=a.id "
                 "WHERE s.token_hash=?",
                 (_digest(session_token),),
             ).fetchone()
@@ -581,7 +606,7 @@ class TocAuthService:
                 invalid = (
                     row["revoked_at"] is not None
                     or row["status"] != "active"
-                    or row["email_verified_at"] is None
+                    or (row["email_verified_at"] is None and not row["masked_number"])
                     or int(row["idle_expires_at"]) <= now
                     or int(row["absolute_expires_at"]) <= now
                 )
@@ -606,6 +631,7 @@ class TocAuthService:
                         email=row["email"],
                         session_id=row["id"],
                         csrf_token_hash=row["csrf_token_hash"],
+                        phone_masked=row["masked_number"],
                     )
         if principal is None:
             raise ApiError("客户会话无效或已过期", 401, "customer_session_required")

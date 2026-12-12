@@ -25,6 +25,7 @@ import {
   getRelayVideoTask,
   getRelayTranscription,
   listRelayModels,
+  LOCAL_LAB,
   testRelayImage,
   testRelayEmbedding,
   testRelaySpeech,
@@ -249,7 +250,7 @@ export default function ModelPlayground({
   const modes = selectedModel?.modality === "text" && !isTranslation ? [
     ...(selectedModel.capabilities.chat && selectedModel.capabilities.stream ? ["流式 Chat"] : []),
     ...(selectedModel.capabilities.chat ? ["Chat"] : []),
-    ...(selectedModel.capabilities.responses ? ["Responses"] : []),
+    ...(selectedModel.capabilities.responses && !LOCAL_LAB ? ["Responses"] : []),
   ] : [];
   const mode = modes.includes(textMode) ? textMode : modes[0];
   const supportsTextStream = mode === "流式 Chat";
@@ -529,8 +530,8 @@ export default function ModelPlayground({
         <div>
           <h1 id="model-lab-title">模型在线测试</h1>
           <p>
-            使用当前登录的业务 Key 发起真实中转请求，测试结果会计入该 Key
-            的实际用量。
+            {LOCAL_LAB ? "使用本机模拟上游，调用会记入本机用量。个人密钥需要先发放测试额度。"
+              : "使用当前登录的业务 Key 发起真实中转请求，测试结果会计入该 Key 的实际用量。"}
           </p>
         </div>
         <button
@@ -807,7 +808,7 @@ export default function ModelPlayground({
                       ? supportsTextStream
                         ? "正在流式生成"
                         : "正在调用模型"
-                      : "发送真实测试"}
+                      : LOCAL_LAB ? "发送模拟测试" : "发送真实测试"}
                   </button>
                 </div>
               </div>

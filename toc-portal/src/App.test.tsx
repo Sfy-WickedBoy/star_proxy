@@ -61,6 +61,9 @@ function configureApi(options: ApiOptions = {}) {
   const models = options.models ?? sampleModels;
   apiHandler = async (url, init) => {
     const path = new URL(url, window.location.origin).pathname;
+    if (path === "/api/public/models") return jsonResponse({ month: "2026-12", data: models });
+    if (path === "/api/customer/auth/methods") return jsonResponse({ email: true, phone: true });
+    if (path === "/api/customer/security/events") return jsonResponse({ events: [], hasMore: false });
     if (path === "/api/customer/auth/session") {
       return jsonResponse(options.sessionStatus === 401
         ? { error: { code: "customer_session_required", message: "未登录" } }
@@ -294,7 +297,7 @@ describe("ToC 工作台", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "登录工作台" });
     expect(screen.queryByRole("button", { name: "重发验证邮件" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "立即注册" }));
+    await user.click(await screen.findByRole("button", { name: "立即注册" }));
     await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
     const password = screen.getByLabelText("密码");
     await pasteInto(user, password, account.email);
@@ -340,7 +343,7 @@ describe("ToC 工作台", () => {
     configureApi({ sessionStatus: 401, registrationStatus: 503 });
     render(<App />);
     await screen.findByRole("heading", { name: "登录工作台" });
-    await user.click(screen.getByRole("button", { name: "立即注册" }));
+    await user.click(await screen.findByRole("button", { name: "立即注册" }));
     await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
     await pasteInto(user, screen.getByLabelText("密码"), "a-secure-test-password");
 
@@ -670,7 +673,7 @@ describe("工作台异常恢复", () => {
     const previous = apiHandler;
     apiHandler = (url, init) => url.endsWith("/auth/login")
       ? Promise.resolve(jsonResponse({ account: next, csrfToken: "test-next" })) : previous(url, init);
-    await pasteInto(user, screen.getByLabelText("邮箱地址"), next.email);
+    await pasteInto(user, await screen.findByLabelText("邮箱地址"), next.email);
     await pasteInto(user, screen.getByLabelText("密码"), "a-secure-example-password");
     await user.click(screen.getByRole("button", { name: "登录工作台" }));
     expect(await screen.findByText("全部 1")).toBeInTheDocument();
@@ -711,5 +714,126 @@ describe("工作台异常恢复", () => {
     await user.click(screen.getByRole("button", { name: "重新加载" }));
     expect(await screen.findByText("没有符合条件的记录")).toBeInTheDocument();
     expect(fetchMock.mock.calls.slice(before).map(([url]) => url)).toEqual(["/api/customer/usage?model=image-example"]);
+  });
+});
+
+
+describe("公开浏览、短信验证和密钥管理", () => {
+  it("工作台关闭时仍可浏览公开目录，恢复短信后不再展示邮箱输入", async () => {
+    const user = userEvent.setup();
+    configureApi({ sessionStatus: 401 });
+    const normal = apiHandler;
+    let phone = false;
+    apiHandler = async (url, init) => url === "/api/customer/auth/methods" ? jsonResponse({ email: false, phone }) : normal(url, init);
+    render(<App />);
+    await screen.findByText("个人工作台暂未开放。", {}, { timeout: 5000 });
+    expect(screen.queryByLabelText("邮箱地址")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "前往模型广场" })).toHaveAttribute("href", "/workspace/models/");
+    phone = true;
+    await user.click(screen.getByRole("button", { name: "重新检查登录方式" }));
+    expect(await screen.findByRole("button", { name: "获取验证码" })).toBeVisible();
+    expect(screen.queryByLabelText("邮箱地址")).not.toBeInTheDocument();
+  });
+
+  it("游客浏览模型及详情只请求公开目录，不携带认证信息", async () => {
+    const user = userEvent.setup();
+    configureApi({ sessionStatus: 401 });
+    window.history.replaceState({}, "", "/workspace/models/");
+    render(<App />);
+    const link = await screen.findByRole("link", { name: "示例文本模型 模型详情" });
+    expect(link).toHaveAttribute("href", "/workspace/models/text-example");
+    await user.click(link);
+    expect(await screen.findByRole("heading", { name: "示例文本模型" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "API Keys" })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
+    for (const [path, init] of fetchMock.mock.calls) {
+      expect(path).toBe("/api/public/models");
+      expect(init?.credentials).toBe("omit");
+      expect(new Headers(init?.headers).has("x-csrf-token")).toBe(false);
+    }
+  });
+
+  it("登录前不能提交无效号码，短信登录只显示脱敏号码且不写浏览器存储", async () => {
+    const user = userEvent.setup();
+    configureApi({ sessionStatus: 401 });
+    const normal = apiHandler;
+    const number = "13800000000";
+    const code = "010234";
+    apiHandler = async (url, init) => {
+      if (url === "/api/customer/auth/phone/request") {
+        expect(JSON.parse(String(init?.body))).toEqual({ phone: number });
+        return jsonResponse({ resendAfterSeconds: 60 }, 202);
+      }
+      if (url === "/api/customer/auth/phone/login") {
+        expect(JSON.parse(String(init?.body))).toEqual({ phone: number, code });
+        return jsonResponse({ authenticated: true, account: { ...account, email: "", phoneMasked: "138****0000" }, csrfToken });
+      }
+      return normal(url, init);
+    };
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "手机验证码" }, { timeout: 5000 }));
+    const send = screen.getByRole("button", { name: "获取验证码" });
+    expect(send).toBeDisabled();
+    await pasteInto(user, screen.getByLabelText("中国大陆手机号"), "+86 " + number);
+    await user.click(send);
+    expect(await screen.findByRole("button", { name: /秒后重发/ })).toBeDisabled();
+    await pasteInto(user, screen.getByLabelText("短信验证码"), code);
+    await user.click(screen.getByRole("button", { name: "验证并登录" }));
+    expect(await screen.findByRole("button", { name: "账户 138****0000" })).toBeVisible();
+    expect(document.body.innerHTML).not.toContain(number);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(number);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(code);
+  });
+
+  it("个人白名单保存、二次确认轮换、一次展示与历史记录相互独立", async () => {
+    const user = userEvent.setup();
+    const key = { id: "personal-key", name: "开发环境", keyPrefix: "prefix…", status: "active" as const,
+      createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null };
+    await openWorkspace({ keys: [key] });
+    const normal = apiHandler;
+    let policy = { revision: 0, allowedIps: [] as string[], hasIpLimits: false, keyPrefix: key.keyPrefix,
+      expiresAt: null, effectiveExpiresAt: null, otherRestrictions: true, canRotate: true };
+    apiHandler = async (url, init) => {
+      if (url === "/api/customer/keys/personal-key/access") {
+        if (init?.method === "PUT") {
+          expect(new Headers(init?.headers).get("x-csrf-token")).toBe(csrfToken);
+          expect(JSON.parse(String(init.body))).toEqual({ revision: 0, allowedIps: ["203.0.113.5", "2001:db8::/48"], expiresAt: null });
+          policy = { ...policy, allowedIps: ["203.0.113.5", "2001:db8::/48"], hasIpLimits: true, revision: 1 };
+        }
+        return jsonResponse(policy);
+      }
+      if (url === "/api/customer/keys/personal-key/rotate") {
+        expect(JSON.parse(String(init?.body))).toEqual({ revision: 1 });
+        return jsonResponse({ ...policy, secret: syntheticSecret, keyPrefix: "replacement…" });
+      }
+      if (url.startsWith("/api/customer/security/events")) {
+        const older = url.endsWith("?before=25");
+        return jsonResponse({ events: [{ id: older ? 18 : 25, keyName: key.name, action: older ? "key.access" : "key.rotated",
+          sourceIp: "203.0.113.5", createdAt: "2026-12-01T00:00:00Z" }], hasMore: !older });
+      }
+      return normal(url, init);
+    };
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    const settings = await screen.findByRole("button", { name: "开发环境 访问设置" });
+    await user.click(settings);
+    await pasteInto(user, await screen.findByLabelText("IP 白名单"), "203.0.113.5\n2001:db8::/48");
+    expect(screen.getByRole("button", { name: "轮换密钥" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    expect(await screen.findByText("已限制来源 IP")).toBeVisible();
+    await user.click(settings);
+    await user.click(await screen.findByRole("button", { name: "轮换密钥" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("立即停用旧密钥");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/rotate"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "确认轮换" }));
+    expect(await screen.findByText(syntheticSecret)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "关闭密钥提示" }));
+    expect(document.body.textContent).not.toContain(syntheticSecret);
+    expect(screen.getByText("replacement…")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "账号安全" }));
+    expect(await screen.findByText("轮换 API Key")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "下一页" }));
+    expect(await screen.findByText("调整访问设置")).toBeVisible();
+    expect(screen.queryByText("轮换 API Key")).not.toBeInTheDocument();
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(syntheticSecret);
   });
 });

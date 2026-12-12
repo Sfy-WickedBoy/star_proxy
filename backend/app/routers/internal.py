@@ -57,7 +57,12 @@ def audit_action(
 
 @router.get("/project/list")
 def list_projects(request: Request, _: AdminDependency) -> dict:
-    return {"projects": database(request).list_projects()}
+    projects = database(request).list_projects()
+    shared = request.app.state.settings.toc_shared_project_name.strip().casefold()
+    for project in projects:
+        if shared and project["name"].casefold() == shared:
+            project["isPersonalWorkspace"] = True
+    return {"projects": projects}
 
 
 @router.post("/project/create", status_code=status.HTTP_201_CREATED)
@@ -217,6 +222,8 @@ def bind_api_key_project(payload: ApiKeyBindProject, request: Request, admin: Ad
     project_name = db.resolve_project_name(payload.project_name)
     if project_name is None:
         raise ApiError("项目不存在，请先创建并绑定真实的火山 ProjectName", 404, "project_not_found")
+    if project_name.casefold() == request.app.state.settings.toc_shared_project_name.strip().casefold():
+        raise ApiError("该项目专供个人工作台使用", 409, "toc_shared_project_reserved")
     if not db.bind_api_key_project(payload.key_id, project_name):
         raise ApiError("API Key 不存在", 404, "api_key_not_found")
     audit_action(

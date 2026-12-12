@@ -119,7 +119,16 @@ function installFetch(data: MockData = {}) {
       return jsonResponse({ account });
     }
     if (url.pathname === "/api/internal/admin/toc/accounts") return jsonResponse({ accounts: tocAccounts });
-    if (url.pathname === "/api/internal/admin/audits") return jsonResponse({ audits: [{ id: 19, actor: "owner", sourceIp: "10.0.0.8", userAgent: "Windows Chrome", action: "admin.auth.login", targetType: "admin_user", targetId: "admin-1", outcome: "success", createdAt: "2026-08-19 08:00:00" }] });
+    if (url.pathname === "/api/internal/admin/audits") {
+      const keys = url.searchParams.get("keysOnly") === "true";
+      const next = url.searchParams.get("before") === "18";
+      return jsonResponse({ audits: [{
+        id: keys ? next ? 17 : 18 : 19, actor: "owner", sourceIp: "10.0.0.8", userAgent: "Windows Chrome",
+        action: keys ? next ? "apikey.access" : "apikey.rotate" : "admin.auth.login",
+        targetType: keys ? "api_key" : "admin_user", targetId: keys ? "key-a" : "admin-1",
+        outcome: "success", createdAt: "2026-08-19 08:00:00",
+      }], hasMore: keys && !next });
+    }
     if (url.pathname === "/api/internal/admin/security-alerts") return jsonResponse({ alerts: [{ id: 21, eventType: "super_admin_login", severity: "critical", message: "超级管理员账号已登录", actor: "owner", sourceIp: "127.0.0.1", targetType: "admin_session", targetId: "session-current", acknowledgedAt: null, createdAt: "2026-08-19 08:00:00" }] });
     if (url.pathname === "/api/internal/admin/security-alerts/ack") return jsonResponse({ alert: { id: 21, acknowledged_at: "2026-08-19 08:05:00" } });
     if (url.pathname === "/api/internal/admin/backups/status") return jsonResponse({ enabled: true, intervalSeconds: 86400, retention: 30, directory: "data/backups", lastRun: { status: "success", completedAt: "2026-08-19 08:00:00", databaseBytes: 2048, auditBytes: 1024 } });
@@ -193,6 +202,7 @@ function installFetch(data: MockData = {}) {
     if (/\/api\/internal\/auth\/sessions\/[^/]+$/.test(url.pathname) && init?.method === "DELETE") return jsonResponse({ revoked: true, sessionId: "session-old" });
     if (url.pathname === "/api/internal/project/list") return jsonResponse({ projects });
     if (url.pathname === "/api/internal/apikey/list") return jsonResponse({ apiKeys });
+    if (url.pathname === "/api/internal/apikey/create") return jsonResponse({ secret: "test-only-local" }, 201);
     if (url.pathname === "/api/internal/model-rate/settings" && init?.method === "PUT") return jsonResponse({ enabled: JSON.parse(String(init.body)).enabled });
     if (url.pathname === "/api/internal/model-rate/settings") return jsonResponse({ enabled: true, overrides: [], keys: [], models: [{ model: "glm-5.2", displayName: "GLM 5.2", modality: "text", limits: { inference: { defaultQps: 5, maxQps: 50 }, query: { defaultQps: 5, maxQps: 20 }, cancel: { defaultQps: 2, maxQps: 20 } } }] });
     if (url.pathname === "/api/internal/model-rate/monitor") return jsonResponse({ points: [], complete: true, lastFlush: "2026-12-03T10:00:00Z" });
@@ -439,6 +449,57 @@ describe("内部控制台", () => {
       "/api/internal/call-logs/export.csv?apiKeyId=key-a",
     );
     expect(calls.some((call) => call.path.startsWith("/api/internal/call-logs?") && call.path.includes("apiKeyId=key-a"))).toBe(true);
+  });
+
+  it("个人项目可筛选但不能签发或改绑业务 Key，已到期凭证单独筛选", async () => {
+    installFetch({
+      projects: [
+        { name: "shared", displayName: "个人工作台", isPersonalWorkspace: true },
+        { name: "business", displayName: "业务项目" },
+      ],
+      apiKeys: [
+        { id: "personal", name: "个人凭证", keyPrefix: "p…", projectName: "shared", status: "active", isPersonal: true },
+        { id: "business", name: "历史凭证", keyPrefix: "b…", projectName: "business", status: "active", effectiveExpiresAt: "2020-01-01T00:00:00Z" },
+      ],
+    });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    const field = await screen.findByLabelText("按项目筛选 Key");
+    expect(screen.queryByLabelText("绑定项目 个人凭证")).not.toBeInTheDocument();
+    const binding = screen.getByLabelText("绑定项目 历史凭证");
+    expect(within(binding).queryByRole("option", { name: /个人工作台/ })).not.toBeInTheDocument();
+    await user.selectOptions(field, "shared");
+    const create = screen.getByRole("button", { name: "生成 API Key" });
+    expect(create).toBeDisabled();
+    expect(screen.queryByText("历史凭证")).not.toBeInTheDocument();
+    await user.selectOptions(field, "");
+    await user.selectOptions(screen.getByLabelText("按状态筛选 Key"), "expired");
+    expect(screen.getByText("历史凭证")).toBeInTheDocument();
+    expect(screen.queryByText("个人凭证")).not.toBeInTheDocument();
+    await user.click(create);
+    const dialog = await screen.findByRole("dialog", { name: "生成业务 API Key" });
+    expect(within(dialog).getByRole("combobox")).toHaveValue("business");
+    expect(within(dialog).queryByRole("option", { name: /个人工作台/ })).not.toBeInTheDocument();
+  });
+
+  it("创建业务 Key 后仅弹窗展示，浏览器拒绝剪贴板时可手动复制", async () => {
+    const { calls } = installFetch();
+    const user = await login();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("blocked"));
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    await user.click(await screen.findByRole("button", { name: "生成 API Key" }));
+    const form = screen.getByRole("dialog", { name: "生成业务 API Key" });
+    await user.type(within(form).getByLabelText("Key 名称"), "脚本");
+    await user.click(within(form).getByRole("button", { name: "生成 API Key" }));
+    const result = await screen.findByRole("dialog", { name: "立即保存 API Key" });
+    expect(within(result).getByText("test-only-local")).toBeVisible();
+    await user.click(within(result).getByRole("button", { name: "复制 API Key" }));
+    expect(await within(result).findByRole("status")).toHaveTextContent("手动复制");
+    expect(calls.filter((call) => call.path === "/api/internal/apikey/create")).toHaveLength(1);
+    await user.click(within(result).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByText("test-only-local")).not.toBeInTheDocument();
+    expect(JSON.stringify(window.localStorage)).not.toContain("test-only-local");
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("test-only-local");
   });
 
   it("项目直达 Key 目录，支持组合筛选并带入该 Key 的调用日志", async () => {
@@ -767,6 +828,26 @@ describe("内部控制台", () => {
     const call = calls.find((item) => item.path === "/api/internal/project/quota" && item.init?.method === "PUT");
     expect(new Headers(call?.init?.headers).get("x-csrf-token")).toBe("csrf-test");
     expect(JSON.parse(String(call?.init?.body))).toMatchObject({ projectName: "customer_a", writeQpm: 15 });
+  });
+
+  it("超级管理员按密钥操作过滤审计，翻页及重置筛选不会混入其他记录", async () => {
+    const { calls } = installFetch({ role: "super_admin" });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "安全审计" }));
+    await screen.findByText("admin.auth.login");
+    const field = screen.getByLabelText("筛选审计范围");
+    await user.selectOptions(field, "keys");
+    await screen.findByText("轮换 API Key");
+    expect(screen.queryByText("admin.auth.login")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "下一页" }));
+    await screen.findByText("修改 IP 或到期限制");
+    expect(calls.some((call) => call.path.endsWith("keysOnly=true&before=18"))).toBe(true);
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "上一页" }));
+    await screen.findByText("轮换 API Key");
+    await user.selectOptions(field, "all");
+    await screen.findByText("admin.auth.login");
+    expect(screen.queryByRole("button", { name: "下一页" })).not.toBeInTheDocument();
   });
 
   it("超级管理员可管理账号和撤销其他会话", async () => {

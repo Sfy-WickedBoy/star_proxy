@@ -23,6 +23,8 @@
 | HTTP | 错误码 | 说明 |
 |---:|---|---|
 | `401` | `missing_api_key` / `invalid_api_key` | 业务 Key 缺失、无效或已禁用 |
+| `401` | `api_key_expired` | 已到期，请查询该 Key 的有效期并核对双方的访问限制 |
+| `403` | `api_key_ip_denied` | 应用出口 IP 不满足白名单，请核对个人和管理员设置的网段 |
 | `403` | `model_not_allowed` | 项目未开通模型、未绑定渠道或渠道已禁用 |
 | `409` | `idempotency_key_conflict` | 幂等键被用于不同请求体 |
 | `429` | `model_rate_limited` | Key 的该模型/操作已达到本地 QPS，稍后按 `Retry-After` 重试 |

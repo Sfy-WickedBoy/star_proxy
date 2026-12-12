@@ -380,8 +380,7 @@ class ApiCallLoggingMiddleware:
                     route_template = str(getattr(route, "path", "") or path)[:512]
                     route_name = str(getattr(route, "name", "") or "")[:128]
                     client = scope.get("client")
-                    forwarded = request_headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
-                    source_ip = forwarded or (str(client[0]) if client else None)
+                    source_ip = str(client[0]) if client else None
                     database.log_api_call(
                         request_id=str(state.get("request_id") or response_headers.get("x-request-id") or ""),
                         api_key_id=str(api_key_id),

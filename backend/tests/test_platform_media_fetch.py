@@ -145,13 +145,14 @@ def test_connect_uses_verified_socket_address_and_original_tls_hostname(monkeypa
         def connect(self, address): calls.append(("connect", address))
         def close(self): calls.append(("close",))
 
-    class Context:
-        def wrap_socket(self, raw, server_hostname):
-            calls.append(("tls", server_hostname))
-            return raw
+    def wrap_socket(raw, server_hostname):
+        calls.append(("tls", server_hostname))
+        return raw
 
+    context = fetch.ssl.create_default_context()
+    monkeypatch.setattr(context, "wrap_socket", wrap_socket)
     monkeypatch.setattr(socket, "socket", lambda *args: RawSocket())
-    monkeypatch.setattr(fetch.ssl, "create_default_context", lambda: Context())
+    monkeypatch.setattr(fetch.ssl, "create_default_context", lambda: context)
     connection = fetch._PinnedConnection("media.example", (socket.AF_INET, socket.SOCK_STREAM,
                                         socket.IPPROTO_TCP, ("8.8.8.8", 443)), time.monotonic() + 5)
     connection.connect()
@@ -168,7 +169,6 @@ def test_pinned_connection_closes_raw_socket_when_connect_fails(monkeypatch):
         def close(self): calls.append("closed")
 
     monkeypatch.setattr(socket, "socket", lambda *args: RawSocket())
-    monkeypatch.setattr(fetch.ssl, "create_default_context", lambda: object())
     connection = fetch._PinnedConnection("media.example", (socket.AF_INET, socket.SOCK_STREAM,
                                         socket.IPPROTO_TCP, ("8.8.8.8", 443)), time.monotonic() + 5)
     with pytest.raises(OSError):

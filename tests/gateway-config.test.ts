@@ -92,6 +92,38 @@ describe("short-lived model media proxy gateway", () => {
   });
 });
 
+describe("入口隔离与搜索收录", () => {
+  it("只向受控的入口分配信任地址，后端不暴露端口或自动采纳代理头", () => {
+    const backend = readFileSync(resolve(root, "backend/Dockerfile"), "utf8");
+    const api = compose.slice(compose.indexOf("  api:"), compose.indexOf("  console:"));
+    expect(api).not.toContain("ports:");
+    expect(api).toContain('TRUSTED_PROXY_CIDRS: "${PROXY_NET_PREFIX:-172.29.226}.2,${PROXY_NET_PREFIX:-172.29.226}.3"');
+    for (const suffix of [2, 3]) expect(compose).toContain('ipv4_address: "${PROXY_NET_PREFIX:-172.29.226}.' + suffix + '"');
+    expect(compose).toContain('${EDGE_BIND_ADDRESS:-127.0.0.1}:8088:8080');
+    expect(backend).toContain('"--no-proxy-headers"');
+    for (const config of [nginxTemplate, edgeNginx]) {
+      expect(config).toContain("proxy_set_header X-Real-IP $remote_addr;");
+      expect(config).not.toContain("proxy_set_header X-Real-IP $http_");
+    }
+  });
+
+  it("搜索入口和静态公开页面独立于工作台登录态，私有页面不允许缓存", () => {
+    const workspace = readFileSync(resolve(root, "deploy/volcengine/toc-workspace-nginx.conf"), "utf8");
+    for (const path of ["/robots.txt", "/sitemap.xml"]) {
+      expect(nginxTemplate).toContain("location = " + path + " {");
+      expect(workspace).toContain("location = " + path + " {");
+    }
+    for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
+      expect(workspace).toContain("location = " + path + " {");
+    }
+    const fallback = workspace.slice(workspace.indexOf("location ^~ /workspace/ {"));
+    expect(fallback).toContain("try_files /app/index.html =404;");
+    expect(fallback).toContain('Cache-Control "no-store"');
+    expect(fallback).toContain('X-Robots-Tag "noindex, nofollow"');
+    expect(fallback).toContain('Referrer-Policy "no-referrer"');
+  });
+});
+
 describe("model request body limits", () => {
   it("does not let the user edge impose a lower Base64 limit than the HTTPS gateway", () => {
     expect(nginxTemplate).toContain("client_max_body_size 210m;");
