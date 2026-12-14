@@ -2,7 +2,27 @@
 
 仅普通管理员会话可调用；写操作必须通过同源 Cookie 和 CSRF 校验。渠道属于项目，由超级管理员管理凭证；本接口不返回凭证明文。
 
+## 在控制台开通模型
+
+1. 打开「项目模型」，核对当前客户项目。点击模型名称可以查看支持的渠道、能力、当月税前基础价、参数限制和调用示例。切换详情中的渠道只切换说明，不改变路由。未定价与零元价格分开展示。
+2. 「可启用」筛选未启用且有兼容渠道可选的模型。「缺少渠道」包括没有可选渠道的模型，以及已启用但绑定渠道均不可用的模型。计数会随厂商、类型和搜索条件变化。
+3. 首次点击启用开关会打开渠道配置。只有一个可选渠道且尚无绑定时会预选该渠道。确认「保存并启用」一次提交渠道、权重与启用状态。「仅保存配置」保留未启用状态。已有可用绑定时，开关直接复用原配置。
+4. 如果渠道缺失、停用、缺少凭证或地域不符，请超级管理员在「供应商渠道」中处理当前项目的对应渠道，再刷新模型。已绑定的渠道失效时，也可以改选当前项目的其他兼容渠道。
+5. 打开「客户视角预览」查看已开放的模型和公共能力。客户使用返回的模型 ID 发起请求，系统按能力和渠道权重选路。
+
+## 客户视角预览
+
+`GET /api/internal/project/{projectName}/models/preview` 返回 `projectName` 和 `models`。列表复用 `GET /v1/models` 的模型发现逻辑，含渠道共同能力和生效的计量检查，不含渠道配置、凭证或上游模型 ID。
+
+不传 `keyId` 时按项目默认渠道预览，尚未创建业务 Key 的项目也能使用。可选查询参数 `keyId` 只接受当前项目的业务 Key 内部标识，用于核对专属账号映射。不存在、跨项目、已停用或已过期的 Key 统一返回 `404 preview_key_unavailable`。禁止传入业务密钥原文。
+
+预览不发起推理、不占用客户额度、不更新业务 Key 最近使用时间。实际调用还受访问网络、余额、限流、实时渠道健康和容量约束。客户接口仍须使用业务 Key 鉴权。
+
+## 渠道组
+
 `GET /api/internal/project/{projectName}/models` 返回每个模型的 `manufacturer`（模型厂商）、`provider`（目录默认接入类型）、`channels`（渠道成员）和 `version`。未配置模型的版本为 0。成员包括 `channelId`、名称、接入类型、状态和 `weight`。
+
+有地域要求的模型还会返回 `channelRegions`，按接入类型列出允许的地域。首次启用或重新启用时，服务端在同一写事务中检查所选渠道，至少一条须启用且具备活动凭证。全部失效时返回 `409 model_channel_unavailable`，不修改原配置或版本。管理员应刷新后重新选择。
 
 `routingMode` 为 `manual` 或 `automatic`，旧数据和新绑定默认为 `manual`。自动模式返回 `scoreProfiles`，每项包含分类 `id`、`operation`、`responseMode`、`latencyKind`、`updatedAt`、`error` 和以渠道 ID 为键的 `channels`。响应模式包括 `sync`、`stream`、`async_submit`，耗时口径分别为完整响应、首个实际文本或推理文本、异步提交。每渠道的 `factor` 为平滑后系数，`targetFactor` 为评分目标，`effectivePercent` 为完整渠道组比例；`sampleCount` 为已知结果数，`durationCount` 为可用耗时数，`successRate`、`averageResponseMs` 和 `status` 解释近 60 分钟的评分。状态包括 `ready`、`insufficient`、`comparison_insufficient`、`error`；失败时按手动基准分配。实际请求筛选可用和能力兼容的候选后，对剩余有效权重归一化。
 

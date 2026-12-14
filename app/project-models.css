@@ -1,0 +1,231 @@
+.consoleRoot .modelRelayPanel .relayCatalogPanel > .panelHead {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.projectModelActions,
+.projectDetailIdentity,
+.projectDetailIdentity > div,
+.projectDetailChannel,
+.projectPreviewRow,
+.projectPreviewRow > div > div,
+.projectDetailSection h3,
+.projectModelDialog > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.projectModelActions { justify-content: flex-start; }
+.consoleRoot .modelRelayPanel .relayModelTableRow.disabled .relayModelCell,
+.consoleRoot .modelRelayPanel .relayModelTableRow.disabled .relayFixedModel {
+  opacity: 1;
+}
+
+.consoleRoot .projectModelName,
+.consoleRoot .projectCopy,
+.consoleRoot .projectModelDialog > footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--console-action);
+  text-align: left;
+  text-decoration: none;
+}
+
+.consoleRoot .relayModelIdentity .projectModelName b {
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.projectModelName svg, .projectCopy svg { flex-shrink: 0; }
+.consoleRoot :is(.projectModelName, .projectCopy, .projectModelDialog > footer a):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.projectModelIssue, .projectModelHint, .projectChannelGuidance {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.projectChannelGuidance {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-left: 3px solid var(--console-action);
+  border-radius: 4px 10px 10px 4px;
+  background: #f3f7ff;
+}
+
+.projectModelHint { margin: 0 0 14px; }
+.modelRelayPanel .channelGroupFooter { flex-wrap: wrap; }
+.modelRelayPanel .channelGroupModal > .formError { margin: 10px 20px; }
+.modelRelayPanel .relayCatalogPanel .emptyRow button { margin-left: 12px; }
+.modelRelayPanel .relaySwitch:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+
+.consoleRoot .projectModelDialog {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(800px, 100%);
+  max-height: calc(100dvh - 56px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.projectModelDialog > header { gap: 12px; }
+.projectModelDialog > header > button { min-width: 34px; min-height: 34px; }
+.projectModelDialog > footer { padding: 14px 22px; border-top: 1px solid var(--console-line); }
+.projectDialogBody {
+  padding: 20px 22px 22px;
+  min-height: 0;
+  line-height: 1.55;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.projectDialogBody :is(p, h3, pre) { margin: 0; }
+.projectDialogBody > small { display: block; line-height: 1.6; }
+.projectDialogBody .projectCopy { min-height: 32px; flex: none; }
+.projectDetailIdentity code { font-weight: 650; }
+.projectDetailIdentity { border-bottom: 1px solid var(--console-line); padding-bottom: 12px; }
+
+.projectDetailSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 18px;
+}
+
+.projectDetailSection h3 {
+  font-size: 1.075rem;
+  font-weight: 650;
+  margin: 0;
+}
+
+.projectDetailSection h3 small { font-weight: 400; }
+.projectDetailSection .projectChannelGuidance { margin: 0; }
+.projectDetailChannel { padding: 8px 14px; border: 1px solid var(--console-line); border-radius: 10px; }
+
+.projectProviderChoices, .projectDetailTabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.projectProviderChoices button, .projectDetailTabs button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--console-line-strong);
+  background: var(--console-surface);
+  color: var(--console-ink);
+  font-weight: 550;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+
+.projectProviderChoices button[aria-pressed="true"] {
+  background: #f2f6ff;
+  border-color: var(--console-action);
+  color: var(--console-action);
+}
+
+.projectProviderChoices button small { color: inherit; font-weight: 400; }
+.projectProviderChoices button:hover { border-color: var(--console-action); }
+.projectEndpoint { justify-self: start; font-weight: 600; }
+.projectDetailTabs {
+  margin-top: 15px;
+  border-bottom: 1px solid var(--console-line);
+  gap: 22px;
+}
+
+.projectDetailTabs button { border: 0; border-radius: 0; padding: 8px 0; }
+.projectDetailTabs button[aria-pressed="true"] {
+  color: var(--console-action);
+  box-shadow: inset 0 -3px var(--console-action);
+}
+
+.projectDetailTabs button:hover { color: var(--console-action); }
+.projectDetailTabs ~ [role] { margin-top: 12px; }
+.projectModelParams { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
+.projectModelParams :is(td, th) { padding: 10px 8px; border-bottom: 1px solid var(--console-line); vertical-align: top; }
+.projectModelParams th:first-child { width: 30%; }
+.projectModelParams th:nth-child(2) { width: 64px; }
+.projectModelParams th, .projectDetailSection pre { background: #f5f7fa; }
+
+.projectDetailSection pre {
+  max-width: 100%;
+  padding: 16px;
+  border: 1px solid var(--console-line);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.projectPreviewControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin: 14px 0;
+}
+
+.projectPreviewControls > label:first-child { display: grid; gap: 6px; min-width: 0; }
+.projectPreviewControls select,
+.projectPreviewControls .projectPreviewSearch {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--console-line-strong);
+  border-radius: 10px;
+  background: var(--console-surface);
+  color: var(--console-ink);
+  padding: 0 12px;
+  min-height: 42px;
+}
+
+.projectPreviewSearch { display: flex; gap: 8px; align-items: center; }
+.projectPreviewSearch input { width: 100%; min-width: 0; padding: 0; background: none; border: 0; }
+.projectPreviewRow { border-top: 1px solid var(--console-line); padding-top: 12px; }
+.projectPreviewRow > div { display: grid; gap: 4px; min-width: 0; flex: 1 1 16rem; }
+.projectPreviewRow > div > div { justify-content: flex-start; }
+.projectPreviewRow code { color: var(--console-action); }
+.projectPreviewEmpty { display: grid; justify-items: center; gap: 8px; padding: 34px 12px; text-align: center; }
+
+@media (min-width: 1101px) and (max-width: 1300px) {
+  .consoleRoot .modelRelayPanel :is(.relayModelTableHead, .relayModelTableRow) {
+    grid-template-columns: minmax(0, 1.1fr) 74px 134px minmax(0, 1fr) 100px;
+    gap: 10px;
+    min-width: 0;
+    padding-inline: 14px;
+  }
+
+  .consoleRoot .modelRelayPanel .relayChannelSummary {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 5px;
+    padding-inline: 2px;
+  }
+}
+
+@media (max-width: 680px) {
+  .consoleRoot .projectModelDialog { max-height: calc(100dvh - 24px); }
+  .consoleRoot .projectModelDialog > header,
+  .projectModelDialog > footer,
+  .projectDialogBody { padding: 14px; }
+  .projectDetailTabs { gap: 14px; }
+  .projectPreviewControls { grid-template-columns: 1fr; }
+  .projectPreviewControls .secondary { justify-self: start; }
+  .projectModelParams :is(td, th) { padding-inline: 4px; }
+  .projectModelParams th:nth-child(2) { width: 46px; }
+  .projectModelParams th:first-child { width: 33%; }
+  .modelRelayPanel .channelGroupFooter { gap: 6px; padding-inline: 10px; }
+  .modelRelayPanel .channelGroupFooter button { padding-inline: 9px; }
+}

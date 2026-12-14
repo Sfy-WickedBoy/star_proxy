@@ -5,7 +5,9 @@ import {
   AudioLines,
   Boxes,
   Check,
+  ChevronRight,
   CloudCog,
+  Eye,
   Image as ImageIcon,
   KeyRound,
   MessageSquareText,
@@ -15,6 +17,7 @@ import {
   ServerCog,
   ShieldCheck,
   Video,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -22,6 +25,13 @@ import type { AdminApi } from "./admin-api";
 import DialogBackdrop from "./dialog-backdrop";
 import ModelCatalogFilters from "./model-catalog-filters";
 import { getProviderIconPath, MODEL_ICON_ASSETS } from "./model-icon-library";
+import { manufacturerLabels as manufacturerLabel } from "./model-manufacturer";
+import { CustomerModelPreview, ModelDetails, ChannelGuidance } from "./project-model-dialogs";
+import {
+  channelBlocker, channelCapabilitySummary, modalityLabel, modelAvailability, providerLabel, regionLabel,
+  type ApiKey, type CatalogModel, type Channel, type GroupChannel, type ProjectModel, type ScoreProfile,
+} from "./project-models";
+import "./project-models.css";
 
 const PROJECT_PROVIDER_ICON_OVERRIDES: Record<string, string> = {
   alibaba: MODEL_ICON_ASSETS.qwen,
@@ -31,53 +41,6 @@ const PROJECT_PROVIDER_ICON_OVERRIDES: Record<string, string> = {
 };
 
 type Project = { name: string; displayName: string };
-type ApiKey = {
-  id: string;
-  name: string;
-  projectName: string;
-  keyPrefix: string;
-  status: string;
-};
-type CatalogModel = {
-  id: string;
-  displayName: string;
-  provider: string;
-  manufacturer?: string | null;
-  providers?: string[];
-  modality: string;
-  enabled: boolean;
-};
-type Channel = {
-  id: string;
-  projectName: string;
-  name: string;
-  provider: string;
-  status: string;
-  credentialId?: string | null;
-};
-type ProjectModel = {
-  model: string;
-  displayName: string;
-  provider: string;
-  manufacturer?: string | null;
-  version?: number;
-  routingMode?: "manual" | "automatic";
-  weightUpdatedAt?: string | null;
-  weightError?: boolean;
-  defaultScoreProfile?: string;
-  scoreProfiles?: ScoreProfile[];
-  channels?: GroupChannel[];
-  providers?: string[];
-  upstreamModels?: Record<string, string>;
-  channelCapabilities?: Record<string, Record<string, unknown>>;
-  channelMetering?: Record<string, { status: "compatible" | "unknown" | "incompatible"; message: string; missingMetrics: string[] }>;
-  modality: string;
-  enabled: boolean;
-};
-type ChannelHealth = { state: "healthy" | "open" | "half_open"; failureCount: number; lastErrorClass?: string | null; lastFailureAt?: number | null; cooldownUntil?: number | null; probeExpiresAt?: number | null };
-type DynamicWeight = {factor: number; targetFactor?: number; effectivePercent?: number; sampleCount: number | null; durationCount?: number | null; successRate?: number | null; averageResponseMs?: number | null; status: string};
-type ScoreProfile = {id: string; operation: string; responseMode: string; latencyKind: string; updatedAt: string | null; error: boolean; channels: Record<string, DynamicWeight>};
-type GroupChannel = { channelId: string; name: string; provider: string; status: string; weight: number; health?: ChannelHealth; capabilities?: Record<string, unknown>; dynamicWeight?: DynamicWeight };
 
 function scoreProfileLabel(profile: ScoreProfile): string {
   const operations: Record<string, string> = {chat: "Chat", responses: "Responses", image: "图片", video: "视频", embeddings: "文本向量", embeddings_multimodal: "多模态向量", tts: "语音合成", asr: "语音识别", audio_generation: "音频生成"};
@@ -143,40 +106,6 @@ type Task = {
   progress?: number;
   created_at: string | number;
 };
-
-const providerLabel: Record<string, string> = {
-  openai: "OpenAI",
-  deepseek: "DeepSeek",
-  baidu: "百度",
-  maxmodel: "MaxModel",
-  modeltop: "ModelTop",
-  vega: "腾讯云 TokenHub",
-  volcengine_ark: "火山方舟",
-  byteplus_modelark: "BytePlus ModelArk",
-  volcengine_speech: "豆包语音",
-  aliyun_bailian: "阿里百炼",
-  minimax: "MiniMax",
-};
-const manufacturerLabel: Record<string, string> = { baidu: "百度", bytedance: "字节跳动", deepseek: "DeepSeek", zhipu: "智谱", openai: "OpenAI", tencent: "腾讯", alibaba: "阿里巴巴", minimax: "MiniMax" };
-const modalityLabel: Record<string, string> = {
-  text: "文本",
-  image: "图片",
-  video: "视频",
-  embedding: "向量",
-  audio: "音频",
-};
-
-function channelCapabilitySummary(capabilities: Record<string, unknown> | undefined) {
-  if (!capabilities) return "能力未确认";
-  const labels: [string, string][] = [
-    ["chat", "Chat"], ["responses", "Responses"], ["stream", "流式"],
-    ["imageInput", "图片输入"], ["generations", "生图"], ["embeddings", "向量化"],
-    ["multimodal", "多模态向量"], ["speech", "语音合成"], ["transcriptions", "语音识别"],
-    ["text", "文本参考"], ["image", "图片参考"], ["video", "视频参考"], ["audio", "音频参考"],
-  ];
-  const available = labels.filter(([key]) => capabilities[key] === true).map(([, label]) => label);
-  return available.length ? available.join("、") : "能力未确认";
-}
 
 const CHANNEL_ALLOCATION_COLORS = ["#155eef", "#000", "#1746a2", "#3273da", "#101d43", "#1238bc"];
 const CHANNEL_WEIGHT_TOTAL = 10_000;
@@ -262,16 +191,24 @@ function ProjectModelIcon({ provider, size = 28 }: { provider: string; size?: nu
   return <img src={icon} width={size} height={size} alt="" aria-hidden="true" />;
 }
 
-export default function ModelRelayPanel({
-  projects,
-  apiKeys,
-  adminApi,
-}: {
+type RelayProps = {
   projects: Project[];
   apiKeys: ApiKey[];
   adminApi: AdminApi;
-}) {
+};
+
+export default function ModelRelayPanel(props: RelayProps) {
+  const { projects } = props;
   const [projectName, setProjectName] = useState(projects[0]?.name || "");
+  const activeProjectName = projects.some((item) => item.name === projectName)
+    ? projectName : projects[0]?.name || "";
+  // A project switch must discard pending dialogs, drafts and late responses.
+  return <ProjectModels key={activeProjectName} {...props} activeProjectName={activeProjectName} setProjectName={setProjectName} />;
+}
+
+function ProjectModels({
+  projects, apiKeys, adminApi, activeProjectName, setProjectName,
+}: RelayProps & { activeProjectName: string; setProjectName: (name: string) => void }) {
   const [catalog, setCatalog] = useState<CatalogModel[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [models, setModels] = useState<ProjectModel[]>([]);
@@ -283,9 +220,15 @@ export default function ModelRelayPanel({
   const [catalogProvider, setCatalogProvider] = useState("");
   const [catalogModality, setCatalogModality] = useState("");
   const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogStatus, setCatalogStatus] = useState("all");
+  const [detailId, setDetailId] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [loading, setLoading] = useState(true);
+  const [usageLoading, setUsageLoading] = useState(Boolean(activeProjectName));
+  const [usageError, setUsageError] = useState("");
+  const [usageVersion, setUsageVersion] = useState(0);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -300,17 +243,30 @@ export default function ModelRelayPanel({
   const selectedScoreUpdatedAt = selectedProfile ? selectedProfile.updatedAt : editingModel?.weightUpdatedAt;
   const selectedScoreError = selectedProfile ? selectedProfile.error : editingModel?.weightError;
 
-  const activeProjectName = projects.some((item) => item.name === projectName)
-    ? projectName
-    : projects[0]?.name || "";
+  useEffect(() => {
+    if (busy || !(editingModel || detailId || previewOpen)) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      setEditingModel(null);
+      setDetailId("");
+      setPreviewOpen(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [busy, detailId, editingModel, previewOpen]);
+
   const projectKeys = useMemo(
     () => apiKeys.filter((item) => item.projectName === activeProjectName),
     [apiKeys, activeProjectName],
   );
   const enabledModelCount = models.filter((item) => item.enabled).length;
-  const filteredModels = useMemo(() => {
+  const rows = useMemo(() => models.map((model) => ({ model, availability: modelAvailability(model, channels) })), [channels, models]);
+  const details = rows.find(({ model }) => model.model === detailId);
+  const editor = editingModel && modelAvailability(editingModel, channels);
+  const hasSelection = editor?.available.some((channel) => draftChannels.some((item) => item.channelId === channel.id));
+  const matches = useMemo(() => {
     const needle = catalogSearch.trim().toLowerCase();
-    return models.filter((model) => {
+    return rows.filter(({ model }) => {
       if (catalogProvider && (model.manufacturer || model.provider) !== catalogProvider) return false;
       if (catalogModality && model.modality !== catalogModality) return false;
       return (
@@ -319,96 +275,106 @@ export default function ModelRelayPanel({
         model.model.toLowerCase().includes(needle)
       );
     });
-  }, [catalogModality, catalogProvider, catalogSearch, models]);
+  }, [catalogModality, catalogProvider, catalogSearch, rows]);
+  const statusOptions = [
+    { value: "all", label: "全部", match: () => true },
+    { value: "enabled", label: "已启用", match: ({ model }: typeof rows[number]) => model.enabled },
+    { value: "disabled", label: "未启用", match: ({ model }: typeof rows[number]) => !model.enabled },
+    { value: "ready", label: "可启用", match: ({ availability }: typeof rows[number]) => availability.canEnable },
+    { value: "missing", label: "缺少渠道", match: ({ availability }: typeof rows[number]) => availability.missing },
+  ];
+  const filteredModels = matches.filter(statusOptions.find((item) => item.value === catalogStatus)!.match);
 
   const loadProject = useCallback(async () => {
-    if (!activeProjectName) {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await adminApi("/api/internal/model/catalog");
-        const items = (data.models ?? []) as CatalogModel[];
-        setCatalog(items);
-        setModels(items.map((item) => ({ model: item.id, displayName: item.displayName, provider: item.provider,
-          manufacturer: item.manufacturer, providers: item.providers, modality: item.modality, enabled: false })));
-        setChannels([]);
-        setUsage([]);
-        setChannelStats([]);
-        setTasks([]);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "模型目录加载失败");
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
     setLoading(true);
     setError("");
+    setMessage("");
     try {
-      const usageQuery = new URLSearchParams({
-        projectName: activeProjectName,
-        limit: "200",
-      });
-      if (modelFilter) usageQuery.set("model", modelFilter);
-      if (providerFilter) usageQuery.set("provider", providerFilter);
-      if (startTime) usageQuery.set("start", startTime);
-      if (endTime) usageQuery.set("end", endTime);
-      const statsQuery = new URLSearchParams(usageQuery);
-      statsQuery.delete("limit");
-      const [catalogData, channelData, modelData, usageData, statsData, taskData] =
-        await Promise.all([
-          adminApi("/api/internal/model/catalog"),
-          adminApi(
-            `/api/internal/provider/channels?projectName=${encodeURIComponent(activeProjectName)}`,
-          ),
-          adminApi(
-            `/api/internal/project/${encodeURIComponent(activeProjectName)}/models`,
-          ),
-          adminApi(`/api/internal/inference/usage?${usageQuery.toString()}`),
-          adminApi(`/api/internal/inference/channel-stats?${statsQuery.toString()}`),
-          adminApi(
-            `/api/internal/inference/tasks?projectName=${encodeURIComponent(activeProjectName)}&limit=100`,
-          ),
-        ]);
-      setCatalog((catalogData.models ?? []) as CatalogModel[]);
-      setChannels((channelData.channels ?? []) as Channel[]);
-      setModels((modelData.models ?? []) as ProjectModel[]);
-      setUsage((usageData.usage ?? []) as Usage[]);
-      setChannelStats((statsData.stats ?? []) as ChannelRequestStats[]);
-      setTasks((taskData.tasks ?? []) as Task[]);
+      const encoded = encodeURIComponent(activeProjectName);
+      const [catalogData, channelData, modelData] = await Promise.all([
+        adminApi("/api/internal/model/catalog"),
+        activeProjectName ? adminApi(`/api/internal/provider/channels?projectName=${encoded}`) : null,
+        activeProjectName ? adminApi(`/api/internal/project/${encoded}/models`) : null,
+      ]);
+      const items = (catalogData.models ?? []) as CatalogModel[];
+      setCatalog(items);
+      setChannels(((channelData?.channels ?? []) as Channel[]).filter(
+        (channel) => !channel.projectName || channel.projectName === activeProjectName,
+      ));
+      setModels(modelData ? (modelData.models ?? []) as ProjectModel[] : items.map((item) => ({
+        model: item.id, displayName: item.displayName, provider: item.provider,
+        manufacturer: item.manufacturer, providers: item.providers, modality: item.modality, enabled: false,
+      })));
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "项目模型配置加载失败",
-      );
+      setModels([]);
+      setChannels([]);
+      setError(caught instanceof Error ? caught.message : "项目模型配置加载失败");
     } finally {
       setLoading(false);
     }
-  }, [
-    activeProjectName,
-    adminApi,
-    endTime,
-    modelFilter,
-    providerFilter,
-    startTime,
-  ]);
+  }, [activeProjectName, adminApi]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadProject(), 0);
     return () => window.clearTimeout(timer);
   }, [loadProject]);
 
-  function openChannelEditor(model: ProjectModel) {
+  // Changing the usage filters must not replace a more recent model binding.
+  useEffect(() => {
+    if (!activeProjectName) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setUsageLoading(true);
+      setUsageError("");
+      const query = new URLSearchParams({ projectName: activeProjectName });
+      if (modelFilter) query.set("model", modelFilter);
+      if (providerFilter) query.set("provider", providerFilter);
+      if (startTime) query.set("start", startTime);
+      if (endTime) query.set("end", endTime);
+      try {
+        const [usageData, statsData, taskData] = await Promise.all([
+          adminApi(`/api/internal/inference/usage?${query}&limit=200`),
+          adminApi(`/api/internal/inference/channel-stats?${query}`),
+          adminApi(`/api/internal/inference/tasks?projectName=${encodeURIComponent(activeProjectName)}&limit=100`),
+        ]);
+        if (cancelled) return;
+        setUsage((usageData.usage ?? []) as Usage[]);
+        setChannelStats((statsData.stats ?? []) as ChannelRequestStats[]);
+        setTasks((taskData.tasks ?? []) as Task[]);
+      } catch (caught) {
+        if (cancelled) return;
+        setUsage([]);
+        setChannelStats([]);
+        setTasks([]);
+        setUsageError(caught instanceof Error ? caught.message : "中转用量加载失败");
+      } finally {
+        if (!cancelled) setUsageLoading(false);
+      }
+    }, 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [activeProjectName, adminApi, endTime, modelFilter, providerFilter, startTime, usageVersion]);
+
+  function openChannelEditor(model: ProjectModel, enabling = false) {
+    setDetailId("");
     setDialogError("");
     setFixedChannelIds([]);
-    setDraftChannels((model.channels ?? []).map((item) => ({ ...item })));
+    const draft = (model.channels ?? []).map((item) => ({ ...item }));
+    const { available } = modelAvailability(model, channels);
+    if (enabling && !draft.length && available.length === 1) {
+      const { id, name, provider, status } = available[0];
+      draft.push({ channelId: id, name, provider, status, weight: 1 });
+    }
+    setDraftChannels(draft);
     setDraftMode(model.routingMode ?? "manual");
     setSelectedProfileId(model.defaultScoreProfile ?? model.scoreProfiles?.[0]?.id ?? "");
     setEditingModel(model);
   }
 
   async function saveGroup(model: ProjectModel, group: GroupChannel[], enabled: boolean, routingMode?: "manual" | "automatic") {
+    if (busy || loading || !activeProjectName) return;
     setBusy(`project-model:${model.model}`);
     setError("");
+    setMessage("");
     setDialogError("");
     try {
       const data = await adminApi(`/api/internal/project/${encodeURIComponent(activeProjectName)}/models/${encodeURIComponent(model.model)}/channels`, {
@@ -416,9 +382,13 @@ export default function ModelRelayPanel({
         body: JSON.stringify({ version: model.version ?? 0, enabled, ...(routingMode ? {routingMode} : {}), channels: group.map(({channelId, weight}) => ({channelId, weight})) }),
       });
       const updated = data.model as ProjectModel;
+      if (updated?.model !== model.model || updated.enabled !== enabled) {
+        throw new Error("未能确认保存结果，请刷新项目模型后核对。");
+      }
       setModels((current) => current.map((item) => item.model === model.model ? updated : item));
       setEditingModel(null);
-      setMessage(`${model.model} 配置已保存`);
+      const result = model.enabled === enabled ? "配置已保存" : enabled ? "已启用" : "已停用";
+      setMessage(`${model.model} ${result}`);
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : "渠道配置保存失败";
       if (editingModel) setDialogError(detail); else setError(detail);
@@ -429,8 +399,24 @@ export default function ModelRelayPanel({
 
   function changeModelEnabled(model: ProjectModel, enabled: boolean) {
     const members = model.channels ?? [];
-    if (!members.length) { openChannelEditor(model); return; }
+    if (!members.length || (enabled && !modelAvailability(model, channels).hasBoundChannel)) {
+      openChannelEditor(model, enabled);
+      return;
+    }
     void saveGroup(model, members, enabled);
+  }
+
+  function saveDraft(enabled: boolean) {
+    if (!editingModel) return;
+    if (!draftChannels.length || draftChannels.some((item) => !Number.isInteger(item.weight) || item.weight < 1 || item.weight > 10000)) {
+      setDialogError("请至少选择一个渠道，并填写 1–10000 的整数权重。");
+      return;
+    }
+    if (enabled && !editingModel.enabled && !hasSelection) {
+      setDialogError("请至少选择一个可用渠道后再启用。");
+      return;
+    }
+    void saveGroup(editingModel, draftChannels, enabled, draftMode);
   }
 
   return (
@@ -451,6 +437,7 @@ export default function ModelRelayPanel({
           <span>当前客户项目</span>
           <select
             value={activeProjectName}
+            disabled={!projects.length || !!busy}
             onChange={(event) => setProjectName(event.target.value)}
           >
             {!projects.length && <option value="">暂无客户项目</option>}
@@ -463,16 +450,24 @@ export default function ModelRelayPanel({
         </label>
       </section>
       {!activeProjectName && <div className="note" role="status">尚无客户项目。下方展示只读模型目录，请先在“项目”中创建项目后配置渠道。</div>}
-      {editingModel && <DialogBackdrop><section className="modal channelGroupModal" role="dialog" aria-modal="true" aria-labelledby="channel-group-title">
-        <header><h2 id="channel-group-title">配置模型渠道  /  {editingModel.displayName}</h2><button type="button" aria-label="关闭" onClick={() => setEditingModel(null)}>×</button></header>
+      {details && <ModelDetails model={details.model} availability={details.availability}
+        catalog={catalog.find((item) => item.id === detailId)} adminApi={adminApi}
+        projectName={activeProjectName} onClose={() => setDetailId("")}
+        onConfigure={() => openChannelEditor(details.model)} />}
+      {previewOpen && <CustomerModelPreview projectName={activeProjectName} projectKeys={projectKeys}
+        adminApi={adminApi} onClose={() => setPreviewOpen(false)} />}
+      {editingModel && editor && <DialogBackdrop><section className="modal channelGroupModal" role="dialog" aria-modal="true" aria-labelledby="channel-group-title">
+        <header><h2 id="channel-group-title">配置模型渠道 · {editingModel.displayName}</h2><button type="button" aria-label="关闭" disabled={!!busy} onClick={() => setEditingModel(null)}><X size={21} /></button></header>
         <div className="channelGroupBody">
-          <fieldset className="channelRoutingMode"><legend>权重模式</legend>
+          <ChannelGuidance availability={editor} projectName={activeProjectName} />
+          {!editingModel.enabled && editor.available.length > 0 && <p className="projectModelHint">勾选渠道后可直接启用。项目「{activeProjectName}」下的所有有效业务 Key 将共享此模型权限。</p>}
+          {(editor.available.length > 0 || draftChannels.length > 0) && <>
+          <fieldset className="channelRoutingMode" disabled={!!busy}><legend>权重模式</legend>
             <label><input type="radio" name="routingMode" checked={draftMode === "manual"} onChange={() => setDraftMode("manual")} />手动权重</label>
             <label><input type="radio" name="routingMode" checked={draftMode === "automatic"} onChange={() => setDraftMode("automatic")} />自动权重</label>
-            <small>自动模式以手动权重为基准，按请求类型使用最近 60 分钟成功率和耗时评分；至少两个渠道各有 20 次已知结果和 20 次有效耗时。正常调整每次不超过 20%，样本不足或统计失败时立即回退。</small>
+            {draftMode === "automatic" && editor.matching.length > 1 && <small>自动模式按请求类型使用最近 60 分钟的成功率和耗时评分。至少两个渠道各有 20 次已知结果和 20 次有效耗时后才调整比例，每次调整不超过 20%。样本不足或统计失败时回到手动基准。</small>}
           </fieldset>
-          <p className="channelGroupNotice">上方比例按当前勾选的全部渠道计算。每次请求先筛选健康且能力兼容的渠道，再按候选渠道权重重新计算比例。确认上游未受理时可安全切换，结果未知时不会重复提交。</p>
-          {dialogError && <div className="formError" role="alert">{dialogError}</div>}
+          {editor.matching.length > 1 && <p className="channelGroupNotice">比例按当前勾选的全部渠道计算。每次请求只在健康且能力兼容的渠道间重新分配权重。</p>}
           {editingModel.routingMode === "automatic" && <section className="dynamicWeightSummary" aria-label="当前自动权重">
             <strong>已保存配置的当前生效比例</strong>
             {editingModel.scoreProfiles?.length ? <label>请求类型 <select aria-label="请求类型" value={selectedProfile?.id ?? ""} onChange={(event) => setSelectedProfileId(event.target.value)}>{editingModel.scoreProfiles.map((profile) => <option key={profile.id} value={profile.id}>{scoreProfileLabel(profile)}</option>)}</select></label> : null}
@@ -487,15 +482,14 @@ export default function ModelRelayPanel({
               </div>;
             })}
           </section>}
-          <section className="channelAllocationSummary" aria-label="渠道流量分配预览">
+          {draftChannels.length > 1 && <section className="channelAllocationSummary" aria-label="渠道流量分配预览">
             <div className="channelAllocationHead">
               <div><strong>手动基准分配</strong><small>{fixedChannelIds.length ? `已固定 ${fixedChannelIds.length} 个渠道的占比；调整未固定渠道时，其他未固定渠道按当前比例同步变化。增删渠道会解除固定。` : "可固定多个渠道的占比；至少保留一个未固定渠道用于调整"}</small></div>
               <div className="channelAllocationActions">
-                <span>{draftChannels.length ? `${draftChannels.length} 个渠道  /  合计 100%` : "待选择渠道"}</span>
-                {draftChannels.length > 1 && <button type="button" className="channelEqualizeButton" onClick={() => { setFixedChannelIds([]); setDraftChannels((current) => current.map((item) => ({ ...item, weight: 1 }))); }}>平均分配</button>}
+                <span>{draftChannels.length} 个渠道  /  合计 100%</span>
+                <button type="button" className="channelEqualizeButton" disabled={!!busy} onClick={() => { setFixedChannelIds([]); setDraftChannels((current) => current.map((item) => ({ ...item, weight: 1 }))); }}>平均分配</button>
               </div>
             </div>
-            {draftChannels.length ? <>
               <div className="channelAllocationBar" role="img" aria-label={`流量分配：${draftChannels.map((item) => `${item.name} ${formatSharePercent(channelSharePercent(draftChannels, item.channelId))}`).join("，")}`}>
                 {draftChannels.map((item, index) => {
                   const share = channelSharePercent(draftChannels, item.channelId);
@@ -507,12 +501,13 @@ export default function ModelRelayPanel({
               <div className="channelAllocationLegend">
                 {draftChannels.map((item, index) => <span key={item.channelId}><i style={{ backgroundColor: CHANNEL_ALLOCATION_COLORS[index % CHANNEL_ALLOCATION_COLORS.length] }} />{item.name}<b>{formatSharePercent(channelSharePercent(draftChannels, item.channelId))}</b></span>)}
               </div>
-            </> : <div className="channelAllocationEmpty">勾选下方可用渠道后，这里会显示实时分配比例。</div>}
-          </section>
-          <div className="channelGroupList">
-          {channels.filter((channel) => (editingModel.providers ?? [editingModel.provider]).includes(channel.provider)).map((channel) => {
+          </section>}
+          </>}
+          <div className="channelGroupList" inert={!!busy}>
+          {editor.matching.map((channel) => {
             const member = draftChannels.find((item) => item.channelId === channel.id);
-            const available = channel.status === "active" && !!channel.credentialId;
+            const blocker = channelBlocker(channel, editingModel);
+            const available = !blocker;
             const share = member ? channelSharePercent(draftChannels, channel.id) : 0;
             const fixedIds = new Set(fixedChannelIds);
             const isFixed = fixedIds.has(channel.id);
@@ -535,9 +530,12 @@ export default function ModelRelayPanel({
                   }} />
                 </label>
                 <div className="channelGroupMeta">
-                  <div className="channelGroupTitle"><b>{channel.name}</b><span className={`channelGroupStatus ${available ? "available" : "unavailable"}`}>{available ? "可用" : "不可用或缺少凭证"}</span></div>
+                  <div className="channelGroupTitle"><b>{channel.name}</b><span className={`channelGroupStatus ${available ? "available" : "unavailable"}`}>{blocker || "可用"}</span></div>
                   <small className="channelGroupProvider">{providerLabel[channel.provider] || channel.provider}</small>
-                  {member && <small className="channelGroupHealth">{channelHealthDescription(member)}</small>}
+                  {editingModel.channelRegions?.[channel.provider] && <small>
+                    当前地域 {regionLabel(channel.config?.region || "cn-beijing")} · 支持地域 {editingModel.channelRegions[channel.provider].map(regionLabel).join("、")}
+                  </small>}
+                  {member && (member.health || member.status !== "active") && <small className="channelGroupHealth">{channelHealthDescription(member)}</small>}
                   <small className="channelGroupCapabilities">支持：{channelCapabilitySummary(editingModel.channelCapabilities?.[channel.provider])}</small>
                   <small className="channelGroupMetering">{editingModel.channelMetering?.[channel.provider]?.message || "计量兼容性未知，缺失时待核算"}{editingModel.channelMetering?.[channel.provider]?.missingMetrics.length ? `（${editingModel.channelMetering[channel.provider].missingMetrics.join("、")}）` : ""}</small>
                 </div>
@@ -555,25 +553,26 @@ export default function ModelRelayPanel({
             </article>;
           })}
           </div>
-          {!channels.some((channel) => (editingModel.providers ?? [editingModel.provider]).includes(channel.provider)) && <p className="emptyRow">暂无支持此模型的项目渠道，请联系超级管理员创建。</p>}
         </div>
-        <footer className="channelGroupFooter"><button type="button" className="secondary" onClick={() => setEditingModel(null)}>取消</button><button type="button" className="primary" disabled={busy === `project-model:${editingModel.model}`} onClick={() => { if (!draftChannels.length || draftChannels.some((item) => !Number.isInteger(item.weight) || item.weight < 1 || item.weight > 10000)) { setDialogError("请至少选择一个渠道，并填写 1–10000 的整数权重。"); return; } void saveGroup(editingModel,draftChannels,editingModel.enabled,draftMode); }}>保存配置</button></footer>
+        {dialogError && <div className="formError" role="alert">{dialogError}</div>}
+        <footer className="channelGroupFooter">
+          <button type="button" className="secondary" disabled={!!busy} onClick={() => setEditingModel(null)}>取消</button>
+          {!editor.available.length && <button type="button" className="secondary" disabled={!!busy} onClick={() => { setEditingModel(null); void loadProject(); }}>刷新渠道</button>}
+          {editingModel.enabled
+            ? <button type="button" className="primary" disabled={!!busy || !draftChannels.length} onClick={() => saveDraft(true)}>保存配置</button>
+            : <>
+              {editor.available.length > 0 && <button type="button" className="secondary" disabled={!!busy || !draftChannels.length} onClick={() => saveDraft(false)}>仅保存配置</button>}
+              <button type="button" className="primary" disabled={!!busy || !hasSelection} onClick={() => saveDraft(true)}>保存并启用</button>
+            </>}
+        </footer>
       </section></DialogBackdrop>}
-      {error && <div className="errorBanner">{error}</div>}
-      {message && (
-        <div className="successBanner">
-          <Check size={16} />
-          {message}
-        </div>
-      )}
-
       <section className="relaySummary" aria-label="模型中转概览">
         <article>
           <span className="coral">
             <Route size={19} />
           </span>
           <div>
-            <small>已绑定模型</small>
+            <small>已启用模型</small>
             <b>
               {enabledModelCount}
               <em> / {models.length}</em>
@@ -587,7 +586,7 @@ export default function ModelRelayPanel({
           <div>
             <small>可用渠道</small>
             <b>
-              {channels.filter((item) => item.status === "active").length}
+              {channels.filter((item) => !channelBlocker(item)).length}
               <em> 个</em>
             </b>
           </div>
@@ -626,10 +625,20 @@ export default function ModelRelayPanel({
             </div>
             <h3>项目模型绑定</h3>
             <p>
-              按项目为模型配置渠道组及相对权重，系统会按每次请求的能力与渠道可用性筛选候选。
+              点击模型名称查看能力、价格和调用示例。选择渠道后可直接启用模型。
             </p>
           </div>
+          <div className="panelHeadActions projectModelActions">
+            <button type="button" className="secondary" disabled={loading || !!busy} onClick={() => void loadProject()}>
+              <RefreshCw size={16} className={loading ? "spin" : ""} />刷新模型
+            </button>
+            <button type="button" className="primary" disabled={!activeProjectName || !!busy || loading} onClick={() => setPreviewOpen(true)}>
+              <Eye size={17} />客户视角预览
+            </button>
+          </div>
         </div>
+        {error && <div className="errorBanner" role="alert">{error}</div>}
+        {message && <div className="successBanner" role="status"><Check size={16} />{message}</div>}
         <ModelCatalogFilters
           items={models.map((model) => ({ ...model, provider: model.manufacturer || model.provider }))}
           provider={catalogProvider}
@@ -643,8 +652,12 @@ export default function ModelRelayPanel({
           providerIconOverrides={PROJECT_PROVIDER_ICON_OVERRIDES}
           resultCount={filteredModels.length}
           searchLabel="搜索项目模型"
+          status={activeProjectName ? {
+            value: catalogStatus, onChange: setCatalogStatus,
+            options: statusOptions.map(({ value, label, match }) => ({ value, label, count: matches.filter(match).length })),
+          } : undefined}
         />
-        <div className="relayModelTable">
+        <div className="relayModelTable" aria-busy={loading}>
           <div className="relayModelTableHead">
             <span>模型</span>
             <span>类型</span>
@@ -652,12 +665,9 @@ export default function ModelRelayPanel({
             <span>渠道权重</span>
             <span>状态</span>
           </div>
-          {filteredModels.map((model) => {
-            const candidates = channels.filter(
-              (channel) =>
-                (model.providers ?? [model.provider]).includes(channel.provider) &&
-                channel.status === "active" && Boolean(channel.credentialId),
-            );
+          {loading && <div className="emptyRow" role="status">正在加载项目模型…</div>}
+          {filteredModels.map(({ model, availability }) => {
+            const showIssue = !!activeProjectName && !!availability.reason;
             return (
               <article
                 key={model.model}
@@ -671,7 +681,10 @@ export default function ModelRelayPanel({
                     <ProjectModelIcon provider={model.manufacturer || model.provider} size={30} />
                   </span>
                   <div className="relayModelIdentity">
-                    <b>{model.model}</b>
+                    <button type="button" className="projectModelName" aria-label={`查看 ${model.model} 模型详情`}
+                      title={model.displayName} disabled={loading || !!busy} onClick={() => setDetailId(model.model)}>
+                      <b>{model.model}</b><ChevronRight size={15} aria-hidden="true" />
+                    </button>
                     <small>
                       {manufacturerLabel[model.manufacturer || ""] || providerLabel[model.provider] || model.provider}
                     </small>
@@ -682,13 +695,17 @@ export default function ModelRelayPanel({
                   {modalityLabel[model.modality] || model.modality}
                 </span>
                 <div className="relayInlineControl">
-                  <button type="button" className="secondary" aria-label={`配置${model.displayName}渠道`} onClick={() => openChannelEditor(model)} disabled={!activeProjectName || busy === `project-model:${model.model}`}>
+                  <button type="button" className="secondary" aria-label={`配置${model.displayName}渠道`} onClick={() => openChannelEditor(model)} disabled={!activeProjectName || loading || !!busy}>
                     {(model.channels?.length ?? 0) ? `${model.channels?.length} 个渠道  /  配置` : "配置渠道"}
                   </button>
-                  {!candidates.length && <small>暂无可用渠道</small>}
+                  {showIssue && <small>{!availability.matching.length ? "缺少渠道" : availability.reason}</small>}
+                  {!model.channels?.length && availability.canEnable && <small>{availability.available.length} 个可选渠道</small>}
                 </div>
                 <div className="relayFixedModel">
-                  {(model.channels ?? []).length ? model.channels?.map((item) => {
+                  {showIssue && <small className="projectModelIssue" id={`channel-issue-${model.model}`}>
+                    {availability.available.length ? "请重新选择可用渠道" : "请联系超级管理员配置"} {availability.providerNames}
+                  </small>}
+                  {model.channels?.length ? model.channels.map((item) => {
                     const state = item.status !== "active" ? "disabled" : item.health?.state ?? "unknown";
                     const stateLabel = { healthy: "正常", open: "冷却中", half_open: "试探中", disabled: "已停用", unknown: "未知" }[state];
                     return <div className="relayChannelSummary" key={item.channelId}>
@@ -696,14 +713,15 @@ export default function ModelRelayPanel({
                       <span className="relayChannelShare" aria-label={`请求占比 ${formatSharePercent(channelSharePercent(model.channels ?? [], item.channelId))}`}>{formatSharePercent(channelSharePercent(model.channels ?? [], item.channelId))}</span>
                       <span className={`relayChannelHealth ${state}`} title={channelHealthDescription(item)} aria-label={channelHealthDescription(item)}>{stateLabel}</span>
                     </div>;
-                  }) : <span className="relayChannelEmpty">未配置渠道</span>}
+                  }) : !showIssue && <span className="relayChannelEmpty">未配置渠道</span>}
                 </div>
                 <label className="relaySwitch">
                   <input
                     aria-label={`启用${model.displayName}`}
                     type="checkbox"
                     checked={model.enabled}
-                    disabled={!activeProjectName || busy === `project-model:${model.model}`}
+                    aria-describedby={showIssue ? `channel-issue-${model.model}` : undefined}
+                    disabled={!activeProjectName || loading || !!busy}
                     onChange={(event) =>
                       changeModelEnabled(model, event.target.checked)
                     }
@@ -722,13 +740,18 @@ export default function ModelRelayPanel({
               </article>
             );
           })}
-          {!loading && catalog.length > 0 && models.length === 0 && (
+          {!loading && !error && !catalog.length && !models.length && <div className="emptyRow">当前模型目录为空。</div>}
+          {!loading && !error && catalog.length > 0 && models.length === 0 && (
             <div className="emptyRow">
               目录已加载，但项目模型状态为空，请刷新重试。
             </div>
           )}
           {!loading && models.length > 0 && filteredModels.length === 0 && (
-            <div className="emptyRow">没有符合当前筛选条件的模型。</div>
+            <div className="emptyRow"><span>没有符合当前筛选条件的模型。</span>
+              <button type="button" className="secondary" onClick={() => {
+                setCatalogStatus("all"); setCatalogModality(""); setCatalogProvider(""); setCatalogSearch("");
+              }}>清除筛选</button>
+            </div>
           )}
         </div>
       </section>
@@ -747,13 +770,14 @@ export default function ModelRelayPanel({
           </div>
           <button
             className="iconButton"
-            onClick={() => void loadProject()}
-            disabled={loading}
+            onClick={() => setUsageVersion((value) => value + 1)}
+            disabled={usageLoading || !activeProjectName}
             aria-label="刷新中转用量"
           >
-            <RefreshCw size={16} className={loading ? "spin" : ""} />
+            <RefreshCw size={16} className={usageLoading ? "spin" : ""} />
           </button>
         </div>
+        {usageError && <div className="errorBanner" role="alert">{usageError}</div>}
         <div className="relayFilters">
           <select
             aria-label="按模型筛选"
@@ -818,7 +842,7 @@ export default function ModelRelayPanel({
                 <span data-label="平均响应">{item.averageResponseMs == null ? "—" : `${item.averageResponseMs} ms`}</span>
               </div>
             ))}
-            {!loading && !channelStats.length && (
+            {!usageLoading && !usageError && !channelStats.length && (
               <div className="emptyRow">当前筛选条件下暂无渠道调用记录。</div>
             )}
           </div>
@@ -879,7 +903,7 @@ export default function ModelRelayPanel({
               <i className={item.status} data-label="状态">{item.status}</i>
             </div>
           ))}
-          {!loading && !usage.length && (
+          {!usageLoading && !usageError && !usage.length && (
             <div className="emptyRow">当前筛选条件下暂无中转用量。</div>
           )}
         </div>
@@ -892,7 +916,7 @@ export default function ModelRelayPanel({
               {task.progress != null ? ` ${task.progress}%` : ""}
             </code>
           ))}
-          {!tasks.length && <small>暂无异步任务</small>}
+          {!usageLoading && !usageError && !tasks.length && <small>暂无异步任务</small>}
         </div>
       </section>
     </div>

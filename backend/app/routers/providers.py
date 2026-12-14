@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
 from ..admin_auth import AdminPrincipal
+from ..aliyun_bailian_catalog import ALIYUN_BAILIAN_MODELS
 from ..billing import current_month
 from ..errors import ApiError
 from ..schemas import (
@@ -15,7 +16,7 @@ from ..schemas import (
     ProjectModelsUpdate,
     ProjectModelChannelsUpdate,
 )
-from ..security import AdminDependency, BusinessAdminDependency
+from ..security import AdminDependency, ApiPrincipal, BusinessAdminDependency
 
 
 router = APIRouter(prefix="/api/internal", tags=["多供应商模型管理"])
@@ -24,6 +25,9 @@ router = APIRouter(prefix="/api/internal", tags=["多供应商模型管理"])
 def _with_metering(request: Request, models: list[dict]) -> list[dict]:
     month = current_month()
     for model in models:
+        bailian = ALIYUN_BAILIAN_MODELS.get(model["model"])
+        if bailian:
+            model["channelRegions"] = {"aliyun_bailian": list(bailian["regions"])}
         model["channelMetering"] = {
             provider: request.app.state.billing.channel_metering(model["model"], model["modality"], provider, month)
             for provider in model.get("providers", [])
@@ -294,6 +298,39 @@ def project_models(
         "projectName": project_name,
         "models": _with_metering(request, request.app.state.provider_relay.project_models(project_name)),
     }
+
+
+@router.get("/project/{project_name}/models/preview")
+def preview_project_models(
+    project_name: str, request: Request, _: BusinessAdminDependency,
+    key_id: str | None = Query(default=None, alias="keyId", min_length=1, max_length=128),
+) -> dict:
+    """Read only the public catalog, without using a customer token or consuming quota."""
+    database = request.app.state.database
+    canonical = database.resolve_project_name(project_name)
+    if canonical is None:
+        raise ApiError("项目不存在", 404, "project_not_found")
+    if key_id is not None:
+        with database.connect() as connection:
+            key = connection.execute(
+                """
+                SELECT 1 FROM api_keys k
+                LEFT JOIN api_key_access policy ON policy.key_id=k.id
+                LEFT JOIN toc_accounts a ON a.id=k.toc_account_id
+                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
+                WHERE k.id=? AND k.project_name=? AND k.status='active'
+                  AND (k.toc_account_id IS NULL OR
+                       (a.status='active' AND COALESCE(a.email_verified_at,p.verified_at) IS NOT NULL))
+                  AND (policy.operator_expiry IS NULL OR policy.operator_expiry>unixepoch())
+                  AND (policy.owner_expiry IS NULL OR policy.owner_expiry>unixepoch())
+                """, (key_id, canonical),
+            ).fetchone()
+        if key is None:
+            raise ApiError("当前项目没有此可用业务 Key，请重新选择", 404, "preview_key_unavailable")
+    # A blank id cannot match a per-Key account mapping. The project view uses
+    # the ordinary project channels, even before the first Key is issued.
+    scope = ApiPrincipal(id=key_id or "", project_name=canonical)
+    return {"projectName": canonical, "models": request.app.state.provider_relay.available_models(scope)}
 
 
 @router.put("/project/{project_name}/models")

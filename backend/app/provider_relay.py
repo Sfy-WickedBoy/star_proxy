@@ -1193,14 +1193,17 @@ class ProviderRelay:
                 raise ApiError("渠道组不能为空", 422, "model_binding_invalid")
             seen: set[str] = set()
             normalized: list[tuple[str, int]] = []
+            has_active_channel = False
             for item in channels:
                 channel_id, weight = item.get("channelId"), item.get("weight")
                 if not isinstance(channel_id, str) or not channel_id or channel_id in seen or type(weight) is not int or not 1 <= weight <= 10000:
                     raise ApiError("渠道或权重无效", 422, "model_binding_invalid")
                 seen.add(channel_id)
                 channel = connection.execute(
-                    "SELECT project_name,provider,config_json,legacy_retired_at FROM provider_channels "
-                    "WHERE id=? AND deleted_at IS NULL", (channel_id,)
+                    "SELECT c.project_name,c.provider,c.config_json,c.legacy_retired_at,c.status,"
+                    "EXISTS(SELECT 1 FROM provider_credentials pc WHERE pc.channel_id=c.id "
+                    "AND pc.status='active') AS has_credential FROM provider_channels c "
+                    "WHERE c.id=? AND c.deleted_at IS NULL", (channel_id,)
                 ).fetchone()
                 if channel is None:
                     raise ApiError("渠道不存在", 404, "model_or_channel_not_found")
@@ -1216,7 +1219,11 @@ class ProviderRelay:
                 )[0] or "").strip()
                 if not upstream or len(upstream) > 256:
                     raise ApiError("模型目录中的上游模型ID无效", 500, "model_catalog_invalid")
+                if channel["status"] == "active" and channel["has_credential"]:
+                    has_active_channel = True
                 normalized.append((channel_id, weight))
+            if enabled and not (binding and binding["enabled"]) and not has_active_channel:
+                raise ApiError("所选渠道已停用或缺少有效凭证，请刷新后重新选择", 409, "model_channel_unavailable")
             connection.execute(
                 "INSERT INTO project_model_bindings(project_name,model_alias,enabled,updated_by,version,routing_mode) "
                 "VALUES (?,?,?, ?,1,?) ON CONFLICT(project_name,model_alias) DO UPDATE SET "

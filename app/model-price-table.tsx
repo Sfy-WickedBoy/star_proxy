@@ -27,7 +27,7 @@ type PriceRule = {
   sourceMonth?: string;
 };
 
-type ModelRate = {
+export type ModelRate = {
   model: string;
   displayName: string;
   provider: string;
@@ -126,6 +126,19 @@ function ModelIcon({ rate }: { rate: ModelRate }) {
   return <MessageSquareText />;
 }
 
+export function ModelPriceRules({ rate }: { rate: ModelRate }) {
+  return rate.rules.length ? (
+    <div className="modelPriceRules">
+      {rate.rules.map((rule) => (
+        <div className="modelPriceRule" key={`${rule.metric}:${rule.dimension}`}>
+          <div><b>{metricLabel(rate, rule)}</b><small>{dimensionLabel(rule.dimension)}</small></div>
+          <div><strong>¥{Number(rule.unitPriceYuan).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</strong><small>{unitLabel(rule)}</small></div>
+        </div>
+      ))}
+    </div>
+  ) : <div className="modelPricePending">待定价<span>未配置价格不代表免费</span></div>;
+}
+
 export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
   const [month, setMonth] = useState(currentMonth());
   const [manufacturers, setManufacturers] = useState<Record<string, string>>({});
@@ -220,16 +233,7 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
                 <span className="modelPriceIcon"><ModelIcon rate={rate} /></span>
                 <div><b>{rate.model}</b><small>{manufacturerLabels[manufacturers[rate.model] || "unknown"]}  /  {providerLabels[rate.provider] ?? rate.provider}  /  {modalityLabels[rate.modality] ?? rate.modality}</small><em>{rate.sourceMonths.length ? `价格版本 ${rate.sourceMonths.join("、")}` : "等待超级管理员配置"}</em></div>
               </div>
-              {rate.rules.length ? (
-                <div className="modelPriceRules">
-                  {rate.rules.map((rule) => (
-                    <div className="modelPriceRule" key={`${rule.metric}:${rule.dimension}`}>
-                      <div><b>{metricLabel(rate, rule)}</b><small>{dimensionLabel(rule.dimension)}</small></div>
-                      <div><strong>¥{Number(rule.unitPriceYuan).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</strong><small>{unitLabel(rule)}</small></div>
-                    </div>
-                  ))}
-                </div>
-              ) : <div className="modelPricePending">待定价<span>未配置价格不代表免费</span></div>}
+              <ModelPriceRules rate={rate} />
             </article>
           ))}
           {loading && <div className="modelPriceState"><LoaderCircle size={20} className="spin" />正在加载完整价格表…</div>}
