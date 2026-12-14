@@ -4,6 +4,8 @@
   const sidebar = document.getElementById('sidebar');
   const menu = document.getElementById('menu');
   const toc = document.getElementById('toc');
+  const outline = toc.parentElement;
+  const compact = window.matchMedia?.('(max-width: 1080px)');
   const search = document.getElementById('search');
   const results = document.getElementById('search-results');
   const navigation = document.getElementById('navigation');
@@ -12,6 +14,34 @@
   const main = document.getElementById('main');
   let active;
   let toastTimer;
+  let headings = [];
+  let currentSection;
+
+  function markSection(index) {
+    const link = toc.children[index];
+    if (currentSection === link) return;
+    currentSection?.removeAttribute('aria-current');
+    currentSection = link;
+    if (!link) return;
+    link.setAttribute('aria-current', 'location');
+    if (outline.open && !compact?.matches) {
+      const top = link.offsetTop;
+      const bottom = top + link.offsetHeight;
+      if (top < toc.scrollTop) toc.scrollTop = top;
+      else if (bottom > toc.scrollTop + toc.clientHeight) toc.scrollTop = bottom - toc.clientHeight;
+    }
+  }
+
+  function trackSection() {
+    if (!headings.length) return;
+    // Match the CSS anchor offsets, including the sticky endpoint bar on API pages.
+    const root = document.documentElement;
+    const edge = parseFloat(getComputedStyle(root).scrollPaddingTop)
+      + parseFloat(getComputedStyle(headings[0]).scrollMarginTop) + 2;
+    const atEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= root.scrollHeight - 1;
+    const index = atEnd ? headings.length - 1 : headings.findLastIndex(h => h.getBoundingClientRect().top <= edge);
+    markSection(Math.max(0, index));
+  }
 
   function showPage(page) {
     if (active) {
@@ -31,11 +61,12 @@
       folder = folder.parentElement?.closest('details');
     }
     current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    document.getElementById('current-page').textContent = page.dataset.label;
     document.title = `${page.dataset.label} · 星辰平台 API 文档`;
     toc.replaceChildren();
-    toc.parentElement.scrollTop = 0;
-    page.querySelectorAll('h2, h3').forEach(heading => {
+    toc.scrollTop = 0;
+    headings = [...page.querySelectorAll('h2, h3')];
+    outline.hidden = !headings.length;
+    headings.forEach(heading => {
       const link = document.createElement('a');
       link.href = `#${heading.id}`;
       link.textContent = heading.textContent;
@@ -51,10 +82,8 @@
     const page = byId.get(id) || target?.closest('.docs-page') || pages[0];
     const changed = active !== page;
     if (changed) showPage(page);
-    for (const link of toc.children) {
-      if (link.getAttribute('href') === '#' + id) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    }
+    if (compact?.matches) outline.open = false;
+    markSection(Math.max(0, headings.indexOf(target)));
     if (sidebar.classList.contains('open')) main.focus({ preventScroll: true });
     sidebar.classList.remove('open');
     menu.setAttribute('aria-expanded', 'false');
@@ -64,7 +93,11 @@
     else window.scrollTo({ top: 0, behavior });
   }
 
+  outline.open = !compact?.matches;
+  compact?.addEventListener('change', () => { outline.open = !compact.matches; });
   window.addEventListener('hashchange', navigate);
+  window.addEventListener('scroll', trackSection, { passive: true });
+  window.addEventListener('resize', trackSection);
   navigate();
 
   const index = pages.flatMap(page => {

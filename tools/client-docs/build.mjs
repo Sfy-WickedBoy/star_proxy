@@ -112,8 +112,6 @@ export async function build() {
   function resolveLink(page, href) {
     if (/^https:\/\//.test(href)) return href;
     const [file, fragment] = href.split('#');
-    // The HTML entry links back to this self-contained document, not a Markdown file.
-    if (file === 'CLIENT_API.html') return '#start';
     const dest = file ? path.posix.normalize(path.posix.join(path.posix.dirname(page.file), file)) : page.file;
     const target = headings.get(dest);
     if (!target) throw new Error(`Unbundled or unsafe link: ${page.file} -> ${href}`);
@@ -124,10 +122,13 @@ export async function build() {
   }
   const articles = sources.map(page => {
     let index = 0;
+    let quickStep;
     const parser = new Marked({ gfm: true, renderer: {
       heading({ tokens, depth }) {
         const heading = page.headings[index++];
-        return `<h${depth} id="${escapeHtml(heading.id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+        if (depth === 2) quickStep = heading.id === 'start--快速开始' ? 0 : undefined;
+        const step = depth === 3 && quickStep !== undefined ? ` data-step="${++quickStep}"` : '';
+        return `<h${depth} id="${escapeHtml(heading.id)}"${step}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
       },
       code({ text, lang }) {
         const samples = lang === 'bash' ? curlSamples(text) : [];
@@ -135,8 +136,13 @@ export async function build() {
         return `<div class="code-block"><div class="code-head"><span>${escapeHtml(lang || 'text')}</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>${escapeHtml(text)}</code></pre></div>\n`;
       },
       link({ href, tokens }) {
+        if (href === 'CLIENT_API.html') return ''; // Only useful in the Markdown edition.
         const url = resolveLink(page, href);
         return `<a href="${escapeHtml(url)}">${this.parser.parseInline(tokens)}</a>`;
+      },
+      codespan({ text }) {
+        if (!/^(GET|POST|PUT|DELETE)$/.test(text)) return false;
+        return `<code class="method method-${text.toLowerCase()}">${text}</code>`;
       },
       html({ text }) {
         if (/^<br\s*\/?\s*>$/i.test(text.trim())) return '<br>';
@@ -147,13 +153,19 @@ export async function build() {
       .replace(/<\/table>/g, '</table></div>');
     const endpoint = page.endpoint || page.source.match(/`(GET|POST|PUT|DELETE) (\/[^`\n ]+)`/)?.[2];
     const method = page.method || page.source.match(/`(GET|POST|PUT|DELETE) (\/[^`\n ]+)`/)?.[1];
-    let endpointBar = '';
+    let enhanced = body;
     if (endpoint && ['model', 'asset'].includes(page.kind)) {
-      endpointBar = `<div class="endpoint-bar"><span class="method method-${method.toLowerCase()}">${method}</span><code>${escapeHtml(endpoint)}</code><button type="button" class="copy-path" data-path="${escapeHtml(endpoint)}">复制路径</button></div>`;
-      endpointBar += `<div class="api-note">生产环境 <code>https://api.richbest.cn</code> · Bearer API Key</div>`;
-      endpointBar += `<section class="request-headers"><h2 id="${page.id}--请求头">请求头</h2><div class="field-row"><div><code>Authorization</code><span class="field-type">string</span><b>必需</b></div><p>Bearer YOUR_API_KEY · 使用管理员签发的星辰平台业务 Key</p></div>${method !== 'GET' && method !== 'DELETE' ? `<div class="field-row"><div><code>Content-Type</code><span class="field-type">string</span><b>必需</b></div><p>${page.id === 'asset-upload' ? 'multipart/form-data（boundary 由客户端生成）' : 'application/json'}</p></div>` : ''}</section>`;
+      const endpointBar = `<div class="endpoint-bar"><span class="method method-${method.toLowerCase()}">${method}</span><code>${escapeHtml(endpoint)}</code><button type="button" class="copy-path" data-path="${escapeHtml(endpoint)}">复制路径</button></div>
+<div class="api-note">生产环境 <code>https://api.richbest.cn</code> · Bearer API Key</div>`;
+      const headers = `<h2 id="${page.id}--请求头" class="request-headers">请求头</h2>
+<div class="field-row"><div><code>Authorization</code><span class="field-type">string</span><b>必需</b></div><p>Bearer YOUR_API_KEY · 使用星辰平台业务 Key</p></div>
+${method !== 'GET' && method !== 'DELETE' ? `<div class="field-row"><div><code>Content-Type</code><span class="field-type">string</span><b>必需</b></div><p>${page.id === 'asset-upload' ? 'multipart/form-data（boundary 由客户端生成）' : 'application/json'}</p></div>` : ''}`;
+      // Keep the model introduction together before the first reference section.
+      const referenceStart = page.kind === 'model' ? body.indexOf('<h2 ') : -1;
+      const headerOffset = referenceStart < 0 ? body.indexOf('</h1>') + '</h1>'.length : referenceStart;
+      enhanced = (body.slice(0, headerOffset) + headers + body.slice(headerOffset))
+        .replace('</h1>', () => '</h1>' + endpointBar);
     }
-    const enhanced = endpointBar ? body.replace(/(<\/h1>)/, '$1' + endpointBar) : body;
     return `<article class="docs-page" id="${page.id}" data-kind="${page.kind}" data-label="${escapeHtml(page.label)}"${page.provider ? ` data-provider="${page.provider}"` : ''}>${enhanced}</article>`;
   }).join('\n');
   const navLink = page => `<a class="page-link" href="#${page.id}" data-page="${page.id}" title="${escapeHtml(page.label)}"><span>${escapeHtml(page.navLabel || page.label)}</span>${['asset', 'model'].includes(page.kind) ? `<small class="method method-${(page.method || 'POST').toLowerCase()}">${page.method || 'POST'}</small>` : ''}</a>`;
@@ -173,7 +185,7 @@ export async function build() {
     return `<details class="nav-folder supplier-folder" data-supplier="${group.id}"><summary>${escapeHtml(group.label)}<span>${count}</span></summary><div>${channels}</div></details>`;
   }).join('\n');
   const referenceNav = `<details class="nav-folder"><summary>通用协议参考</summary><div>${sources.filter(p => ['text', 'images', 'videos', 'audio', 'embeddings'].includes(p.id)).map(navLink).join('\n')}</div></details>`;
-  const nav = intro + '<p class="nav-label">模型厂商 API</p>' + modelNav + '<p class="nav-label">其他参考</p>' + referenceNav;
+  const nav = '<p class="nav-label">接入指南</p>' + intro + '<p class="nav-label">模型厂商 API</p>' + modelNav + '<p class="nav-label">其他参考</p>' + referenceNav;
   const sourceHash = createHash('sha256').update(sources.map(p => p.file + '\n' + p.source).join('\n') + css + js).update(logo).digest('hex');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -182,12 +194,12 @@ export async function build() {
 <meta name="source-hash" content="${sourceHash}"><title>星辰平台 · API 接口文档</title><style>${css}</style></head>
 <body><a class="skip-link" href="#main">跳到文档正文</a>
 <header class="topbar"><a class="brand" href="#start"><span class="brand-mark"><img src="${logoUrl}" alt="瑞池传媒" width="32" height="48"></span><span>星辰平台 <small>开发者文档</small></span></a>
-<div class="top-actions"><span class="version">文档 ${escapeHtml(documentVersion)}</span><button id="print" type="button">打印 / PDF</button><button id="menu" type="button" aria-controls="sidebar" aria-expanded="false">目录</button></div></header>
-<div class="layout"><aside id="sidebar" aria-label="文档目录"><label class="search-label" for="search">搜索文档</label><div class="search-box"><input id="search" type="search" placeholder="模型、接口、参数或错误码" autocomplete="off"><kbd>/</kbd></div>
+<div class="top-actions"><span class="version">文档 ${escapeHtml(documentVersion)}</span><button id="print" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg>打印 / PDF</button><button id="menu" type="button" aria-controls="sidebar" aria-expanded="false">目录</button></div></header>
+<div class="layout"><aside id="sidebar" aria-label="文档目录"><label class="search-label" for="search">搜索文档</label><div class="search-box"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="模型、接口或错误码" autocomplete="off"><kbd>/</kbd></div>
 <div id="search-status" role="status" aria-live="polite"></div><nav id="search-results" aria-label="搜索结果" hidden></nav><nav id="navigation" aria-label="模型与素材接口">${nav}</nav>
 <div class="sidebar-foot"><span class="dot"></span>HTTP API · Bearer Key<br><code>api.richbest.cn</code></div></aside>
-<main id="main" tabindex="-1"><div class="breadcrumb">开发者文档 <span>/</span> <span id="current-page">快速开始</span></div><noscript><p>当前已展示全部文档；启用 JavaScript 后可使用分类导航、搜索和代码复制。</p></noscript>${articles}<footer>星辰平台 API · 业务 Key 仅保存在你的服务器中</footer></main>
-<aside class="toc"><span>本页内容</span><nav id="toc" aria-label="本页目录"></nav></aside></div>
+<details class="toc" hidden><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10"/></svg>本页内容</summary><nav id="toc" aria-label="本页目录"></nav></details>
+<main id="main" tabindex="-1"><noscript><p>当前已展示全部文档；启用 JavaScript 后可使用分类导航、搜索和代码复制。</p></noscript>${articles}<footer>星辰平台 API · 业务 Key 仅保存在你的服务器中</footer></main></div>
 <div id="toast" role="status" aria-live="polite"></div><script>${js}</script></body></html>\n`;
 }
 

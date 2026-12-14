@@ -4,7 +4,7 @@
 
 ## 视频任务流程
 
-所有视频模型统一使用以下任务接口。请求使用星辰平台业务 Key 和公开模型名称；创建后通过返回的任务 ID 查询结果：
+所有视频模型统一使用以下任务接口。创建后保存返回的任务 ID，用它查询结果，或在模型支持时取消任务。
 
 ```text
 POST   /api/v3/contents/generations/tasks
@@ -12,7 +12,9 @@ GET    /api/v3/contents/generations/tasks/{taskId}
 DELETE /api/v3/contents/generations/tasks/{taskId}
 ```
 
-调用方仍使用星辰平台业务 API Key，不提交供应商 API Key。`model` 必须填写 `/v1/models` 返回的稳定别名，例如 `doubao-seedance-2.0`、`wan3.0-video` 或 `minimax-h3`；服务端会把别名转换为固定的上游模型 ID，并使用该项目绑定渠道的加密凭证请求对应供应商。客户端不能覆盖真实模型 ID、供应商、渠道、项目或 Base URL。
+- **鉴权**　使用星辰平台业务 API Key，不提交供应商 API Key。
+- **选择模型**　`model` 必须填写 `/v1/models` 返回的稳定别名，例如 `doubao-seedance-2.0`、`wan3.0-video` 或 `minimax-h3`。
+- **渠道选择**　服务端把别名转换为固定的上游模型 ID，并使用项目绑定渠道的加密凭证请求供应商。客户端不能覆盖真实模型 ID、供应商、渠道、项目或 Base URL。
 
 ## 创建任务
 
@@ -42,11 +44,30 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
   }'
 ```
 
-`content` 支持文本以及模型能力允许的图片、视频和音频引用。国内 Seedance 模型可使用 HTTP(S) URL、当前项目可访问的 `asset://` ID，以及合法的图片或音频 Data URL；阿里百炼和 MiniMax 当前只接受 HTTP(S) 图片 URL。图片角色为 `first_frame`、`last_frame` 或 `reference_image`，视频角色为 `reference_video`，音频角色为 `reference_audio`。阿里 `wan3.0-video` 当前最多接受一张 `first_frame` 图片。各模型可用素材类型、条目数量、分辨率和时长以 `/v1/models` 返回的能力为准。
+### 选择参考素材
 
-可选字段包括 `duration`、`frames`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type` 和 `output_format`。不支持或不属于兼容契约的字段返回 `422`，不会盲目转发。
+`content` 支持文本和模型允许的素材引用。可用素材类型、条目数量、分辨率和时长以 `/v1/models` 返回的能力为准。
 
-成功响应只返回中转站任务 ID：
+| 素材类型 | `role` 取值 |
+|---|---|
+| 图片 | `first_frame`（首帧）、`last_frame`（末帧）或 `reference_image`（参考图） |
+| 视频 | `reference_video` |
+| 音频 | `reference_audio` |
+
+- **国内 Seedance**　可使用 HTTP(S) URL、当前项目可访问的 `asset://` ID，以及合法的图片或音频 Data URL。
+- **阿里百炼和 MiniMax**　目前只接受 HTTP(S) 图片 URL。阿里 `wan3.0-video` 最多接受一张 `first_frame` 图片。
+
+### 可选字段
+
+- **画面与时长**　`duration`、`frames`、`resolution`、`ratio`。
+- **生成控制**　`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`。
+- **任务与输出**　`service_tier`、`execution_expires_after`、`task_type`、`output_format`。
+
+各模型支持的字段见[渠道与模型参数](#渠道与模型参数)。不支持或不属于兼容契约的字段会返回 `422`，不会直接转发。
+
+### 保存任务 ID
+
+创建成功只返回中转站任务 ID。
 
 ```json
 {"id": "vid_0123456789abcdef"}
@@ -84,7 +105,9 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$DRAFT_TASK_ID" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-样片查询包含 `draft=true`、`draft_expires_at`（Unix 秒）及成功后的 `content.video_url`。有效期从本站 `created_at` 起算 7 天，排队和生成时间也计入；本站保守使用提交时间校验，不延长上游有效期。仅接受已成功且供应商确认的 480p 样片，未知状态、失败或取消任务不能升格。
+- **查询结果**　样片查询包含 `draft=true`、`draft_expires_at`（Unix 秒），成功后还会返回 `content.video_url`。
+- **有效期**　从本站 `created_at` 起算 7 天，含排队和生成时间。本站按提交时间校验，不延长上游有效期。
+- **成片条件**　只接受已成功且供应商确认的 480p 样片。状态未知、失败或取消的任务不能生成成片。
 
 ### 第二步：引用样片生成1080p成片
 
@@ -104,17 +127,30 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 成片返回新的本站任务 ID，使用相同查询接口查询这个新 ID。成片结果包含 `draft=false` 和 `draft_task_id`；后者是原本站样片 ID。成功结果直接返回供应商 HTTPS URL，有效期由供应商决定，请及时下载。
 
-参数规则：
+**成片参数**
 
 - `content` 只能包含一个 `draft_task`，`resolution` 必须明确为 `1080p`，`draft` 须省略或为 `false`。
 - 文本提示词和图片/视频/音频参考、时长、比例、种子、音频开关由上游复用，不得再次传入 `duration`、`ratio`、`seed`、`generate_audio`、`frames`、`camera_fixed`、`task_type`，即使值相同也不允许。
 - 可以重新指定 `watermark`、`return_last_frame`、`output_format`（`mp4`/`mov`）、`service_tier` 和 `execution_expires_after`，未指定时使用本次调用的上游默认值，不承诺继承样片。本站仍不开放 `callback_url`、`priority`、`safety_identifier`。
+
+**重试与渠道**
+
 - 样片和成片使用不同的 `Idempotency-Key`；同一步不确定是否成功时，保持同一幂等键和原请求体重放，不能更换键反复付费提交。已创建成片的同键重放不会因其父样片随后过期而重复创建。
 - 样片必须属于同一项目和业务 Key，使用同一渠道和真实模型。切换渠道后须恢复原绑定或重新做样片，禁用渠道后不能新建成片。沿用样片原凭证版本；原凭证失效时需人工核对，不自动切换供应商账号。
 
-计量规则：两次任务分别按平台本地测得的实际输出视频秒数计入客户用量，并按 480p/1080p 对应价目结算。成片“有/无输入视频”条件继承样片最初的参考素材，不把 Draft 自身额外算成参考视频；媒体无法安全读取或计量时保留成功结果并标记待核算，不按请求时长代替实际输出。普通 480p 与 Draft 480p 使用相同的平台计量规则。
+**计量规则**
 
-常见错误：`404 video_draft_not_found`（不存在或非本 Key）、`409 video_draft_not_ready` / `video_draft_unverified`、`409 video_draft_route_changed`、`410 video_draft_expired`、`422 video_draft_resolution_invalid` / `video_draft_reference_invalid` / `video_draft_parameter_conflict`。这些本地校验不会创建供应商任务。
+- 样片和成片分别按平台本地测得的实际输出视频秒数计入客户用量，按 480p 和 1080p 对应价目结算。普通 480p 与 Draft 480p 使用相同的平台计量规则。
+- 成片的“有/无输入视频”条件取决于样片最初的参考素材，Draft 本身不额外算作参考视频。
+- 媒体无法安全读取或计量时，平台保留成功结果并标记待核算，不按请求时长代替实际输出。
+
+**常见错误**　下列本地校验失败时均不会创建供应商任务。
+
+- `404 video_draft_not_found` 表示样片不存在或不属于当前业务 Key。
+- `409 video_draft_not_ready` 或 `409 video_draft_unverified` 表示样片还未就绪或未经确认。
+- `409 video_draft_route_changed` 表示样片原有渠道配置已改变。
+- `410 video_draft_expired` 表示样片已过期。
+- `422 video_draft_resolution_invalid`、`422 video_draft_reference_invalid`、`422 video_draft_parameter_conflict` 分别对应分辨率无效、样片引用无效和参数冲突。
 
 ## 渠道与模型参数
 
@@ -131,9 +167,15 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 公共字段不代表所有模型都支持。比如给 `wan3.0-video` 传 `seed`，或给 `minimax-h3` 传 `generate_audio`，会返回 `422 video_parameter_unsupported`，不会把未知参数直接传给供应商。
 
-BytePlus 渠道的海外视频不接受 `seed`、`camera_fixed`、`frames`、`draft` 或 `service_tier=flex`；BytePlus 2.0 系列和 2.5 支持 `return_last_frame`。4k 仅适用于 BytePlus 的 2.5 与 2.0 基础版，不适用于 2.0 Fast/Mini。2.5 全能参考最多 30 张图片、10 个视频、10 段音频；2.0 系列最多 9 张图片、3 个视频、3 段音频；首末帧不能与全能参考混用。仅填写末帧而缺少首帧会返回 `422`。国内素材库的 `asset://` ID 不能直接用于海外模型，请传海外服务可访问的 HTTP(S) 素材地址、合法的图片/音频 Data URL，或海外同一账号可用的素材 ID。
+### BytePlus 海外视频
 
-海外视频示例（更换 `model` 即可使用另外三款，参数需在对应能力范围内）：
+- **参数**　不接受 `seed`、`camera_fixed`、`frames`、`draft` 或 `service_tier=flex`。2.0 系列和 2.5 均支持 `return_last_frame`。
+- **分辨率**　4k 仅适用于 2.5 与 2.0 基础版，不适用于 2.0 Fast/Mini。
+- **全能参考**　2.5 最多接受 30 张图片、10 个视频、10 段音频。2.0 系列最多接受 9 张图片、3 个视频、3 段音频。
+- **首末帧**　首末帧不能与全能参考混用。仅填写末帧而缺少首帧会返回 `422`。
+- **素材地址**　国内素材库的 `asset://` ID 不能直接用于海外模型。请传海外服务可访问的 HTTP(S) 地址、合法的图片或音频 Data URL，或海外同一账号可用的素材 ID。
+
+将示例中的 `model` 改为另外三款中的任一型号时，参数须符合对应模型的能力。
 
 ```bash
 curl "$BASE_URL/api/v3/contents/generations/tasks" \
@@ -150,7 +192,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   }'
 ```
 
-阿里百炼示例：
+### 阿里百炼示例
 
 ```bash
 curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
@@ -175,7 +217,7 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
   }'
 ```
 
-MiniMax 示例：
+### MiniMax 示例
 
 ```bash
 curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
@@ -227,11 +269,12 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-状态为 `queued`、`running`、`succeeded`、`failed` 或 `cancelled`。只有创建任务的同一枚业务 Key 可以查询；同项目的另一枚 Key 也不能读取该任务。成功结果的 `content.video_url` 直接使用供应商 HTTPS URL，不自动归档到 TOS；域名及签名参数可能可见，有效期由供应商决定，请及时下载到自己的媒体存储。
+- **查询凭据**　所有渠道都使用星辰平台返回的任务 ID 和创建任务的同一枚业务 Key。同项目的另一枚 Key 也不能读取该任务。不要用本站 ID 直接访问供应商。
+- **任务状态**　`queued` 和 `running` 表示排队中或运行中。`succeeded`、`failed` 和 `cancelled` 分别表示成功、失败和已取消。
+- **保存结果**　成功后的 `content.video_url` 是供应商的 HTTPS URL，域名及签名参数可能可见。有效期由供应商决定，系统不会自动归档到 TOS，请及时下载到自己的媒体存储。
+- **核对用量**　`succeeded` 任务的 `usage` 由平台本地规则生成。Seedance 按安全读取到的实际输出视频时长计量，其他模型按 `/v1/pricing` 公布的指标与维度计价。同一响应中的 `resolution` 用于确定适用价目维度。
 
-所有渠道都使用星辰平台返回的任务 ID 和上述统一响应结构查询，不应使用该 ID 直接访问供应商。
-
-`succeeded` 任务的 `usage` 由平台本地规则生成，Seedance 视频输出按安全读取到的实际媒体时长计量；其他模型按 `/v1/pricing` 公布的指标与维度计价。同一响应中的 `resolution` 用于确定适用价目维度。供应商可能额外返回本系统未承诺的字段，调用方应只解析本文档列出的字段并忽略其余内容。
+各渠道使用上述统一响应结构。客户端只需解析文档列出的字段，忽略供应商可能额外返回的字段。
 
 ## 取消任务
 
@@ -242,7 +285,8 @@ curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-国内 Seedance 和海外 BytePlus 渠道任务取消成功返回 `204 No Content`。中转站会向原任务固定渠道发送取消请求，不会因渠道凭证后续轮换而改用其他渠道。阿里百炼和 MiniMax 当前未开放经过本系统验证的取消适配，调用取消接口会返回 `422 video_cancel_unsupported`，且不会把仍可能在上游执行的任务伪装为已取消。海外上游仅允许取消排队中的任务，运行中任务可能被上游拒绝取消。
+- **国内 Seedance 和海外 BytePlus**　取消成功返回 `204 No Content`。平台始终向原任务固定渠道发送取消请求，凭证轮换不会改变渠道。海外上游只允许取消排队中的任务，运行中的任务可能被拒绝取消。
+- **阿里百炼和 MiniMax**　当前未开放经过本系统验证的取消适配。接口返回 `422 video_cancel_unsupported`，仍可能在上游执行的任务不会被标记为已取消。
 
 ## 参数与轮询注意事项
 

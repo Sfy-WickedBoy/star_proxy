@@ -4,20 +4,22 @@
 
 ## 文本接口概览
 
-接口分别为：
+根据 `/v1/models` 返回的能力选择接口。Chat Completions 使用 `messages`，Responses 使用 `input`。
 
 ```text
 POST /v1/chat/completions
 POST /v1/responses
 ```
 
-## Chat Completions
+**模型名称**　`model` 必须填写 `/v1/models` 返回的别名。服务端将别名映射到固定的上游模型 ID，并在响应中还原为别名。请求不能覆盖上游 ID。
 
-Vega-VL模型已停止新请求；历史调用记录保留。当前腾讯视觉/生图仅开放TokenHub Vega-Image，参数见 [TokenHub Vega图片](vega-image-vl.md)。
+**腾讯模型**　Vega-VL 已停止接收新请求，历史调用记录保留。腾讯视觉和生图目前仅开放 [TokenHub Vega图片](vega-image-vl.md)。
+
+## Chat Completions
 
 `POST /v1/chat/completions`
 
-请求格式兼容对应的 OpenAI JSON/SSE 习惯，`model` 必须使用 `/v1/models` 返回的别名。示例：
+接口兼容 OpenAI 的 JSON 和 SSE 格式。下面的请求一次性返回 JSON 结果。
 
 ```bash
 curl "$BASE_URL/v1/chat/completions" \
@@ -30,9 +32,9 @@ curl "$BASE_URL/v1/chat/completions" \
   }'
 ```
 
-流式调用把 `stream` 设置为 `true`，响应类型为 `text/event-stream`。每个公开模型别名由服务端固定映射到一个真实上游模型，客户不能在请求中覆盖该 ID；中转层会把响应中的真实模型 ID 改回稳定别名。平台计量切换生效后，Token 用量由固定版本的本地规则计算，不依赖供应商是否返回 `usage`；无法计量时会标记待核算。
+### 流式调用
 
-流式示例（`-N` 用于关闭 curl 输出缓冲）：
+将 `stream` 设置为 `true`，响应类型为 `text/event-stream`。使用 curl 时加上 `-N` 关闭输出缓冲。
 
 ```bash
 curl -N "$BASE_URL/v1/chat/completions" \
@@ -46,7 +48,13 @@ curl -N "$BASE_URL/v1/chat/completions" \
   }'
 ```
 
-服务端逐段转发标准 SSE 数据，并以正常终止事件为准。客户端应逐行消费 `data:` 事件，不能等待整个响应完成后再一次性解析。只有在任何流式内容送达前且能确认上游未受理时，服务端才可能安全切换；开始输出后连接中断不会自动重放写请求。平台计量生效后，最终事件中的 `usage` 来自本地规则；断流或异常不会记为成功用量。
+- **读取事件**　服务端逐段转发标准 SSE 数据。客户端应逐行处理 `data:` 事件，以正常终止事件判断完成。
+- **处理中断**　只有在尚未送达任何流式内容且确认上游未受理时，服务端才可能安全切换渠道。开始输出后若连接中断，服务端不会自动重放写请求。
+- **读取用量**　平台计量生效后，最终事件中的 `usage` 由本地规则生成。断流或异常不会记为成功用量。
+
+### 两种接口的请求字段
+
+`model` 必填且最长 128 个字符。`stream` 如提供必须为布尔值。以下是平台允许接收的字段，具体模型是否支持某项能力以 `/v1/models` 和供应商响应为准。
 
 Chat Completions 当前接受的顶层字段为：
 
@@ -68,7 +76,8 @@ store, stream_options, temperature, text, tool_choice, tools, top_logprobs,
 top_p, truncation, user
 ```
 
-两类接口的 `model` 均必填且最长 128 个字符，`stream` 如提供必须为布尔值。上述字段表示中转站允许接收的顶层字段；具体模型是否支持其中某项能力，仍以 `/v1/models` 和供应商响应为准。
+- `422 text_parameter_unsupported` 表示请求含有兼容白名单之外的顶层字段。
+- `422 route_override_forbidden` 表示请求含有 `provider`、`channel`、`base_url`、`api_key`、`project` 或 `project_name` 等内部路由字段。
 
 ## Responses
 
@@ -89,7 +98,9 @@ curl "$BASE_URL/v1/responses" \
 
 ## 翻译模型
 
-`doubao-seed-translation` 只支持 Responses API，不支持 Chat Completions 或 SSE。每个待翻译文本需要在 `input_text` 中提供 `translation_options.target_language`；`source_language` 可省略并由模型自动识别：
+`doubao-seed-translation` **只支持 Responses API**，不支持 Chat Completions 或 SSE。
+
+每个待翻译文本都须在 `input_text` 中提供 `translation_options.target_language`。省略 `source_language` 时，模型会自动识别源语言。
 
 ```bash
 curl "$BASE_URL/v1/responses" \
@@ -111,8 +122,6 @@ curl "$BASE_URL/v1/responses" \
     "stream": false
   }'
 ```
-
-文本接口会拒绝未列入兼容白名单的顶层字段，并返回 `422 text_parameter_unsupported`。请求中出现 `provider`、`channel`、`base_url`、`api_key`、`project` 或 `project_name` 等内部路由字段时返回 `422 route_override_forbidden`。
 
 ## 视觉理解
 
@@ -139,7 +148,14 @@ curl "$BASE_URL/v1/chat/completions" \
 
 ## 读取结果
 
-非流式 Chat Completions 从 `choices[].message.content` 读取文本；Responses 从 `output` 中的消息及 `output_text` 内容项读取文本，不要按 Chat 的 `choices` 结构解析。平台计量生效后，两种协议分别返回稳定的本地 Token 用量字段，供应商用量细分仅作诊断。
+| 接口 | 非流式结果 | 流式结果 |
+|---|---|---|
+| Chat Completions | 从 `choices[].message.content` 读取文本 | 累加 `choices[].delta` 中的增量，通常以 `data: [DONE]` 结束 |
+| Responses | 从 `output` 消息中的 `output_text` 内容项读取文本 | 按 Responses 的事件类型与终态事件解析 |
+
+两种接口不能混用解析器。流中可能出现错误事件，见[流式错误](errors.md#流式错误)。
+
+**Token 用量**　平台计量生效后，两种协议分别返回稳定的本地用量字段。平台按固定版本的本地规则计算，不依赖供应商是否返回 `usage`。无法计量时标记为待核算，供应商用量细分仅作诊断。
 
 Chat 成功响应结构示例（内容和用量仅为示意）：
 
@@ -155,5 +171,3 @@ Chat 成功响应结构示例（内容和用量仅为示意）：
   "usage": {"prompt_tokens": 8, "completion_tokens": 3, "total_tokens": 11}
 }
 ```
-
-流式 Chat 消费 `choices[].delta`，不能把每个增量当成完整消息。Chat 通常以 `data: [DONE]` 结束；Responses 使用自己的事件类型与终态事件，二者不能混用解析器。流中可能出现错误事件，见[流式错误](errors.md#流式错误)。

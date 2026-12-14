@@ -13,7 +13,8 @@ Accept: application/json
 
 JSON 请求还需携带 `Content-Type: application/json`。
 
-业务 API Key 已绑定星辰平台客户项目，服务端自动确定可用模型与素材范围。请求不需要、也不能覆盖 `projectName`、供应商、渠道、Base URL 或供应商 API Key。请只在服务端保存业务 Key，不要写入网页代码、公开仓库、日志或 URL。
+- **项目范围**　业务 Key 已绑定客户项目。服务端根据 Key 确定可用模型与素材范围，请勿在请求中指定 `projectName`、供应商、渠道、Base URL 或供应商 API Key。
+- **密钥安全**　只在服务端保存业务 Key，不要写入网页代码、公开仓库、日志或 URL。
 
 ## 基础接口
 
@@ -55,22 +56,24 @@ export BASE_URL="https://api.richbest.cn"
 export API_KEY="替换为管理员签发的业务Key"
 ```
 
-API 路径已经包含 `/v1` 或 `/api`，拼接完整请求 URL 时不要重复添加前缀。配置兼容 OpenAI 的客户端时，模型接口 Base URL 通常填写 `https://api.richbest.cn/v1`；视频和素材接口使用完整的 `/api/...` 路径。SDK 自动重试应关闭，是否重试按[安全重试规则](errors.md#幂等与断线恢复)判断。
+### 拼接请求地址
 
-所有模型名称均使用 [`GET /v1/models`](models.md#查询可用模型) 返回的 `id`。模型能力由本次请求选中的兼容渠道决定，销售价格按模型统一配置；调用方不能在请求中切换渠道。
+- **curl 请求**　示例路径已包含 `/v1` 或 `/api`，拼接根地址时不要重复添加前缀。
+- **OpenAI 兼容客户端**　模型接口的 Base URL 通常填写 `https://api.richbest.cn/v1`。视频和素材接口使用完整的 `/api/...` 路径。
 
-目录按“供应商 → 模型”组织；同名模型可以出现在多个供应商下。先从 `/v1/pricing?model=模型名` 的同名项目读取 `provider`，再阅读对应供应商下的参数和示例，`/v1/models` 的能力用于进一步核对。公开契约一致的内容共用同一套生成规则，存在差异的参数按供应商说明。阅读页面不会切换项目渠道，请勿在请求体中添加 `provider` 或 `channel`。
+### 选择模型和接口
 
-| `provider` 返回值 | 文档中的供应商 |
-|---|---|
-| `volcengine_ark` | 火山引擎 |
-| `byteplus_modelark` | BytePlus |
-| `modeltop` | ModelTop |
-| `volcengine_speech` | 豆包语音 |
-| `aliyun_bailian` | 阿里百炼 |
-| `minimax` | MiniMax |
+1. 调用 [`GET /v1/models`](models.md#查询可用模型)，将返回的 `id` 原样填入请求的 `model`。
+2. 按 `manufacturer` 在目录中找到对应厂商。对照 `capabilities` 选用接口和参数。同名模型的不同渠道可能支持不同能力，平台为每次请求选择兼容渠道。
+3. 用 [`GET /v1/pricing`](models.md#查询模型价格) 核对单价。价格按模型统一配置，切换渠道不改变单价。
 
-示例中的 `customer.example.com`、`cdn.example.com`、`provider.example.com` 及 `example.com` 媒体地址只是占位符，不是测试素材。调用前替换为自己的公网可访问媒体地址；`group-xxxxxxxx`、`asset-xxxxxxxx`、`upload_*` 和 `$TASK_ID` 使用对应创建或上传接口实际返回的 ID。本地上传示例也需准备同名真实文件。每次新的生图、视频或识别操作使用新的幂等键；恢复同一请求时保留原键。
+模型和价格查询均不返回供应商信息。阅读不同渠道的示例不会切换项目渠道，请勿在请求体中添加 `provider` 或 `channel`。
+
+### 替换示例值
+
+- **媒体地址**　将 `customer.example.com`、`cdn.example.com`、`provider.example.com` 和 `example.com` 等占位地址换成可公开访问的真实地址。本地上传时准备同名文件。
+- **资源 ID**　将 `group-xxxxxxxx`、`asset-xxxxxxxx`、`upload_*` 和 `$TASK_ID` 换成创建或上传接口返回的 ID。
+- **幂等键**　每次新的生图、视频或识别操作使用新的幂等键。关闭 SDK 自动重试。需要恢复同一请求时保留原键，按[安全重试规则](errors.md#幂等与断线恢复)处理。
 
 ## 响应与请求标识
 
@@ -79,5 +82,8 @@ API 路径已经包含 `/v1` 或 `/api`，拼接完整请求 URL 时不要重复
 - 响应头 `X-Request-Id` 用于排查；`/v1/*` 错误还包含顶层 `request_id`。
 - 保留未知的扩展字段兼容性：只依赖本文承诺字段，不因供应商增加字段而报错。
 
-图片、视频和音频生成结果直接返回供应商提供的 HTTPS URL，不自动保存到 TOS。供应商 URL 可能包含可见域名和签名参数，生命周期由供应商决定；请及时下载保存。服务端无法读取媒体用于计量时，生成结果仍正常返回，用量可能显示待核算。旧版 `/v1/media/{token}` 链接继续兼容。
-- 图片、视频和音频结果 URL 由供应商直接返回，可能过期或包含签名参数；不会自动登记为素材。取得结果后应及时下载保存，并避免将完整 URL 写入日志。
+### 保存媒体结果
+
+图片、视频和音频生成结果直接返回供应商提供的 HTTPS URL。链接可能过期或含有签名参数，请及时下载保存，避免将完整 URL 写入日志。平台不会自动保存到 TOS 或登记为素材。
+
+服务端无法读取媒体用于计量时，生成结果仍正常返回，用量可能显示待核算。旧版 `/v1/media/{token}` 链接继续兼容。

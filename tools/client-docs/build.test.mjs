@@ -42,10 +42,12 @@ function reader(t, options = {}) {
       options.beforeParse?.(window);
     },
   });
-  t.after(() => {
+  t.after(async () => {
     dom.window.close();
-    // Release the full document even if the test runner retains this cleanup hook.
     dom = null;
+    // Let jsdom release queued hashchange and details toggle events before
+    // constructing another copy of the entire offline model catalog.
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(errors, []);
   });
   return dom.window;
@@ -242,6 +244,59 @@ test('navigation and deep links show only the requested page', t => {
   assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'videos');
   window.location.hash = '#not-a-real-page';
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+  assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'start');
+});
+
+test('quick start leads with three steps and the outline follows manual scrolling without changing the URL', t => {
+  const window = reader(t);
+  const { document } = window;
+  const start = document.getElementById('start');
+  const steps = [...start.querySelectorAll('h3[data-step]')];
+  assert.equal(start.querySelector('h2').textContent, '快速开始');
+  assert.deepEqual(steps.map(h => [h.dataset.step, h.textContent]), [
+    ['1', '准备业务 Key'], ['2', '查询可用模型和价格'], ['3', '发起第一次模型调用'],
+  ]);
+  assert.equal(start.querySelector('a[href="#start"]'), null);
+  assert.ok(start.querySelector('td .method-post'));
+  const toc = document.getElementById('toc');
+  assert.equal(toc.parentElement.open, true);
+  assert.deepEqual([...toc.querySelectorAll('.sub')].slice(0, 3).map(a => a.textContent), steps.map(h => h.textContent));
+
+  // jsdom has no layout engine. Simulate headings passing under the sticky header.
+  const sections = [...start.querySelectorAll('h2, h3')];
+  document.documentElement.style.scrollPaddingTop = '82px';
+  sections[0].style.scrollMarginTop = '0px';
+  let offset = 0;
+  sections.forEach((h, i) => { h.getBoundingClientRect = () => ({ top: i * 300 + 82 - offset }); });
+  for (const target of [steps[1], document.getElementById('start--按模型查阅'), steps[0]]) {
+    offset = sections.indexOf(target) * 300;
+    window.dispatchEvent(new window.Event('scroll'));
+    assert.deepEqual([...toc.querySelectorAll('[aria-current="location"]')].map(a => a.textContent), [target.textContent]);
+    assert.equal(window.location.hash, '');
+  }
+});
+
+test('narrow screens can open the page outline and jump to a section before returning to a wide layout', t => {
+  let media;
+  const window = reader(t, { beforeParse(w) {
+    media = new w.EventTarget();
+    media.matches = true;
+    w.matchMedia = () => media;
+  } });
+  const { document } = window;
+  const outline = document.querySelector('.toc');
+  assert.equal(outline.hidden, false);
+  assert.equal(outline.open, false);
+  outline.querySelector('summary').click();
+  assert.equal(outline.open, true);
+  const target = outline.querySelector('a[href="#start--按模型查阅"]');
+  window.location.hash = target.hash;
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+  assert.equal(outline.open, false);
+  assert.equal(target.getAttribute('aria-current'), 'location');
+  media.matches = false;
+  media.dispatchEvent(new window.Event('change'));
+  assert.equal(outline.open, true);
   assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'start');
 });
 
