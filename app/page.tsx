@@ -33,6 +33,7 @@ import BillingPanel from "./billing-panel";
 import ModelPriceTable from "./model-price-table";
 import ModelRelayPanel from "./model-relay-panel";
 import ModelRateLimitsPanel from "./model-rate-limits-panel";
+import QuotaFields, { quotaDraft, quotaFields, quotaPayload, type QuotaDraft, type QuotaValues } from "./quota-fields";
 import ConsoleShell from "./console-shell";
 import { ConsoleBrand, ConsoleEmptyState, ConsoleMetrics, ConsolePageHeading, ConsoleSectionHeading } from "./console-ui";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -67,18 +68,6 @@ type ApiKey = {
 type Overview = {
   stats: { projects: number; activeKeys: number; requestsTotal: number; errorsTotal: number; assetsTotal: number; uploadsTotal: number; uploadBytesTotal: number; modelCalls: number; tokenUsage: number; tokenUsageIncompleteCalls?: number };
   recent: Array<{ action: string; method?: string; path?: string; routeTemplate?: string; projectName: string; apiKeyId?: string; apiKeyName?: string; apiKeyPrefix?: string; statusCode: number; durationMs: number; createdAt: string }>;
-};
-
-type QuotaValues = {
-  enabled?: boolean;
-  readQpm?: number | null;
-  writeQpm?: number | null;
-  maxConcurrency?: number | null;
-  dailyAssetCreates?: number | null;
-  dailyUploadFiles?: number | null;
-  dailyUploadBytes?: number | null;
-  totalAssets?: number | null;
-  totalStorageBytes?: number | null;
 };
 
 type QuotaEvent = {
@@ -851,19 +840,6 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
   </div>;
 }
 
-type QuotaMetricKey = Exclude<keyof QuotaValues, "enabled">;
-
-const quotaFields: Array<{ key: QuotaMetricKey; label: string; note: string; bytes?: boolean; projectOnly?: boolean }> = [
-  { key: "readQpm", label: "查询 QPM", note: "查询超量只告警" },
-  { key: "writeQpm", label: "写入 QPM", note: "超限返回 429" },
-  { key: "maxConcurrency", label: "最大写并发", note: "单实例并发闸门" },
-  { key: "dailyAssetCreates", label: "每日素材数", note: "创建成功后计数" },
-  { key: "dailyUploadFiles", label: "每日上传文件", note: "TOS 上传成功后计数" },
-  { key: "dailyUploadBytes", label: "每日上传量（GiB）", note: "公网 URL 不计入", bytes: true },
-  { key: "totalAssets", label: "素材总数", note: "仅平台管理素材", projectOnly: true },
-  { key: "totalStorageBytes", label: "TOS 总存储（GiB）", note: "仅本系统上传对象", bytes: true, projectOnly: true },
-];
-
 function bytesLabel(value: number) {
   if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GiB`;
   if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)} MiB`;
@@ -871,28 +847,13 @@ function bytesLabel(value: number) {
   return `${value} B`;
 }
 
-function quotaInputValue(value: number | null | undefined, bytes?: boolean) {
-  if (value == null) return "";
-  return String(bytes ? value / 1024 ** 3 : value);
-}
-
-function quotaPayload(form: Record<string, string>, projectOnly: boolean) {
-  const result: Record<string, number | null> = {};
-  for (const field of quotaFields) {
-    if (!projectOnly && field.projectOnly) continue;
-    const value = form[field.key]?.trim();
-    result[field.key] = value ? Math.round(Number(value) * (field.bytes ? 1024 ** 3 : 1)) : null;
-  }
-  return result;
-}
-
 function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: { projects: Project[]; apiKeys: ApiKey[]; events: QuotaEvent[]; audits: QuotaAudit[]; adminApi: AdminApi; onChanged: () => Promise<void> }) {
   const [projectName, setProjectName] = useState("");
   const [keyId, setKeyId] = useState("");
   const [usage, setUsage] = useState<QuotaUsage | null>(null);
-  const [projectForm, setProjectForm] = useState<Record<string, string>>({});
+  const [projectForm, setProjectForm] = useState<QuotaDraft>({});
   const [projectEnabled, setProjectEnabled] = useState(false);
-  const [keyForm, setKeyForm] = useState<Record<string, string>>({});
+  const [keyForm, setKeyForm] = useState<QuotaDraft>({});
   const [loadedKeyId, setLoadedKeyId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -900,6 +861,10 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
   const currentUsage = usage?.projectName === selectedProjectName ? usage : null;
   const projectKeys = useMemo(() => apiKeys.filter((key) => key.projectName === selectedProjectName), [apiKeys, selectedProjectName]);
   const selectedKeyId = projectKeys.some((key) => key.id === keyId) ? keyId : (projectKeys[0]?.id ?? "");
+  const keyReady = Boolean(currentUsage && selectedKeyId && loadedKeyId === selectedKeyId);
+  const projectLimits = currentUsage?.quota ?? {};
+  const projectPayload = quotaPayload(currentUsage ? projectForm : {});
+  const keyPayload = quotaPayload(keyReady ? keyForm : {}, projectLimits);
 
   useEffect(() => {
     if (!selectedProjectName) return;
@@ -909,7 +874,7 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
       const next = data as unknown as QuotaUsage;
       setUsage(next);
       setProjectEnabled(Boolean(next.quota.enabled));
-      setProjectForm(Object.fromEntries(quotaFields.map((field) => [field.key, quotaInputValue(next.quota[field.key], field.bytes)])));
+      setProjectForm(quotaDraft(next.quota));
     }).catch((caught) => { if (!cancelled) setMessage(caught instanceof Error ? caught.message : "额度加载失败"); });
     return () => { cancelled = true; };
   }, [adminApi, selectedProjectName]);
@@ -920,7 +885,7 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
     void adminApi(`/api/internal/apikey/quota?keyId=${encodeURIComponent(selectedKeyId)}`).then((data) => {
       if (cancelled) return;
       const next = data.quota as QuotaValues;
-      setKeyForm(Object.fromEntries(quotaFields.filter((field) => !field.projectOnly).map((field) => [field.key, quotaInputValue(next[field.key], field.bytes)])));
+      setKeyForm(quotaDraft(next));
       setLoadedKeyId(selectedKeyId);
     }).catch((caught) => { if (!cancelled) setMessage(caught instanceof Error ? caught.message : "Key 子额度加载失败"); });
     return () => { cancelled = true; };
@@ -928,11 +893,11 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
 
   async function saveProject(event: FormEvent) {
     event.preventDefault();
-    if (!currentUsage) return;
+    if (busy || !currentUsage || !projectPayload.valid) return;
     setBusy(true);
     setMessage("");
     try {
-      await adminApi("/api/internal/project/quota", { method: "PUT", body: JSON.stringify({ projectName: selectedProjectName, enabled: projectEnabled, ...quotaPayload(projectForm, true) }) });
+      await adminApi("/api/internal/project/quota", { method: "PUT", body: JSON.stringify({ projectName: selectedProjectName, enabled: projectEnabled, ...projectPayload.values }) });
       setMessage("项目额度已保存并立即生效");
       await onChanged();
       const data = await adminApi(`/api/internal/quota/usage?projectName=${encodeURIComponent(selectedProjectName)}`);
@@ -946,12 +911,12 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
 
   async function saveKey(event: FormEvent) {
     event.preventDefault();
-    if (!selectedKeyId || loadedKeyId !== selectedKeyId || !currentUsage) return;
+    if (busy || !keyReady || !keyPayload.valid) return;
     setBusy(true);
     setMessage("");
     try {
-      await adminApi("/api/internal/apikey/quota", { method: "PUT", body: JSON.stringify({ keyId: selectedKeyId, ...quotaPayload(keyForm, false) }) });
-      setMessage("API Key 子额度已保存；留空字段继续继承项目");
+      await adminApi("/api/internal/apikey/quota", { method: "PUT", body: JSON.stringify({ keyId: selectedKeyId, ...keyPayload.values }) });
+      setMessage("API Key 子额度已保存");
       await onChanged();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "Key 子额度保存失败");
@@ -967,7 +932,20 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
 
   return <div className="content quotaConsole">
     <div className="pageIntro"><div><h2>额度与用量</h2><p>按企业项目设置总闸门，再为测试或批处理 Key 收紧子额度。</p></div><span className={`quotaMode ${projectEnabled ? "guarded" : "open"}`}>{!currentUsage ? "等待额度数据" : projectEnabled ? "额度已启用" : "当前不限额"}</span></div>
-    <div className="quotaSelector"><label>企业项目<select value={selectedProjectName} onChange={(event) => { setProjectName(event.target.value); setKeyId(""); setLoadedKeyId(""); }}>{projects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label><div><b>{currentUsage ? (currentUsage.usage.cleanupPending ?? 0) : "—"}</b><span>待清理 TOS 对象</span></div></div>
+    <div className="quotaSelector">
+      <label>企业项目
+        <select value={selectedProjectName} disabled={busy || !projects.length} onChange={(event) => {
+          setProjectName(event.target.value);
+          setKeyId("");
+          setLoadedKeyId("");
+          setMessage("");
+        }}>
+          {!projects.length && <option value="">暂无企业项目</option>}
+          {projects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}
+        </select>
+      </label>
+      <div><b>{currentUsage ? (currentUsage.usage.cleanupPending ?? 0) : "—"}</b><span>待清理 TOS 对象</span></div>
+    </div>
 
     <section className="quotaMeters" aria-label="项目额度使用情况">
       {quotaFields.map((field) => {
@@ -979,11 +957,35 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
     </section>
 
     <div className="quotaEditGrid">
-      <form className="panel quotaForm" onSubmit={saveProject}><div className="panelHead"><div><h3>项目总额度</h3><p>留空表示该指标不限额，关闭后整套项目额度不生效。</p></div><label className="compactToggle"><input type="checkbox" checked={Boolean(currentUsage && projectEnabled)} disabled={!currentUsage} onChange={(event) => setProjectEnabled(event.target.checked)} /><span>{!currentUsage ? "加载中" : projectEnabled ? "启用" : "关闭"}</span></label></div><div className="quotaFieldGrid">{quotaFields.map((field) => <label key={field.key}>{field.label}<input aria-label={field.label} type="number" min={field.bytes ? String(1 / 1024 ** 3) : "1"} step={field.bytes ? "any" : "1"} value={currentUsage ? projectForm[field.key] ?? "" : ""} disabled={!currentUsage} onChange={(event) => setProjectForm({ ...projectForm, [field.key]: event.target.value })} placeholder="不限额" /><small>{field.note}</small></label>)}</div><button className="primary" disabled={busy || !currentUsage}>保存项目额度</button></form>
+      <form className="panel quotaForm" onSubmit={saveProject}>
+        <div className="panelHead">
+          <div><h3>项目总额度</h3><p>选择常用值或「自定义」手动输入。关闭后项目和 Key 额度均不生效。</p></div>
+          <label className="compactToggle">
+            <input type="checkbox" checked={Boolean(currentUsage && projectEnabled)} disabled={busy || !currentUsage} onChange={(event) => setProjectEnabled(event.target.checked)} />
+            <span>{!currentUsage ? "加载中" : projectEnabled ? "启用" : "关闭"}</span>
+          </label>
+        </div>
+        <QuotaFields draft={currentUsage ? projectForm : {}} onChange={setProjectForm} errors={projectPayload.errors} disabled={busy || !currentUsage} />
+        <button className="primary" disabled={busy || !currentUsage || !projectPayload.valid}>保存项目额度</button>
+      </form>
 
-      <form className="panel quotaForm" onSubmit={saveKey}><div className="panelHead"><div><h3>API Key 子额度</h3><p>留空继承项目；填写值只能比项目额度更严格。</p></div></div><div className="keyQuotaSelect"><label>选择 Key<select value={selectedKeyId} onChange={(event) => { setKeyId(event.target.value); setLoadedKeyId(""); }}><option value="">该项目暂无 Key</option>{projectKeys.map((key) => <option key={key.id} value={key.id}>{key.name}  /  {key.keyPrefix}</option>)}</select></label></div><div className="quotaFieldGrid">{quotaFields.filter((field) => !field.projectOnly).map((field) => <label key={field.key}>{field.label}<input aria-label={field.label} type="number" min={field.bytes ? String(1 / 1024 ** 3) : "1"} step={field.bytes ? "any" : "1"} value={loadedKeyId === selectedKeyId ? keyForm[field.key] ?? "" : ""} disabled={!currentUsage || loadedKeyId !== selectedKeyId} onChange={(event) => setKeyForm({ ...keyForm, [field.key]: event.target.value })} placeholder="继承项目" /><small>{field.note}</small></label>)}</div><button className="secondary" disabled={busy || !currentUsage || !selectedKeyId || loadedKeyId !== selectedKeyId}>保存 Key 子额度</button></form>
+      <form className="panel quotaForm" onSubmit={saveKey}>
+        <div className="panelHead">
+          <div><h3>API Key 子额度</h3><p>继承项目时，Key 不单独限额。自设额度不能超过项目上限。</p></div>
+        </div>
+        <div className="keyQuotaSelect">
+          <label>选择 Key
+            <select value={selectedKeyId} disabled={busy || !projectKeys.length} onChange={(event) => { setKeyId(event.target.value); setLoadedKeyId(""); setMessage(""); }}>
+              {!projectKeys.length && <option value="">该项目暂无 Key</option>}
+              {projectKeys.map((key) => <option key={key.id} value={key.id}>{key.name}  /  {key.keyPrefix}</option>)}
+            </select>
+          </label>
+        </div>
+        <QuotaFields draft={keyReady ? keyForm : {}} onChange={setKeyForm} errors={keyPayload.errors} projectLimits={projectLimits} disabled={busy || !keyReady} />
+        <button className="secondary" disabled={busy || !keyReady || !keyPayload.valid}>保存 Key 子额度</button>
+      </form>
     </div>
-    {message && <div className="quotaMessage">{message}</div>}
+    {message && <div className="quotaMessage" role="status">{message}</div>}
 
     <section className="panel quotaEvents"><div className="panelHead"><div><h3>额度事件</h3><p>70%、90%、100% 阈值及硬限制会在这里留痕，同一窗口自动去重。</p></div></div>{events.length ? events.map((event) => <div className={`quotaEvent ${event.acknowledged ? "acknowledged" : ""}`} key={event.id}><span className="eventMark"><AlertTriangle size={16} /></span><div><b>{event.projectName}  /  {quotaFields.find((field) => field.key === event.metric.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))?.label ?? event.metric}</b><small>{event.scopeType === "project" ? "项目" : "API Key"}达到 {event.threshold}%  /  {event.usedValue}/{event.limitValue}  /  {formatTime(event.createdAt)}</small></div>{event.acknowledged ? <i>已确认</i> : <button className="secondary" onClick={() => void acknowledge(event.id)}>确认</button>}</div>) : <div className="emptyRow">暂无额度事件</div>}</section>
     <div className="quotaBottomGrid">

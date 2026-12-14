@@ -278,13 +278,19 @@ code, pre, .mono { font-family: var(--console-mono); }
 .meterTrack { height: 5px; margin: 12px 0 8px; overflow: hidden; border-radius: 99px; background: var(--console-line-strong); }
 .meterTrack i { height: 100%; display: block; border-radius: inherit; background: var(--console-action); }
 .quotaEditGrid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 16px; }
-.quotaForm { overflow: hidden; }
+.quotaForm { overflow: hidden; container-type: inline-size; }
 .quotaForm > button { margin: 0 20px 20px; }
 .compactToggle { display: flex; align-items: center; gap: 7px; }
 .compactToggle input { width: 17px; height: 17px; accent-color: var(--console-action); }
 .compactToggle span { font-size: 1rem; }
 .quotaFieldGrid { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.quotaFieldGrid input { padding: 9px 10px; }
+.quotaField { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; }
+.quotaControl { display: flex; flex-wrap: wrap; gap: 8px; }
+.quotaControl select, .quotaControl input { flex: 1 1 6rem; padding: 8px 9px; font-variant-numeric: tabular-nums; }
+.quotaControl select:has(+ input) { flex: 0 0 5.75rem; }
+.quotaControl :disabled { opacity: .6; cursor: not-allowed; }
+.consoleRoot .quotaControl [aria-invalid="true"] { border-color: #b42318; }
+.consoleRoot .quotaField small[role="alert"] { color: #b42318; }
 .keyQuotaSelect { padding: 18px 20px 0; }
 .quotaMessage { padding: 11px 14px; border: 1px solid var(--console-line); border-radius: 10px; color: var(--console-ink); background: var(--console-surface); font-size: 1rem; }
 .quotaEvents { overflow: hidden; }
@@ -1782,7 +1788,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 }
 
 .consoleRoot .stackForm > label,
-.consoleRoot .quotaFieldGrid > label {
+.consoleRoot .quotaField > label {
   color: var(--console-ink);
   font-size: 1rem;
   font-weight: 600;
@@ -1797,6 +1803,10 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 .consoleRoot .quotaFieldGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 13px;
+}
+
+@container (max-width: 29rem) {
+  .consoleRoot .quotaFieldGrid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .consoleRoot .quotaForm > .primary,

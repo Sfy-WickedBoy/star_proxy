@@ -216,9 +216,9 @@ function installFetch(data: MockData = {}) {
       const projectName = url.searchParams.get("projectName") ?? "customer_a";
       return jsonResponse({ projectName, quota: { projectName, enabled: projectName === "customer_a", readQpm: projectName === "customer_a" ? 100 : null, writeQpm: projectName === "customer_a" ? 20 : null, maxConcurrency: null, dailyAssetCreates: null, dailyUploadFiles: null, dailyUploadBytes: null, totalAssets: 10, totalStorageBytes: 1024 }, usage: { readQpm: 70, writeQpm: 4, totalAssets: 3, totalStorageBytes: 512, cleanupPending: 1 }, cleanupObjects: [{ recordId: "upload-1", objectKey: `avatar-assets/${projectName}/portrait.png`, sizeBytes: 512, status: "cleanup_pending", cleanupAttempts: 2, createdAt: "2026-08-13 00:00:00" }] });
     }
-    if (url.pathname === "/api/internal/apikey/quota") return jsonResponse({ quota: { keyId: url.searchParams.get("keyId"), readQpm: 50, writeQpm: null, maxConcurrency: null, dailyAssetCreates: null, dailyUploadFiles: null, dailyUploadBytes: null } });
     if (url.pathname === "/api/internal/project/quota" && init?.method === "PUT") return jsonResponse({ quota: {} });
     if (url.pathname === "/api/internal/apikey/quota" && init?.method === "PUT") return jsonResponse({ quota: {} });
+    if (url.pathname === "/api/internal/apikey/quota") return jsonResponse({ quota: { keyId: url.searchParams.get("keyId"), readQpm: 50, writeQpm: null, maxConcurrency: null, dailyAssetCreates: null, dailyUploadFiles: null, dailyUploadBytes: null } });
     if (url.pathname === "/api/internal/quota/event/ack") return jsonResponse({ acknowledged: true });
     if (url.pathname === "/api/internal/project/create" && init?.method === "POST") {
       if (data.projectCreateError) return jsonResponse({ error: { message: data.projectCreateError } }, 422);
@@ -787,8 +787,10 @@ describe("内部控制台", () => {
     expect(screen.getByLabelText("邮件配置验证密码")).toHaveValue("");
   });
 
-  it("切换项目并展示用量和审计", async () => {
-    installFetch();
+  it("切换项目并展示用量和审计，无 Key 时禁用子额度", async () => {
+    installFetch({ apiKeys: [
+      { id: "key-a", name: "生产 Key", keyPrefix: "vap_live_a…", projectName: "customer_a", status: "active", createdAt: "2026-08-13 00:00:00" },
+    ] });
     const user = await login();
     await user.click(screen.getByRole("button", { name: "额度与用量" }));
     expect(await screen.findByText("额度已启用")).toBeInTheDocument();
@@ -796,6 +798,10 @@ describe("内部控制台", () => {
     expect(screen.getByText("10.0.0.8", { exact: false })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("企业项目"), "customer_b");
     expect(await screen.findByText("当前不限额")).toBeInTheDocument();
+    const keyForm = within(screen.getByRole("heading", { name: "API Key 子额度" }).closest("form")!);
+    expect(keyForm.getByRole("combobox", { name: "查询 QPM" })).toBeDisabled();
+    expect(keyForm.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(keyForm.getByRole("button", { name: "保存 Key 子额度" })).toBeDisabled();
   });
 
   it("切换 Key 时等待新子额度，避免提交上一个 Key 的值", async () => {
@@ -813,25 +819,75 @@ describe("内部控制台", () => {
     await waitFor(() => expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeEnabled());
     await user.selectOptions(within(form).getByLabelText("选择 Key"), "key-b");
     expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeDisabled();
-    expect(within(form).getByLabelText("查询 QPM")).toHaveValue(null);
+    expect(within(form).getByRole("combobox", { name: "查询 QPM" })).toBeDisabled();
+    expect(within(form).queryByRole("textbox", { name: "自定义查询 QPM" })).not.toBeInTheDocument();
     resolveKey(jsonResponse({ quota: { readQpm: 12 } }));
-    await waitFor(() => expect(within(form).getByLabelText("查询 QPM")).toHaveValue(12));
+    expect(await within(form).findByRole("textbox", { name: "自定义查询 QPM" })).toHaveValue("12");
     expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeEnabled();
   });
 
-  it("保存项目额度时发送正确契约和 CSRF", async () => {
+  it("项目额度支持不限额、常用值和自定义，保存时保留精确字节数并发送 CSRF", async () => {
     const { calls } = installFetch();
     const user = await login();
     await user.click(screen.getByRole("button", { name: "额度与用量" }));
     await screen.findByText("额度已启用");
-    const projectForm = screen.getByRole("heading", { name: "项目总额度" }).closest("form")!;
-    const writeQpm = within(projectForm).getAllByRole("spinbutton")[1] as HTMLInputElement;
-    await user.clear(writeQpm); await user.type(writeQpm, "15");
-    await user.click(within(projectForm).getByRole("button", { name: "保存项目额度" }));
+    const form = within(screen.getByRole("heading", { name: "项目总额度" }).closest("form")!);
+    expect(form.getAllByRole("combobox")).toHaveLength(8);
+    expect(form.queryByRole("spinbutton")).not.toBeInTheDocument();
+    const readQpm = form.getByRole("combobox", { name: "查询 QPM" });
+    expect(readQpm).toHaveValue("100");
+    await user.selectOptions(readQpm, "不限额");
+    await user.selectOptions(form.getByRole("combobox", { name: "最大写并发" }), "5");
+    await user.selectOptions(form.getByRole("combobox", { name: "写入 QPM" }), "custom");
+    const writeQpm = form.getByRole("textbox", { name: "自定义写入 QPM" });
+    expect(writeQpm).toHaveValue("20");
+    await user.clear(writeQpm);
+    await user.type(writeQpm, "15");
+    await user.selectOptions(form.getByRole("combobox", { name: "每日上传量（GiB）" }), "custom");
+    await user.type(form.getByRole("textbox", { name: "自定义每日上传量（GiB）" }), "1.25");
+    await user.click(form.getByRole("button", { name: "保存项目额度" }));
     await waitFor(() => expect(calls.some((call) => call.path === "/api/internal/project/quota" && call.init?.method === "PUT")).toBe(true));
     const call = calls.find((item) => item.path === "/api/internal/project/quota" && item.init?.method === "PUT");
     expect(new Headers(call?.init?.headers).get("x-csrf-token")).toBe("csrf-test");
-    expect(JSON.parse(String(call?.init?.body))).toMatchObject({ projectName: "customer_a", writeQpm: 15 });
+    expect(JSON.parse(String(call?.init?.body))).toMatchObject({
+      projectName: "customer_a", enabled: true, readQpm: null, writeQpm: 15, maxConcurrency: 5,
+      dailyUploadBytes: 1.25 * 1024 ** 3, totalStorageBytes: 1024,
+    });
+  });
+
+  it("Key 子额度拒绝超限和非整数 QPM，切回继承项目和常用值后可保存", async () => {
+    const { calls } = installFetch();
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "额度与用量" }));
+    const form = within(screen.getByRole("heading", { name: "API Key 子额度" }).closest("form")!);
+    const save = form.getByRole("button", { name: "保存 Key 子额度" });
+    await waitFor(() => expect(save).toBeEnabled());
+    const read = form.getByRole("combobox", { name: "查询 QPM" });
+    const write = form.getByRole("combobox", { name: "写入 QPM" });
+    expect(within(read).getByRole("option", { name: /300 次/ })).toBeDisabled();
+    await user.selectOptions(read, "custom");
+    const customRead = form.getByRole("textbox", { name: "自定义查询 QPM" });
+    await user.clear(customRead);
+    await user.type(customRead, "101");
+    await user.selectOptions(write, "custom");
+    const customWrite = form.getByRole("textbox", { name: "自定义写入 QPM" });
+    await user.type(customWrite, "1.5");
+    expect(customRead).toBeInvalid();
+    expect(customWrite).toBeInvalid();
+    expect(save).toBeDisabled();
+    const updates = () => calls.filter((call) => call.path === "/api/internal/apikey/quota" && call.init?.method === "PUT");
+    expect(updates()).toHaveLength(0);
+
+    await user.selectOptions(read, "");
+    expect(read).toHaveDisplayValue(/继承项目/);
+    await user.selectOptions(write, "10");
+    await user.selectOptions(form.getByRole("combobox", { name: "每日上传量（GiB）" }), "5");
+    await user.click(save);
+    await waitFor(() => expect(updates()).toHaveLength(1));
+    expect(JSON.parse(String(updates()[0].init?.body))).toEqual({
+      keyId: "key-a", readQpm: null, writeQpm: 10, maxConcurrency: null,
+      dailyAssetCreates: null, dailyUploadFiles: null, dailyUploadBytes: 5 * 1024 ** 3,
+    });
   });
 
   it("超级管理员按密钥操作过滤审计，翻页及重置筛选不会混入其他记录", async () => {
