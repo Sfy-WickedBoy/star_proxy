@@ -325,6 +325,40 @@ def test_billing_value_validation_and_normalization() -> None:
             signed_yuan_to_micros(invalid)
 
 
+def test_read_only_rates_rank_recent_model_requests_then_configured_prices(tmp_path: Path) -> None:
+    app = create_app(build_settings(tmp_path / "billing.db"))
+    with TestClient(app) as client:
+        month = current_month()
+        _put_text_rate(client, month, "0", "0")
+        url = f"/api/internal/billing/rates?month={month}"
+        catalog = client.get(url, headers=ADMIN_HEADERS).json()["rates"]
+        popular, tied, ignored = [row["model"] for row in catalog if not row["configured"]][:3]
+        with app.state.database.connect() as connection:
+            connection.executemany(
+                "INSERT INTO request_logs(api_key_id,project_name,action,status_code,duration_ms,"
+                "model_alias,log_type,success,is_model_call,created_at) "
+                "VALUES ('key','project','call',200,1,?,?,?,?,datetime('now',?))",
+                [
+                    (popular, "http", 1, 1, "-6 days"),
+                    (popular, "http", 1, 1, "-1 day"),
+                    (tied, "http", 1, 1, "-1 hour"),
+                    ("glm-5.2", "http", 1, 1, "-1 hour"),
+                    (ignored, "http", 1, 1, "-8 days"),
+                    (ignored, "http", 1, 1, "+1 day"),
+                    (ignored, "http", 0, 1, "-1 hour"),
+                    (ignored, "http", 1, 0, "-1 hour"),
+                    (ignored, "upstream", 1, 1, "-1 hour"),
+                ],
+            )
+
+        ranked = client.get(f"{url}&order=recent", headers=ADMIN_HEADERS).json()["rates"]
+        assert [row["model"] for row in ranked[:3]] == [popular, "glm-5.2", tied]
+        rest = [row for row in catalog if row["model"] not in {popular, "glm-5.2", tied}]
+        assert ranked[3:] == sorted(rest, key=lambda row: not row["configured"])
+        assert client.get(url, headers=ADMIN_HEADERS).json()["rates"] == catalog
+        assert client.get(f"{url}&order=invalid", headers=ADMIN_HEADERS).status_code == 422
+
+
 def test_image_and_video_rate_books_and_validation(tmp_path: Path) -> None:
     app = create_app(build_settings(tmp_path / "billing.db"))
     with TestClient(app) as client:

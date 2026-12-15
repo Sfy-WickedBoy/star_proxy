@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
@@ -198,8 +200,9 @@ def list_rates(
     request: Request,
     _: AdminDependency,
     month: str = Query(default_factory=current_month, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    order: Literal["catalog", "recent"] = "catalog",
 ) -> dict:
-    return {"month": month, "rates": request.app.state.billing.rates(month)}
+    return {"month": month, "rates": request.app.state.billing.rates(month, recent_first=order == "recent")}
 
 
 @router.put("/rates/{model_alias}")

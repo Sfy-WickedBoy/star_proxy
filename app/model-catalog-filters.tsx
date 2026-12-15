@@ -37,6 +37,8 @@ type ModelCatalogFiltersProps = {
   providerLabels: Record<string, string>;
   modalityLabels: Record<string, string>;
   resultCount: number;
+  visibleCount?: number;
+  compactSelects?: boolean;
   searchLabel: string;
   searchPlaceholder?: string;
   providerIconOverrides?: Record<string, string>;
@@ -90,6 +92,8 @@ export default function ModelCatalogFilters({
   providerLabels,
   modalityLabels,
   resultCount,
+  visibleCount,
+  compactSelects,
   searchLabel,
   searchPlaceholder = "搜索模型名称或别名...",
   providerIconOverrides,
@@ -102,6 +106,25 @@ export default function ModelCatalogFilters({
 
   return (
     <div className={`relayMarketFilters modelCatalogFilters ${className}`.trim()}>
+      {compactSelects && (
+        <div className="modelFilterSelects">
+          <select aria-label="按厂商筛选" value={provider} onChange={(event) => onProviderChange(event.target.value)}>
+            <option value="">全部厂商</option>
+            {providerOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select aria-label="按类型筛选" value={modality} onChange={(event) => onModalityChange(event.target.value)}>
+            <option value="">全部类型</option>
+            {modalityOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          {status && (
+            <select aria-label="按状态筛选" value={status.value} onChange={(event) => status.onChange(event.target.value)}>
+              {status.options.map(({ value, label, count }) => (
+                <option key={value} value={value}>{label}{count !== undefined && ` ${count}`}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       <div className="relayFilterLine">
         <span>厂商</span>
         <div role="group" aria-label="按厂商筛选">
@@ -146,7 +169,9 @@ export default function ModelCatalogFilters({
           <Search size={16} />
           <input aria-label={searchLabel} value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder={searchPlaceholder} />
         </label>
-        <small>显示 {resultCount} / {items.length} 个模型</small>
+        {visibleCount === undefined
+          ? <small>显示 {resultCount} / {items.length} 个模型</small>
+          : <small role="status">已显示 {visibleCount} / {resultCount}<span> 个模型</span></small>}
       </div>
     </div>
   );

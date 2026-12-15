@@ -675,13 +675,25 @@ class BillingManager:
                 if provider_filter is None and provider != "modeltop" and alias in MODELTOP_MODELS else [],
         }
 
-    def rates(self, month: str) -> list[dict[str, Any]]:
+    def rates(self, month: str, *, recent_first: bool = False) -> list[dict[str, Any]]:
         validate_month(month)
         with self.database.connect() as connection:
             aliases = [row[0] for row in connection.execute(
                 "SELECT alias FROM model_catalog WHERE enabled=1 ORDER BY modality,display_name"
             ).fetchall()]
-        return [self.get_rate(alias, month) for alias in aliases]
+            if recent_first:
+                # Count client submissions once, excluding polling and upstream retries.
+                calls = dict(connection.execute(
+                    "SELECT model_alias, COUNT(*) FROM request_logs "
+                    "WHERE log_type='http' AND success=1 AND is_model_call=1 "
+                    "AND created_at BETWEEN datetime('now','-7 days') AND CURRENT_TIMESTAMP "
+                    "AND model_alias IS NOT NULL GROUP BY model_alias"
+                ))
+        rates = [self.get_rate(alias, month) for alias in aliases]
+        if recent_first:
+            # Stable ties retain catalog order. An explicit zero price is configured.
+            rates.sort(key=lambda rate: (-calls.get(rate["model"], 0), not rate["configured"]))
+        return rates
 
     def channel_metering(self, alias: str, modality: str, provider: str, month: str) -> dict[str, Any]:
         """Conservative prediction; each completed call still requires actual usage."""

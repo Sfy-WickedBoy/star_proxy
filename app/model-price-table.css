@@ -1,0 +1,139 @@
+/* Clip the panel corners without creating a scroll container for the filters. */
+.consoleRoot .panel.modelPriceCatalog {
+  min-width: 0;
+  overflow: clip;
+}
+
+.modelPriceCatalog .modelPriceIdentity b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.consoleRoot .modelPriceCatalog .modelPriceFilters {
+  position: sticky;
+  top: var(--price-header-height, 0px);
+  z-index: 5;
+  gap: 8px;
+  padding: 12px 17px;
+  background: var(--console-surface);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 3%);
+}
+
+.modelPriceFilters .relayFilterLine {
+  align-items: center;
+}
+
+.modelPriceFilters .relayFilterLine > span {
+  padding-top: 0;
+}
+
+.modelPriceFilters .relayFilterLine button {
+  min-height: 36px;
+  padding: 4px 10px;
+}
+
+.consoleRoot .modelPriceFilters .relayFilterLine.search input {
+  min-height: 38px;
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.modelPriceFilters .modelFilterSelects {
+  display: none;
+}
+
+.modelPriceMore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  padding: 18px;
+  border-top: 1px solid var(--console-line);
+  overflow-anchor: none;
+}
+
+.consoleRoot .modelPriceMore .secondary:first-child {
+  color: var(--console-action);
+}
+
+@media (min-width: 1101px) and (min-height: 641px) {
+  .consoleRoot .modelPriceCatalog .modelPriceFilters {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 32px;
+  }
+
+  .modelPriceFilters .modelFilterSelects + .relayFilterLine,
+  .modelPriceFilters .relayFilterLine.search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 1100px), (max-height: 640px) {
+  .consoleRoot .modelPriceCatalog .modelPriceFilters {
+    padding: 10px;
+  }
+
+  .modelPriceFilters .modelFilterSelects {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .modelPriceFilters select {
+    width: 100%;
+    min-height: 40px;
+    padding: 6px;
+    border: 1px solid var(--console-line-strong);
+    border-radius: var(--console-radius-small);
+    background: var(--console-surface);
+  }
+
+  .modelPriceFilters .relayFilterLine:not(.search),
+  .modelPriceFilters .relayFilterLine.search > span {
+    display: none;
+  }
+
+  .consoleRoot .modelPriceCatalog .modelPriceFilters .relayFilterLine.search {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 500px) {
+  .consoleRoot .modelPriceCatalog .modelPriceFilters .relayFilterLine.search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modelPriceMore {
+    padding: 14px 8px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 430px) {
+  .consoleRoot .modelPriceCatalog .modelPriceFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .modelPriceFilters .modelFilterSelects,
+  .consoleRoot .modelPriceCatalog .modelPriceFilters .relayFilterLine.search {
+    display: contents;
+  }
+
+  .modelPriceFilters .relayFilterLine.search label {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .modelPriceFilters .relayFilterLine.search small {
+    place-self: center;
+  }
+
+  .modelPriceFilters .relayFilterLine.search small span {
+    display: none;
+  }
+}

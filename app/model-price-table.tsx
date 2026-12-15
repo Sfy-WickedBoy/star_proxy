@@ -4,6 +4,8 @@ import {
   AudioLines,
   BookOpenCheck,
   CalendarDays,
+  ChevronDown,
+  ChevronsUp,
   CircleDollarSign,
   Image as ImageIcon,
   LoaderCircle,
@@ -12,12 +14,15 @@ import {
   RefreshCw,
   Video,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
 import ModelCatalogFilters from "./model-catalog-filters";
 import { getModelIconPath } from "./model-icon-library";
 import { manufacturerIndex, manufacturerLabels, type CatalogManufacturer } from "./model-manufacturer";
+import "./model-price-table.css";
+
+const COLLAPSED_COUNT = 20;
 
 type PriceRule = {
   metric: string;
@@ -140,34 +145,68 @@ export function ModelPriceRules({ rate }: { rate: ModelRate }) {
 }
 
 export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
-  const [month, setMonth] = useState(currentMonth());
+  const [query, setQuery] = useState(() => ({ month: currentMonth() }));
+  const { month } = query;
   const [manufacturers, setManufacturers] = useState<Record<string, string>>({});
   const [rates, setRates] = useState<ModelRate[]>([]);
-  const [provider, setProvider] = useState("");
-  const [modality, setModality] = useState("");
-  const [status, setStatus] = useState("all");
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({ provider: "", modality: "", status: "all", search: "" });
+  const { provider, modality, status, search } = filters;
+  const [expanded, setExpanded] = useState(false);
+  const catalogRef = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  function loadPrices(nextMonth: string) {
+    setQuery({ month: nextMonth });
     setLoading(true);
     setError("");
-    try {
-      const [data, catalog] = await Promise.all([adminApi(`/api/internal/billing/rates?month=${month}`), adminApi("/api/internal/model/catalog")]);
-      setRates((data.rates ?? []) as ModelRate[]);
-      setManufacturers(manufacturerIndex((catalog.models ?? []) as CatalogManufacturer[]));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "模型价格加载失败");
-    } finally {
-      setLoading(false);
-    }
-  }, [adminApi, month]);
+    setRates([]);
+    setExpanded(false);
+  }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    let cancelled = false;
+    Promise.all([
+      adminApi(`/api/internal/billing/rates?month=${query.month}&order=recent`),
+      adminApi("/api/internal/model/catalog"),
+    ]).then(([data, catalog]) => {
+      if (cancelled) return;
+      setRates((data.rates ?? []) as ModelRate[]);
+      setManufacturers(manufacturerIndex((catalog.models ?? []) as CatalogManufacturer[]));
+    }).catch((caught) => {
+      if (!cancelled) setError(caught instanceof Error ? caught.message : "模型价格加载失败");
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [adminApi, query]);
+
+  useEffect(() => {
+    const catalog = catalogRef.current;
+    const header = catalog?.closest(".consoleWorkspace")?.querySelector(".consoleHeader");
+    if (!catalog || !header) return;
+    const measure = () => catalog.style.setProperty("--price-header-height", `${header.getBoundingClientRect().height}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  function resetList() {
+    setExpanded(false);
+    const bar = catalogRef.current?.querySelector(".modelPriceFilters");
+    const list = catalogRef.current?.querySelector(".modelPriceList");
+    if (!bar || !list) return;
+    const offset = list.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    if (offset < 0) window.scrollBy({ top: offset, behavior: "instant" });
+  }
+
+  function changeFilter(key: keyof typeof filters, value: string) {
+    if (filters[key] === value) return;
+    setFilters((previous) => ({ ...previous, [key]: value }));
+    resetList();
+  }
 
   const configuredCount = useMemo(() => rates.filter((rate) => rate.configured).length, [rates]);
   const ruleCount = useMemo(() => rates.reduce((total, rate) => total + rate.rules.length, 0), [rates]);
@@ -181,6 +220,8 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
       return !needle || rate.model.toLocaleLowerCase("zh-CN").includes(needle) || rate.displayName.toLocaleLowerCase("zh-CN").includes(needle);
     });
   }, [manufacturers, modality, provider, rates, search, status]);
+  const visibleRates = expanded ? filteredRates : filteredRates.slice(0, COLLAPSED_COUNT);
+  const remaining = filteredRates.length - visibleRates.length;
 
   return (
     <div className="modelPricePage">
@@ -190,8 +231,8 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
           <div><h2>模型价格表</h2><p>完整展示超级管理员配置的人民币税前价格；管理员仅可查看，不能在此修改。</p></div>
         </div>
         <div className="modelPriceControls">
-          <label><CalendarDays size={15} /><span>查询账期</span><input aria-label="模型价格账期" type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
-          <button className="secondary" type="button" onClick={() => void load()} disabled={loading}><RefreshCw size={16} className={loading ? "spin" : ""} />刷新价格</button>
+          <label><CalendarDays size={15} /><span>查询账期</span><input aria-label="模型价格账期" type="month" value={month} onChange={(event) => loadPrices(event.target.value)} /></label>
+          <button className="secondary" type="button" onClick={() => loadPrices(month)} disabled={loading}><RefreshCw size={16} className={loading ? "spin" : ""} />刷新价格</button>
         </div>
       </section>
 
@@ -201,23 +242,26 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
         <article><span className="amber"><CalendarDays size={20} /></span><div><small>当前查询账期</small><b>{month}</b></div></article>
       </section>
 
-      <section className="panel modelPriceCatalog">
-        <div className="panelHead"><div><h3>全部模型价格</h3><p>每条价格均按计价指标、输入类型、上下文档位或分辨率独立展示。</p></div><span className="readOnlyBadge">只读</span></div>
+      <section ref={catalogRef} className="panel modelPriceCatalog">
+        <div className="panelHead"><div><h3>全部模型价格</h3><p>按近 7 天成功调用次数从高到低排列，次数相同时已定价模型优先。</p></div><span className="readOnlyBadge">只读</span></div>
         <ModelCatalogFilters
+          className="modelPriceFilters"
+          compactSelects
           items={rates.map((rate) => ({ ...rate, provider: manufacturers[rate.model] || "unknown" }))}
           provider={provider}
           modality={modality}
           search={search}
-          onProviderChange={setProvider}
-          onModalityChange={setModality}
-          onSearchChange={setSearch}
+          onProviderChange={(value) => changeFilter("provider", value)}
+          onModalityChange={(value) => changeFilter("modality", value)}
+          onSearchChange={(value) => changeFilter("search", value)}
           providerLabels={manufacturerLabels}
           modalityLabels={modalityLabels}
           resultCount={filteredRates.length}
+          visibleCount={visibleRates.length}
           searchLabel="搜索模型价格"
           status={{
             value: status,
-            onChange: setStatus,
+            onChange: (value) => changeFilter("status", value),
             options: [
               { value: "all", label: "全部", count: rates.length },
               { value: "configured", label: "已定价", count: configuredCount },
@@ -226,8 +270,8 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
           }}
         />
         {error && <div className="formError">{error}</div>}
-        <div className="modelPriceList">
-          {filteredRates.map((rate) => (
+        <div className="modelPriceList" id="model-price-list" aria-busy={loading}>
+          {visibleRates.map((rate) => (
             <article className={`modelPriceRow ${rate.configured ? "configured" : "pending"}`} key={rate.model}>
               <div className="modelPriceIdentity">
                 <span className="modelPriceIcon"><ModelIcon rate={rate} /></span>
@@ -240,6 +284,22 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
           {!loading && rates.length > 0 && filteredRates.length === 0 && <div className="modelPriceState">没有符合当前筛选条件的模型。</div>}
           {!loading && rates.length === 0 && !error && <div className="modelPriceState">当前模型目录为空。</div>}
         </div>
+        {filteredRates.length > COLLAPSED_COUNT && (
+          <div className="modelPriceMore">
+            <button
+              className="secondary"
+              type="button"
+              aria-controls="model-price-list"
+              aria-expanded={expanded}
+              onClick={expanded ? resetList : () => setExpanded(true)}
+            >
+              {expanded
+                ? <><ChevronsUp size={17} aria-hidden="true" />收起至前 {COLLAPSED_COUNT} 个</>
+                : <><ChevronDown size={17} aria-hidden="true" />展开全部</>}
+            </button>
+            <span>{remaining ? `还有 ${remaining} 个模型未显示` : `已显示全部 ${visibleRates.length} 个模型`}</span>
+          </div>
+        )}
       </section>
     </div>
   );
