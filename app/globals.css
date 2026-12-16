@@ -9,6 +9,7 @@
 
 .consoleRoot {
   --console-surface: #fff;
+  --console-shell: #f5f5f5;
   --console-ink: #000;
   --console-action: #155eef;
   --console-action-hover: #104ac0;
@@ -54,7 +55,7 @@ label, input, textarea, select { min-width: 0; }
   padding: 20px 14px 16px;
   display: flex;
   flex-direction: column;
-  background: var(--console-surface);
+  background: var(--console-shell);
   border-right: 1px solid var(--console-line);
 }
 .consoleBrand, .consoleWordmark, .consoleWorkspaceBadge, .consoleNavItem {
@@ -107,7 +108,7 @@ label, input, textarea, select { min-width: 0; }
   justify-content: space-between;
   gap: 18px;
   border-bottom: 1px solid var(--console-line);
-  background: var(--console-surface);
+  background: var(--console-shell);
 }
 .consoleHeaderTitle, .consoleHeaderActions, .consoleIdentity, .consoleSecureLabel {
   display: flex;
