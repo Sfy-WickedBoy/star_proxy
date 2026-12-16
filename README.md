@@ -1,172 +1,154 @@
-# Star Proxy · 星辰平台
+# Star Proxy · 星辰模型开放平台
 
-**面向 ToB 与 ToC 客户的多供应商 AI 网关、火山素材管理和工作台。**
+Star Proxy 将多家供应商的文本、图片、视频、向量和音频接口接入同一套网关。开发者可以先比较模型价格与能力，再用一把业务 Key 调用项目已开通的模型。运营团队在控制台管理渠道、额度、用量和账单，供应商凭证只保存在服务端。
 
-游客可在 [模型广场](toc-portal/README.md) 查找、对比模型并查看接入示例。个人用户用手机号或邮箱登录后自行创建 API Key，多把密钥共享该账户的余额。企业客户由运营管理员开通项目并签发业务密钥。调用模型使用 `vap_live_*` Bearer Key，供应商凭据只保存在服务端。个人余额由运营管理员发放，当前未开放在线充值。
+[本地试用](#快速开始) · [界面预览](#界面预览) · [核心能力](#核心能力) · [客户接入](#客户接入) · [系统架构](#系统架构) · [本地开发](#本地开发) · [安全与运维](#安全与运维) · [生产部署](#生产部署) · [文档导航](#文档导航)
 
-[界面预览](#界面预览) · [核心能力](#核心能力) · [系统架构](#系统架构) · [快速开始](#快速开始) · [客户接入](#客户接入) · [安全与运维](#安全与运维) · [生产部署](#生产部署) · [文档导航](#文档导航)
+| 我想做什么 | 从哪里开始 |
+|---|---|
+| 选模型、比价格 | 游客打开 `/workspace/models/`，勾选 2–3 个模型并排比较。`/workspace/docs/` 提供公开接入文档。 |
+| 创建个人 Key | 在 [个人工作台](toc-portal/README.md) 用手机号或邮箱登录。多把 Key 共用账户余额，普通管理员发放额度，当前未开放在线充值。 |
+| 给企业项目开通模型 | 管理员按[企业接入流程](#接入第一个企业客户)创建项目、配置渠道、签发 Key，交付前可预览客户能看到的模型。 |
+| 已有 Key，准备接入 | 先[查询权限与单价](#查询权限与单价)，再用 SDK 或[客户工具](user-portal/README.md)调用模型。 |
 
-> 本页描述当前源码能力，不代表每个生产项目均已开通全部模型。可用模型及能力以业务 Key 查询 `/v1/models` 的结果为准。客户工具与控制台独立部署，关闭客户工具不影响 API。
-
-国内 Seedance 2.5 支持 [Draft 两阶段 API](backend/docs/client-api/videos.md#seedance-25-draft样片转成片)：先用 `draft=true` 生成480p样片，再引用本站任务ID生成1080p成片。校验业务Key归属、成功状态、原渠道和7天有效期；两阶段独立记录真实Token，成片继承样片原始视频输入计价条件。海外渠道不自动开放，不新增环境变量；本地实现及模拟测试不代表已完成生产发布或付费验收。客户工具当前没有样片选择/升格按钮，可通过API调用。
-
-![普通管理员概览](docs/screenshots/overview.jpg)
-
-## 为什么使用 Star Proxy
-
-- **一套客户 Key**：客户无需获取上游凭证，通过统一地址调用所属项目已开通的模型。
-- **项目级隔离**：一个项目可签发多枚业务 Key，上游渠道按客户项目加密保存。
-- **运营有据可查**：按 Key 查询调用日志，按项目控制额度、核对账单；未知用量不会被当作零成本。
-- **分工清晰**：超级管理员管理安全、渠道和全局价目；普通管理员处理项目及日常业务。
-- **素材完整闭环**：图片、视频、音频支持上传、登记、轮询、删除与失败清理。
-
-技术栈：**Vinext / React / TypeScript · FastAPI / Python · SQLite · TOS · Docker Compose / Nginx**。
+> **模型广场展示平台目录。** 使用业务 Key 请求 `GET /v1/models` 才能确认这把 Key 的可用模型和能力。`GET /v1/pricing` 返回所属项目的价目。
 
 ## 界面预览
 
-以下 **16张截图**来自当前控制台真实组件的本地演示环境，使用虚构测试数据。账号、项目、邮箱、IP、价格和用量均不是生产数据或报价；掩码不是可用凭证。点击图片可查看大图。
+以下截图来自本地构建，账号、项目、价格和用量均为模拟数据。点击图片查看原图，更多页面见[完整截图库](docs/screenshots/README.md)。
 
-### 普通管理员：业务运营
+### 选模型与接入
 
-上方概览展示累计统计；初次加载使用占位符，不把未返回的数据显示为 0。
+在模型广场切换卡片或列表，按类型、厂商、能力和定价状态筛选。用空格分隔多个关键词，添加对比后可以继续切换筛选条件。打开模型详情可查看分档价格、单次请求限制和代码示例。
 
-| 项目隔离 | 业务 API Keys |
+[![模型广场中的厂商、能力、价格筛选和模型卡片](docs/screenshots/workspace-models.jpg)](docs/screenshots/workspace-models.jpg)
+
+| 比较模型 | 快速接入 |
 |---|---|
-| [![项目列表](docs/screenshots/projects.jpg)](docs/screenshots/projects.jpg) | [![业务密钥管理](docs/screenshots/api-keys.jpg)](docs/screenshots/api-keys.jpg) |
-| 绑定真实ProjectName，区分显示名称与标识。 | 一项目多Key，支持绑定、启停及注销。 |
+| [![三款文本模型的单价、能力和单次限制对比](docs/screenshots/model-comparison.jpg)](docs/screenshots/model-comparison.jpg) | [![按模型选择接口并复制 Python 或 cURL 示例](docs/screenshots/workspace-quickstart.jpg)](docs/screenshots/workspace-quickstart.jpg) |
+| 对照输入和输出的计价单位，点模型名称查看详情。 | 复制 Python 或 cURL 示例，示例保留密钥占位符。 |
 
-| 项目模型 | 模型价格 |
+在[个人 API Keys](docs/screenshots/workspace-keys.jpg) 中可设置来源 IP 和到期时间、轮换或停用密钥。从 Key 列表或模型详情打开[额度与用量](docs/screenshots/workspace-usage.jpg)，可按日期、Key 和模型筛选，再用请求 ID 或任务 ID 搜索当前返回的记录。
+
+### 运营控制台
+
+| 概览 | 项目模型 |
 |---|---|
-| [![模型与渠道绑定](docs/screenshots/project-models.jpg)](docs/screenshots/project-models.jpg) | [![只读模型价目](docs/screenshots/model-prices.jpg)](docs/screenshots/model-prices.jpg) |
-| 为项目选择可用渠道、启用模型，查看任务与用量。 | 在整个目录中筛选价格，滚动时筛选栏保持可见。默认显示前 20 个模型，点击底部「展开全部」可一次查看所有匹配的模型。 |
+| [![业务累计统计和最近请求](docs/screenshots/overview.jpg)](docs/screenshots/overview.jpg) | [![项目模型按厂商、类型和启用状态筛选](docs/screenshots/project-models.jpg)](docs/screenshots/project-models.jpg) |
+| 从最近请求中的 Key 名称直接进入[调用日志](docs/screenshots/call-logs.jpg)。 | 点击模型查看能力、价格和接入示例，选择兼容渠道后「保存并启用」。 |
 
-只读价目按全平台近 7 天成功的模型请求次数降序排列，不计任务轮询和上游重试。次数相同时，所选账期已定价的模型优先，明确设置为零元也算已定价。
-
-| 计费账单 | 额度与用量 |
+| 客户视角预览 | 风险告警 |
 |---|---|
-| [![项目计费和月度账单](docs/screenshots/billing.jpg)](docs/screenshots/billing.jpg) | [![项目总额度与Key子额度](docs/screenshots/quotas.jpg)](docs/screenshots/quotas.jpg) |
-| 月度结算比例、调整、确认、支付登记与导出。 | 限额、事件和TOS待清理对象；空值表示不限额。 |
+| [![按项目内有效 Key 核对客户可用模型](docs/screenshots/customer-preview.jpg)](docs/screenshots/customer-preview.jpg) | [![密钥使用监测与异常共用告警](docs/screenshots/key-risks.jpg)](docs/screenshots/key-risks.jpg) |
+| 选择项目默认渠道或具体 Key，无需输入完整密钥，预览不会发起推理。 | 查看命中请求、密钥版本和来源网段，核对授权后再处置。 |
 
-| 调用日志 | 客户文档 |
-|---|---|
-| [![逐Key调用日志](docs/screenshots/call-logs.jpg)](docs/screenshots/call-logs.jpg) | [![内嵌接口文档](docs/screenshots/api-docs.jpg)](docs/screenshots/api-docs.jpg) |
-| 从概览或 Key 目录定位调用日志，按路径、模型、结果和时间筛选。CSV 导出该 Key 近 30 天的全部日志。 | 按供应商和模型分类，支持独立阅读、搜索和下载HTML。 |
+[模型价格](docs/screenshots/model-prices.jpg) · [模型限流](docs/screenshots/model-rate-limits.jpg) · [项目与 Key 额度](docs/screenshots/quotas.jpg) · [月度账单](docs/screenshots/billing.jpg) · [ToC 额度](docs/screenshots/toc-wallet.jpg) · [超级管理员](docs/screenshots/README.md#超级管理员)
 
-### 超级管理员：七个独立目录
-
-安全功能不再堆在一个长页面；各菜单按需读取自身数据，切换页面不会自动保存草稿。
-
-| 安全管理 | 管理员账号 |
-|---|---|
-| [![TOTP和登录会话](docs/screenshots/admin-security.jpg)](docs/screenshots/admin-security.jpg) | [![管理员账号管理](docs/screenshots/admin-users.jpg)](docs/screenshots/admin-users.jpg) |
-| TOTP换绑、登录策略、告警和会话撤销。 | 创建普通管理员，交付一次性密码，管理账号状态。 |
+<details>
+<summary>查看超级管理员的渠道与价目设置</summary>
 
 | 供应商渠道 | 全局模型价目 |
 |---|---|
-| [![供应商渠道](docs/screenshots/provider-channels.jpg)](docs/screenshots/provider-channels.jpg) | [![全局价目维护](docs/screenshots/global-rates.jpg)](docs/screenshots/global-rates.jpg) |
-| 项目级凭证加密、名称修改、测试、轮换与启停。 | 按账期维护价格档位，区分未定价与零元。 |
+| [![选择项目后设置渠道容量、测试或轮换凭证](docs/screenshots/provider-channels.jpg)](docs/screenshots/provider-channels.jpg) | [![按生效月份维护模型销售单价](docs/screenshots/global-rates.jpg)](docs/screenshots/global-rates.jpg) |
 
-| 磁盘与邮件 | 备份与恢复 |
-|---|---|
-| [![磁盘规则与多邮箱配置](docs/screenshots/disk-email.jpg)](docs/screenshots/disk-email.jpg) | [![SQLite备份与恢复](docs/screenshots/backups.jpg)](docs/screenshots/backups.jpg) |
-| QQ、163等预设，多套发件账号与多个收件人。 | 自动备份、完整性校验、回滚点与安全确认。 |
-
-<details>
-<summary>安全审计截图</summary>
-
-![管理员安全审计](docs/screenshots/admin-audits.jpg)
-
-记录登录、账号变更和敏感操作，用于追溯，不向普通管理员开放。
+更多页面见[安全管理](docs/screenshots/admin-security.jpg)、[管理员账号](docs/screenshots/admin-users.jpg)、[磁盘与邮件](docs/screenshots/disk-email.jpg)、[备份与恢复](docs/screenshots/backups.jpg)和[安全审计](docs/screenshots/admin-audits.jpg)。
 
 </details>
 
-截图来源及隐私规范见 [截图说明](docs/screenshots/README.md)。
+### 客户工具与开发文档
+
+| 模型测试 | API 接入说明 |
+|---|---|
+| [![本机模拟 Chat 的响应、Token 用量和请求 ID](docs/screenshots/model-test.jpg)](docs/screenshots/model-test.jpg) | [![控制台内嵌的 API 文档与快速开始](docs/screenshots/api-docs.jpg)](docs/screenshots/api-docs.jpg) |
+| 本机 `/lab/` 使用模拟 Chat。独立部署的客户工具点击「发送真实测试」会产生实际用量。 | 可搜索模型和接口，随滚动定位当前章节，也可独立打开或下载 HTML。 |
+
+独立客户工具还提供[项目素材库](docs/screenshots/studio-assets.jpg)与[视频生成](docs/screenshots/studio-create.jpg)。素材可从本地上传或用公网 URL 登记。待素材可用后，在描述中输入 `@` 引用图片、视频或音频。可用的参考类型和数量取决于模型及账户权限。
 
 ## 核心能力
 
-| 模块 | 能力 | 边界 |
-|---|---|---|
-| 客户与Key | 火山ProjectName校验、项目隔离、多Key、启停和子额度 | Bearer Key与管理员Session不能互相替代 |
-| ToC 自助工作台 | 邮箱账户、模型比价与接入示例、多个业务 Key、按模型或 Key 查询用量 | 独立客户Session仅访问 `/api/customer/*`；余额由管理员手动发放 |
-| 模型中转 | 火山方舟、DeepSeek 官方、BytePlus ModelArk、豆包语音、MaxModel、阿里百炼、MiniMax、ModelTop等适配 | MaxModel 有 113 个静态目录模型；阿里百炼开放当前可调用的 11 个同名模型；未绑定可用渠道的项目模型不可调用 |
-| 多模态API | Chat、Responses、图片、异步视频、向量、语音合成/识别和音频生成 | 按模型能力选接口，不是全模型全协议兼容 |
-| 素材 | 图片/视频/音频、URL登记、素材组、TOS中转及清理 | 上传与登记分两步，assetId不代表已可用 |
-| 风控 | QPM、写并发、每日上传量、素材数、存储及项目/Key额度 | 查询QPM超量告警，写QPM可拒绝；空额度默认不限额 |
-| 账单 | 真实成功用量、月度价格、结算比例、调整、确认、CSV与打印 | 不是充值钱包，支付登记不是支付交易，账单不是发票 |
-| 运维 | TOTP、角色分离、审计、会话、备份、磁盘告警与邮件重试 | 单实例SQLite，不宣称共享SQLite多实例安全 |
+| 模块 | 使用方式 |
+|---|---|
+| 项目与密钥 | 企业按火山 `ProjectName` 隔离资源。项目下多把 Key 共享模型权限，可分别设置访问策略、子额度和速率。个人账户通过独立会话管理自己的 Key。 |
+| 多供应商路由 | 支持火山方舟、DeepSeek、BytePlus ModelArk、豆包语音、MaxModel、阿里百炼、MiniMax、ModelTop、腾讯云 TokenHub 等渠道。按模型能力、渠道健康与可用容量选路。 |
+| 模型价格 | 普通管理员可按账期、厂商、类型、定价状态、名称或 ID 筛选完整目录。默认展示前 20 个匹配项，底部「展开全部」可查看余下结果。 |
+| 额度与用量 | 可选常用档位或自定义数值。项目可选「不限额」，Key 可选「继承项目」。Key 子额度不能超过项目上限。查询 QPM 超量告警，写入 QPM 超限可返回 429。 |
+| 请求排查 | 按 Key 查看最近 24 小时的放行、本地拒绝和上游 429。调用日志可按路径、请求 ID、IP、模型、结果和时间筛选。CSV 导出该 Key 近 30 天的全部日志。 |
+| 计费与结算 | 企业项目支持月结、调整、确认、支付登记、CSV 与打印。个人账户在请求前预占额度，成功后按用量结算，结果不明时保留预占等待核对。 |
+| 安全与运维 | 超级管理员维护 TOTP、管理员账号、渠道凭证、全局价目、磁盘告警、备份与审计。普通管理员负责日常项目运营、风险复核和个人额度发放。 |
+
+只读价目按全平台近 7 天成功的模型请求次数降序排列，排除任务轮询和上游重试。次数相同时，所选账期已定价的模型优先，明确设置为零元也算已定价。
 
 ### 渠道与任务
 
-模型厂商和渠道接入类型分别展示。管理接口见 [项目模型渠道组](backend/ADMIN_MODEL_CHANNELS.md) 和 [供应商渠道容量管理](backend/ADMIN_PROVIDER_CHANNELS.md)。
+模型厂商和渠道接入类型分别展示。普通管理员在「项目模型」中按「可启用」或「缺少渠道」筛选。只有一个可用渠道时，首次启用会预选它，多个候选渠道需要手动选择。选择「仅保存配置」可先保存渠道组，准备好后再启用。
 
-普通管理员在「项目模型」中可点击模型名称查看能力、价格和接入示例，按「可启用」或「缺少渠道」筛选，选择兼容渠道后点「保存并启用」。使用「客户视角预览」可按项目默认渠道或项目内的业务 Key 核对可见模型，无需输入密钥或发起推理。
+- **请求分配**　一个项目模型可绑定多个兼容渠道。手动模式按相对权重随机分配请求。自动模式以手动权重为基准，参考最近 60 分钟的成功率和响应耗时调整，系数范围为 0.5–2 倍。样本不足时沿用手动权重。详见[项目模型渠道组](backend/ADMIN_MODEL_CHANNELS.md)。
+- **故障切换**　默认连续 3 次渠道故障后冷却 60 秒，再由一个业务请求试探恢复。供应商凭证被拒绝（HTTP 401）计入故障。只有能确认上游尚未受理的连接故障才会自动切换。读取或写入超时、HTTP 401/429/5xx、已输出内容的流式请求都不会因此重复发送。
+- **共享容量**　超级管理员可以为每个渠道设置跨模型和同项目 Key 共享的 QPS 与最大并发。所有健康兼容渠道满载时，网关返回 `429 provider_channel_capacity_limited` 和 `Retry-After`。详见[渠道容量管理](backend/ADMIN_PROVIDER_CHANNELS.md)。
+- **凭证与异步任务**　服务端用独立主密钥加密凭证，客户不能覆盖项目、供应商、渠道、Base URL 或真实上游模型 ID。异步任务固定提交时的渠道、凭证版本和模型，凭证轮换后仍可查询旧任务。
+- **媒体结果**　新生成的图片、视频和音频直接返回供应商 HTTPS URL，链接可能含签名参数并会过期，请及时保存。系统不会自动将结果转存 TOS。媒体计量失败时保留结果 URL，用量待核算。历史 `/v1/media/{token}` 链接可访问至过期。
 
-- 同一项目模型可配置多个兼容渠道和权重；每个请求仅在可用且能力兼容的渠道中按相对权重随机选择。连续渠道故障会触发临时冷却，默认三次故障、冷却 60 秒，届时由一个真实业务请求试探恢复；供应商凭证被拒绝（HTTP 401）计入故障。仅能确定上游尚未受理的连接故障会自动切换其他渠道，结果未知、读取/写入超时、HTTP 401/429/5xx 和已输出内容的流式请求不会因此重复发送。
-- 渠道组默认手动权重；普通管理员可选择自动模式，以手动权重为基准，按最近 60 分钟的已知成功率和响应时长调整，按需每 60 秒刷新。少于 20 次已知结果或统计失败时使用基准，调整系数限制为 0.5–2 倍；界面显示评分与当前配置比例。
-- 超级管理员可按供应商渠道配置共享 QPS 与最大并发，限制跨该渠道所有模型和同项目业务 Key 生效；空值表示不限制。选路会在有容量的健康兼容渠道之间沿用现有权重，全部满载时立即返回 `429 provider_channel_capacity_limited` 与 `Retry-After`。容量状态仅在单进程内共享，不能通过增加 worker 或 API 副本扩容。
-- 销售价按模型、计量维度和生效账期设置，项目折扣另行应用；官方渠道价格仅供参考。旧价目存在多套候选时需由管理员选择，确认前用量待核算。
-- 平台计量切换生效后，客户 usage 与销售账单共用固定版本的本地 Token/媒体计量结果；供应商 usage 仅作后台诊断。平台无法测量或缺少有效销售价时进入待核算；已确认账单不修改。
-- 凭证使用独立主密钥加密；客户不能覆盖供应商、渠道、Base URL、项目或真实上游模型ID。
-- 异步任务固定提交时的渠道、凭证版本及模型，轮换凭证不破坏旧任务查询。
-- 图片和视频支持 `Idempotency-Key`：同Key同请求复用结果，同幂等键不同请求体返回 `409`。
-- 新生成的图片、视频和音频结果直接返回供应商 HTTPS URL，不自动转存 TOS；URL 域名和签名参数可能可见，有效期由供应商决定。服务端计量读取失败不会删除结果 URL，相关用量保持待核算。历史 `/v1/media/{token}` 链接仍可访问至过期。
+### 素材与计费
 
-### 素材与用量
+素材按真实内容校验。本地文件先上传到 TOS，再用 `uploadId` 登记。服务端核对项目、Key、URL、类型和消费状态。公网 URL 也可直接登记。拿到 `assetId` 后轮询至 `Active` 再用于生成，使用 `asset://` 前请确认渠道支持。
 
-素材支持 `Image / Video / Audio`，按真实内容校验，不只信任扩展名或MIME。`uploadId`登记检查项目、Key、URL、类型和消费状态。素材需轮询至 `Active` 再用于生成；`asset://` 不应假定可跨供应商复用。
+企业项目默认关闭月结。销售价按模型、计量维度和生效账期维护，再应用项目结算比例。旧价目存在多个候选时，需先由管理员确认。平台计量切换生效后，客户响应中的 `usage` 与销售账单使用同一套本地 Token 和媒体计量结果，供应商用量仅用于后台诊断。
 
-计费默认关闭，只归集本地真实成功用量。缺少用量或单价时保留“待计价”，不会按0元结算。金额采用整数微元和十进制运算；确认后冻结明细，迟到用量进入下一开放账期。详见 [账单接口](backend/ADMIN_BILLING_API.md)。
+只归集成功调用的真实用量。缺少用量或有效单价时保留待核算状态。金额采用整数微元和十进制运算。确认后的账单明细冻结，迟到用量进入下一开放账期。支付登记只记录结算状态，发票和收款另行处理。详见[账单接口](backend/ADMIN_BILLING_API.md)。
 
 ## 系统架构
 
-```text
-内部管理员 ─> 管理控制台 ─ Session + CSRF ─┐
-ToB客户程序 ───────────── Bearer业务Key ──┐
-ToC工作台   ── 客户Session ─ /api/customer ─┼─> HTTPS网关 ─> FastAPI
-ToC客户程序 ───────────── Bearer业务Key ──┘                  ├─ 项目 / Key / 额度 / 日志
-                                                         ├─ 渠道 / 模型 / 任务 / 计费
-                                                         ├─ 火山素材库 / TOS
-                                                         └─ SQLite / 备份 / 磁盘告警
-
-微信支付 ─ POST /minidrama/payments/callbacks/wechat
-         └─ 网关透明代理 ─> LocalMiniDrama（验签、解密与订单）
-```
-
-| 运行单元 | 位置 | 职责 |
+| 入口 | 身份与权限 | 代码 |
 |---|---|---|
-| 内部控制台 | `app/` | 超管和普通管理员的独立工作台 |
-| 后端API | `backend/` | 接口、管理认证、数据和后台维护 |
-| 可选客户工具 | `user-portal/` | 使用业务Key的素材、视频和模型调试界面 |
-| ToC 自助工作台 | `toc-portal/` | 用户注册、模型广场、Key 与余额管理 |
-| HTTPS网关 | `deploy/volcengine/` | TLS、同源代理和外部支付回调转发 |
+| 公开首页、模型广场、接入文档 | 游客可访问 `/workspace/`、`/workspace/models/` 和 `/workspace/docs/`，目录来自 `/api/public/models` | [toc-portal/](toc-portal/) |
+| 个人工作台 | `/workspace/app/` 使用独立客户会话，写操作校验 CSRF，经 `/api/customer/*` 管理账户、Key 和余额 | [toc-portal/](toc-portal/README.md) |
+| 内部控制台 | 管理员使用同源 HttpOnly 会话和 CSRF 访问 `/api/internal/*` | [app/](app/) |
+| 企业或个人应用、可选客户工具 | 使用 `Authorization: Bearer <业务 Key>` 请求业务 API。关闭客户工具不影响 API | [user-portal/](user-portal/README.md) |
+| 后端与网关 | Nginx 负责 TLS 与路由，FastAPI 处理认证、模型转发、素材、计量和后台任务，SQLite 保存业务数据 | [backend/](backend/) · [部署配置](deploy/volcengine/) |
 
-客户可以直接用API批量接入，不需要打开客户工具。内部控制台用于管理，不能把管理员Cookie交给客户调用业务接口。
+控制台使用 Vinext、React 和 TypeScript，个人工作台与客户工具使用 Vite、React 和 TypeScript。三个前端各自构建，管理员和个人用户的登录会话均不能用于模型推理。
 
 ## 快速开始
 
 ### 一条命令试用全站
 
-安装 Node.js 22.13 或更高版本、npm、uv 和 Python 3.11+。在仓库根目录的交互终端执行以下命令，Windows PowerShell 可用 `npm.cmd run local`。
+准备 Node.js 22.13+、npm、Python 3.11+ 和 uv。在仓库根目录的交互终端执行以下命令。Windows PowerShell 也可使用 `npm.cmd run local`。
 
 ```bash
 npm run local
 ```
 
-首次运行会安装依赖并构建前端。服务只监听 `127.0.0.1:3818`，需要换端口时使用 `npm run local -- --port 3918`。同一版本构建完成后可用 `npm run local -- --skip-build`。模拟库在 Windows 的 `%LOCALAPPDATA%\StarProxy\sandbox` 或 Linux 的 `~/.local/share/star-proxy/sandbox`。本机模式不向云端发送短信、邮件或生成请求。不要把终端重定向到文件。
+首次运行会安装依赖并构建三个前端。演示服务仅监听 `127.0.0.1:3818`。短信、邮件和模型请求均在本机模拟，无需准备供应商密钥。初始密码和验证码仅在启动终端显示，请勿重定向到日志。
 
-1. 打开 [公开首页](http://127.0.0.1:3818/workspace/)，浏览模型并比较价格。在 [个人工作台](http://127.0.0.1:3818/workspace/app/) 选择手机验证码，使用测试号码 `13800000000`。每次验证码只显示在启动终端。
-2. 打开 [管理控制台](http://127.0.0.1:3818/)，使用 `owner` 和终端随机生成的初始密码。首次改密、设置 TOTP 后创建普通管理员，再用该账号登录并完成改密。
-3. 普通管理员在客户余额页面给刚才的测试账户发放体验额度。回到个人工作台创建密钥，在安全设置中检查来源 IP 和到期时间。用本机密钥登录 [模型测试](http://127.0.0.1:3818/lab/) 发送模拟对话，或使用快速接入示例向本地 `/v1/chat/completions` 调用 `glm-5.2`，查看用量和余额。模拟上游仅提供 Chat 响应，目录中的其他型号供浏览。
-4. 在密钥设置里轮换，再检查账号安全记录。按 Ctrl+C 停止。再次执行 `npm run local` 可继续使用同一份模拟数据。需要临时体验可改用 `npm run demo`，退出后会清除当次数据。`npm run verify:local` 能在临时库自动验收主要流程。正式服务的配置见下文，[火山引擎部署包说明](deploy/volcengine/README.md) 涵盖初始化、发布和回滚。
+| 步骤 | 打开页面 | 操作与预期结果 |
+|---|---|---|
+| 1. 浏览 | [公开首页](http://127.0.0.1:3818/workspace/) · [模型广场](http://127.0.0.1:3818/workspace/models/) · [接入文档](http://127.0.0.1:3818/workspace/docs/) | 游客可以比较模型和复制示例，无需登录。 |
+| 2. 登录 | [个人工作台](http://127.0.0.1:3818/workspace/app/) | 用测试号码 `13800000000` 申请验证码，从启动终端取码。首次登录建立零余额账户。 |
+| 3. 准备管理员 | [管理控制台](http://127.0.0.1:3818/) | 首次用 `owner` 和终端生成的初始密码登录，改密并绑定 TOTP。在「管理员账号」创建普通管理员，然后切换到该账号并完成首次改密。 |
+| 4. 发放额度 | [管理控制台](http://127.0.0.1:3818/) · [界面示例](docs/screenshots/toc-wallet.jpg) | 普通管理员进入「计费账单 → ToC 额度」，选中刚创建的个人账户，填写金额、原因和当前管理员密码，点击「发放额度」。 |
+| 5. 发送模拟请求 | [个人工作台](http://127.0.0.1:3818/workspace/app/?view=keys) · [本机模型测试](http://127.0.0.1:3818/lab/) | 在「API Keys」新建并保存本机密钥，用它登录测试工具。选择 `glm-5.2`，输入提示词并点击「发送模拟测试」。本机仅模拟 Chat 和流式 Chat。 |
+| 6. 核对结果 | [额度与用量](http://127.0.0.1:3818/workspace/app/?view=usage) | 以模型、Key 或请求 ID 定位本次调用，核对用量和余额。在「账号安全」可查看登录、绑定和密钥事件。 |
+
+按 `Ctrl+C` 停止服务。`npm run local` 保留模拟数据，Windows 位置为 `%LOCALAPPDATA%\StarProxy\sandbox`，其他平台为 `~/.local/share/star-proxy/sandbox`。再次启动时沿用已有账号和改过的密码。
+
+| 其他操作 | 在仓库根目录执行 |
+|---|---|
+| 使用临时库，退出后清除当次数据 | `npm run demo` |
+| 切换到其他本地端口 | `npm run local -- --port 3918` |
+| 复用相同版本已构建的前端 | `npm run local -- --skip-build` |
+| 用临时库自动检查主要流程与重启 | `npm run verify:local` |
+
+## 本地开发
+
+以下步骤用于分别启动各个服务。只体验模拟站点时，运行上面的 `npm run local` 即可。
 
 ### 1. 环境准备
 
-- Node.js `>=22.13.0`，npm。
-- Python `>=3.11`，推荐使用 `uv`；后端容器使用Python 3.12。
-- `ffprobe`和`ffmpeg`：音视频校验及相关测试所需，后端Docker镜像已安装FFmpeg。
-- 按使用范围准备火山AK/SK、TOS及供应商服务权限。
+- Node.js `>=22.13.0`、npm、Python `>=3.11` 和 uv。后端容器使用 Python 3.12。
+- 音视频校验及相关测试依赖 `ffprobe` 和 `ffmpeg`，后端 Docker 镜像已安装 FFmpeg。
+- 对接真实服务时，按使用范围准备火山 AK/SK、TOS 和供应商权限。
 
-以下本地命令使用PowerShell。已有配置时不要重复复制覆盖；完整字段见 [后端配置样例](backend/.env.example)。
+以下命令使用 PowerShell，每个服务从仓库根目录另开终端。已有配置请保留，并对照[后端配置样例](backend/.env.example)补充所需字段。
 
 ### 2. 启动后端
 
@@ -176,13 +158,14 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -D
 uv sync --extra test
 ```
 
-按需求编辑本地配置：
+根据要启用的功能填写 `backend/.env`。
 
 | 配置 | 用途 |
 |---|---|
-| `DATABASE_PATH` | SQLite持久化位置 |
+| `DATABASE_PATH` | SQLite 持久化位置 |
 | `ADMIN_COOKIE_SECURE / TOC_COOKIE_SECURE` | 本机 HTTP 设为 false，生产 HTTPS 必须为 true |
 | `ADMIN_IP_ALLOWLIST` | 管理 API 的来源 IP 或 CIDR 白名单，空值沿用原来的开放来源策略 |
+| `CORS_ORIGINS` | 允许访问业务 API 的前端来源。单独运行客户工具时加入 `http://127.0.0.1:3002` |
 | `TRUSTED_PROXY_CIDRS` | 允许覆盖来源地址的直连网关，直连开发时留空 |
 | `TOC_SHARED_PROJECT_NAME / TOC_PUBLIC_BASE_URL` | 个人工作台专用资源项目和实际同源根地址 |
 | `TOC_SMS_* / TOC_EMAIL_*` | 火山引擎短信或独立事务邮件。启用任一种后才开放对应登录方式 |
@@ -190,11 +173,11 @@ uv sync --extra test
 | `TOS_*` | 文件中转 |
 | `MODEL_CHANNEL_FAILURE_THRESHOLD` | 项目模型渠道连续故障阈值，默认 3，范围 1～100 |
 | `MODEL_CHANNEL_COOLDOWN_SECONDS` | 渠道故障冷却秒数，默认 60，范围 1～86400 |
-| `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` | 凭证独立主密钥；留空使用持久化密钥文件 |
+| `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` | 供应商凭证的独立主密钥，留空时使用持久化密钥文件 |
 
-模型中转始终开启，旧配置 `MULTI_PROVIDER_ENABLED` 不再控制访问。升级前请检查已启用项目的模型和渠道：此前依靠旧开关关闭中转的项目，在升级后可能允许有效业务 Key 调用已启用的模型。回滚到旧版本前请核对旧开关及项目权限；供应商凭证主密钥必须继续单独保存，详见 [部署说明](backend/DEPLOYMENT.md)。
+模型中转始终开启，旧配置 `MULTI_PROVIDER_ENABLED` 不再控制访问。曾依赖该开关关闭中转的项目，升级后可能允许有效业务 Key 调用已启用的模型。升级前请复核项目模型和渠道，回滚到旧版本前也要核对开关和项目权限。供应商凭证主密钥需单独保存，详见[部署说明](backend/DEPLOYMENT.md)。
 
-首次初始化唯一超级管理员，再启动服务：
+新环境先准备数据库，再创建唯一的超级管理员。初始密码只显示一次，首次登录需改密并绑定 TOTP。已有超级管理员的环境跳过创建命令。
 
 ```powershell
 uv run python -m scripts.platform_setup --prepare
@@ -202,23 +185,17 @@ uv run python -m app.admin_cli create --username admin --display-name "系统管
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
-初始密码只显示一次；首次登录需改密并绑定TOTP，不要把密码、二维码或恢复码写入README或Git。
-
 ### 3. 启动内部控制台
 
-另开终端，在仓库根目录执行：
-
 ```powershell
-Copy-Item .env.example .env.local
+if (-not (Test-Path -LiteralPath .env.local)) { Copy-Item -LiteralPath .env.example -Destination .env.local }
 npm ci
 npm run dev -- --host 127.0.0.1 --port 3001
 ```
 
-打开 `http://localhost:3001`。管理请求固定访问同源 `/api/internal/*`；开发代理默认指向 `http://127.0.0.1:8000`，可用 `CONSOLE_API_PROXY_TARGET` 调整。`NEXT_PUBLIC_API_BASE_URL` 只是业务接口调试地址，不用于管理员跨域认证。
+打开 [管理控制台](http://127.0.0.1:3001/)。管理请求固定使用同源 `/api/internal/*`，开发代理默认指向 `http://127.0.0.1:8000`，可通过 `CONSOLE_API_PROXY_TARGET` 调整。`NEXT_PUBLIC_API_BASE_URL` 仅用于业务接口调试与接入示例。
 
-### 4. 启动 ToC 工作台（可选）
-
-无需登录即可访问首页、公开模型和接入文档。开放账户功能时，先配置 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`（本地开发填 `http://127.0.0.1:3003`），并按 [后端部署指南](backend/DEPLOYMENT.md) 准备独立事务邮件或火山短信。普通管理员创建专用项目，超级管理员准备渠道和模型销售价，普通管理员再配置模型渠道组并发放账户余额。此项目不能绑定企业 Key 或启用 B2B 月结。
+### 4. 启动个人工作台
 
 ```powershell
 cd toc-portal
@@ -226,74 +203,99 @@ npm ci
 npm run dev
 ```
 
-本地根路径 `http://127.0.0.1:3003/` 是公开产品首页；登录和工作台位于 `http://127.0.0.1:3003/workspace/app/`，开发文档位于 `http://127.0.0.1:3003/workspace/docs/`。生产公开首页为 `https://api.example.com/workspace/`，工作台为 `/workspace/app/`，文档为 `/workspace/docs/`。邮箱验证和密码重置仍使用 `/workspace/verify-email` 与 `/workspace/reset-password`。用户创建的完整 Key 只展示一次。启用条件、邮件与回滚步骤见 [部署说明](backend/DEPLOYMENT.md#toc-自助工作台前置条件) 和 [工作台 README](toc-portal/README.md)。
+在 [本地首页](http://127.0.0.1:3003/) 可以直接访问[模型广场](http://127.0.0.1:3003/workspace/models/)和[公开文档](http://127.0.0.1:3003/workspace/docs/)。[个人工作台](http://127.0.0.1:3003/workspace/app/)的登录方式取决于服务端配置。
 
-### 5. 接入第一个 ToB 客户
+1. 在后端设置 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`。单独开发时，后者填 `http://127.0.0.1:3003`。按[前置条件](backend/DEPLOYMENT.md#toc-自助工作台前置条件)准备火山短信或独立事务邮件。
+2. 普通管理员创建个人工作台专用项目。超级管理员准备渠道和模型销售价，普通管理员再启用项目模型。此项目不能绑定企业 Key 或启用企业月结。
+3. 个人用户登录后，普通管理员在「计费账单 → ToC 额度」发放余额。已有邮箱账户建议在「账号安全」中绑定手机号，直接用未绑定的手机号登录会创建独立账户。
 
-1. 在火山创建客户项目，取得真实ProjectName，并开通对应上游权限。
-2. 普通管理员在本系统创建项目，服务端校验该火山项目确实存在。
-3. 超级管理员进入“供应商渠道”，为该客户录入上游凭证。
-4. 普通管理员在“项目模型”配置渠道组及权重并启用模型，设置约定额度和可选计费规则。
-5. 生成并安全交付业务Key、API地址和接口文档。项目下现有有效Key共享已开通模型权限。
-6. 客户先查询模型再调用；真实生成会消耗上游额度，必须经过授权。
+生产环境的公开入口为 `/workspace/`。邮箱验证和密码重置分别使用 `/workspace/verify-email` 和 `/workspace/reset-password`。详见[工作台说明](toc-portal/README.md)与[账户、Key 和用量契约](backend/docs/client-api/toc-workspace.md)。
 
-BytePlus和ModelTop使用各自平台的独立Key，不复用国内方舟Key。ModelTop当前只接入三款GPT Image图片模型；Seedance视频使用其他已支持渠道。映射、权限及计价见 [BytePlus](backend/BYTEPLUS_MODELARK.md)、[ModelTop](backend/MODELTOP_RELAY.md) 和 [方舟目录](backend/VOLCENGINE_MODEL_CATALOG.md)。
-
-<details>
-<summary>可选：启动客户工具</summary>
+### 5. 启动独立客户工具
 
 ```powershell
 cd user-portal
-Copy-Item .env.example .env.local
+if (-not (Test-Path -LiteralPath .env.local)) { Copy-Item -LiteralPath .env.example -Destination .env.local }
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1
 ```
 
-默认地址 `http://localhost:3002`，只使用业务Key。详见 [客户工具说明](user-portal/README.md)。生产客户工具当前关闭，不应为更新控制台而重新启用。
-
-</details>
+打开 [客户工具](http://127.0.0.1:3002/)，使用目标服务签发的业务 Key 登录。`VITE_API_BASE_URL` 指向业务后端，复制后端样例后，请在 `CORS_ORIGINS` 中加入 `http://127.0.0.1:3002`，再启动或重启后端。默认生产网关未挂载本机演示专用的 `/lab/`。详见[客户工具说明](user-portal/README.md)。
 
 ## 客户接入
 
-完整契约见 [客户API](backend/CLIENT_API.md) 或 [HTML阅读版](backend/CLIENT_API.html)。以下Bash示例只查询目录和价格，不生成媒体：
+### 接入第一个企业客户
+
+1. 在火山创建客户项目，取得真实的 `ProjectName` 并开通相应服务。普通管理员在「项目」创建映射，由后端校验项目。
+2. 超级管理员在「供应商渠道」选中项目，录入上游凭证，按需设置共享 QPS 和最大并发。在「全局模型价目」维护销售价。
+3. 普通管理员进入「项目模型」，筛选「可启用」，确认渠道组、权重及能力后点击「保存并启用」。若显示「缺少渠道」，先核查项目和渠道接入类型。
+4. 在「API Keys」按应用签发业务 Key，按需登记客户编号、来源 IP 和有效期。在「额度与用量」和「模型限流」设置项目及 Key 的限制。有月结需求时再启用项目计费。
+5. 在「项目模型 → 客户视角预览」选中项目内有效的 Key，核对可见模型和公开 ID。完整密钥仅在创建或轮换时显示一次，请安全保存并交付给客户。
+6. 客户先查询可用模型与单价，再按授权范围发起真实请求。请求仍受来源 IP、有效期、额度、渠道健康和实时容量限制。
+
+### 查询权限与单价
+
+以下 Bash 命令只查询鉴权、模型和价目。将 `BASE_URL` 设为自己的服务根地址。测试本机演示站时使用 `http://127.0.0.1:3818` 和本机密钥。请勿将生产密钥填入演示站。
 
 ```bash
-export BASE_URL="https://api.richbest.cn"
-export API_KEY="替换为管理员签发的业务Key"
+BASE_URL="http://127.0.0.1:3818"
+read -rsp "API Key: " API_KEY
+printf '\n'
 
-curl "$BASE_URL/api/auth/me" -H "Authorization: Bearer $API_KEY"
-curl "$BASE_URL/v1/models" -H "Authorization: Bearer $API_KEY"
-curl "$BASE_URL/v1/pricing" -H "Authorization: Bearer $API_KEY"
+curl -fsS "$BASE_URL/api/auth/me" -H "Authorization: Bearer $API_KEY"
+curl -fsS "$BASE_URL/v1/models"   -H "Authorization: Bearer $API_KEY"
+curl -fsS "$BASE_URL/v1/pricing"  -H "Authorization: Bearer $API_KEY"
+unset API_KEY
 ```
+
+使用模型列表返回的公开 `id` 和 `capabilities` 选择接口。OpenAI 兼容 SDK 的基础地址为服务根地址加 `/v1`。视频任务和素材接口使用下表中的完整路径。更多示例见[客户 API](backend/CLIENT_API.md)和[独立 HTML 阅读版](backend/CLIENT_API.html)。
 
 | 能力 | 入口 |
 |---|---|
-| 对话 / Responses | `POST /v1/chat/completions`、`POST /v1/responses` |
-| 图片 | `POST /v1/images/generations` |
-| 视频创建、查询、取消 | `/api/v3/contents/generations/tasks*` |
-| 文本与多模态向量 | `/v1/embeddings`、`/v1/embeddings/multimodal` |
-| 语音合成、异步识别、音频生成 | `/v1/audio/*` |
-| 素材上传、登记与管理 | `/api/asset/*`、`/api/asset-group/*` |
+| [文本与翻译](backend/docs/client-api/text.md) | `POST /v1/chat/completions`、`POST /v1/responses`。专用翻译模型需按其能力选择接口和参数。 |
+| [图片生成](backend/docs/client-api/images.md) | `POST /v1/images/generations`。Vega-Image 还可用 `POST /v1/images/tasks` 创建异步任务，用 `GET /v1/images/tasks/{taskId}` 查询。 |
+| [视频任务](backend/docs/client-api/videos.md) | `POST /api/v3/contents/generations/tasks` 创建，按任务 ID 查询或取消。 |
+| [文本与多模态向量](backend/docs/client-api/embeddings.md) | `POST /v1/embeddings`、`POST /v1/embeddings/multimodal` |
+| [语音与音频](backend/docs/client-api/audio.md) | `/v1/audio/*` 支持语音合成、异步识别和音频生成。 |
+| [素材管理](backend/docs/client-api/assets.md) | `/api/asset/*`、`/api/asset-group/*` |
 
-使用 `/v1/models` 返回的公开id，不猜测上游Model ID。专用翻译模型不能一律按流式Chat调用。
+### 请求限制与重试
 
-MaxModel 当前完整模型 ID、厂商组、endpoint 及阿里百炼同名模型能力见[模型目录](backend/MAXMODEL_MODEL_CATALOG.md)。
+- 个人 Key 创建图片或视频任务时必须发送 `Idempotency-Key`。Vega-Image 的同步和异步入口也都要求幂等键。同一 Key、同一接口和同一幂等键对应不同请求体时返回 `409`。
+- 长耗时生成应按接口设置超时。断线后请保留业务 Key、原请求体和原幂等键。已有任务 ID 时先查任务状态，避免重复生成或扣费。见[错误与安全重试](backend/docs/client-api/errors.md)。
+- 模型 QPS 按项目、业务 Key、模型和操作分别限制。普通管理员可在「模型限流」按 Key 调整。遇到本地 `429` 时按 `Retry-After` 等待。监控按分钟聚合保留 30 天，重启后瞬时桶从满额开始。详见[限流规则](backend/docs/client-api/errors.md#模型-qps-限流)和[部署影响](backend/DEPLOYMENT.md#模型-qps-限流)。
 
-模型 QPS 限流默认开启，按项目、API Key、模型和操作隔离。文本/向量默认 5 QPS，Lite/Mini/Flash/Fast 变体 10，图片/语音 2，视频创建 1，异步查询 5，任务取消 2；普通管理员可在“模型限流”页面按 Key 调整，硬上限分别为文本/向量 50、图片/语音/查询/取消 20、视频创建 10 QPS。本地 429 会返回 `Retry-After`，客户端应按该值等待；限流不代表供应商账号配额。限流器只在一个 API 进程的内存中运行，监控按分钟聚合保留 30 天，进程重启后瞬时桶从满额开始。详细规则见[客户 API 错误说明](backend/docs/client-api/errors.md#模型-qps-限流)和[部署影响](backend/DEPLOYMENT.md#模型-qps-限流)。
+| 操作 | 默认 QPS | 可设上限 |
+|---|---:|---:|
+| 文本、向量 | 5，Lite / Mini / Flash / Fast 变体为 10 | 50 |
+| 图片、语音 | 2 | 20 |
+| 视频创建 | 1 | 10 |
+| 异步查询 | 5 | 20 |
+| 任务取消 | 2 | 20 |
 
-长耗时生成不能套用30秒总超时。断线不代表未执行；图片/视频应保留业务Key、原请求体及原 `Idempotency-Key`，不要换键自动重试。见 [错误与安全重试](backend/docs/client-api/errors.md)。
+### 渠道与模型差异
+
+- 国内火山渠道的 `doubao-seedance-2.5` 支持 [Draft 样片转成片](backend/docs/client-api/videos.md#seedance-25-draft样片转成片)。确认模型能力含 `draft` 和 `draftToFinal` 后，显式提交 `draft=true` 与 `resolution=480p`。样片成功后，在创建起 7 天内用同一业务 Key 引用本站任务 ID，沿原渠道生成 1080p 成片。两个阶段分别使用不同幂等键、独立计量，成片继承原始视频输入的计价条件。此流程通过 API 使用，个人 Key 不支持 Draft。
+- [BytePlus](backend/BYTEPLUS_MODELARK.md) 和 [ModelTop](backend/MODELTOP_RELAY.md) 各自使用独立的供应商凭证。ModelTop 当前接入三款 GPT Image 图片模型。MaxModel 静态目录收录 113 个模型，阿里百炼接入其中 11 个同名模型，渠道能力见[模型目录](backend/MAXMODEL_MODEL_CATALOG.md)。
+
+### Vega 统一渠道
+
+超级管理员在「供应商渠道」选择 Vega 并填写腾讯云 TokenHub API Key。普通管理员为项目绑定渠道并启用模型。支持 Vega Video Lite、三款 Vega-Image，以及已映射的 DeepSeek、GLM 和 Seedream 模型。请保留现有的 `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` 或 `provider_credentials.key`。
+
+- [Vega 视频](backend/docs/client-api/vega.md) 使用统一视频任务接口，按可安全测量的实际时长计量。[Vega-Image](backend/docs/client-api/vega-image-vl.md) 推荐使用异步图片任务接口，按实际返回张数计量。无法确认的用量保留待核算状态。
+- 旧云点播素材和活体接口、未完成的旧云点播任务查询返回 `410`。历史任务、资源、账单和已配置的客户销售价保留原归属，TokenHub 成本单独核算。详见 [Vega 接入与迁移说明](backend/VEGA_RELAY.md)。
 
 ## 安全与运维
 
 ### 认证与角色
 
-- 管理员使用HttpOnly Session和CSRF；业务接口只接受Bearer业务Key。旧共享管理员令牌不具备权限。
-- 超管由CLI初始化，控制台只能创建普通管理员。禁用、改密、重置和换绑按规则撤销相关会话。
-- 手机先安装可信Authenticator。TOTP确认换绑前旧设备有效；确认后旧验证器和旧恢复码失效，新恢复码只显示一次。
-- 免TOTP登录默认关闭，开启需密码、新动态码及风险确认，不取消敏感操作原有再认证。
-- `ADMIN_IP_ALLOWLIST` 作用于全部管理接口，包括登录。超级管理员可查看服务识别的当前来源和生效规则，修改由服务器端完成。
-- 个人用户管理自己的 Key，普通管理员为业务 Key 签发和轮换，可叠加个人 Key 的访问限制。两方白名单都配置时必须同时满足，有效期取较早时间。轮换立即废止旧密钥，保留 Key ID、权限、配额与用量。
-- 供应商凭证和SMTP授权码不回显；浏览器不持久化管理Secret。
+- 管理员使用 HttpOnly 会话和 CSRF，业务接口使用 Bearer Key。旧共享管理员令牌不具备权限。
+- 超级管理员由命令行初始化，控制台只能创建普通管理员。禁用、改密、重置和换绑会按规则撤销相关会话。
+- 在手机上准备可信验证器。换绑 TOTP 时，确认新验证码之前原验证器仍可使用。确认后原验证器和旧恢复码失效，新恢复码只显示一次。
+- 免 TOTP 登录默认关闭，开启时需提供管理员密码、新动态码并确认风险。敏感操作仍需再次验证身份。
+- `ADMIN_IP_ALLOWLIST` 作用于全部管理接口，包括登录。超级管理员可在「安全管理」查看当前来源和生效规则，白名单由服务器端配置。
+- 企业 Key 由普通管理员签发和轮换，个人 Key 由用户自行管理。管理员可叠加访问限制。双方的 IP 白名单同时生效，有效期取较早时间。轮换后旧密钥立即失效，Key ID、权限、配额与用量保留。
+- 供应商凭证与 SMTP 授权码不会回显。请勿把密码、二维码、恢复码或密钥写入文档、日志和 Git。
 
 ### 下游密钥与异常使用
 
@@ -309,86 +311,74 @@ MaxModel 当前完整模型 ID、厂商组、endpoint 及阿里百炼同名模�
 
 ### 备份、邮件与日志
 
-- SQLite及管理员审计默认每24小时备份，保留30组。恢复前校验、建立回滚点和维护锁；恢复成功撤销全部管理Session。
-- `admin_totp.key`、`provider_credentials.key`、`smtp_settings.key`或对应部署Secret需分别安全备份，数据库快照不能代替主密钥备份。
-- 磁盘采样由后端独立运行；默认预警/严重/紧急80%/90%/95%、恢复线75%，告警去重、升级、恢复和失败重试均由后台执行。
-- “磁盘与邮件”支持QQ、163、126、Yeah及自定义SMTP，最多10套发件账号、其中一套生效，最多50个混合服务收件人。SMTP授权码不是登录密码；原账号编辑留空可保留授权码。
-- 邮箱编辑是草稿，保存后才生效。测试邮件会真实发送；旧配置迁移及密钥保护见 [部署说明](backend/DEPLOYMENT.md#5-控制台连接)。只发送磁盘告警，不发送登录邮件。
-- 邮箱绑定可选：可删除所有发件邮箱或收件人并保存，系统自动停用邮件通知，磁盘监控继续运行。保存仍需超级管理员当前密码；重新绑定后需主动开启邮件通知。
-- 近 30 天调用明细按请求 ID 和 Key 查询。新记录不存提示词、模型回复、原始 User-Agent、查询参数或动态路径。旧正文在列表和导出中隐藏，旧库和备份仍需按敏感数据保管。累计请求和异常不随明细过期归零。
+- **数据恢复**　SQLite 和管理员审计默认每 24 小时备份，保留 30 组。恢复前校验备份并建立回滚点和维护锁，成功后撤销全部管理员会话。
+- **密钥备份**　单独保管 `admin_totp.key`、`provider_credentials.key`、`smtp_settings.key` 或对应的部署密钥。恢复数据库时还需要匹配的密钥。
+- **磁盘监控**　后端独立采样，预警、严重、紧急的默认阈值分别为 80%、90%、95%，恢复线为 75%。后台负责去重、升级、恢复和重试。
+- **邮件通知**　「磁盘与邮件」支持 QQ、163、126、Yeah 和自定义 SMTP。最多配置 10 套发件账号，一次启用一套，收件人最多 50 个。编辑已有账号时，授权码留空可沿用原值。输入超级管理员当前密码并保存后生效。测试邮件会真实发送。详见[邮件配置](backend/DEPLOYMENT.md#5-控制台连接)。
+- **停用通知**　清空发件账号或收件人并保存后，系统停用邮件通知，磁盘监控继续运行。重新绑定后需主动开启通知。此处的 SMTP 配置仅用于磁盘告警，个人账户邮件单独配置。
+- **日志隐私**　近 30 天调用明细可按请求 ID 和 Key 查询。新记录不保存提示词、模型回复、原始 User-Agent、查询参数或动态路径。历史正文在列表和导出中隐藏，旧库和备份仍需按敏感数据保管。明细过期不影响累计统计。
 
 ### 控制台加载
 
-项目、Key、概览和额度区域分别处理响应，慢接口不阻止已成功列表显示。退出或重新登录会阻止旧请求回填。最近请求按倒序rowid取8条，避免在大日志表上先排序全部命中记录；不改变累计口径与鉴权。
+项目、Key、概览和额度区域独立加载，等待响应时显示占位符。退出或重新登录后，旧请求不会覆盖新会话的内容。概览展示累计统计和最近 8 条请求。
 
 ## 生产部署
 
-按 [火山引擎单机部署指南](deploy/volcengine/README.md) 核对 [Compose](deploy/volcengine/compose.yaml)、持久卷、密钥及 TLS。详细运维要求见 [后端部署说明](backend/DEPLOYMENT.md)。域名沿用 `api.richbest.cn`，公网 HTTPS 走 443，辅助入口 8088 默认只绑定本机。
+按 [火山引擎单机部署指南](deploy/volcengine/README.md) 核对 [Compose](deploy/volcengine/compose.yaml)、持久卷、密钥及 TLS。详细运维要求见 [后端部署说明](backend/DEPLOYMENT.md)。按部署环境核对域名与证书。公网 HTTPS 使用 443 端口，辅助入口 8088 默认只绑定本机。
 
 ### 游客访问与 SEO
 
-SEO（搜索引擎优化）帮助搜索引擎理解公开页面，让用户通过搜索找到模型和接入文档。构建时为 `/workspace/`、`/workspace/models/`、`/workspace/docs/` 输出完整 HTML、独立标题与摘要、规范链接、Open Graph 和 JSON-LD，并生成 `/robots.txt` 与 `/sitemap.xml`。实时价格仍由公开目录接口提供。管理控制台、登录与个人工作台标记为 `noindex`，访问控制由后端独立执行。收录时间与排名由搜索引擎决定。参见 [Google 搜索中心](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)。
+构建工作台时，将 `TOC_SITE_ORIGIN` 设为实际 HTTPS 站点根地址。Compose 从 `PUBLIC_BASE_URL` 注入该值。构建脚本为 `/workspace/`、`/workspace/models/` 和 `/workspace/docs/` 预渲染 HTML，写入独立标题、摘要、规范链接、Open Graph 和 JSON-LD，并生成 `/robots.txt` 与 `/sitemap.xml`。实时价格由公开目录接口提供。
 
-发布顺序：**本地测试 → 一致性备份和密钥保护 → 新Release构建 → 隔离预检 → 只替换变更服务 → 健康与鉴权检查 → 必要时平滑reload网关 → 保留回滚点。**
+管理控制台、登录与个人工作台标记为 `noindex`，访问权限由后端校验。部署时请使用[工作台静态站点配置](deploy/volcengine/toc-workspace-nginx.conf)，确保刷新工作台或模型详情时仍能打开对应页面。
 
-- HTTPS网关提供控制台、业务API及健康检查；管理端保持同源，生产Cookie必须Secure。
-- 模型中转始终开启，系统不会自动为客户创建渠道或绑定模型。
-- 渠道组可选择手动或自动权重。自动模式按项目、模型、操作和响应模式分别评分：流式使用首字耗时，非流式使用完整响应耗时，异步任务使用提交耗时；最近 60 分钟内每个渠道须同时具备 20 条已知结果和 20 条有效耗时，且至少两个渠道达标。正常刷新每 60 秒最多变动上次系数的 20%；样本不足或统计失败立即回退手动基准。该快照仅在单进程内生效，重启后从基准开始，旧控制台需与后端同步升级；详情见 [渠道组管理接口](backend/ADMIN_MODEL_CHANNELS.md)。
-- 供应商渠道可配置跨模型和同项目 Key 共享的 QPS/并发上限；全部健康兼容渠道满载时返回本地 429 与整数秒 `Retry-After`。容量协调器是单进程内存状态，部署必须保持单 worker、单 API 副本；详情见 [容量运维说明](backend/ADMIN_PROVIDER_CHANNELS.md)。
-- 持久卷覆盖数据库及独立密钥；当前采用单实例SQLite，不能直接共享文件横向扩容。
-- API发布前排空在途生成及后台生图；不能把前端断线当作供应商取消。
-- 只更新控制台时不重建API或客户工具；API更新保留项目、Key、渠道、邮件和历史账单。
-- 微信支付回调只透明代理到LocalMiniDrama，本系统不验签、不解密、不处理订单。回调不能要求控制台登录；见 [回调契约](deploy/volcengine/MINIDRAMA_WECHAT_CALLBACK_PLAN.md)。
+### 发布与回滚
 
-旧版镜像和切换记录已移至 [历史发布记录](docs/DEPLOYMENT_HISTORY.md)，避免把某天版本误写成永久的生产现状。
+先完成本地测试和一致性备份，单独保护密钥。构建新版本并隔离预检，只替换有变更的服务。发布后检查健康状态与鉴权，必要时平滑重载网关，并保留回滚点。
+
+- **服务边界**　HTTPS 网关提供控制台、个人工作台、业务 API 及健康检查。管理端保持同源，生产 Cookie 必须启用 `Secure`。控制台、个人工作台和客户工具分别构建，仅更新控制台时无需重建其他服务。
+- **单实例部署**　SQLite 文件与独立密钥需挂载持久卷。模型限流、渠道容量与动态权重快照保存在进程内，部署需保持单 worker、单 API 副本。详见[容量运维说明](backend/ADMIN_PROVIDER_CHANNELS.md)。
+- **自动权重**　按项目、模型、操作和响应模式分别评分。流式使用首字耗时，非流式使用完整响应耗时，异步任务使用提交耗时。最近 60 分钟内，至少两个渠道各有 20 条已知结果和 20 条有效耗时才会调整。通常每 60 秒刷新一次，系数单次最多变动 20%。样本不足、统计失败或进程重启时回到手动基准。旧控制台需与后端同步升级，详见[渠道组管理接口](backend/ADMIN_MODEL_CHANNELS.md)。
+- **API 更新**　先排空在途生成和后台生图任务。前端断线后供应商可能仍在处理请求。保留已有项目、Key、渠道、邮件和历史账单，新增项目需手动配置渠道和模型。
+- **支付回调**　网关将 `POST /minidrama/payments/callbacks/wechat` 透明转发至 LocalMiniDrama，验签、解密和订单处理均由对方完成。该路径无需控制台登录。详见[回调契约](deploy/volcengine/MINIDRAMA_WECHAT_CALLBACK_PLAN.md)。
+
+旧版镜像和切换记录见[历史发布记录](docs/DEPLOYMENT_HISTORY.md)。
 
 ## 测试与开发
 
+下列命令从仓库根目录执行。先按[本地开发](#本地开发)安装相关依赖。
+
+| 检查范围 | 命令 |
+|---|---|
+| 本机模拟站点、身份隔离、Key、风险复核、计量与重启 | `npm run verify:local` |
+| 后端覆盖率、控制台单测、SSR 和 lint | `npm run test:all` |
+| 控制台分项检查 | `npm run test:unit`、`npm run test:ssr`、`npm run lint`、`npm run build` |
+| 个人工作台 | `npm --prefix toc-portal test` |
+| 客户工具 | `npm --prefix user-portal test` |
+| API 文档同步、链接与阅读器 | `npm ci --prefix tools/client-docs`，再执行 `npm run docs:check` 和 `npm run docs:test` |
+
+只检查后端时，在 `backend/` 中执行以下命令。覆盖率门槛为 90%，音视频测试需安装 FFmpeg。
+
 ```powershell
-# 仓库根目录：后端覆盖率 + 控制台单测/SSR + lint
-npm run test:all
-
-# 分项检查（根目录）
-npm test
-npm run lint
-npm run build
-
-# 后端（独立终端）
-cd backend
 uv run --extra test pytest --cov=app --cov-branch --cov-report=term-missing --cov-fail-under=90
 ```
 
-客户工具另在 `user-portal` 目录执行 `npm test`；ToC 工作台在 `toc-portal` 目录执行 `npm test`。自动测试必须使用临时SQLite、MockTransport、模拟TOS和SMTP，不能访问真实上游或发送真实邮件。覆盖率门槛90%，音视频测试需FFmpeg工具。
-
-文档能力校验前运行 `npm ci --prefix tools/client-docs`。`npm run docs:build`生成HTML及控制台静态文档；`npm run docs:check`检查同步与链接，`npm run docs:test`验证阅读器。详见 [文档工具](tools/client-docs/README.md)。
+自动测试使用临时 SQLite、MockTransport、模拟 TOS 和 SMTP，禁止连接生产服务或发送真实邮件。更新客户 API 文档后，使用 `npm run docs:build` 重新生成独立 HTML 和控制台静态文档，详见[文档工具](tools/client-docs/README.md)。
 
 ## 文档导航
 
-### Vega 统一渠道
-
-同一个腾讯云 TokenHub 渠道使用 API Key，支持 Vega Video Lite、三款 Vega-Image，以及已映射的 DeepSeek、GLM 和 Seedream 模型。其余四款视频与三款Vega-VL停止新请求；切换前任务、资源及账单保留原渠道归属；未完成的云点播任务不再查询，返回410。图片和视频结果直接返回 TokenHub 的 HTTPS 地址，有效期由供应商决定；服务器无法读取媒体计量时任务仍成功、用量待核算。
-
-- `.env` 无 Vega 专属新增项；超级管理员在“供应商渠道”选择 Vega 并填写 TokenHub API Key。不要重新生成已有的 `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` 或 `provider_credentials.key`。
-- 普通管理员为项目选择 Vega 渠道并启用模型，客户使用业务 Key。视频使用 `/api/v3/contents/generations/tasks`；图片推荐 `/v1/images/tasks` 创建和查询，也支持 `/v1/images/generations` 同步兼容。腾讯云点播渠道及其素材/活体接口已移除；旧路径返回410。
-- 图片按实际返回张数计量；未返回计费所需用量时进入待核算。TokenHub 供应商成本不沿用旧云点播价格，已配置的客户销售价保留。
-- 平台切换生效后，模型响应、后台用量和客户销售账单使用同一套本地 Token 与媒体计量；供应商 usage 只保留为诊断数据，不影响客户用量和价格。
-- 腾讯云 TokenHub 渠道使用 API Key；可用模型及参数限制见渠道接入说明。渠道“测试”不会自动发起付费生成。成功视频按本地可访问媒体测量实际时长；不可安全测量时保留成功任务并待核算，不按请求时长替代；云点播请求入口已移除，旧路径统一返回410。
-
-客户参数和示例见 [TokenHub Vega视频](backend/docs/client-api/vega.md)、[TokenHub Vega图片](backend/docs/client-api/vega-image-vl.md)，渠道配置与历史数据边界见 [Vega接入说明](backend/VEGA_RELAY.md)。已配置的客户销售价保留；视频真实秒数及TokenHub供应商成本不作估算。
-
 | 我需要… | 文档 |
 |---|---|
-| 客户字段、示例与错误码 | [客户API](backend/CLIENT_API.md) · [HTML](backend/CLIENT_API.html) · [模型中转](backend/MODEL_RELAY_API.md) |
-| 模型映射与验收 | [方舟目录](backend/VOLCENGINE_MODEL_CATALOG.md) · [BytePlus](backend/BYTEPLUS_MODELARK.md) · [ModelTop](backend/MODELTOP_RELAY.md) |
-| 项目计费与账单 | [计费API](backend/ADMIN_BILLING_API.md) |
-| 部署和配置 | [生产部署](backend/DEPLOYMENT.md) · [后端样例](backend/.env.example) |
+| 选择界面、查看截图 | [界面截图](docs/screenshots/README.md) · [个人工作台](toc-portal/README.md) · [客户工具](user-portal/README.md) |
+| 客户字段、示例与错误码 | [客户 API](backend/CLIENT_API.md) · [HTML](backend/CLIENT_API.html) · [逐模型参考](backend/docs/client-api/model-reference.md) · [错误与重试](backend/docs/client-api/errors.md) |
+| 个人账户、Key、余额与用量 | [个人工作台接口](backend/docs/client-api/toc-workspace.md) · [启用条件](backend/DEPLOYMENT.md#toc-自助工作台前置条件) |
+| 管理渠道和模型 | [项目模型与客户视角预览](backend/ADMIN_MODEL_CHANNELS.md) · [供应商渠道容量](backend/ADMIN_PROVIDER_CHANNELS.md) · [模型中转](backend/MODEL_RELAY_API.md) |
+| 模型映射与验收 | [方舟](backend/VOLCENGINE_MODEL_CATALOG.md) · [BytePlus](backend/BYTEPLUS_MODELARK.md) · [ModelTop](backend/MODELTOP_RELAY.md) · [MaxModel 与阿里百炼](backend/MAXMODEL_MODEL_CATALOG.md) · [Vega](backend/VEGA_RELAY.md) |
+| 项目计费与风险排查 | [计费 API](backend/ADMIN_BILLING_API.md) · [Key 风险排查](backend/DEPLOYMENT.md#业务-key-风险排查) |
+| 部署、配置与回滚 | [单机部署包](deploy/volcengine/README.md) · [后端运维](backend/DEPLOYMENT.md) · [配置样例](backend/.env.example) |
 | 漫剧及回调对接 | [RichiDrama](backend/RICHIDRAMA_RELAY_ALIGNMENT.md) · [回调网关](deploy/volcengine/MINIDRAMA_WECHAT_CALLBACK_PLAN.md) |
-| 额度及设计方案 | [额度与素材账本](backend/RISK_CONTROL_PLAN.md) · [多供应商设计](backend/MULTI_PROVIDER_RELAY_PLAN.md) |
-| 前端及截图维护 | [客户工具](user-portal/README.md) · [截图说明](docs/screenshots/README.md) |
-| 发布历史与开发约定 | [发布记录](docs/DEPLOYMENT_HISTORY.md) · [AGENTS.md](AGENTS.md) |
+| 开发与维护 | [文档工具](tools/client-docs/README.md) · [发布记录](docs/DEPLOYMENT_HISTORY.md) · [开发约定](AGENTS.md) |
 
-设计计划只是历史方案，当前行为以代码、测试、示例配置及客户API契约为准。
+[额度与素材账本](backend/RISK_CONTROL_PLAN.md)和[多供应商设计](backend/MULTI_PROVIDER_RELAY_PLAN.md)保留了早期设计思路。当前行为以实现、测试和客户 API 契约为准。
 
----
-
-结构调研参考：[New API](https://github.com/QuantumNous/new-api)的截图及能力分区、[One API](https://github.com/songquanpeng/one-api)的部署与使用导航、[Portkey Gateway](https://github.com/Portkey-AI/gateway)的最短接入路径。只借鉴信息组织，不移植其他项目的功能承诺或许可声明。
+页面结构参考了 [New API](https://github.com/QuantumNous/new-api)、[One API](https://github.com/songquanpeng/one-api) 和 [Portkey Gateway](https://github.com/Portkey-AI/gateway) 的项目文档。
