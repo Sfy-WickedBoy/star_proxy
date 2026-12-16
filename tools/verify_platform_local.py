@@ -120,6 +120,9 @@ def bootstrap(origin, ca, mailbox):
         network = send(owner, "/api/internal/admin/security/login-policy")["network"]
         check(network["allowedIps"] == [HOST] and network["sourceIp"] == HOST, "trusted gateway")
         send(owner, "/api/internal/project/list", status=403)
+        credentials = send(owner, "/api/internal/volcengine/credentials")["credentials"]
+        check(any(row["projectName"] == "demo_business" and row["pending"] for row in credentials),
+              "pending simulated project")
         send(owner, "/api/internal/key-risks", status=403)
         created = send(owner, "/api/internal/admin/users", {
             "username": "operator", "displayName": "本机运营", "currentPassword": owner_password,
@@ -127,7 +130,16 @@ def bootstrap(origin, ca, mailbox):
         operator_token = activate(operator, "operator", created["initialPassword"], operator_password)
         send(operator, "/api/internal/admin/users", status=403)
         send(operator, "/api/internal/admin/audits", status=403)
-        send(operator, "/api/internal/project/list")
+        send(operator, "/api/internal/volcengine/credentials", status=403)
+        sources = send(operator, "/api/internal/project/sources")["sources"]
+        check(len(sources) == 2 and {row["accountSuffix"] for row in sources} == {"1001", "2002"},
+              "isolated simulated users")
+        for row in sources:
+            send(operator, "/api/internal/project/create", {"credentialId": row["id"], "revision": row["revision"]},
+                 status=201, csrf=operator_token)
+        projects = send(operator, "/api/internal/project/list")["projects"]
+        check(len({p["name"] for p in projects if p.get("volcProjectName") == "demo_studio"}) == 2,
+              "same project name across two simulated accounts")
         send(operator, auth + "logout", {}, csrf=operator_token)
         send(owner, auth + "logout", {}, csrf=owner_token)
     if ca:

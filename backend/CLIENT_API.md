@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.7.0 · 更新日期：2026-12-12　[HTML 阅读版](CLIENT_API.html)
+版本：6.7.1 · 更新日期：2026-12-16　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。
 
@@ -91,6 +91,8 @@ curl "$BASE_URL/v1/chat/completions" \
 | 流程与媒体限制 | [素材规格及处理流程](docs/client-api/assets.md#素材接口概览) |
 
 ## 接口总览
+素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
+
 下表路径相对正式 API 根地址。除 `GET /health` 外，均需携带 `Authorization: Bearer <业务 Key>`。JSON 请求还需携带 `Content-Type: application/json`。使用独立会话的 [ToC 账户接口](docs/client-api/toc-workspace.md)单独列出。
 
 | 方法 | 路径 | 用途 |

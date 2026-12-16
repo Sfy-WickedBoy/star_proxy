@@ -888,7 +888,7 @@ class ProviderRelay:
         # The customer project is already bound to the canonical Volcengine
         # ProjectName. Never trust or require a second client-supplied value.
         if provider in {"volcengine_ark", "volcengine_speech"}:
-            normalized_config["projectName"] = canonical_project
+            normalized_config["projectName"] = self.database.upstream_project_name(canonical_project)
         channel_id = f"pch_{uuid.uuid4().hex}"
         credential_id = f"pcr_{uuid.uuid4().hex}"
         ciphertext = self.vault.encrypt(secret)

@@ -16,6 +16,7 @@ from .credential_checks import verify_provider_key
 from .database import Database
 from .errors import ApiError
 from .maintenance import MaintenanceGate
+from .project_secrets import verify_project_files
 from .toc_phone import sms_key_matches
 
 
@@ -100,6 +101,12 @@ class BackupManager:
             if (check_integrity and "toc_phone_key_check" in tables
                     and not sms_key_matches(connection, self.settings)):
                 raise ApiError("备份中的手机身份与当前 HMAC 密钥不匹配", 409, "admin_backup_sms_key_mismatch")
+            if check_integrity:
+                try:
+                    verify_project_files(connection, self.settings)
+                except ValueError:
+                    raise ApiError("备份缺少匹配的火山项目密文文件或加密密钥", 409,
+                                   "admin_backup_project_key_mismatch") from None
             if check_integrity and "provider_credentials" in tables:
                 try:
                     verify_provider_key(connection, self.settings)
@@ -402,6 +409,7 @@ class BackupManager:
             if integrity != "ok":
                 raise RuntimeError(f"恢复后SQLite完整性检查失败：{integrity}")
             verify_provider_key(connection, self.settings)
+            verify_project_files(connection, self.settings)
             if not sms_key_matches(connection, self.settings):
                 raise RuntimeError("恢复后的手机身份与当前 HMAC 密钥不匹配")
             if self.totp_secret_validator:

@@ -8,10 +8,37 @@
 
 独立开发环境可从 `.env.example` 创建 `.env`，保留已有配置并按需填写下列参数。
 
-- `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY`
+- `VOLCENGINE_PROJECT_ENCRYPTION_KEY` 用于项目专属凭证。迁移期间保留 `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY` 的旧值。
 - `TOS_BUCKET`、`TOS_PUBLIC_BASE_URL`（需要文件中转时）
 - `ADMIN_COOKIE_SECURE=true`
 - `CORS_ORIGINS=https://你的用户门户域名`
+
+### 火山项目专属凭证
+
+每个资源项目使用一个专属 IAM 子用户。本站按火山主账号 ID 和真实 `ProjectName` 区分资源，同时限制同一主账号下的用户 ID 只能对应一个项目。火山端仍要将用户的权限限制到对应资源。禁止使用主账号密钥。方舟模型调用继续使用「供应商渠道」里的项目 API Key，不能把 IAM 的 AK/SK 填进渠道。
+
+**首次启用**
+
+1. 火山部署工具的新机 `init` 自动生成独立的 `VOLCENGINE_PROJECT_ENCRYPTION_KEY`。已有服务器使用部署平台 Secret 或受保护的 `shared/backend.env` 设置一次，用独立的 32 个随机字节做 URL 安全 Base64 编码，保留末尾的填充符。可使用 `cryptography.fernet.Fernet.generate_key()` 的结果直接写入密钥管理器。请勿复用 TOTP 或供应商凭证加密密钥。按升级流程备份、迁移、重建 API 容器。旧机不要重跑 `init`。
+2. 原有项目保留原本地标识及全局凭证。开启专属模式后，新增项目必须通过已确认的凭证创建。配置为空且库中没有登记记录时，旧版按名称创建入口继续可用。不要覆盖全局 AK/SK。TOS 仍按存储桶配置取用凭证，`TOS_ACCESS_KEY` 和 `TOS_SECRET_KEY` 为空时会复用原全局凭证，建议成对配置独立的存储凭证。
+3. 为对应 IAM 用户授权 `iam:GetProject` 和目标项目所需的素材权限。服务端通过 [GetCallerIdentity](https://docs.volcengine.com/docs/IAM/GetCallerIdentity-Getrequestoridentityinformation?lang=zh) 获取用户和主账号 ID，通过 [GetProject](https://docs.volcengine.com/docs/resource-management/get-project?lang=zh) 校验主账号及区分大小写的项目名，通过 [ListAssetGroups](https://docs.volcengine.com/docs/ark/list-asset-groups-api?lang=zh) 只读检查 AIGC 素材组。检测不创建素材，不能证明写权限或方舟模型可用。
+
+**登记和轮换**
+
+在火山控制台的「访问控制 → 用户管理 → 用户」中打开该项目对应的用户，在用户详情的「密钥」页生成 AK/SK。每次只登记当前用户的一对密钥。核实该用户已获得目标项目的权限，保留原项目使用中的密钥，直到新版本启用并验证成功。
+
+在已升级的服务器发布目录执行 `python3 deploy/volcengine/station.py project-key`。独立后端在 `backend/` 执行 `uv run python -m app.volcengine_cli`。命令需要交互终端，在输入提示中依次填写 ProjectName、对应子用户的 AK 和 SK。后两项无回显。不要通过命令行参数、管道或工单传递密钥。数据库恢复、离线升级时不要运行登记工具。
+
+1. 校验通过会得到登记编号。用其前 12 位在超级管理员「火山项目凭证」中核对用户、主账号尾号和项目。输入当前密码和新一组 TOTP 确认启用。普通管理员在「项目 → 新建项目」选取该记录。校验失败或未启用的记录不能用于新项目。
+2. 旧项目点「绑定专属凭证」，用当前普通管理员密码确认。后台必须能用原凭证核实相同的主账号和真实项目名，才会更新关联。原项目、业务 Key、额度、素材和账单不改名。不同账号的同名项目走新建流程，本地标识冲突时自动追加唯一后缀。后续发 Key、配模型、计费、配置 `TOC_SHARED_PROJECT_NAME` 均使用本地标识。上游素材请求始终使用真实项目名。
+3. 更换密钥时，使用原 IAM 用户的新 AK/SK 再次登记，核对编号后由超级管理员「确认轮换」。待确认期间原版本继续工作。错误的候选可撤回，校验失败保留旧版本。确认后新请求立即切换，已发出的请求不会重发。确认新版本可用后再在火山撤销旧密钥。停用期间轮换仍保持停用。权限检测、版本确认和启停都有审计记录，记录页展示最近 30 条。
+4. 停用仅拒绝项目的火山素材库请求，不影响独立 TOS 上传和模型渠道。已绑定的凭证失效、密文丢失或身份不符时，禁止自动改用全局凭证或其他项目凭证。读取授权变化后可由超级管理员重新检测。删除空的本地项目会释放绑定，服务器上的凭证仍需单独管理。
+
+**保管与恢复**
+
+每个版本独立加密，文件在数据库旁的 `volcengine-projects/` 目录，火山部署对应 `$PROXY_HOME/data/volcengine-projects/`。目录和文件在 Linux 上以 0700 / 0600 创建，确保只有 API 运行账户可以访问。SQLite 只保存版本引用和身份信息，确认和绑定以短事务检查版本并写入审计。登记进程崩溃最多留下未引用的密文，重复登记前先检查待确认列表。
+
+单独备份加密主密钥、SQLite 和密文目录。先完成 SQLite 快照，再复制不可变的版本文件。保留历史快照引用的全部版本，包括当时的待确认版本。恢复前先还原配套目录和独立主密钥，预检和备份校验会拒绝缺失、被调换或无法解密的文件。恢复后先复核启停状态并重新检测，已在火山撤销的密钥不会因恢复而重新生效。回滚到不支持专属绑定的旧程序时必须配套恢复升级前的数据库和配置，禁止让旧程序读取已绑定新账号的数据库。保留迁移后产生的增量数据，必要时停止写入并先核对账单。
 
 ### ToC 自助工作台前置条件
 
@@ -32,7 +59,7 @@
 
 供应商渠道的 QPS/并发上限按渠道凭证跨模型和同项目有效业务 Key 共享。容量状态仅由当前 API 进程维护，不持久化；生产部署必须使用单个 API 副本和单个 Uvicorn worker。若所有健康且兼容渠道满载，客户请求收到本地 `429 provider_channel_capacity_limited` 和 `Retry-After`；管理字段、权限与降低上限后的行为见[供应商渠道容量管理](ADMIN_PROVIDER_CHANNELS.md)。
 
-生产环境保持 `ENABLE_API_DOCS=false`。所有火山凭证只存在此服务器的环境变量中。管理员不再使用共享万能令牌，环境中不应继续配置 `CONSOLE_ADMIN_TOKEN`。
+生产环境保持 `ENABLE_API_DOCS=false`。火山项目凭证只在服务器端使用。管理员不再使用共享万能令牌，环境中不应继续配置 `CONSOLE_ADMIN_TOKEN`。
 
 对于火山部署包，`station.py init` 在首次安装时生成互相独立的密钥。旧库必须沿用配套密钥。API 启动后，在交互式服务器终端执行 `python3 deploy/volcengine/station.py owner`，仅新库需要。独立运行后端时，在 `backend/` 下使用以下命令。
 

@@ -88,8 +88,6 @@ def console():
 def simulation(request: httpx.Request) -> httpx.Response:
     """Only fixed, local sample data. No prompt, credential or message is recorded."""
     payload = json.loads(request.content) if request.content else {}
-    if request.url.params.get("Action") == "GetProject":
-        return httpx.Response(200, json={"ResponseMetadata": {}, "Result": {"ProjectName": payload["ProjectName"]}})
     if request.url.path.endswith("/chat/completions"):
         identifier = "chatcmpl-local-" + secrets.token_hex(8)
         summary = {"id": identifier, "model": payload["model"]}
@@ -108,6 +106,49 @@ def simulation(request: httpx.Request) -> httpx.Response:
     return httpx.Response(503, json={"error": {"message": "本地演示仅提供 Chat 模拟响应"}})
 
 
+async def demo_asset_users(client, *, temporary):
+    """Only the disposable demo receives sample bindings. Never read real cloud keys."""
+    from app.project_credentials import ProjectCredentials
+    from app.project_secrets import ProjectKeys
+
+    identities = {client.settings.volcengine_access_key: (10001001, 100, None)}
+
+    def respond(request: httpx.Request):
+        action = request.url.params.get("Action")
+        access = request.headers["authorization"].split("Credential=", 1)[1].split("/", 1)[0]
+        if access not in identities:
+            return httpx.Response(403)
+        account, uid, allowed = identities[access]
+        if action == "GetCallerIdentity":
+            return httpx.Response(200, json={"Result": {
+                "IdentityType": "User", "AccountId": account, "IdentityId": str(uid),
+                "Trn": f"trn:iam::{account}:user/demo_user_{uid}",
+            }})
+        body = json.loads(request.content) if request.content else request.url.params
+        name = body.get("ProjectName")
+        if allowed and name != allowed:
+            return httpx.Response(403)
+        if action == "GetProject":
+            return httpx.Response(200, json={"Result": {"ProjectName": name, "AccountID": account}})
+        if action == "ListAssetGroups":
+            return httpx.Response(200, json={"Result": {"Items": [], "TotalCount": 0}})
+        return httpx.Response(503, json={"error": {"message": "本机仅模拟项目校验和素材组列表"}})
+
+    client.transport = httpx.MockTransport(respond)
+    if not temporary:
+        return
+    store = ProjectCredentials(client)
+    for account, uid, name in ((10001001, 101, "demo_studio"), (20002002, 202, "demo_studio"),
+                               (10001001, 103, "demo_business")):
+        keys = ProjectKeys(secrets.token_hex(16), secrets.token_urlsafe(32))
+        identities[keys.access] = (account, uid, name)
+        cid = await store.stage(name, keys)
+        if name == "demo_studio":
+            await store.change(cid, 1, "activate", {
+                "actor": "local-fixture", "actor_id": None, "source_ip": None, "user_agent": None,
+            })
+
+
 def application(directory, origin, console_port, notify, *, https_proxy=False, persistent=False):
     """Create or reopen an isolated simulator without inheriting production settings."""
     resume = (directory / "demo.db").exists()
@@ -121,6 +162,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
     from app.database import Database
     from app.main import create_app
     from app.toc_phone import sms_key_matches
+    from cryptography.fernet import Fernet
 
     class IsolatedSettings(Settings):
         @classmethod
@@ -137,6 +179,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         toc_sms_account="local", toc_sms_template_id="test", toc_sms_sign="模拟",
         toc_email_smtp_host="local.invalid", toc_email_from="local@example.test",
         volcengine_access_key=secrets.token_hex(16), volcengine_secret_key=secrets.token_urlsafe(32),
+        volcengine_project_encryption_key=None if persistent else Fernet.generate_key().decode(),
     )
     database = Database(settings.database_path)
     if resume:
@@ -170,7 +213,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
             state = server.state
             state.toc_email_sender.send_action_link = mail
             state.toc_phone.sender.transport = httpx.MockTransport(sms)
-            state.volcengine.transport = httpx.MockTransport(simulation)
+            await demo_asset_users(state.volcengine, temporary=not persistent)
             relay = state.provider_relay
             relay.transport = httpx.MockTransport(simulation)
             if resume:

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Body, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
@@ -6,6 +8,7 @@ from ..admin_auth import AdminPrincipal
 from ..aliyun_bailian_catalog import ALIYUN_BAILIAN_MODELS
 from ..billing import current_month
 from ..errors import ApiError
+from ..project_credentials import ProjectCredentials
 from ..schemas import (
     AdminProviderChannelCreate,
     AdminProviderChannelCapacityUpdate,
@@ -14,6 +17,7 @@ from ..schemas import (
     AdminProviderSecretRotate,
     AdminProviderStatusUpdate,
     ProjectModelsUpdate,
+    ProjectCredentialAction,
     ProjectModelChannelsUpdate,
 )
 from ..security import AdminDependency, ApiPrincipal, BusinessAdminDependency
@@ -79,6 +83,43 @@ def _verify_sensitive(
     auth.verify_sensitive_totp(principal, totp_code, _ip(request), _ua(request), action)
 
 
+@router.get("/volcengine/credentials")
+def list_volc_credentials(request: Request, principal: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    store = ProjectCredentials(request.app.state.volcengine)
+    return {"configured": bool(store.settings.volcengine_project_encryption_key),
+            "credentials": store.list_credentials(admin=True)}
+
+
+@router.get("/volcengine/credentials/{credential_id}/history")
+def volc_history(credential_id: str, request: Request, principal: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    return {"history": ProjectCredentials(request.app.state.volcengine).history(credential_id)}
+
+
+def _actor(request: Request, principal: AdminPrincipal) -> dict:
+    return dict(actor=principal.username, actor_id=principal.id, source_ip=_ip(request), user_agent=_ua(request))
+
+
+@router.post("/volcengine/credentials/{credential_id}/check")
+async def check_volc_credential(credential_id: str, request: Request, principal: AdminDependency,
+                                revision: int = Body(embed=True, gt=0, strict=True)) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    await ProjectCredentials(request.app.state.volcengine).change(
+        credential_id, revision, "check", _actor(request, principal))
+    return {"ok": True}
+
+
+@router.post("/volcengine/credentials/{credential_id}/{operation}")
+async def manage_volc_credential(credential_id: str, operation: Literal["activate", "enable", "disable", "discard"],
+                                 payload: ProjectCredentialAction, request: Request, principal: AdminDependency) -> dict:
+    _verify_sensitive(request, principal, payload.current_password.get_secret_value(),
+                      payload.totp_code.get_secret_value(), f"volc.{operation}")
+    await ProjectCredentials(request.app.state.volcengine).change(
+        credential_id, payload.revision, operation, _actor(request, principal))
+    return {"ok": True}
+
+
 @router.get("/provider/projects")
 def provider_projects(request: Request, principal: AdminDependency) -> dict:
     request.app.state.admin_auth.require_super_admin(principal)
@@ -87,6 +128,7 @@ def provider_projects(request: Request, principal: AdminDependency) -> dict:
             {
                 "name": item["name"],
                 "displayName": item.get("displayName") or item["name"],
+                **{k: item[k] for k in ("volcProjectName", "volcAccountSuffix", "volcUserName") if k in item},
             }
             for item in request.app.state.database.list_projects()
         ]

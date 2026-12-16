@@ -11,6 +11,8 @@ type MockData = {
   events?: Array<Record<string, unknown>>;
   audits?: Array<Record<string, unknown>>;
   projectCreateError?: string;
+  projectSources?: Array<Record<string, unknown>>;
+  volcCredentials?: Array<Record<string, unknown>>;
   loginError?: { message: string; code: string; status: number; retryAfter?: number };
   mustChangePassword?: boolean;
   role?: "super_admin" | "admin";
@@ -81,7 +83,11 @@ function installFetch(data: MockData = {}) {
       if (body.username !== "owner" || body.password !== "correct-password") return jsonResponse({ error: { message: "用户名或密码错误", code: "invalid_admin_credentials" } }, 401);
       if (data.totpRequired && !data.loginTotpBypass && !body.totpCode && !body.recoveryCode) return jsonResponse({ error: { message: "请输入动态验证码", code: "admin_totp_required" } }, 401);
       authenticated = true;
-      return jsonResponse({ user: currentUser, csrfToken: "csrf-test", session: sessions[0] });
+      return jsonResponse({
+        user: { ...currentUser, mfaVerified: undefined },
+        csrfToken: "csrf-test",
+        session: { ...sessions[0], mfaVerified: currentUser.mfaVerified },
+      });
     }
     if (url.pathname === "/api/internal/auth/me") {
       if (!authenticated) return jsonResponse({ error: { message: "需要管理员会话", code: "admin_session_required" } }, 401);
@@ -200,7 +206,11 @@ function installFetch(data: MockData = {}) {
     }
     if (url.pathname === "/api/internal/auth/sessions") return jsonResponse({ sessions });
     if (/\/api\/internal\/auth\/sessions\/[^/]+$/.test(url.pathname) && init?.method === "DELETE") return jsonResponse({ revoked: true, sessionId: "session-old" });
-    if (url.pathname === "/api/internal/project/list") return jsonResponse({ projects });
+    if (url.pathname === "/api/internal/project/list") return jsonResponse({ projects, dedicatedCredentials: Boolean(data.projectSources) });
+    if (url.pathname === "/api/internal/project/sources") return jsonResponse({ required: Boolean(data.projectSources), sources: data.projectSources || [] });
+    if (url.pathname === "/api/internal/project/migrate") return jsonResponse({ project: projects[0] });
+    if (url.pathname === "/api/internal/volcengine/credentials") return jsonResponse({ configured: true, credentials: data.volcCredentials || [] });
+    if (url.pathname.startsWith("/api/internal/volcengine/credentials/")) return jsonResponse({ ok: true, history: [] });
     if (url.pathname === "/api/internal/apikey/list") return jsonResponse({ apiKeys });
     if (url.pathname === "/api/internal/key-risks/summary") return jsonResponse({ pending: 0, high: 0, degraded: false, intervalSeconds: 300 });
     if (url.pathname === "/api/internal/key-risks") return jsonResponse({ items: [], total: 0 });
@@ -1028,7 +1038,7 @@ describe("内部控制台", () => {
     const { calls } = installFetch({ role: "super_admin" });
     const user = await login();
     const nav = screen.getByRole("navigation", { name: "控制台导航" });
-    const labels = ["安全管理", "管理员账号", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
+    const labels = ["安全管理", "管理员账号", "火山项目凭证", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
     expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(labels);
     expect(calls.some((call) => call.path.includes("/key-risks"))).toBe(false);
     await screen.findByText("超级管理员账号已登录");
@@ -1038,6 +1048,7 @@ describe("内部控制台", () => {
 
     const pages = [
       { label: "管理员账号", heading: "管理员账号管理", path: "/api/internal/admin/users" },
+      { label: "火山项目凭证", heading: "火山项目凭证管理", path: "/api/internal/volcengine/credentials" },
       { label: "供应商渠道", heading: "供应商渠道管理", path: "/api/internal/provider/channels" },
       { label: "全局模型价目", heading: "全局模型价格管理", path: "/api/internal/billing/rates" },
       { label: "磁盘与邮件", heading: "磁盘监控与邮件通知", path: "/api/internal/admin/system-monitor/status" },
@@ -1126,6 +1137,85 @@ describe("内部控制台", () => {
     expect(screen.getByText("该项目仍关联 1 个 API Key，因此不能删除。", { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "确认删除" })).toBeDisabled();
     expect(calls.some((call) => call.path === "/api/internal/project/delete")).toBe(false);
+  });
+
+  it("独立凭证按主账号区分同名项目，创建只提交服务器引用", async () => {
+    const original = { id: "a".repeat(32), revision: 2, accountSuffix: "1001", projectName: "shared", userName: "studio" };
+    const other = { ...original, id: "b".repeat(32), accountSuffix: "2002" };
+    const { calls } = installFetch({ projectSources: [original, other, { ...other, id: "c".repeat(32), accountSuffix: "3003", checkError: "素材权限不足" }] });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "项目" }));
+    await user.click(screen.getByRole("button", { name: "新建项目" }));
+    expect(screen.queryByLabelText("火山 ProjectName")).not.toBeInTheDocument();
+    const create = await screen.findByRole("button", { name: "校验并创建项目" });
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /3003/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("素材权限不足");
+    expect(create).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /2002/ }));
+    await user.click(create);
+    const request = calls.find((c) => c.path === "/api/internal/project/create")!;
+    expect(JSON.parse(String(request.init?.body))).toEqual({ credentialId: other.id, revision: 2, displayName: "", description: "" });
+    expect(new Headers(request.init?.headers).get("x-csrf-token")).toBe("csrf-test");
+  });
+
+  it("专属模式空列表不允许回退输入项目名，刷新后可筛选并选择用户", async () => {
+    const data: MockData = { projectSources: [] };
+    const { calls } = installFetch(data);
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "项目" }));
+    await user.click(screen.getByRole("button", { name: "新建项目" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "新建项目" }));
+    expect(await dialog.findByText(/没有可绑定的专属凭证/)).toBeVisible();
+    expect(dialog.queryByLabelText("火山 ProjectName")).not.toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "校验并创建项目" })).toBeDisabled();
+    data.projectSources = Array.from({ length: 6 }, (_, index) => ({
+      id: String(index).repeat(32), revision: 2, accountSuffix: "100" + index, projectName: "shared", userName: "studio" + index,
+    }));
+    await user.click(dialog.getByRole("button", { name: "刷新项目列表" }));
+    const search = await dialog.findByLabelText("筛选火山项目");
+    await user.type(search, "studio2");
+    await user.click(dialog.getByRole("radio", { name: /1002/ }));
+    expect(dialog.getByRole("button", { name: "校验并创建项目" })).toBeEnabled();
+    await user.type(search, "x");
+    expect(dialog.getByText(/没有匹配的项目/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: "校验并创建项目" })).toBeDisabled();
+    expect(calls.filter((call) => call.path === "/api/internal/project/create")).toHaveLength(0);
+  });
+
+  it("只显示与旧项目同名的凭证，迁移需当前密码", async () => {
+    const source = { id: "a".repeat(32), revision: 4, projectName: "customer_a", userName: "source_a", accountSuffix: "7102" };
+    const { calls } = installFetch({ projectSources: [source, { ...source, id: "b".repeat(32), projectName: "customer_b" }] });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "项目" }));
+    await user.click(await screen.findByRole("button", { name: /为 customer_a 绑定专属凭证/ }));
+    await user.click(await screen.findByRole("radio"));
+    const save = screen.getByRole("button", { name: "校验并绑定" });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText("当前管理员密码"), "mock");
+    await user.click(save);
+    const sent = JSON.parse(String(calls.find((c) => c.path === "/api/internal/project/migrate")?.init?.body));
+    expect(sent).toMatchObject({ credentialId: source.id, revision: 4, name: "customer_a" });
+  });
+
+  it("超级管理员只能确认服务器已登记的版本，需密码和动态码", async () => {
+    const row = { id: "d".repeat(32), revision: 3, version: 1, enabled: true, pending: true, projectName: "drama", userName: "user", accountSuffix: "9125" };
+    const { calls } = installFetch({ role: "super_admin", volcCredentials: [row] });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "火山项目凭证" }));
+    await user.click(await screen.findByText("如何登记或轮换凭证"));
+    expect(screen.getByText(/访问控制 → 用户管理 → 用户/)).toBeVisible();
+    expect(screen.getByText("python3 deploy/volcengine/station.py project-key")).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "确认轮换" }));
+    const dialog = within(screen.getByRole("dialog", { name: "确认轮换" }));
+    expect(dialog.queryByLabelText(/Access Key|Secret Key|AK\/SK/)).not.toBeInTheDocument();
+    await user.type(dialog.getByLabelText("超级管理员当前密码"), "mock");
+    await user.type(dialog.getByLabelText("TOTP 动态验证码"), "123456");
+    await user.click(dialog.getByRole("button", { name: "确认轮换" }));
+    await screen.findByText(/确认轮换成功/);
+    const sent = calls.find((c) => c.path.endsWith(row.id + "/activate"));
+    expect(new Headers(sent?.init?.headers).get("x-csrf-token")).toBe("csrf-test");
+    expect(Object.keys(JSON.parse(String(sent?.init?.body))).sort()).toEqual(["currentPassword", "revision", "totpCode"]);
   });
 
   it("新建项目时展示火山校验错误", async () => {

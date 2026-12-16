@@ -3548,3 +3548,41 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 @media (prefers-reduced-motion: reduce) {
   .consoleRoot .riskRow, .consoleRoot .riskArrow, .consoleRoot .riskTabs button { transition: none; }
 }
+
+/* Project IAM identities. Always keep the account and user beside the real project name. */
+.consoleRoot .volcDialog { max-height: calc(100dvh - 48px); overflow: auto; }
+.consoleRoot .volcDialog .stackForm { grid-template-columns: minmax(0,1fr); }
+.consoleRoot .volcDialog p, .consoleRoot .volcPanel p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.volcSelector { border: 0; min-width: 0; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
+.volcSelector legend { margin-bottom: 8px; font-weight: 650; padding: 0; }
+.volcOptions { display: grid; gap: 8px; max-height: min(36dvh, 286px); overflow: auto; }
+.consoleRoot .volcOption { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--console-line); border-radius: 9px; }
+.consoleRoot .volcOption:has(input:checked) { border-color: var(--console-action); background: #f1f6ff; }
+.consoleRoot .volcOption:focus-within { box-shadow: inset 0 0 0 2px var(--console-ring); }
+.consoleRoot .volcOption input { width: 16px; height: 16px; margin: 0; accent-color: var(--console-action); }
+.volcOption > span:last-child { font-size: 13px; }
+.volcIdentity, .volcState, .consoleRoot .projectVolcInfo { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.consoleRoot :is(.volcIdentity, .volcState, .projectVolcInfo) small { color: #525e70; line-height: 1.5; font-size: 13px; font-weight: 400; }
+.consoleRoot .volcOk { color: #066849; display: flex; align-items: center; gap: 6px; }
+.consoleRoot .volcWarning, .consoleRoot .volcState .volcWarning { color: #a13d13; }
+.consoleRoot .volcPanel { min-width: 0; padding: 20px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.volcToolbar, .volcActions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.consoleRoot .volcToolbar input { min-width: 0; flex: 1 1 260px; max-width: 470px; }
+.volcToolbar { justify-content: space-between; }
+.volcEntry { display: grid; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--console-line); grid-template-columns: minmax(180px,1fr) minmax(160px,1fr) minmax(220px,1.45fr); }
+.volcActions { justify-content: flex-end; }
+.volcHelp summary { color: var(--console-action); cursor: pointer; }
+.consoleRoot .volcHelp p { margin: 10px 0; }
+.volcHelp code { overflow-wrap: anywhere; user-select: all; }
+.consoleRoot .projectVolcInfo .consoleDrillLink { justify-self: start; }
+@media (max-width: 1100px) {
+  .volcEntry { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .volcActions { grid-column: 1/-1; justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .volcEntry { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .consoleRoot .volcPanel { padding: 14px; }
+  .consoleRoot .volcToolbar input { width: 100%; }
+  .consoleRoot .volcDialog { max-height: calc(100dvh - 24px); }
+  .consoleRoot .volcOption { padding: 8px; gap: 7px; }
+}

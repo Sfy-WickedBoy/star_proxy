@@ -55,7 +55,8 @@ python3 deploy/volcengine/station.py init --admin-ips 192.0.2.11 --project perso
 | --- | --- |
 | `DATABASE_PATH` | 保持 `/app/data/avatar_proxy.db`，容器外对应 `$PROXY_HOME/data/avatar_proxy.db` |
 | `ADMIN_IP_ALLOWLIST` | 管理端登录和全部管理 API 来源限制，留空则不增加 IP 限制。最多 64 条 IPv4、IPv6 或 CIDR |
-| `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY` | 只在服务端配置，按实际用途授权资源项目查询和素材能力 |
+| `VOLCENGINE_PROJECT_ENCRYPTION_KEY` | 新机自动生成，已有服务器首次启用时添加独立 Fernet 主密钥，必须与数据库及密文目录分开备份 |
+| `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY` | 旧项目校验、素材和 TOS 备用凭证。保留原值，不要用新用户的密钥覆盖 |
 | `TOS_*` | 如需上传中转，配置 TOS 区域、存储桶、可用域名和最小权限身份 |
 | `TOC_SHARED_PROJECT_NAME`、`TOC_PUBLIC_BASE_URL` | 工作台专用项目和同源根地址 `https://api.richbest.cn` |
 | `TOC_SMS_*` | 默认关闭，需短信专用身份、短信账号、已审核签名、验证码模板和独立 HMAC 密钥 |
@@ -94,7 +95,9 @@ python3 deploy/volcengine/station.py status
 | 个人用户 | 登录自己的工作台，签发、设置、轮换和停用本人的密钥，检查个人用量与安全记录 |
 | 游客 | 浏览首页、公开模型及开发文档，比较价格，复制示例。无权查看客户数据或调用收费接口 |
 
-先创建普通管理员和专用项目，再配置对应渠道与模型价格，最后由普通管理员启用渠道组。专用项目禁止关联企业 Key 和启用 B2B 月结。至少配置一种登录方式后，用 `python3 deploy/volcengine/station.py check --require-workspace` 核对账号与工作台前提。此命令不调用外部供应商。模型实际可用性、授信额度和价格还需单独核对。关闭登录方式不会吊销已签发的 Key。
+先创建普通管理员。项目专属凭证在服务器交互终端执行 `python3 deploy/volcengine/station.py project-key` 登记，按提示输入项目名、AK 和 SK。超级管理员在「火山项目凭证」核验并确认，普通管理员选择项目或迁移旧项目。后续登记和轮换无需重启。务必保留 `$PROXY_HOME/data/volcengine-projects/` 及配套密钥，SQLite 备份不包含它们。详见[凭证登记、轮换和恢复](../../backend/DEPLOYMENT.md#火山项目专属凭证)。
+
+再配置对应渠道与模型价格，最后由普通管理员启用渠道组。专用项目禁止关联企业 Key 和启用 B2B 月结。至少配置一种登录方式后，用 `python3 deploy/volcengine/station.py check --require-workspace` 核对账号与工作台前提。此命令不调用外部供应商。模型实际可用性、授信额度和价格还需单独核对。关闭登录方式不会吊销已签发的 Key。
 
 ### 白名单与 SEO
 

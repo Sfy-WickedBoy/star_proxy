@@ -234,6 +234,25 @@ CREATE TABLE IF NOT EXISTS toc_auth_login_limits (
     locked_until INTEGER,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS volcengine_credentials (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    user_name TEXT NOT NULL,
+    upstream_name TEXT NOT NULL,
+    active_ref TEXT,
+    pending_ref TEXT,
+    revision INTEGER NOT NULL DEFAULT 1,
+    version INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+    checked_at TEXT,
+    check_error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(account_id, user_id),
+    UNIQUE(account_id, upstream_name COLLATE NOCASE),
+    CHECK(enabled=0 OR active_ref IS NOT NULL),
+    CHECK(active_ref IS NOT NULL OR pending_ref IS NOT NULL)
+);
 CREATE TABLE IF NOT EXISTS projects (
     name TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
@@ -1518,6 +1537,14 @@ class Database:
         _upgrade_relay_table_constraints(self.path)
         with self.connect() as connection:
             connection.executescript(SCHEMA)
+            if "volc_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(projects)")}:
+                connection.execute(
+                    "ALTER TABLE projects ADD COLUMN volc_credential_id TEXT "
+                    "REFERENCES volcengine_credentials(id) ON DELETE RESTRICT"
+                )
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_project_volc_credential ON projects(volc_credential_id)"
+            )
             email_token_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(toc_email_tokens)")
             }
@@ -2153,15 +2180,26 @@ class Database:
         with self.connect() as connection:
             rows = connection.execute("""
                 SELECT p.name, p.display_name AS displayName, p.description, p.created_at AS createdAt,
+                    v.upstream_name AS volcProjectName, substr(v.account_id,-4) AS volcAccountSuffix,
+                    v.user_name AS volcUserName, v.enabled AS volcEnabled,
                     COUNT(k.id) AS keyCount,
                     SUM(CASE WHEN k.status = 'active' THEN 1 ELSE 0 END) AS activeKeyCount,
                     (SELECT COUNT(*) FROM asset_records a
                      WHERE a.project_name = p.name AND a.status != 'deleted') AS activeAssetCount
-                FROM projects p LEFT JOIN api_keys k
+                FROM projects p LEFT JOIN volcengine_credentials v ON p.volc_credential_id=v.id
+                LEFT JOIN api_keys k
                     ON k.project_name = p.name AND k.status != 'deleted'
                 GROUP BY p.name ORDER BY p.created_at DESC
             """).fetchall()
-        return [dict(row) for row in rows]
+        return [{k: row[k] for k in row.keys() if not k.startswith("volc") or row[k] is not None} for row in rows]
+
+    def upstream_project_name(self, name: str) -> str:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT v.upstream_name FROM projects p JOIN volcengine_credentials v "
+                "ON p.volc_credential_id=v.id WHERE p.name=?", (name,)
+            ).fetchone()
+        return row[0] if row else name
 
     def create_project(self, name: str, display_name: str, description: str) -> dict[str, Any]:
         with self.connect() as connection:
@@ -2179,10 +2217,12 @@ class Database:
             ).fetchone()
         return row["name"] if row else None
 
-    def delete_project(self, name: str) -> dict[str, Any] | None:
+    def delete_project(self, name: str, *, actor: dict | None = None) -> dict[str, Any] | None:
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT name FROM projects WHERE name = ? COLLATE NOCASE",
+                "SELECT p.name,p.volc_credential_id,v.version FROM projects p "
+                "LEFT JOIN volcengine_credentials v ON v.id=p.volc_credential_id WHERE p.name=? COLLATE NOCASE",
                 (name,),
             ).fetchone()
             if row is None:
@@ -2233,6 +2273,16 @@ class Database:
             connection.execute(
                 "DELETE FROM project_billing_terms WHERE project_name=?", (canonical_name,)
             )
+            if row["volc_credential_id"]:
+                connection.execute(
+                    "UPDATE volcengine_credentials SET revision=revision+1 WHERE id=?",
+                    (row["volc_credential_id"],),
+                )
+                if actor:
+                    self.write_admin_audit(
+                        **actor, connection=connection, action="volc.unbind", target_type="volc_credential",
+                        target_id=row["volc_credential_id"], after={"localName": canonical_name, "version": row["version"]},
+                    )
             connection.execute("DELETE FROM projects WHERE name = ?", (canonical_name,))
         return {
             "deleted": True,

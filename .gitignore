@@ -26,6 +26,7 @@
 .DS_Store
 *.pem
 *.key
+**/volcengine-projects/
 *.db
 *.db-*
 *.sqlite

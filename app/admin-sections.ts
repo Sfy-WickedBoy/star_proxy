@@ -52,6 +52,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
 export const adminSections = [
   { id: "admins", label: "安全管理", title: "超级管理员控制中心", description: "管理 TOTP、登录告警与会话安全。" },
   { id: "admin-users", label: "管理员账号", title: "管理员账号管理", description: "管理管理员账号与 ToC 用户账户。" },
+  { id: "admin-volc", label: "火山项目凭证", title: "火山项目凭证管理", description: "核验项目所属的火山用户，管理素材访问权限和凭证版本。" },
   { id: "admin-channels", label: "供应商渠道", title: "供应商渠道管理", description: "管理客户项目的上游凭证与路由渠道。" },
   { id: "admin-rates", label: "全局模型价目", title: "全局模型价格管理", description: "维护全局模型价格及其生效月份。" },
   { id: "admin-monitor", label: "磁盘与邮件", title: "磁盘监控与邮件通知", description: "查看后台采集状态并配置容量告警。" },
@@ -61,8 +62,8 @@ export const adminSections = [
 
 export const superAdminNavGroups: readonly ConsoleNavGroup[] = [
   { id: "identity", label: "身份与安全", items: adminSections.slice(0, 2) },
-  { id: "platform", label: "平台运维", items: adminSections.slice(2, 6) },
-  { id: "records", label: "审计记录", items: adminSections.slice(6) },
+  { id: "platform", label: "平台运维", items: adminSections.slice(2, -1) },
+  { id: "records", label: "审计记录", items: adminSections.slice(-1) },
 ];
 
 export type AdminSection = typeof adminSections[number]["id"];

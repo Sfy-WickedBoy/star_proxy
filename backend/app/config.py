@@ -13,8 +13,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
                                       hide_input_in_errors=True)
 
-    volcengine_access_key: str = ""
-    volcengine_secret_key: str = ""
+    volcengine_access_key: str = Field(default="", repr=False)
+    volcengine_secret_key: str = Field(default="", repr=False)
+    volcengine_project_encryption_key: SecretStr | None = None
     # Accepted only to warn existing deployments; it never controls routing.
     multi_provider_enabled: bool | str = False
     provider_credential_encryption_key: SecretStr | None = None
@@ -55,10 +56,23 @@ class Settings(BaseSettings):
                 or target.port not in (None, 443) or "\\" in url or any(c.isspace() for c in url)):
             raise ValueError("风险通知需使用不含凭证、查询参数或片段的 HTTPS 地址")
         if not secret or len(secret.get_secret_value().strip()) < 32 or secret in (
-            self.provider_credential_encryption_key, self.admin_totp_encryption_key,
+            self.provider_credential_encryption_key, self.admin_totp_encryption_key, self.volcengine_project_encryption_key,
             self.toc_sms_hmac_key, self.toc_sms_secret_key, self.smtp_password, self.toc_email_smtp_password,
         ):
             raise ValueError("风险通知需配置独立且至少 32 位的签名密钥")
+        return self
+
+    @model_validator(mode="after")
+    def validate_project_key(self):
+        key = self.volcengine_project_encryption_key
+        if key:
+            from cryptography.fernet import Fernet
+            try:
+                Fernet(key.get_secret_value())
+            except (TypeError, ValueError):
+                raise ValueError("火山项目加密密钥须为有效的 Fernet 密钥") from None
+            if key in (self.admin_totp_encryption_key, self.provider_credential_encryption_key):
+                raise ValueError("火山项目加密密钥必须独立于 TOTP 和供应商密钥")
         return self
 
     @field_validator("admin_ip_allowlist", "trusted_proxy_cidrs")

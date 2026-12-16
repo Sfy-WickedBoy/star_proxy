@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { AdminApi, AdminSession, AdminUser } from "./admin-api";
 import GlobalModelRatesPanel from "./global-model-rates-panel";
 import ProviderChannelsPanel from "./provider-channels-panel";
+import VolcCredentialsPanel, { volcAuditLabels } from "./volc-credentials-panel";
 import MonitorEmailSettingsForm, { type MonitorEmailSettings } from "./monitor-email-settings";
 import AdminLoginPolicy from "./admin-login-policy";
 import DialogBackdrop from "./dialog-backdrop";
@@ -24,6 +25,7 @@ type AdminAudit = {
 };
 
 const auditLabels: Record<string, string> = {
+  ...volcAuditLabels,
   "apikey.create": "创建 API Key", "apikey.rotate": "轮换 API Key",
   "apikey.enable": "启用 API Key", "apikey.disable": "禁用 API Key",
   "apikey.delete": "注销 API Key", "apikey.bind_project": "调整所属项目",
@@ -605,7 +607,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
           : "";
 
   const page = adminSections.find((item) => item.id === section)!;
-  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates";
+  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc";
 
   return <div className="content adminConsole">
     <div className="pageIntro"><div><h2>{page.title}</h2><p>{page.description}</p></div>{!hasOwnRefresh && <button className="iconButton" onClick={() => void loadSecurityData()} disabled={loading || Boolean(busyId)} aria-label="刷新当前管理页面"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>}</div>
@@ -613,6 +615,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {loading && !hasOwnRefresh && <div className="adminLoading" role="status"><LoaderCircle size={16} className="spin" />正在加载{page.label}…</div>}
 
     {section === "admin-channels" && <ProviderChannelsPanel adminApi={adminApi} />}
+    {section === "admin-volc" && <VolcCredentialsPanel adminApi={adminApi} />}
 
     {section === "admin-rates" && <GlobalModelRatesPanel adminApi={adminApi} />}
 
