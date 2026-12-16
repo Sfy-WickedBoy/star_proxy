@@ -7,7 +7,7 @@ Star Proxy 将多家供应商的文本、图片、视频、向量和音频接口
 | 我想做什么 | 从哪里开始 |
 |---|---|
 | 选模型、比价格 | 游客打开 `/workspace/models/`，勾选 2–3 个模型并排比较。`/workspace/docs/` 提供公开接入文档。 |
-| 创建个人 Key | 在 [个人工作台](toc-portal/README.md) 用手机号或邮箱登录。多把 Key 共用账户余额，普通管理员发放额度，当前未开放在线充值。 |
+| 创建个人 Key | 在 [个人工作台](toc-portal/README.md) 按已开放的方式使用用户名、邮箱、手机号或微信登录。多把 Key 共用账户余额，普通管理员发放额度，当前未开放在线充值。 |
 | 给企业项目开通模型 | 管理员按[企业接入流程](#接入第一个企业客户)创建项目、配置渠道、签发 Key，交付前可预览客户能看到的模型。 |
 | 已有 Key，准备接入 | 先[查询权限与单价](#查询权限与单价)，再用 SDK 或[客户工具](user-portal/README.md)调用模型。 |
 
@@ -170,7 +170,9 @@ uv sync --extra test
 | `CORS_ORIGINS` | 允许访问业务 API 的前端来源。单独运行客户工具时加入 `http://127.0.0.1:3002` |
 | `TRUSTED_PROXY_CIDRS` | 允许覆盖来源地址的直连网关，直连开发时留空 |
 | `TOC_SHARED_PROJECT_NAME / TOC_PUBLIC_BASE_URL` | 个人工作台专用资源项目和实际同源根地址 |
-| `TOC_SMS_* / TOC_EMAIL_*` | 火山引擎短信或独立事务邮件。启用任一种后才开放对应登录方式 |
+| `TOC_USERNAME_ENABLED` | 启用用户名注册和密码登录，默认关闭，无需外部服务 |
+| `TOC_WECHAT_* / TOC_SMS_* / TOC_EMAIL_*` | 托管微信登录、火山短信或独立的注册邮箱，按需配置 |
+| `toc_login.key` | 超级管理员首次保存登录配置时在数据库同目录生成，须单独安全备份 |
 | `VOLCENGINE_PROJECT_ENCRYPTION_KEY` | 独立的 Fernet 主密钥。启用后，新项目必须选择已确认的专属用户。详见[登记与迁移](backend/DEPLOYMENT.md#火山项目专属凭证) |
 | `VOLCENGINE_ACCESS_KEY / VOLCENGINE_SECRET_KEY` | 老项目和未单独配置凭证的 TOS 使用。迁移期间保留原值 |
 | `TOS_*` | 文件中转 |
@@ -208,7 +210,7 @@ npm run dev
 
 在 [本地首页](http://127.0.0.1:3003/) 可以直接访问[模型广场](http://127.0.0.1:3003/workspace/models/)和[公开文档](http://127.0.0.1:3003/workspace/docs/)。[个人工作台](http://127.0.0.1:3003/workspace/app/)的登录方式取决于服务端配置。
 
-1. 在后端设置 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`。单独开发时，后者填 `http://127.0.0.1:3003`。按[前置条件](backend/DEPLOYMENT.md#toc-自助工作台前置条件)准备火山短信或独立事务邮件。
+1. 在后端设置 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`。单独开发时，后者填 `http://127.0.0.1:3003`。按[前置条件](backend/DEPLOYMENT.md#toc-自助工作台前置条件)准备工作台环境。超级管理员可在「登录与注册」中单独启用账号密码、微信、短信或邮箱。费用、开通步骤及回调地址见[个人工作台登录开通指南](docs/个人工作台登录开通指南.md)。
 2. 普通管理员创建个人工作台专用项目。超级管理员准备渠道和模型销售价，普通管理员再启用项目模型。此项目不能绑定企业 Key 或启用企业月结。
 3. 个人用户登录后，普通管理员在「计费账单 → ToC 额度」发放余额。已有邮箱账户建议在「账号安全」中绑定手机号，直接用未绑定的手机号登录会创建独立账户。
 

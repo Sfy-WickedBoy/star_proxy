@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="ec93d727d2f75a6dfd460fb1f1dbc4e255ac43d1921fffe4becbbccaf636f566"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="0c0f88f9f8b3acbaf22858c8e426c093881b1f0435e6262b7a0d0b780e37335d"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -986,7 +986,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <h2 id="start--toc-自助工作台账户与会话">ToC 自助工作台账户与会话</h2>
 <ul>
 <li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 展示公开目录和已发布的标价。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
-<li><strong>登录与绑定</strong>　在 <code>/workspace/app/</code> 使用站点已启用的邮箱或中国大陆手机验证码登录。未绑定的手机号首次登录会创建独立账户。已有邮箱账户请先用邮箱登录，再到「账号安全」绑定手机号，以保留原账户、余额和密钥。</li>
+<li><strong>登录与绑定</strong>　在 <code>/workspace/app/</code> 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。</li>
 <li><strong>管理 Key</strong>　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。</li>
 <li><strong>共享余额</strong>　一个账户可创建多把业务 Key，共享平台专用火山项目及账户余额。免费额度由管理员手动发放，暂不开放在线充值。ToC 项目不能关联 ToB Key 或启用 B2B 月结。</li>
 <li><strong>账户冻结</strong>　真实费用超过该请求的预占金额时，平台冻结账户并返回 HTTP 423 <code>toc_wallet_frozen</code>。全部待核对用量结清后才能恢复调用。</li>
@@ -2565,7 +2565,43 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><code class="method method-get">GET</code></td>
 <td><code>/api/customer/auth/methods</code></td>
 <td>无</td>
-<td>获取当前可用的 <code>email</code> 和 <code>phone</code> 登录方式，均为布尔值。</td>
+<td>获取 <code>username</code>、<code>email</code>、<code>phone</code>、<code>wechat</code> 四个布尔值，全部为假时暂未开放登录。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/username/register</code></td>
+<td><code>username</code>、<code>password</code></td>
+<td>注册用户名，成功返回 HTTP 201 和已登录会话。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/username/login</code></td>
+<td><code>username</code>、<code>password</code></td>
+<td>密码登录，成功返回 HTTP 200 和已登录会话。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/wechat/start</code></td>
+<td>无</td>
+<td>返回授权链接 <code>url</code>，在当前浏览器打开。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/wechat/complete</code></td>
+<td><code>ticket</code>、<code>clientState</code></td>
+<td>返回已登录会话，尚未绑定的微信身份首次登录会创建账户。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/wechat/bind/start</code></td>
+<td><code>currentPassword</code></td>
+<td>验证当前密码，返回绑定授权链接，需要有效会话和 CSRF。</td>
+</tr>
+<tr>
+<td><code class="method method-post">POST</code></td>
+<td><code>/api/customer/auth/wechat/bind/complete</code></td>
+<td><code>ticket</code>、<code>clientState</code></td>
+<td>需要发起绑定时的会话和 CSRF。成功返回 <code>wechatBound: true</code> 并撤销其他会话。</td>
 </tr>
 <tr>
 <td><code class="method method-post">POST</code></td>
@@ -2583,7 +2619,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><code class="method method-post">POST</code></td>
 <td><code>/api/customer/auth/phone/bind/request</code></td>
 <td><code>phone</code></td>
-<td>已登录的邮箱账户申请绑定，需同源会话与 CSRF 令牌。</td>
+<td>已登录的用户名或邮箱账户申请绑定，需同源会话与 CSRF 令牌。</td>
 </tr>
 <tr>
 <td><code class="method method-post">POST</code></td>
@@ -2600,8 +2636,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code class="method method-post">POST</code></td>
 <td><code>/api/customer/auth/verify-email-code</code></td>
-<td><code>email</code>、<code>code</code></td>
-<td>验证 6 位验证码；有效期 10 分钟且只能使用一次。成功后立即激活账户、设置会话 Cookie 并返回 <code>account</code>、<code>csrfToken</code> 和 <code>absoluteExpiresAt</code>。</td>
+<td><code>email</code>、<code>code</code>、<code>password</code></td>
+<td>验证 6 位验证码，有效期 10 分钟且只能使用一次。工作台同步确认本次注册密码，旧客户端可省略该字段。成功后激活账户并返回已登录会话。</td>
 </tr>
 <tr>
 <td><code class="method method-post">POST</code></td>
@@ -2646,9 +2682,14 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>使用一次性重置令牌修改密码；完成后撤销该账户的全部会话。</td>
 </tr>
 </tbody></table></div>
+<h3 id="toc-workspace--用户名邮箱和微信登录">用户名、邮箱和微信登录</h3>
+<p>成功登录后会设置会话 Cookie，并返回 <code>account</code>、<code>csrfToken</code> 和 <code>absoluteExpiresAt</code>。以 <code>account.id</code> 区分账户。未设邮箱时 <code>account.email</code> 为空字符串。<code>account.username</code>、<code>account.phoneMasked</code> 和 <code>account.wechatBound</code> 仅在具有对应身份时出现。新账户初始余额为零。</p>
+<p>用户名长 4–32 位，英文字母开头，可含英文字母、数字、下划线和短横线，不区分大小写。密码长 14–128 个字符，不能与用户名相同。用户名格式错误返回 <code>422 invalid_username</code>，不可用返回 <code>409 username_unavailable</code>。未设置邮箱的账户无法使用邮箱找回密码。注册发信、重发、密码重置发信合计每个来源 IP 每小时最多 20 次。同一邮箱每种用途至少间隔 60 秒，每小时最多 5 封。频率超限时可能返回 <code>429 customer_auth_rate_limited</code>。</p>
+<p>用户名、微信和手机的匿名 POST 请求须携带同源 <code>Origin</code>。微信授权由工作台发起，电脑显示二维码，微信内打开授权页。请在同一浏览器完成操作，保留有效期 5 分钟的 HttpOnly、Secure Cookie <code>toc_wechat</code>。回到同源 <code>/workspace/wechat</code> 后，页面清除地址栏中的授权参数，将一次性 <code>ticket</code> 和 <code>client_state</code>（对应请求字段 <code>clientState</code>）提交到与发起操作配对的接口。仅后端验票成功才生效。切换到微信浏览器后如授权失效，请在微信内重新打开工作台发起登录。</p>
+<p>已有用户名或邮箱账户请先登录，再到「账号安全」绑定微信。电脑和微信内授权仅在服务方提供相同的跨应用身份或返回同一个已绑定身份时才能识别为同一账户。账户不会自动合并。授权失效返回 <code>400 wechat_authorization_invalid</code>，绑定密码不正确返回 <code>403 wechat_binding_verification_failed</code>，身份冲突返回 <code>409 wechat_binding_conflict</code>，服务暂不可用返回 <code>503 wechat_unavailable</code>。失败后重新发起授权，请勿重放票据。</p>
 <h3 id="toc-workspace--手机登录与绑定">手机登录与绑定</h3>
 <p><code>phone</code> 使用中国大陆 11 位手机号码，可以带 <code>+86</code>。短信申请和登录须发送匹配站点的 <code>Origin</code>，否则返回 <code>403 customer_origin_failed</code>。<code>code</code> 是 6 位数字字符串，保留开头的零。5 分钟内有效，每条最多验证 5 次，重发至少间隔 60 秒。同一号码每小时最多发送 5 条、滚动 24 小时最多 10 条，同一来源 IP 每小时最多 20 条。站点可另设总上限。</p>
-<p>已有邮箱账户请先登录后绑定，避免产生新账户。绑定验证码与登录验证码分开使用，已绑定号码不能自动换绑或合并。账户响应的 <code>account.phoneMasked</code> 仅在绑定后出现，纯手机账户的 <code>account.email</code> 为空字符串。请用 <code>account.id</code> 识别账户。</p>
+<p>已有用户名或邮箱账户请先登录后绑定，避免产生新账户。绑定验证码与登录验证码分开使用，已绑定号码不能自动换绑或合并。</p>
 <p>短信错误包括 <code>422 invalid_phone</code>、<code>400 phone_verification_failed</code>、<code>403 phone_binding_verification_failed</code>、<code>409 phone_already_bound</code>、<code>429 sms_cooldown</code>、<code>429 sms_rate_limited</code>、<code>503 sms_unavailable</code>。收到冷却提示后按 <code>Retry-After</code> 等待。验证码不能重复使用。</p>
 <h3 id="toc-workspace--模型广场目录">模型广场目录</h3>
 <p>工作台模型广场使用客户账户会话读取平台启用的完整模型目录，不需要先创建业务 Key。不同账户读取相同的模型列表；项目是否配置渠道、是否发布价格都不影响模型展示。客户不能通过查询参数选择项目、渠道或供应商。</p>
@@ -2849,7 +2890,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <p>停用 Key 的历史仍可查询。<code>keyId</code> 不属于当前账户时只返回空列表，不泄露 Key 是否存在；缺少会话返回 HTTP 401 <code>customer_session_required</code>。非法日期或开始日期晚于结束日期返回 HTTP 422。钱包和用量查询均为只读，不需要 CSRF 写令牌。</p>
 <p>注册、重发验证码和密码重置请求会对已存在、未知或不适用的邮箱返回通用消息，不能据此判断账户是否存在。验证码错误最多尝试 5 次，60 秒内不可重复发送，每账户每小时最多发送 5 封；重发会使此前的验证码失效。登录时，密码错误、邮箱未验证或账户已停用均返回相同的 HTTP 401 <code>invalid_customer_credentials</code>。登录失败次数过多时返回 HTTP 429 <code>toc_login_rate_limited</code>，响应包含整数秒 <code>Retry-After</code>。验证码及重置令牌过期、已使用或无效时分别返回 HTTP 400 <code>invalid_email_code</code>、<code>invalid_email_token</code> 和 <code>invalid_password_reset_token</code>。</p>
 <p>登录创建 <code>toc_session</code>（HttpOnly）和 <code>toc_csrf</code> Cookie，路径均为 <code>/</code>，SameSite 为 <code>Lax</code>；是否设置 Secure 属性由 <code>TOC_COOKIE_SECURE</code> 控制，生产环境必须启用。会话同时受空闲时限和绝对时限约束，默认分别为 30 分钟和 12 小时，活动请求会刷新空闲时限但不能超过绝对时限。浏览器应从登录或 <code>GET /api/customer/auth/session</code> 响应取得 <code>csrfToken</code>，后续写请求把它放入 <code>X-CSRF-Token</code> 请求头。</p>
-<p>除登录方式查询、短信登录及其验证码申请、注册、邮箱验证/重发、登录和两条密码重置接口外，<code>/api/customer/*</code> 需要有效的 <code>toc_session</code> Cookie。所有需要会话的写请求还必须带有与配置的 <code>TOC_PUBLIC_BASE_URL</code> 同源的 <code>Origin</code>，并同时提交与 <code>toc_csrf</code> Cookie 匹配的 <code>X-CSRF-Token</code>。不匹配或缺少来源/令牌时返回 HTTP 403 <code>customer_csrf_failed</code>。工作台接口响应设置 <code>Cache-Control: no-store</code>。</p>
+<p>除登录方式查询、用户名或邮箱注册与登录、邮箱验证与重发、手机登录及其验证码申请、微信登录发起与完成、两条密码重置接口外，<code>/api/customer/*</code> 需要有效的 <code>toc_session</code> Cookie。所有需要会话的写请求还必须带有与配置的 <code>TOC_PUBLIC_BASE_URL</code> 同源的 <code>Origin</code>，并同时提交与 <code>toc_csrf</code> Cookie 匹配的 <code>X-CSRF-Token</code>。不匹配或缺少来源/令牌时返回 HTTP 403 <code>customer_csrf_failed</code>。工作台接口响应设置 <code>Cache-Control: no-store</code>。</p>
 <p>业务错误采用 <code>{&quot;error&quot;:{&quot;code&quot;:&quot;...&quot;,&quot;message&quot;:&quot;...&quot;}}</code> 结构；客户认证接口的参数校验错误采用 <code>{&quot;detail&quot;:[{&quot;loc&quot;:[...],&quot;msg&quot;:&quot;...&quot;,&quot;type&quot;:&quot;...&quot;}]}</code>，不会回显密码、令牌或其他提交字段。常见状态码包括：HTTP 401 <code>customer_session_required</code>（会话缺失、过期或已撤销）、HTTP 401 <code>invalid_customer_credentials</code>、HTTP 403 <code>customer_csrf_failed</code>、HTTP 422 <code>invalid_email</code> / <code>invalid_customer_password</code>，以及 HTTP 503 <code>toc_workbench_unavailable</code>（注册、验证、登录或密码重置接口所需的共享项目、事务邮件或启用条件未就绪）。</p>
 <h3 id="toc-workspace--凭据边界">凭据边界</h3>
 <ul>

@@ -17,7 +17,9 @@ from .database import Database
 from .errors import ApiError
 from .maintenance import MaintenanceGate
 from .project_secrets import verify_project_files
+from .toc_login_settings import LoginSettingsStore
 from .toc_phone import sms_key_matches
+from .toc_wechat import wechat_key_matches
 
 
 BACKUP_ID_PATTERN = re.compile(r"^\d{8}-\d{6}-\d{6}$")
@@ -98,10 +100,14 @@ class BackupManager:
             super_count = connection.execute(
                 "SELECT COUNT(*) FROM admin_users WHERE role='super_admin' AND status='active'"
             ).fetchone()[0] if "admin_users" in tables else 0
-            if (check_integrity and "toc_phone_key_check" in tables
-                    and not sms_key_matches(connection, self.settings)):
-                raise ApiError("备份中的手机身份与当前 HMAC 密钥不匹配", 409, "admin_backup_sms_key_mismatch")
             if check_integrity:
+                login = self.settings
+                if "toc_login_settings" in tables:
+                    login = LoginSettingsStore(self.database, self.settings).effective(connection)
+                if "toc_phone_key_check" in tables and not sms_key_matches(connection, login):
+                    raise ApiError("备份中的手机身份与当前 HMAC 密钥不匹配", 409, "admin_backup_sms_key_mismatch")
+                if "toc_wechat_identities" in tables and not wechat_key_matches(connection, login):
+                    raise ApiError("备份中的微信身份与当前站点密钥不匹配", 409, "admin_backup_wechat_key_mismatch")
                 try:
                     verify_project_files(connection, self.settings)
                 except ValueError:
@@ -365,6 +371,7 @@ class BackupManager:
             connection.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL")
             connection.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL")
             connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE code_digest IS NOT NULL")
+            connection.execute("DELETE FROM toc_wechat_states")
             self.database.write_admin_audit(
                 actor=actor,
                 actor_id=actor_id,

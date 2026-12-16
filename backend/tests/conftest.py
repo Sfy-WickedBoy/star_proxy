@@ -14,6 +14,7 @@ from app.config import Settings
 from app.errors import ApiError
 from app.main import create_app
 from app.toc_phone import VolcSmsSender
+from app.toc_wechat import WechatLogin
 from app.volcengine import VolcengineClient
 
 
@@ -47,6 +48,18 @@ def stub_volcengine_project_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"ProjectName": project_name, "Status": "active"}
 
     monkeypatch.setattr(VolcengineClient, "get_project", get_project)
+
+
+@pytest.fixture(autouse=True)
+def block_real_wechat(monkeypatch: pytest.MonkeyPatch) -> None:
+    verify = WechatLogin._verify_ticket
+
+    def mock_only(service, ticket):
+        if service.transport is None:
+            raise AssertionError("WeChat tests require a mock transport")
+        return verify(service, ticket)
+
+    monkeypatch.setattr(WechatLogin, "_verify_ticket", mock_only)
 
 
 @pytest.fixture(autouse=True)

@@ -60,7 +60,7 @@ class Delivery:
 def test_phone_only_signup_login_session_key_and_account_isolation(tmp_path, client_factory, caplog):
     with ready_client(tmp_path / "login.db", client_factory, **OPTIONS, toc_email_smtp_host="") as client:
         sms = Delivery(client)
-        assert client.get(AUTH + "/methods").json() == {"email": False, "phone": True}
+        assert client.get(AUTH + "/methods").json() == {"email": False, "phone": True, "wechat": False, "username": False}
         assert client.post(AUTH + "/register", json={"email": "a@example.test", "password": "unused"}).status_code == 503
         assert client.post(PHONE + "/request", json={"phone": NUMBER}).status_code == 403
         for number in ("+441234567890", "invalid", "13800000000,13900000001"):
@@ -186,7 +186,7 @@ def test_binding_requires_password_csrf_and_separate_challenge(tmp_path, client_
 
 def test_sms_disabled_by_default(tmp_path, client_factory):
     with client_factory(tmp_path / "not-ready.db", **OPTIONS) as client:
-        assert client.get(AUTH + "/methods").json() == {"email": False, "phone": False}
+        assert client.get(AUTH + "/methods").json() == {"email": False, "phone": False, "wechat": False, "username": False}
     with ready_client(tmp_path / "disabled.db", client_factory) as client:
         assert client.get(AUTH + "/methods").json()["phone"] is False
         assert client.post(PHONE + "/request", headers=ORIGIN, json={"phone": NUMBER}).status_code == 503

@@ -9,6 +9,7 @@ import ProviderChannelsPanel from "./provider-channels-panel";
 import VolcCredentialsPanel, { volcAuditLabels } from "./volc-credentials-panel";
 import MonitorEmailSettingsForm, { type MonitorEmailSettings } from "./monitor-email-settings";
 import AdminLoginPolicy from "./admin-login-policy";
+import CustomerLoginPanel, { loginMethod } from "./customer-login-panel";
 import DialogBackdrop from "./dialog-backdrop";
 import { adminSections, type AdminSection } from "./admin-sections";
 
@@ -26,6 +27,7 @@ type AdminAudit = {
 
 const auditLabels: Record<string, string> = {
   ...volcAuditLabels,
+  "admin.customer_login.update": "更新个人工作台登录配置",
   "apikey.create": "创建 API Key", "apikey.rotate": "轮换 API Key",
   "apikey.enable": "启用 API Key", "apikey.disable": "禁用 API Key",
   "apikey.delete": "注销 API Key", "apikey.bind_project": "调整所属项目",
@@ -51,6 +53,8 @@ type SecurityAlert = {
 type TocAccount = {
   id: string;
   email: string;
+  username?: string | null;
+  wechatVerifiedAt?: string | null;
   status: "pending_email" | "active" | "disabled";
   emailVerifiedAt?: string | null;
   phoneMasked?: string | null;
@@ -607,13 +611,15 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
           : "";
 
   const page = adminSections.find((item) => item.id === section)!;
-  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc";
+  const method = loginMethod(section);
+  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || Boolean(method);
 
   return <div className="content adminConsole">
     <div className="pageIntro"><div><h2>{page.title}</h2><p>{page.description}</p></div>{!hasOwnRefresh && <button className="iconButton" onClick={() => void loadSecurityData()} disabled={loading || Boolean(busyId)} aria-label="刷新当前管理页面"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>}</div>
     {error && <div className="errorBanner adminInlineError" role="alert">{error}<button onClick={() => setError("")} aria-label="关闭"><X size={15} /></button></div>}
     {loading && !hasOwnRefresh && <div className="adminLoading" role="status"><LoaderCircle size={16} className="spin" />正在加载{page.label}…</div>}
 
+    {method && <CustomerLoginPanel adminApi={adminApi} method={method} />}
     {section === "admin-channels" && <ProviderChannelsPanel adminApi={adminApi} />}
     {section === "admin-volc" && <VolcCredentialsPanel adminApi={adminApi} />}
 
@@ -703,11 +709,11 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
       <div className="dataTable adminTable">
         <div className="tableRow tableHead"><span>登录账号</span><span>状态</span><span>Key</span><span>注册时间</span><span>身份验证</span><span>操作</span></div>
         {tocAccounts.map((account) => <div className="tableRow" key={account.id}>
-          <div data-label="登录账号"><b>{account.email || account.phoneMasked || account.id}</b>{account.email && account.phoneMasked && <small>{account.phoneMasked}</small>}<small>{account.id}</small></div>
+          <div data-label="登录账号"><b>{account.username || account.email || account.phoneMasked || (account.wechatVerifiedAt ? "微信用户" : account.id)}</b>{(account.username || account.email) && account.phoneMasked && <small>{account.phoneMasked}</small>}<small>{account.id}</small></div>
           <span data-label="状态" className={`state ${account.status === "active" ? "active" : account.status === "disabled" ? "disabled" : "pending"}`}>{account.status === "active" ? "启用" : account.status === "disabled" ? "已停用" : "待验证"}</span>
           <span data-label="Key">{account.activeKeyCount} 启用 / {account.totalKeyCount} 个</span>
           <span data-label="注册时间">{formatTime(account.createdAt)}</span>
-          <span data-label="身份验证">{account.emailVerifiedAt ? formatTime(account.emailVerifiedAt) : account.phoneMasked ? "手机已验证" : "未验证"}</span>
+          <span data-label="身份验证">{account.emailVerifiedAt ? formatTime(account.emailVerifiedAt) : account.phoneMasked ? "手机已验证" : account.username ? "用户名注册" : account.wechatVerifiedAt ? "微信已验证" : "未验证"}{account.wechatVerifiedAt && (account.username || account.email) && <small>已绑定微信</small>}</span>
           <div data-label="操作" className="adminActions">
             <button className="dangerButton" disabled={Boolean(busyId) || account.status === "disabled"} onClick={() => { setTocDisableTarget(account); setTocDisableForm({ currentPassword: "", totpCode: "" }); }}>
               {busyId === `toc-${account.id}` ? <LoaderCircle size={13} className="spin" /> : <UserRoundX size={13} />}{account.status === "disabled" ? "已停用" : "停用账户"}
@@ -779,7 +785,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {tocDisableTarget && section === "admin-users" && <DialogBackdrop><section className="modal" role="dialog" aria-modal="true" aria-labelledby="toc-disable-title">
       <header><div><h2 id="toc-disable-title">停用客户账户</h2></div><button onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }} aria-label="关闭"><X size={18} /></button></header>
       <form className="stackForm" onSubmit={disableTocAccount}>
-        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.email || tocDisableTarget.phoneMasked || tocDisableTarget.id}</b><p>该账户的所有会话将被撤销，所有业务 Key 将停用；已产生的用量和账本历史保留。</p></div></div>
+        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.username || tocDisableTarget.email || tocDisableTarget.phoneMasked || tocDisableTarget.id}</b><p>该账户的所有会话将被撤销，所有业务 Key 将停用；已产生的用量和账本历史保留。</p></div></div>
         <label>超级管理员当前密码<input type="password" autoComplete="current-password" required value={tocDisableForm.currentPassword} onChange={(event) => setTocDisableForm({ ...tocDisableForm, currentPassword: event.target.value })} /></label>
         <label>新一组 TOTP 动态验证码<input aria-label="停用 ToC 账户的 TOTP 动态验证码" type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} pattern="\d{6}" value={tocDisableForm.totpCode} onChange={(event) => setTocDisableForm({ ...tocDisableForm, totpCode: event.target.value.replace(/\D/g, "").slice(0, 6) })} /></label>
         <div className="passwordActions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }}>取消</button><button className="dangerButton" disabled={Boolean(busyId) || !tocDisableForm.currentPassword || tocDisableForm.totpCode.length !== 6}>{busyId === `toc-${tocDisableTarget.id}` ? <><LoaderCircle size={15} className="spin" />正在停用</> : "验证并停用"}</button></div>

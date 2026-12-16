@@ -15,12 +15,17 @@ from pydantic import ValidationError
 from app.config import Settings
 from app.credential_checks import verify_deployment_keys
 from app.database import Database
+from app.errors import ApiError
+from app.toc_login_settings import LoginSettingsStore
 from app.toc_phone import sms_key_matches
 from app.toc_readiness import evaluate_toc_readiness
+from app.toc_wechat import wechat_key_matches
 
 CORE = {"projects", "api_keys", "admin_users", "admin_audit_logs"}
 REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc_sessions",
                    "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events",
+                   "toc_login_settings", "toc_username_identities", "toc_auth_requests",
+                   "toc_wechat_identities", "toc_wechat_openids", "toc_wechat_states",
                    "request_logs", "inference_usage", "key_risk_state", "key_risk_checks", "key_risk_minutes",
                    "key_risk_networks", "key_risk_incidents", "key_risk_retired"}
 
@@ -78,6 +83,27 @@ def snapshot(source: sqlite3.Connection, directory: Path) -> Path:
     return target
 
 
+def _login_settings(db: sqlite3.Connection, settings: Settings) -> Settings:
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "toc_login_settings" in tables:
+        try:
+            settings = LoginSettingsStore(ReadOnlyDatabase(settings.database_path), settings).effective(db)
+        except ApiError as error:
+            raise ValueError(error.message) from None
+    if "toc_phone_key_check" in tables and not sms_key_matches(db, settings):
+        raise ValueError("手机身份与当前 HMAC 密钥不匹配，请核对配套配置")
+    if "toc_wechat_identities" in tables and not wechat_key_matches(db, settings):
+        raise ValueError("微信身份与当前站点或 HMAC 密钥不匹配，请核对配套配置")
+    return settings
+
+
+def _check_login_configuration(settings: Settings) -> None:
+    if settings.toc_sms_enabled and not settings.toc_sms_configured:
+        raise ValueError("短信登录已开启，请补全专用凭据和模板配置")
+    if settings.toc_wechat_enabled and not settings.toc_wechat_configured:
+        raise ValueError("微信登录已开启，请核对站点凭据、身份密钥、HTTPS 和安全 Cookie")
+
+
 def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = None,
             *, production: bool = False) -> dict:
     path = settings.database_path
@@ -94,12 +120,14 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
                 check(db, CORE)
                 if production:
                     verify_deployment_keys(settings, db)
-                if (db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='toc_phone_key_check'").fetchone()
-                        and not sms_key_matches(db, settings)):
-                    raise ValueError("手机身份与当前 HMAC 密钥不匹配，请核对配套配置")
+                login = _login_settings(db, settings)
+                if production:
+                    _check_login_configuration(login)
                 backup = snapshot(db, backup_directory or path.parent / "preflight")
                 operation = "migrate"
         else:
+            if production:
+                _check_login_configuration(settings)
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             os.close(fd)
@@ -112,8 +140,9 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         key_risk = check_key_risk(db, settings)
         if production:
             verify_deployment_keys(settings, db)
-        if not sms_key_matches(db, settings):
-            raise ValueError("手机身份与当前 HMAC 密钥不匹配，请核对配套配置")
+        settings = _login_settings(db, settings)
+        if production:
+            _check_login_configuration(settings)
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("数据库存在外键异常，请核对备份与应用版本")
         counts = {
@@ -129,6 +158,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "smsConfigured": settings.toc_sms_configured, "emailConfigured": settings.toc_email_delivery_configured,
+        "usernameConfigured": settings.toc_username_configured, "wechatConfigured": settings.toc_wechat_configured,
         "adminIpRestricted": bool(settings.admin_ip_allowlist), "trustedProxyConfigured": bool(settings.trusted_proxy_cidrs),
     }
 
@@ -148,8 +178,6 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("生产须开启安全 Cookie 并关闭内部 API 文档")
             if settings.toc_public_base_url != "https://api.richbest.cn" or not settings.trusted_proxy_cidrs:
                 raise ValueError("请核对工作台域名及受信网关配置")
-            if settings.toc_sms_enabled and not settings.toc_sms_configured:
-                raise ValueError("短信登录已开启，请补全专用凭据和模板配置")
         report = prepare(settings, options.prepare, options.backup_directory, production=options.production)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if options.require_workspace and (not report["personalWorkspace"] or report["activeSuperAdmins"] != 1):

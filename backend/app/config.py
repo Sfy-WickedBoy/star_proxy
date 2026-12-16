@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     toc_shared_project_name: str = ""
     toc_public_base_url: str = ""
     toc_cookie_secure: bool = True
+    toc_username_enabled: bool = False
+    toc_wechat_enabled: bool = False
+    toc_wechat_site_key: str = ""
+    toc_wechat_site_secret: SecretStr | None = None
+    toc_wechat_hmac_key: SecretStr | None = None
     toc_sms_enabled: bool = False
     toc_sms_access_key: SecretStr | None = None
     toc_sms_secret_key: SecretStr | None = None
@@ -199,6 +204,27 @@ class Settings(BaseSettings):
             for address in self.alert_email_recipients.replace(";", ",").split(",")
             if address.strip()
         ]
+
+    @property
+    def toc_username_configured(self) -> bool:
+        return bool(self.toc_username_enabled and self.toc_public_base_url)
+
+    @property
+    def toc_wechat_configured(self) -> bool:
+        origin = urlsplit(self.toc_public_base_url)
+        site = self.toc_wechat_site_key
+        key = self.toc_wechat_hmac_key
+        secret = self.toc_wechat_site_secret
+        return bool(
+            self.toc_wechat_enabled and origin.scheme == "https" and origin.hostname
+            and self.toc_cookie_secure and site and len(site) <= 128
+            and all(c.isascii() and (c.isalnum() or c in "-_.") for c in site)
+            and secret and secret.get_secret_value().strip()
+            and key and len(key.get_secret_value().strip()) >= 32
+            and key not in (secret, self.toc_sms_hmac_key, self.toc_sms_secret_key, self.key_risk_webhook_secret,
+                            self.provider_credential_encryption_key, self.admin_totp_encryption_key,
+                            self.smtp_password, self.toc_email_smtp_password)
+        )
 
     @property
     def toc_sms_configured(self) -> bool:

@@ -43,7 +43,6 @@ button > svg, a > svg { flex: none; }
 button:not(:disabled):active { transform: translateY(1px); }
 select:not(:disabled), input:is([type="checkbox"], [type="radio"]):enabled { cursor: pointer; }
 label, input, textarea, select { min-width: 0; }
-.consoleRoot img { filter: grayscale(1); }
 .consoleRoot ::selection { background: var(--console-action); color: white; }
 
 /* Sidebar */
@@ -58,14 +57,12 @@ label, input, textarea, select { min-width: 0; }
   background: var(--console-shell);
   border-right: 1px solid var(--console-line);
 }
-.consoleBrand, .consoleWordmark, .consoleWorkspaceBadge, .consoleNavItem {
+.consoleBrand, .consoleWorkspaceBadge, .consoleNavItem {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.consoleBrand { padding: 0 10px; justify-content: space-between; }
-.consoleWordmark { font-size: 23px; font-weight: 720; letter-spacing: -.035em; gap: 9px; }
-.consoleWordmark svg { color: var(--console-action); }
+.consoleBrand { padding: 0 8px; justify-content: space-between; gap: 8px; }
 .consoleWorkspaceBadge {
   margin-top: 12px;
   padding: 0 12px 16px;
@@ -131,6 +128,7 @@ label, input, textarea, select { min-width: 0; }
 @keyframes sectionEnter { from { opacity: .55; transform: translateY(4px); } }
 @media (max-width: 1150px) {
   .consoleRoot { --rail-width: 220px; }
+  .consoleBrand .platformBrand { font-size: 1rem; }
   .consoleSecureLabel { display: none; }
 }
 @media (max-width: 940px) {
@@ -731,8 +729,14 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 .relayFilterLine button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--console-line); border-radius: 8px; color: var(--console-ink); background: var(--console-surface); font-size: 1rem; font-weight: 650; cursor: pointer; transition: color .16s ease, background .16s ease, box-shadow .16s ease; }
 .relayFilterLine button:hover { border-color: var(--console-action); color: var(--console-ink); background: var(--console-surface); }
 .relayFilterLine button.active { color: var(--console-surface); background: var(--console-action); }
-.relayFilterLine button img { width: 16px; height: 16px; object-fit: contain; }
-.relayFilterLine button.active img { filter: brightness(0) invert(1); }
+.relayFilterLine button img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 2px;
+  background: var(--console-surface);
+  box-shadow: 0 0 0 2px var(--console-surface);
+}
 .relayFilterLine button small { display: inline-grid; min-width: 19px; min-height: 19px; place-items: center; padding: 0 5px; border-radius: 999px; color: inherit; background: var(--console-surface); font-size: 1rem; font-weight: 650; }
 .relayFilterLine button.active small { color: inherit; background: transparent; }
 .relayFilterLine.search { grid-template-columns: 42px minmax(230px, 360px) auto; align-items: center; }

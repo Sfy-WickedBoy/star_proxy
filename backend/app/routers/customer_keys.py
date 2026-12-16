@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/customer/keys", tags=["ToC API Key"])
 
 
 def _ready_project_name(request: Request) -> str:
-    readiness = evaluate_toc_readiness(request.app.state.settings, request.app.state.database)
+    readiness = evaluate_toc_readiness(request.app.state.toc_login.effective(), request.app.state.database)
     if not readiness.ready or readiness.project_name is None:
         raise ApiError("ToC 工作台暂不可用", 503, "toc_workbench_unavailable")
     return readiness.project_name

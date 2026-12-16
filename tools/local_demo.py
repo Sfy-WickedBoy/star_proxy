@@ -173,7 +173,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         _env_file=None, database_path=directory / "demo.db", admin_backup_enabled=False, system_monitor_enabled=False,
         admin_cookie_secure=https_proxy, toc_cookie_secure=https_proxy, admin_ip_allowlist=HOST,
         trusted_proxy_cidrs=HOST if https_proxy else "", toc_public_base_url=origin, toc_shared_project_name=PROJECT,
-        cors_origins=origin, toc_sms_enabled=True, toc_sms_access_key=secrets.token_hex(16),
+        cors_origins=origin, toc_username_enabled=True, toc_sms_enabled=True, toc_sms_access_key=secrets.token_hex(16),
         toc_sms_secret_key=secrets.token_urlsafe(32),
         toc_sms_hmac_key=sandbox_key(directory, resume) if persistent else secrets.token_urlsafe(36),
         toc_sms_account="local", toc_sms_template_id="test", toc_sms_sign="模拟",
@@ -198,7 +198,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
 
     def sms(request):
         body = json.loads(request.content)
-        notify("短信验证码", json.loads(body["TemplateParam"])["code"])
+        notify("短信验证码", next(iter(json.loads(body["TemplateParam"]).values())))
         return httpx.Response(200, json={"ResponseMetadata": {}, "Result": {"MessageID": ["local"]}})
 
     def mail(action):
@@ -211,7 +211,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
     async def lifespan(server):
         async with original(server):
             state = server.state
-            state.toc_email_sender.send_action_link = mail
+            state.toc_email_sender.delivery = mail
             state.toc_phone.sender.transport = httpx.MockTransport(sms)
             await demo_asset_users(state.volcengine, temporary=not persistent)
             relay = state.provider_relay

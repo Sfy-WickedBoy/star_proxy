@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   type CustomerAccount,
   type TocModel,
+  accountName,
   clearCustomerSessionState,
   customerApi,
   setCustomerCsrfToken,
@@ -19,11 +20,12 @@ import { MarketplacePage } from "./marketplace-page";
 import { Brand } from "./portal-brand";
 import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
+import { completeWechat } from "./wechat-login";
 import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
 import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
 
 type PortalRoute =
-  | { kind: "home" | "docs" | "guest" | "app" | "verify-email" | "reset-password" | "not-found" }
+  | { kind: "home" | "docs" | "guest" | "app" | "wechat" | "verify-email" | "reset-password" | "not-found" }
   | { kind: "model-detail"; modelId: string };
 
 const AuthPanel = lazy(async () => {
@@ -37,6 +39,7 @@ function resolvePortalRoute(pathname: string): PortalRoute {
   if (path === "/workspace/docs") return { kind: "docs" };
   if (path === "/workspace/models" || detailId(path, true)) return { kind: "guest" };
   if (path === "/workspace/app") return { kind: "app" };
+  if (path === "/workspace/wechat") return { kind: "wechat" };
   if (path === "/workspace/verify-email") return { kind: "verify-email" };
   if (path === "/workspace/reset-password") return { kind: "reset-password" };
   const modelId = detailId(path);
@@ -83,8 +86,8 @@ function AppHeader({
           <Wallet size={16} /><span>可用额度</span><strong>{availableYuan ? `¥${availableYuan}` : loadingBalance ? "读取中" : "查看"}</strong>
         </button>
         <button className="button primary createKeyTop" aria-label="＋ 新建 API Key" onClick={onCreateKey}><span>＋</span><span className="createKeyLabel">新建 API Key</span></button>
-        <button className="avatarButton" aria-label={`账户 ${account.email || account.phoneMasked}`} title={account.email || account.phoneMasked} onClick={onShowSecurity}>
-          {account.email ? account.email.slice(0, 1).toUpperCase() : <ShieldCheck size={20} />}
+        <button className="avatarButton" aria-label={`账户 ${accountName(account)}`} title={accountName(account)} onClick={onShowSecurity}>
+          {account.username || account.email ? accountName(account).slice(0, 1).toUpperCase() : <ShieldCheck size={20} />}
         </button>
       </div>
   );
@@ -99,11 +102,12 @@ function App() {
   const [authView, setAuthView] = useState<AuthView>(() => {
     if (initialRoute.route.kind === "reset-password") return "reset";
     if (initialRoute.route.kind === "verify-email") return "login";
-    if (initialRoute.route.kind === "app" || initialRoute.route.kind === "model-detail") return "checking";
+    if (initialRoute.route.kind === "app" || initialRoute.route.kind === "model-detail" || initialRoute.route.kind === "wechat") return "checking";
     return "login";
   });
   const [resetToken, setResetToken] = useState(initialRoute.token);
   const [account, setAccount] = useState<CustomerAccount | null>(null);
+  const [wechatWarning, setWechatWarning] = useState(false);
   const [authNotice, setAuthNotice] = useState(() => initialRoute.path.endsWith("/verify-email") && !initialRoute.token
     ? "验证链接无效或已过期，请重新申请验证邮件。"
     : "");
@@ -111,6 +115,22 @@ function App() {
     let current = true;
     const route = initialRoute.route;
     const token = initialRoute.token;
+    if (route.kind === "wechat") {
+      void Promise.resolve().then(() => current ? completeWechat() : undefined).then((data) => {
+        if (!current || !data) return;
+        setCustomerCsrfToken(data.session.csrfToken);
+        setAccount(data.session.account);
+        setAuthNotice(data.bindingError ?? "");
+        setAuthView("authenticated");
+      }).catch((error: unknown) => {
+        if (!current) return;
+        clearCustomerSessionState();
+        setWechatWarning(true);
+        setAuthNotice(friendlyError(error, "微信授权未完成，请重新发起。"));
+        setAuthView("login");
+      });
+      return () => { current = false; };
+    }
     if (route.kind === "verify-email") {
       window.history.replaceState(null, "", "/workspace/app/");
       if (!token) {
@@ -166,6 +186,7 @@ function App() {
     if (initialRoute.route.kind === "reset-password") window.history.replaceState(null, "", "/workspace/app/");
     setCustomerCsrfToken(session.csrfToken);
     setAccount(session.account);
+    setWechatWarning(false);
     setAuthNotice("");
     setAuthView("authenticated");
   }
@@ -198,17 +219,21 @@ function App() {
     const authPanelView = authView === "authenticated" ? "login" : authView;
     return (
       <Suspense fallback={<main className="authScreen checkingScreen" aria-busy="true"><Brand /><p>正在加载账户页面…</p></main>}>
-        <AuthPanel view={authPanelView} setView={(view) => setAuthView(view)} resetToken={resetToken} notice={authNotice} onNotice={setAuthNotice} onResetComplete={() => setResetToken("")} onLogin={login} />
+        <AuthPanel view={authPanelView} setView={setAuthView} resetToken={resetToken} notice={authNotice} wechatReturn={wechatWarning}
+          onNotice={(message) => { setWechatWarning(false); setAuthNotice(message); }}
+          onResetComplete={() => setResetToken("")} onLogin={login} />
       </Suspense>
     );
   }
 
   return <Workspace key={account.id} account={account} onLogout={() => void logout()}
+    bindingError={authNotice} dismissError={() => setAuthNotice("")}
     onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />;
 }
 
-function Workspace({ account, onLogout, onBound }: {
+function Workspace({ account, onLogout, onBound, bindingError, dismissError }: {
   account: CustomerAccount; onLogout: () => void; onBound: (phoneMasked: string) => void;
+  bindingError: string; dismissError: () => void;
 }) {
   const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } = useWorkspaceNavigation();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -239,7 +264,7 @@ function Workspace({ account, onLogout, onBound }: {
           menuButton.current?.focus();
         }
       }}>
-        <div className="workspaceIdentity"><Brand /><span>开发者工作台</span></div>
+        <div className="workspaceIdentity"><Brand /><span className="workspaceLabel">开发者工作台</span></div>
         <button ref={menuButton} className="mobileMenuButton" aria-label={mobileNav ? "关闭导航" : "打开导航"} aria-controls="workspace-nav" aria-expanded={mobileNav} onClick={() => setMobileNav((open) => !open)}>{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
         <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} />
         <AppHeader account={account} availableYuan={wallet.data?.wallet.availableYuan ?? null} loadingBalance={wallet.loading} onCreateKey={newKey} onShowWallet={() => changeView("usage")} onShowSecurity={() => changeView("security")} />
@@ -263,6 +288,8 @@ function Workspace({ account, onLogout, onBound }: {
           {activeView === "quickstart" && (
             <QuickstartPage models={models} {...catalogState} onKeys={() => changeView("keys")} />
           )}
+          {activeView === "security" && bindingError && <div className="inlineError pageAlert" role="alert">{bindingError}
+            <button type="button" className="textButton" onClick={dismissError}>关闭提示</button></div>}
           {activeView === "security" && <SecurityPage account={account} onLogout={onLogout} onBound={onBound} />}
         </main>
       </div>

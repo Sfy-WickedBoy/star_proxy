@@ -1,0 +1,24 @@
+.platformBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  white-space: nowrap;
+  font: 700 1.125rem/1.25 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.platformBrand svg {
+  flex: none;
+  width: 1.78em;
+  height: 1.78em;
+}
+
+.platformBrand [lang="en"] {
+  font-size: .875em;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: #344054;
+}
+
+@media (max-width: 600px) {
+  .platformBrand { font-size: 1rem; }
+}

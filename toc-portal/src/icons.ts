@@ -30,6 +30,7 @@ export {
   PicRegular as ImageIcon,
   RightRegular as ChevronRight,
   SafeShieldRegular as ShieldCheck,
+  User1Regular as UserIcon,
   SearchRegular as Search,
   WalletRegular as Wallet,
 } from "@mingcute/react/core-regular";

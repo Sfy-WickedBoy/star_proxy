@@ -4,6 +4,10 @@ import { useCustomerData } from "./use-customer-data";
 
 const events: Record<string, string> = {
   "login.email": "邮箱登录",
+  "login.username": "账号密码登录",
+  "username.registered": "用户名注册",
+  "login.wechat": "微信快捷登录",
+  "wechat.bound": "绑定微信",
   "login.phone": "手机验证码登录",
   "phone.bound": "绑定手机号",
   "password.reset": "重置登录密码",

@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // The customer portal and the test renderer must share the same React instance.
+  resolve: { dedupe: ["react", "react-dom", "lucide-react"] },
   test: {
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     environment: "jsdom",

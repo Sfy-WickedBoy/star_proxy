@@ -4,8 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { AuthPanel } from "./auth-page";
+import { wechatDestination } from "./wechat-login";
 import { clearCustomerSessionState } from "./api";
 import type { CustomerApiKey, TocModel } from "./api";
+import doubaoIcon from "./assets/model-icons/doubao.svg?url";
+import zhipuIcon from "./assets/model-icons/zhipu.svg?url";
+import portalStyles from "./styles.css?inline";
 
 const account = { id: "account-current", email: "customer@example.test" };
 const csrfToken = "csrf-test-token";
@@ -156,7 +160,9 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/");
     const home = render(<App />);
     expect(await screen.findByRole("heading", { name: "一个入口，管理模型调用。" })).toBeInTheDocument();
-    expect(home.container.querySelector(".publicWordmarkSymbol img")?.getAttribute("src")).toBeTruthy();
+    const homeBrand = home.container.querySelector(".publicNav .platformBrand");
+    expect(homeBrand).toHaveTextContent(/星辰平台\s*star-proxy/);
+    expect(homeBrand?.querySelector("svg")).toHaveAttribute("fill", "#155eef");
     expect(screen.getAllByRole("link", { name: "打开工作台" })[0]).toHaveAttribute("href", "/workspace/app/");
     expect(screen.getByRole("link", { name: "阅读 API 文档" })).toHaveAttribute("href", "/workspace/docs/");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -165,7 +171,7 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/docs/");
     const docs = render(<App />);
     expect(await screen.findByRole("heading", { name: "用业务 Key 调用开放模型" })).toBeInTheDocument();
-    expect(docs.container.querySelector(".publicWordmarkSymbol img")?.getAttribute("src")).toBeTruthy();
+    expect(docs.container.querySelector(".publicNav .platformBrand")).toEqual(homeBrand);
     expect(screen.getAllByText(/YOUR_API_KEY/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/MODEL_ID/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/api\.richbest\.cn|api\.weelinking\.com/)).not.toBeInTheDocument();
@@ -178,7 +184,7 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/app/");
     const workspace = render(<App />);
     expect(await screen.findByRole("heading", { name: "模型广场" })).toBeInTheDocument();
-    expect(workspace.container.querySelector(".workspaceIdentity .brandSymbol img")?.getAttribute("src")).toBeTruthy();
+    expect(workspace.container.querySelector(".workspaceIdentity .platformBrand")).toEqual(homeBrand);
     workspace.unmount();
 
     window.history.replaceState({}, "", "/workspace/app/models/text-example");
@@ -191,6 +197,24 @@ describe("ToC 工作台", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "模型暂不可用" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "返回模型目录" })[0]).toHaveAttribute("href", "/workspace/app/");
+  });
+
+  it.each([
+    ["/workspace/", "查询可用模型的代码示例"],
+    ["/workspace/docs/", "接入文档"],
+    ["/workspace/app/models/text-example", "模型详情"],
+    ["/workspace/app/?view=quickstart", "快速接入"],
+  ])("%s 的%s使用文档深色代码框", async (path) => {
+    configureApi();
+    window.history.replaceState({}, "", path);
+    const { container } = render(<><style>{portalStyles}</style><App /></>);
+    await waitFor(() => expect(container.querySelector("pre code")).toBeInTheDocument());
+    for (const code of container.querySelectorAll("pre code")) {
+      const panel = code.closest(".codeSample");
+      expect(panel).toHaveStyle("background-color: #14223a; color: #f1f6ff");
+      expect(panel?.firstElementChild).toHaveStyle("background-color: #20314c");
+      expect(panel?.querySelector(".codeCopy")).toBeEnabled();
+    }
   });
 
   it("模型详情直接打开并保留目录搜索和类型筛选的返回路径", async () => {
@@ -266,6 +290,28 @@ describe("ToC 工作台", () => {
     expect(window.sessionStorage.length).toBe(0);
   });
 
+  it("字节跳动和智谱的图标在模型广场和详情页保留原色", async () => {
+    const user = userEvent.setup();
+    configureApi({ models: [
+      { ...sampleModels[0], id: "glm-5.2", displayName: "GLM 5.2", manufacturer: "zhipu" },
+      { ...sampleModels[1], id: "doubao-seedream-4.0", displayName: "Seedream 4.0", manufacturer: "bytedance" },
+    ] });
+    const { container } = render(<><style>{portalStyles}</style><App /></>);
+    function checkIcon(selector: string, asset: string) {
+      const icon = container.querySelector(selector);
+      expect(icon).toHaveAttribute("src", asset);
+      for (let node = icon; node; node = node.parentElement) {
+        expect(getComputedStyle(node).filter).not.toContain("grayscale");
+      }
+    }
+    const detail = await screen.findByRole("link", { name: "GLM 5.2 模型详情" });
+    checkIcon('[data-model="doubao-seedream-4.0"] .providerLogo', doubaoIcon);
+    checkIcon('[data-model="glm-5.2"] .providerLogo', zhipuIcon);
+    await user.click(detail);
+    await screen.findByRole("heading", { name: "当前价格" });
+    checkIcon(".detailProviderLogo", zhipuIcon);
+  });
+
   it("展示目录空状态和服务端错误状态", async () => {
     configureApi({ models: [] });
     const emptyWorkspace = render(<App />);
@@ -313,7 +359,7 @@ describe("ToC 工作台", () => {
     await user.click(screen.getByRole("button", { name: "验证并登录" }));
     expect(await screen.findByRole("heading", { name: "模型广场" })).toBeInTheDocument();
     const verifyRequest = fetchMock.mock.calls.find(([input]) => String(input).includes("/api/customer/auth/verify-email-code"));
-    expect(JSON.parse(String(verifyRequest?.[1]?.body))).toEqual({ email: account.email, code: "123456" });
+    expect(JSON.parse(String(verifyRequest?.[1]?.body))).toEqual({ email: account.email, code: "123456", password: "a-secure-test-password" });
     expect(fetchMock.mock.calls.some(([input, init]) => String(input).includes("/api/customer/auth/login") && init?.method === "POST")).toBe(false);
   });
 
@@ -717,6 +763,115 @@ describe("工作台异常恢复", () => {
   });
 });
 
+
+describe("个人工作台登录与注册", () => {
+  function mockLogin(options: { session?: boolean; methods?: Record<string, boolean> } = {}) {
+    configureApi({ sessionStatus: options.session ? 200 : 401 });
+    const normal = apiHandler;
+    apiHandler = async (url, init) => {
+      if (url.endsWith("/auth/methods")) return jsonResponse(options.methods ?? { username: true, email: true, phone: true, wechat: true });
+      if (url.includes("/auth/username/")) return jsonResponse({ authenticated: true, account: { id: "unit", email: "", username: "unit_name" }, csrfToken });
+      if (url.endsWith("/wechat/complete")) return jsonResponse({ authenticated: true, account: { id: "wx", email: "", wechatBound: true }, csrfToken });
+      if (url.endsWith("/wechat/bind/complete")) return jsonResponse({ wechatBound: true });
+      if (url.endsWith("/wechat/start")) return jsonResponse({ error: { message: "微信授权服务暂不可用" } }, 503);
+      if (url.endsWith("/phone/request")) return jsonResponse({ resendAfterSeconds: 60 }, 202);
+      if (url.endsWith("/phone/login")) return jsonResponse({ authenticated: true, account: { id: "unit", email: "", phoneMasked: "138****0000" }, csrfToken });
+      return normal(url, init);
+    };
+  }
+
+  it.each(["register", "login"])("账号密码 %s 无需依赖邮箱或短信，切换方式清除凭据", async (view) => {
+    const user = userEvent.setup();
+    mockLogin();
+    render(<App />);
+    const first = await screen.findByLabelText("用户名");
+    await pasteInto(user, first, "unit_name");
+    await pasteInto(user, screen.getByLabelText("密码"), "temporary");
+    await user.click(screen.getByRole("button", { name: "邮箱密码" }));
+    expect(screen.getByLabelText("密码")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "账号密码" }));
+    if (view === "register") {
+      await user.click(screen.getByText("立即注册"));
+      expect(screen.getByRole("button", { name: "注册并登录" })).toBeDisabled();
+      await pasteInto(user, screen.getByLabelText("确认密码"), "example-password-only");
+    }
+    await pasteInto(user, screen.getByLabelText("密码"), "example-password-only");
+    await user.click(screen.getByRole("button", { name: view === "register" ? "注册并登录" : "登录工作台" }));
+    expect(await screen.findByLabelText("账户 unit_name")).toBeVisible();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/auth/username/" + view))).toBe(true);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("example-password-only");
+  });
+
+  it("注册页可切换短信，微信按钮位于主操作之后，服务失败后可以重试", async () => {
+    const user = userEvent.setup();
+    mockLogin();
+    render(<App />);
+    const wechat = await screen.findByRole("button", { name: "微信快捷登录" });
+    expect(wechat.querySelector("img")).toHaveAttribute("alt", "");
+    expect(screen.getByRole("button", { name: "登录工作台" }).compareDocumentPosition(wechat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(wechat);
+    expect(await screen.findByText("微信授权服务暂不可用")).toBeVisible();
+    expect(wechat).toBeEnabled();
+    await user.click(screen.getByText("立即注册"));
+    await user.click(screen.getByText("短信注册"));
+    expect(screen.getByRole("button", { name: "微信快捷注册" })).toBeVisible();
+    await pasteInto(user, screen.getByLabelText("中国大陆手机号"), "13800000000");
+    await user.click(screen.getByText("获取验证码"));
+    await pasteInto(user, screen.getByLabelText("短信验证码"), "010023");
+    await user.click(screen.getByText("短信注册并登录"));
+    expect(await screen.findByLabelText("账户 138****0000")).toBeVisible();
+  });
+
+  it("只开启微信时可以快捷登录，拒绝非授权服务的跳转", async () => {
+    mockLogin({ methods: { wechat: true } });
+    render(<App />);
+    expect(await screen.findByText("微信快捷登录")).toBeVisible();
+    expect(screen.queryByLabelText("密码")).toBeNull();
+    expect(screen.queryByText("个人工作台暂未开放。")).toBeNull();
+    const url = "https://auth.aikelaidev.cn/oauth/authorize?site_key=unit";
+    expect(wechatDestination(url)).toBe(url);
+    for (const wrong of [url.replace("https:", "http:"), url.replace(".cn", ".cn.example"), url.replace("/oauth", "/other")]) {
+      expect(() => wechatDestination(wrong)).toThrow();
+    }
+  });
+
+  it.each([false, true])("微信回调去除查询参数并区分登录与绑定 %s", async (binding) => {
+    mockLogin({ session: binding });
+    const clientState = (binding ? "b" : "l") + "d".repeat(48);
+    window.history.replaceState({}, "", "/workspace/wechat?client_state=" + clientState + "&ticket=mock-ticket&state=external");
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: binding ? "账号安全" : "模型广场" })).toBeVisible();
+    if (binding) expect(screen.getByText("已绑定微信")).toBeVisible();
+    else expect(screen.getByLabelText("账户 微信用户")).toBeVisible();
+    expect(window.location.href).not.toContain("mock-ticket");
+    expect(JSON.stringify([sessionStorage, localStorage])).not.toContain("mock-ticket");
+    const calls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/complete"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe("/api/customer/auth/wechat/" + (binding ? "bind/complete" : "complete"));
+    expect(new Headers(calls[0][1]?.headers).get("x-csrf-token")).toBe(binding ? csrfToken : null);
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ticket: "mock-ticket", clientState });
+  });
+
+  it("已有用户取消微信绑定后保留原会话，停留在账号安全页", async () => {
+    mockLogin({ session: true });
+    window.history.replaceState({}, "", "/workspace/wechat?error=cancelled&client_state=b" + "e".repeat(48));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "账号安全" })).toBeVisible();
+    expect(screen.getByText(/微信绑定已取消/)).toBeVisible();
+    expect(screen.queryByText("已绑定微信")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/complete"))).toBe(false);
+    expect(window.location.href).not.toContain("client_state");
+  });
+
+  it("取消授权不会创建账号，用户可切换登录方式", async () => {
+    mockLogin();
+    window.history.replaceState({}, "", "/workspace/wechat?error=cancelled&client_state=invalid");
+    render(<App />);
+    expect(await screen.findByText(/微信授权已取消/)).toBeVisible();
+    expect(await screen.findByLabelText("用户名")).toBeVisible();
+    expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/complete"))).toBe(false);
+  });
+});
 
 describe("公开浏览、短信验证和密钥管理", () => {
   it("工作台关闭时仍可浏览公开目录，恢复短信后不再展示邮箱输入", async () => {

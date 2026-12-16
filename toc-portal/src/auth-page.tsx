@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, ConfigProvider, Form, Input } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { CheckCircle2, Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "./icons";
+import { CheckCircle2, Eye, EyeOff, KeyRound, Mail, ShieldCheck, UserIcon } from "./icons";
 
-import { CustomerApiError, customerApi, type CustomerAccount } from "./api";
+import { CustomerApiError, customerApi, type CustomerAccount, type LoginMethods } from "./api";
 import { OtpCodeInput } from "./otp-code-input";
 import { friendlyError } from "./portal-utils";
 import { Brand } from "./portal-brand";
 import { PhoneForm } from "./phone-form";
 import { useCustomerData } from "./use-customer-data";
+import { WechatLogin } from "./wechat-login";
 
 export type AuthView = "checking" | "login" | "register" | "verify" | "forgot" | "reset" | "authenticated";
 export type CustomerSession = { authenticated: true; account: CustomerAccount; csrfToken: string };
+
+const modes = [
+  { id: "username", login: "账号密码", register: "用户名注册" },
+  { id: "email", login: "邮箱密码", register: "邮箱注册" },
+  { id: "phone", login: "手机验证码", register: "短信注册" },
+] as const;
+type Mode = typeof modes[number]["id"];
 
 function PasswordField({
   id,
@@ -93,6 +101,7 @@ export function AuthPanel({
   setView,
   resetToken,
   notice,
+  wechatReturn = false,
   initialEmail = "",
   onNotice,
   onResetComplete,
@@ -102,17 +111,22 @@ export function AuthPanel({
   setView: (view: AuthView) => void;
   resetToken: string;
   notice: string;
+  wechatReturn?: boolean;
   initialEmail?: string;
   onNotice: (notice: string) => void;
   onResetComplete: () => void;
   onLogin: (session: CustomerSession) => void;
 }) {
   const [email, setEmail] = useState(initialEmail);
-  const [phoneMode, setPhoneMode] = useState(false);
-  const methods = useCustomerData<{ phone: boolean; email: boolean }>("/api/customer/auth/methods");
-  const usePhone = view === "login" && methods.data?.phone && (phoneMode || !methods.data.email);
-  const locating = view === "login" && methods.loading;
-  const unavailable = view === "login" && !locating && !methods.data?.phone && !methods.data?.email;
+  const [username, setUsername] = useState("");
+  const [selected, setSelected] = useState<Mode | null>(null);
+  const methods = useCustomerData<LoginMethods>("/api/customer/auth/methods");
+  const choices = modes.filter((item) => methods.data?.[item.id]);
+  const choosing = view === "login" || view === "register";
+  const mode = choosing ? (selected && methods.data?.[selected] ? selected : choices[0]?.id) : "email";
+  const useUsername = mode === "username";
+  const locating = choosing && methods.loading;
+  const unavailable = choosing && !locating && !mode && !methods.data?.wechat;
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -138,18 +152,35 @@ export function AuthPanel({
   const visibleMessage = notice || message;
   const passwordLength = Array.from(view === "reset" ? newPassword : password).length;
   const passwordLengthValid = passwordLength >= 14 && passwordLength <= 128;
-  const passwordDiffersFromEmail = password.length > 0
-    && password.toLocaleLowerCase() !== email.trim().toLocaleLowerCase();
+  const passwordDiffers = password.length > 0
+    && password.toLowerCase() !== (useUsername ? username : email).trim().toLowerCase();
   const passwordsMatch = confirmPassword.length > 0
     && confirmPassword === (view === "reset" ? newPassword : password);
-  const registrationReady = passwordLengthValid && passwordDiffersFromEmail && passwordsMatch;
+  const nameValid = !useUsername || /^[a-zA-Z][a-zA-Z0-9_-]{3,31}$/.test(username.trim());
+  const registrationReady = nameValid && passwordLengthValid && passwordDiffers && passwordsMatch;
   const resetReady = passwordLengthValid && passwordsMatch;
+  const submitLabel = {
+    login: "登录工作台", register: useUsername ? "注册并登录" : "发送验证码",
+    verify: "验证并登录", forgot: "发送重置邮件", reset: "保存新密码",
+  }[view];
   const submitDisabled = busy
     || (view === "reset" && (!resetToken || !resetReady))
     || (view === "register" && !registrationReady)
     || (view === "verify" && verificationCode.length !== 6);
 
+  function choose(next: Mode, nextView: AuthView = view) {
+    setSelected(next);
+    setError("");
+    setMessage("");
+    onNotice("");
+    setPassword("");
+    setConfirmPassword("");
+    setVerificationCode("");
+    setView(nextView);
+  }
+
   const submit = async () => {
+    if (busy) return;
     if (view === "register" && !registrationReady) {
       setError("请按密码要求填写，并确认两次输入一致。");
       return;
@@ -163,7 +194,14 @@ export function AuthPanel({
     setMessage("");
     onNotice("");
     try {
-      if (view === "login") {
+      if (useUsername) {
+        const data = await customerApi<CustomerSession>("/api/customer/auth/username/" + view, {
+          method: "POST", body: JSON.stringify({ username: username.trim(), password }),
+        });
+        setPassword("");
+        setConfirmPassword("");
+        onLogin(data);
+      } else if (view === "login") {
         const data = await customerApi<CustomerSession>("/api/customer/auth/login", {
           method: "POST",
           body: JSON.stringify({ email, password }),
@@ -176,7 +214,6 @@ export function AuthPanel({
           body: JSON.stringify({ email, password }),
         });
         setMessage(data.message);
-        setPassword("");
         setConfirmPassword("");
         setVerificationCode("");
         setResendCooldown(data.resendAfterSeconds ?? 60);
@@ -184,8 +221,9 @@ export function AuthPanel({
       } else if (view === "verify") {
         const data = await customerApi<CustomerSession>("/api/customer/auth/verify-email-code", {
           method: "POST",
-          body: JSON.stringify({ email, code: verificationCode }),
+          body: JSON.stringify({ email, code: verificationCode, password }),
         });
+        setPassword("");
         setVerificationCode("");
         onLogin(data);
       } else if (view === "forgot") {
@@ -201,6 +239,7 @@ export function AuthPanel({
         });
         onNotice(data.message);
         onResetComplete();
+        setSelected("email");
         setPassword("");
         setConfirmPassword("");
         setNewPassword("");
@@ -247,26 +286,37 @@ export function AuthPanel({
           <section className="authCard" aria-labelledby="auth-title">
           <div className="authCardHead" key={view}><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
             {locating && <span role="status">正在获取登录方式…</span>}
-            {view === "login" && !locating && (methods.error ? "暂时无法获取登录方式。" : unavailable ? "个人工作台暂未开放。" : usePhone ? "使用短信验证码登录。" : "使用注册邮箱登录。")}
-            {view === "register" && "设置账户密码后，验证邮箱即可进入工作台。"}
+            {choosing && !locating && (methods.error ? "暂时无法获取登录方式。" : unavailable ? "个人工作台暂未开放。"
+              : !mode ? "使用微信授权进入工作台。"
+              : mode === "phone" ? (view === "register" ? "用短信验证码注册并登录。" : "使用短信验证码登录。")
+              : useUsername ? (view === "register" ? "设置用户名和密码即可进入工作台。" : "使用用户名和密码登录。")
+              : view === "register" ? "设置账户密码后，验证邮箱即可进入工作台。" : "使用注册邮箱登录。")}
             {view === "verify" && "输入邮件中的 6 位验证码，验证后即可进入工作台。"}
             {view === "forgot" && "输入邮箱地址，我们会发送重置链接。"}
             {view === "reset" && "密码长度需为 14 至 128 个字符。"}
           </p></div></div>
-          {visibleMessage && <Alert className="authAlert" type="success" showIcon title={visibleMessage} role="status" />}
-          {view === "login" && methods.data?.phone && methods.data.email &&
-            <div className="segmentGroup loginMethods" role="group" aria-label="登录方式">
-              <button type="button" disabled={busy} aria-pressed={!usePhone} onClick={() => setPhoneMode(false)}>邮箱密码</button>
-              <button type="button" disabled={busy} aria-pressed={!!usePhone} onClick={() => setPhoneMode(true)}>手机验证码</button>
+          {visibleMessage && <Alert className="authAlert" type={wechatReturn && notice ? "warning" : "success"} showIcon title={visibleMessage} role="status" />}
+          {choosing && choices.length > 1 &&
+            <div className="segmentGroup loginMethods" role="group" aria-label={view === "register" ? "注册方式" : "登录方式"}>
+              {choices.map((item) => <button key={item.id} type="button" disabled={busy} aria-pressed={mode === item.id}
+                onClick={() => { if (mode !== item.id) choose(item.id); }}>{item[view]}</button>)}
             </div>}
           {locating ? null : unavailable ? <div className="phoneForm">
             <p role="status">你仍然可以浏览公开模型、比较价格和阅读接入文档。</p>
             <a className="button primary" href="/workspace/models/">前往模型广场</a>
             <button type="button" className="textButton" onClick={methods.reload}>重新检查登录方式</button>
-          </div> : usePhone ? <PhoneForm onLogin={onLogin} onBusy={setBusy} /> : <>
+          </div> : <>
+          {mode === "phone" ? <PhoneForm register={view === "register"} onLogin={onLogin} onBusy={setBusy} /> : mode && <>
           {error && <Alert className="authAlert" type="error" showIcon title={error} role="alert" />}
           <Form component="form" className="authForm" layout="vertical" onFinish={() => void submit()} autoComplete="on">
-            {(view === "login" || view === "register" || view === "forgot") && (
+            {useUsername ? (
+              <Form.Item label="用户名" htmlFor="auth-username" className="authFieldItem"
+                extra={view === "register" ? "4 至 32 位，字母开头，可含数字、下划线和短横线。用户名不区分大小写。" : undefined}>
+                <Input id="auth-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  value={username} onChange={(event) => setUsername(event.target.value)} required maxLength={32}
+                  prefix={<UserIcon size={16} />} size="large" />
+              </Form.Item>
+            ) : (view === "login" || view === "register" || view === "forgot") && (
               <Form.Item label="邮箱地址" htmlFor="auth-email" className="authFieldItem">
                 <Input id="auth-email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} prefix={<Mail size={16} />} size="large" />
               </Form.Item>
@@ -288,7 +338,7 @@ export function AuthPanel({
                 onChange={setPassword}
                 autoComplete={view === "login" ? "current-password" : "new-password"}
                 describedBy={view === "register" ? "auth-password-rules" : undefined}
-                invalid={view === "register" && password.length > 0 && (!passwordLengthValid || !passwordDiffersFromEmail)}
+                invalid={view === "register" && password.length > 0 && (!passwordLengthValid || !passwordDiffers)}
               />
             )}
             {view === "reset" && (
@@ -316,22 +366,26 @@ export function AuthPanel({
                 <ul className="authPasswordRules" id="auth-password-rules" aria-label="密码要求" aria-live="polite">
                   <li className="authPasswordRulesTitle">密码要求</li>
                   <PasswordRule valid={passwordLengthValid}>长度为 14 至 128 个字符</PasswordRule>
-                  {view === "register" && <PasswordRule valid={passwordDiffersFromEmail}>不能与邮箱地址相同</PasswordRule>}
+                  {view === "register" && <PasswordRule valid={passwordDiffers}>{useUsername ? "不能与用户名相同" : "不能与邮箱地址相同"}</PasswordRule>}
                   <PasswordRule valid={passwordsMatch}>两次输入一致</PasswordRule>
                 </ul>
               </>
             )}
-            <Button htmlType="submit" type="primary" size="large" className="authSubmit" loading={busy} disabled={submitDisabled}>
-              {view === "login" ? "登录工作台" : view === "register" ? "发送验证码" : view === "verify" ? "验证并登录" : view === "forgot" ? "发送重置邮件" : "保存新密码"}
+            <Button key={view} htmlType="submit" type="primary" size="large" className="authSubmit"
+              aria-label={submitLabel} aria-busy={busy} loading={busy} disabled={submitDisabled}>
+              {submitLabel}
             </Button>
           </Form>
+          </>}
+          {mode &&
           <div className="authLinks">
-            {view === "login" && <><button onClick={() => setView("forgot")}>忘记密码？</button><span>还没有账户？ <button onClick={() => setView("register")}>立即注册</button></span></>}
-            {view === "register" && <span>已有账户？ <button onClick={() => setView("login")}>返回登录</button></span>}
-            {view === "verify" && <><span>没有收到验证码？</span><button disabled={busy || resendCooldown > 0} onClick={() => void resendVerification()}>{resendCooldown > 0 ? `${resendCooldown} 秒后可重新发送` : "重新发送验证码"}</button><button disabled={busy} onClick={() => { setError(""); setMessage(""); setVerificationCode(""); setView("register"); }}>更换邮箱</button><span>已经注册？ <button onClick={() => { setError(""); setMessage(""); setVerificationCode(""); setView("login"); }}>返回登录</button></span></>}
+            {view === "login" && <>{mode === "email" && <button disabled={busy} onClick={() => choose("email", "forgot")}>忘记密码？</button>}<span>还没有账户？ <button disabled={busy} onClick={() => choose(mode, "register")}>立即注册</button></span></>}
+            {view === "register" && <span>已有账户？ <button disabled={busy} onClick={() => choose(mode, "login")}>返回登录</button></span>}
+            {view === "verify" && <><span>没有收到验证码？</span><button disabled={busy || resendCooldown > 0} onClick={() => void resendVerification()}>{resendCooldown > 0 ? `${resendCooldown} 秒后可重新发送` : "重新发送验证码"}</button><button disabled={busy} onClick={() => choose("email", "register")}>更换邮箱</button><span>已经注册？ <button disabled={busy} onClick={() => choose("email", "login")}>返回登录</button></span></>}
             {view === "forgot" && <button onClick={() => setView("login")}>返回登录</button>}
             {view === "reset" && !resetToken && <button onClick={() => setView("forgot")}>重发密码重置邮件</button>}
-          </div>
+          </div>}
+          {choosing && methods.data?.wechat && <WechatLogin key={view} register={view === "register"} disabled={busy} />}
           </>}
           <p className="authFoot"><ShieldCheck size={15} />工作台登录态与模型调用 Key 分开管理。</p>
           </section>

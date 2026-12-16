@@ -46,7 +46,7 @@ export async function customerApi<T = Record<string, unknown>>(
     if (
       response.status === 401 &&
       path.startsWith("/api/customer/") &&
-      !path.startsWith("/api/customer/auth/")
+      (!path.startsWith("/api/customer/auth/") || path.includes("/bind/") || path.endsWith("/bind"))
     ) {
       clearCustomerSessionState();
       window.dispatchEvent(new Event("customer-session-expired"));
@@ -73,7 +73,12 @@ export async function customerApi<T = Record<string, unknown>>(
   return data as T;
 }
 
-export type CustomerAccount = { id: string; email: string; phoneMasked?: string };
+export type CustomerAccount = { id: string; email: string; phoneMasked?: string; username?: string; wechatBound?: boolean };
+export type LoginMethods = { email: boolean; phone: boolean; username: boolean; wechat: boolean };
+
+export function accountName(account: CustomerAccount) {
+  return account.username || account.email || account.phoneMasked || (account.wechatBound ? "微信用户" : account.id);
+}
 
 export type ModelPrice = {
   metric: string;

@@ -42,12 +42,18 @@
 
 ### ToC 自助工作台前置条件
 
-个人工作台使用 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`，并至少启用一种登录方式。地址应填写 HTTPS 根地址，不含 `/workspace/` 路径。生产环境使用 `TOC_COOKIE_SECURE=true`。`GET /api/customer/auth/methods` 只返回当前可用的方式。公开首页、文档、模型广场和 `GET /api/public/models` 不要求登录。
+个人工作台使用 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`，并至少启用一种登录方式。地址应填写 HTTPS 根地址，不含 `/workspace/` 路径。生产环境使用 `TOC_COOKIE_SECURE=true`。`GET /api/customer/auth/methods` 返回四个开关，未就绪时均为假。公开首页、文档、模型广场和 `GET /api/public/models` 不要求登录。
 
-- 邮箱登录需要单独的 `TOC_EMAIL_SMTP_*` 和 `TOC_EMAIL_FROM`。注册验证和密码找回与磁盘告警邮件使用独立配置。
-- 中国大陆手机号登录需要 `TOC_SMS_ENABLED=true`、`TOC_SMS_ACCESS_KEY`、`TOC_SMS_SECRET_KEY`、`TOC_SMS_ACCOUNT`、`TOC_SMS_SIGN`、`TOC_SMS_TEMPLATE_ID`、`TOC_SMS_TEMPLATE_VARIABLE` 和 `TOC_SMS_HMAC_KEY`。变量名默认 `code`。专用短信密钥只授予发送所需权限，签名、模板和短信账号必须已审核可用。参见 [火山引擎 SendSms](https://docs.volcengine.com/docs/sms-service/send-sms-send-sms-1?lang=zh) 和 [签名说明](https://docs.volcengine.com/docs/sms-service/call-method?lang=zh)。
+配置入口为超级管理员「登录与注册」。保存需要当前管理员密码和验证器动态码，按登录方式即时生效，优先于对应的环境配置。修改微信、短信或邮箱配置会使相应的未完成授权或验证码失效。保存时不会发短信、发邮件或申请付费服务。操作步骤和预算见[开通指南](../docs/个人工作台登录开通指南.md)。
+
+后台首次保存会在 SQLite 文件同目录生成独立的 `toc_login.key`。挂载整个数据目录并限制其访问权限，另行安全备份这份文件，数据库备份不含解密密钥。恢复到新主机前先恢复配套密钥及独立配置的身份 HMAC 密钥。后台新配短信或微信时，若无原有身份密钥则自动生成并加密保存。丢失密钥时应从备份恢复，切勿生成替代品。
+
+- 用户名和密码可在后台单独启用，或设置 `TOC_USERNAME_ENABLED=true`，无需第三方服务。只用用户名的账号没有邮箱找回通道，建议再绑定手机或微信。
+- 微信登录使用[托管授权服务](https://auth.aikelaidev.cn/api-docs)。登记 `<TOC_PUBLIC_BASE_URL>/workspace/wechat` 为精确业务回调，确保网关不记录查询参数，后端可通过 HTTPS 访问 `auth.aikelaidev.cn` 并同步系统时钟。该路径与漫剧支付回调独立。若用环境配置，设置 `TOC_WECHAT_ENABLED=true`、`TOC_WECHAT_SITE_KEY`、`TOC_WECHAT_SITE_SECRET` 及独立且固定的 `TOC_WECHAT_HMAC_KEY`（至少 32 个随机字符）。已有微信用户后请保持站点标识和身份 HMAC 密钥不变，站点密钥可轮换。
+- 邮箱登录可选择 QQ 或 163 发件邮箱及 SMTP 授权码（SSL 465），或单独设置 `TOC_EMAIL_SMTP_*` 和 `TOC_EMAIL_FROM`。注册验证和密码找回与磁盘告警邮件使用独立配置。
+- 中国大陆手机号登录需要 `TOC_SMS_ENABLED=true`、`TOC_SMS_ACCESS_KEY`、`TOC_SMS_SECRET_KEY`、`TOC_SMS_ACCOUNT`（消息组 ID）、`TOC_SMS_SIGN`、`TOC_SMS_TEMPLATE_ID`、`TOC_SMS_TEMPLATE_VARIABLE` 和 `TOC_SMS_HMAC_KEY`。变量名默认 `code`。专用短信密钥只授予发送所需权限，签名和模板必须在同一消息组下审核可用。参见 [火山引擎 SendSms](https://docs.volcengine.com/docs/sms-service/send-sms-send-sms-1?lang=zh) 和 [签名说明](https://docs.volcengine.com/docs/sms-service/call-method?lang=zh)。
 - 短信验证码为 6 位数字，5 分钟有效，最多尝试 5 次。单号间隔 60 秒，每小时 5 次、滚动 24 小时 10 次。每个来源地址每小时 20 次，站点滚动 24 小时上限由 `TOC_SMS_DAILY_LIMIT` 指定，默认 500。发送失败占用频控额度，避免超时重复发送。
-- 手机号首次验证创建零余额账户。已有邮箱用户应从账号安全页绑定，提交当前密码和单独的绑定验证码，成功后其他设备会话失效。不同账户不会自动合并。数据库保留脱敏号码和 HMAC 摘要，切勿替换、丢失或复用至少 32 个随机字符的 HMAC 密钥。
+- 未绑定手机号或微信首次登录会创建零余额账户。已有用户名或邮箱用户应从账号安全页绑定，提交当前密码和单独的绑定验证码或微信授权，成功后其他设备会话失效。不同账户不会自动合并。数据库保留脱敏号码及手机号、微信身份的 HMAC 摘要，切勿替换、丢失或复用至少 32 个随机字符的身份密钥。
 
 `TOC_SHARED_PROJECT_NAME` 必须指向已在本地控制台创建并验证过的**平台专用项目**。该项目不得关联任何 ToB API Key，也不得在当前或未来账期启用 B2B 月结，否则 ToC 启动就绪检查会关闭工作台；已有 ToB 项目和调用不受影响。平台管理员仍通过现有项目模型渠道组统一控制 ToC 可用模型。
 
@@ -115,9 +121,9 @@ curl https://api.example.com/health
 
 ### ToC 发布与回滚
 
-- 发布前检查工作台专用项目、销售价、项目渠道、短信或事务邮件。共享项目不得包含 ToB Key 或启用 B2B 月结。生产开启 `TOC_COOKIE_SECURE=true`，`TOC_PUBLIC_BASE_URL` 必须是工作台实际访问的 HTTPS 根地址。
+- 发布前检查工作台专用项目、销售价、项目渠道、至少一种可用的登录方式及登录配置密钥备份。共享项目不得包含 ToB Key 或启用 B2B 月结。生产开启 `TOC_COOKIE_SECURE=true`，`TOC_PUBLIC_BASE_URL` 必须是工作台实际访问的 HTTPS 根地址。
 - 先用 `tools/verify_platform_local.py` 做本地联合验证，再按部署包步骤发布。验证同源响应、缓存头、静态资源和网关。支付路径的回归只用本地模拟上游。
-- 静态页面异常时回到上一版 `toc-workspace` 镜像并重载网关。暂停个人注册与登录可清空 `TOC_SHARED_PROJECT_NAME`，或同时关闭短信和事务邮件后重启 API。停用入口前先核对仍有效的会话与密钥，按需撤销。保留 SQLite 账户、密钥、钱包和历史。
+- 静态页面异常时回到兼容的 `toc-workspace` 镜像并重载网关。暂停个人注册与登录可在后台关闭全部四种方式，或清空 `TOC_SHARED_PROJECT_NAME` 后重启 API。旧版 API 不读取后台登录开关，回滚前先核对环境配置及仍有效的会话与密钥，按需撤销。保留 SQLite 账户、密钥、钱包和历史。
 
 ## 4. 持久化与扩容
 

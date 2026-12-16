@@ -12,13 +12,19 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 
 | 方法 | 路径 | 请求字段 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/customer/auth/methods` | 无 | 获取当前可用的 `email` 和 `phone` 登录方式，均为布尔值。 |
+| `GET` | `/api/customer/auth/methods` | 无 | 获取 `username`、`email`、`phone`、`wechat` 四个布尔值，全部为假时暂未开放登录。 |
+| `POST` | `/api/customer/auth/username/register` | `username`、`password` | 注册用户名，成功返回 HTTP 201 和已登录会话。 |
+| `POST` | `/api/customer/auth/username/login` | `username`、`password` | 密码登录，成功返回 HTTP 200 和已登录会话。 |
+| `POST` | `/api/customer/auth/wechat/start` | 无 | 返回授权链接 `url`，在当前浏览器打开。 |
+| `POST` | `/api/customer/auth/wechat/complete` | `ticket`、`clientState` | 返回已登录会话，尚未绑定的微信身份首次登录会创建账户。 |
+| `POST` | `/api/customer/auth/wechat/bind/start` | `currentPassword` | 验证当前密码，返回绑定授权链接，需要有效会话和 CSRF。 |
+| `POST` | `/api/customer/auth/wechat/bind/complete` | `ticket`、`clientState` | 需要发起绑定时的会话和 CSRF。成功返回 `wechatBound: true` 并撤销其他会话。 |
 | `POST` | `/api/customer/auth/phone/request` | `phone` | 发送短信验证码，成功返回 HTTP 202 与 `resendAfterSeconds`。 |
 | `POST` | `/api/customer/auth/phone/login` | `phone`、`code` | 验证并登录。未绑定的手机号会创建独立账户，初始余额为零。 |
-| `POST` | `/api/customer/auth/phone/bind/request` | `phone` | 已登录的邮箱账户申请绑定，需同源会话与 CSRF 令牌。 |
+| `POST` | `/api/customer/auth/phone/bind/request` | `phone` | 已登录的用户名或邮箱账户申请绑定，需同源会话与 CSRF 令牌。 |
 | `POST` | `/api/customer/auth/phone/bind` | `phone`、`code`、`currentPassword` | 完成绑定，返回 `phoneMasked` 并撤销其他会话。 |
 | `POST` | `/api/customer/auth/register` | `email`、`password` | 创建待验证账户并发送 6 位邮箱验证码，返回 HTTP 202 与 `resendAfterSeconds`。密码长度为 14–128 个字符，不能与邮箱相同。 |
-| `POST` | `/api/customer/auth/verify-email-code` | `email`、`code` | 验证 6 位验证码；有效期 10 分钟且只能使用一次。成功后立即激活账户、设置会话 Cookie 并返回 `account`、`csrfToken` 和 `absoluteExpiresAt`。 |
+| `POST` | `/api/customer/auth/verify-email-code` | `email`、`code`、`password` | 验证 6 位验证码，有效期 10 分钟且只能使用一次。工作台同步确认本次注册密码，旧客户端可省略该字段。成功后激活账户并返回已登录会话。 |
 | `POST` | `/api/customer/auth/verify-email` | `token` | 兼容已发出的旧验证链接；成功后同样立即登录。 |
 | `POST` | `/api/customer/auth/resend-verification` | `email` | 申请重发验证码，返回 HTTP 202 与 `resendAfterSeconds`。页面需提供 60 秒冷却提示；每个账户最多每小时发送 5 封。 |
 | `POST` | `/api/customer/auth/login` | `email`、`password` | 登录成功后设置账户会话 Cookie，并返回 `account`、`csrfToken` 和 `absoluteExpiresAt`。 |
@@ -27,11 +33,21 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 | `POST` | `/api/customer/auth/password-reset/request` | `email` | 请求密码重置邮件，返回 HTTP 202。 |
 | `POST` | `/api/customer/auth/password-reset/complete` | `token`、`newPassword` | 使用一次性重置令牌修改密码；完成后撤销该账户的全部会话。 |
 
+### 用户名、邮箱和微信登录
+
+成功登录后会设置会话 Cookie，并返回 `account`、`csrfToken` 和 `absoluteExpiresAt`。以 `account.id` 区分账户。未设邮箱时 `account.email` 为空字符串。`account.username`、`account.phoneMasked` 和 `account.wechatBound` 仅在具有对应身份时出现。新账户初始余额为零。
+
+用户名长 4–32 位，英文字母开头，可含英文字母、数字、下划线和短横线，不区分大小写。密码长 14–128 个字符，不能与用户名相同。用户名格式错误返回 `422 invalid_username`，不可用返回 `409 username_unavailable`。未设置邮箱的账户无法使用邮箱找回密码。注册发信、重发、密码重置发信合计每个来源 IP 每小时最多 20 次。同一邮箱每种用途至少间隔 60 秒，每小时最多 5 封。频率超限时可能返回 `429 customer_auth_rate_limited`。
+
+用户名、微信和手机的匿名 POST 请求须携带同源 `Origin`。微信授权由工作台发起，电脑显示二维码，微信内打开授权页。请在同一浏览器完成操作，保留有效期 5 分钟的 HttpOnly、Secure Cookie `toc_wechat`。回到同源 `/workspace/wechat` 后，页面清除地址栏中的授权参数，将一次性 `ticket` 和 `client_state`（对应请求字段 `clientState`）提交到与发起操作配对的接口。仅后端验票成功才生效。切换到微信浏览器后如授权失效，请在微信内重新打开工作台发起登录。
+
+已有用户名或邮箱账户请先登录，再到「账号安全」绑定微信。电脑和微信内授权仅在服务方提供相同的跨应用身份或返回同一个已绑定身份时才能识别为同一账户。账户不会自动合并。授权失效返回 `400 wechat_authorization_invalid`，绑定密码不正确返回 `403 wechat_binding_verification_failed`，身份冲突返回 `409 wechat_binding_conflict`，服务暂不可用返回 `503 wechat_unavailable`。失败后重新发起授权，请勿重放票据。
+
 ### 手机登录与绑定
 
 `phone` 使用中国大陆 11 位手机号码，可以带 `+86`。短信申请和登录须发送匹配站点的 `Origin`，否则返回 `403 customer_origin_failed`。`code` 是 6 位数字字符串，保留开头的零。5 分钟内有效，每条最多验证 5 次，重发至少间隔 60 秒。同一号码每小时最多发送 5 条、滚动 24 小时最多 10 条，同一来源 IP 每小时最多 20 条。站点可另设总上限。
 
-已有邮箱账户请先登录后绑定，避免产生新账户。绑定验证码与登录验证码分开使用，已绑定号码不能自动换绑或合并。账户响应的 `account.phoneMasked` 仅在绑定后出现，纯手机账户的 `account.email` 为空字符串。请用 `account.id` 识别账户。
+已有用户名或邮箱账户请先登录后绑定，避免产生新账户。绑定验证码与登录验证码分开使用，已绑定号码不能自动换绑或合并。
 
 短信错误包括 `422 invalid_phone`、`400 phone_verification_failed`、`403 phone_binding_verification_failed`、`409 phone_already_bound`、`429 sms_cooldown`、`429 sms_rate_limited`、`503 sms_unavailable`。收到冷却提示后按 `Retry-After` 等待。验证码不能重复使用。
 
@@ -139,7 +155,7 @@ Key 名称为空或超过 100 个字符时返回 HTTP 422 参数校验错误，�
 
 登录创建 `toc_session`（HttpOnly）和 `toc_csrf` Cookie，路径均为 `/`，SameSite 为 `Lax`；是否设置 Secure 属性由 `TOC_COOKIE_SECURE` 控制，生产环境必须启用。会话同时受空闲时限和绝对时限约束，默认分别为 30 分钟和 12 小时，活动请求会刷新空闲时限但不能超过绝对时限。浏览器应从登录或 `GET /api/customer/auth/session` 响应取得 `csrfToken`，后续写请求把它放入 `X-CSRF-Token` 请求头。
 
-除登录方式查询、短信登录及其验证码申请、注册、邮箱验证/重发、登录和两条密码重置接口外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有需要会话的写请求还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
+除登录方式查询、用户名或邮箱注册与登录、邮箱验证与重发、手机登录及其验证码申请、微信登录发起与完成、两条密码重置接口外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有需要会话的写请求还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
 
 业务错误采用 `{"error":{"code":"...","message":"..."}}` 结构；客户认证接口的参数校验错误采用 `{"detail":[{"loc":[...],"msg":"...","type":"..."}]}`，不会回显密码、令牌或其他提交字段。常见状态码包括：HTTP 401 `customer_session_required`（会话缺失、过期或已撤销）、HTTP 401 `invalid_customer_credentials`、HTTP 403 `customer_csrf_failed`、HTTP 422 `invalid_email` / `invalid_customer_password`，以及 HTTP 503 `toc_workbench_unavailable`（注册、验证、登录或密码重置接口所需的共享项目、事务邮件或启用条件未就绪）。
 

@@ -6,7 +6,7 @@ import { friendlyError } from "./portal-utils";
 type Props = { onLogin: (session: CustomerSession) => void; onBound?: never }
   | { onBound: (masked: string) => void; onLogin?: never };
 
-export function PhoneForm({ onLogin, onBound, onBusy }: Props & { onBusy?: (active: boolean) => void }) {
+export function PhoneForm({ onLogin, onBound, onBusy, register }: Props & { onBusy?: (active: boolean) => void; register?: boolean }) {
   const [phone, setPhone] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
@@ -27,7 +27,7 @@ export function PhoneForm({ onLogin, onBound, onBusy }: Props & { onBusy?: (acti
 
   async function send() {
     if (!valid || busy || cooldown) return;
-    setError(""); setBusy("send");
+    setError(""); setBusy("send"); onBusy?.(true);
     try {
       const body = await customerApi<{ resendAfterSeconds: number }>(
         onBound ? "/api/customer/auth/phone/bind/request" : "/api/customer/auth/phone/request",
@@ -37,7 +37,7 @@ export function PhoneForm({ onLogin, onBound, onBusy }: Props & { onBusy?: (acti
       window.requestAnimationFrame(() => codeField.current?.focus());
     } catch (caught) {
       setError(friendlyError(caught, "发送失败，请稍后再试。"));
-    } finally { setBusy(""); }
+    } finally { setBusy(""); onBusy?.(false); }
   }
 
   async function verify(event: FormEvent<HTMLFormElement>) {
@@ -86,10 +86,10 @@ export function PhoneForm({ onLogin, onBound, onBusy }: Props & { onBusy?: (acti
       {onBound ? <label>当前账号密码
         <input type="password" autoComplete="current-password" value={password} required maxLength={128}
           disabled={!!busy} onChange={(event) => setPassword(event.target.value)} />
-      </label> : <p>未绑定的手机号首次登录将创建新账号。已有邮箱账号请先用邮箱登录，再到「账号安全」绑定手机号。</p>}
+      </label> : <p>首次验证自动注册，已注册手机号直接登录。已有用户名或邮箱账号请先登录，再到「账号安全」绑定手机号。</p>}
       {error && <div className="inlineError pageAlert" role="alert">{error}</div>}
       <button className="button primary" type="submit" disabled={!!busy || !sent || code.length !== 6 || (!!onBound && !password)}>
-        {busy === "verify" ? "正在验证…" : onBound ? "确认绑定" : "验证并登录"}
+        {busy === "verify" ? "正在验证…" : onBound ? "确认绑定" : register ? "短信注册并登录" : "验证并登录"}
       </button>
     </form>
   );

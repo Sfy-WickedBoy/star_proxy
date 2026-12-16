@@ -45,6 +45,24 @@ class TocPrincipal:
     session_id: str
     csrf_token_hash: str
     phone_masked: str | None = None
+    username: str | None = None
+    wechat_bound: bool = False
+
+    @property
+    def account(self) -> dict:
+        return account_payload(self.account_id, self.email, self.phone_masked, self.username, self.wechat_bound)
+
+
+def account_payload(account_id: str, email: str, phone: str | None, username: str | None, wechat: bool) -> dict:
+    return {"id": account_id, "email": email, **({"phoneMasked": phone} if phone else {}),
+            **({"username": username} if username else {}), **({"wechatBound": True} if wechat else {})}
+
+
+def normalize_username(name: str) -> str:
+    value = name.strip()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{3,31}", value):
+        raise ApiError("用户名须为 4 至 32 位，以字母开头，可包含数字、下划线和短横线", 422, "invalid_username")
+    return value
 
 
 def _digest(value: str) -> str:
@@ -62,16 +80,20 @@ def validate_customer_password(password: str, email: str) -> None:
     if len(password) < 14 or len(password) > 128:
         raise ApiError("密码长度必须为 14 到 128 个字符", 422, "invalid_customer_password")
     if password.casefold() == email.casefold():
-        raise ApiError("密码不能与邮箱相同", 422, "invalid_customer_password")
+        raise ApiError("密码不能与登录账号相同", 422, "invalid_customer_password")
 
 
 class TocEmailSender:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, delivery: Callable[[EmailAction], None] | None = None) -> None:
         self.settings = settings
+        self.delivery = delivery
 
     def send_action_link(self, action: EmailAction) -> None:
         if not self.settings.toc_email_delivery_configured:
             logger.warning("ToC 事务邮件未发送：配置不完整")
+            return
+        if self.delivery is not None:
+            self.delivery(action)
             return
 
         if action.purpose == "verify_email":
@@ -149,6 +171,40 @@ class TocAuthService:
         )
         self._dummy_hash = self.password_hasher.hash(secrets.token_urlsafe(24))
 
+    def throttle(self, purpose: str, source_ip: str | None, limit: int) -> None:
+        now = int(self.clock())
+        bucket = _digest(f"{purpose}:{source_ip or 'unknown'}")
+        with self.database.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM toc_auth_requests WHERE issued_at<=?", (now - 3600,))
+            if db.execute("SELECT COUNT(*) FROM toc_auth_requests WHERE bucket=?", (bucket,)).fetchone()[0] >= limit:
+                raise ApiError("请求次数过多，请稍后重试", 429, "customer_auth_rate_limited")
+            db.execute("INSERT INTO toc_auth_requests(bucket,issued_at) VALUES (?,?)", (bucket, now))
+
+    @staticmethod
+    def create_account(db, kind: str, password_hash: str = "") -> str:
+        # Legacy databases require a non-null unique email index. This opaque
+        # identifier is deliberately not a valid login email.
+        account_id = f"tacc_{uuid.uuid4().hex}"
+        db.execute("INSERT INTO toc_accounts(id,email,email_normalized,password_hash,status) "
+                   "VALUES (?,'',?,?,'active')", (account_id, kind + ":" + account_id, password_hash))
+        db.execute("INSERT INTO toc_wallet_accounts(account_id) VALUES (?)", (account_id,))
+        return account_id
+
+    def register_username(self, username: str, password: str, source_ip: str | None) -> dict:
+        name = normalize_username(username)
+        validate_customer_password(password, name)
+        self.throttle("username-register", source_ip, 10)
+        password_hash = self.password_hasher.hash(password)
+        with self.database.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM toc_username_identities WHERE username=?", (name,)).fetchone():
+                raise ApiError("此用户名不可用，请更换后重试", 409, "username_unavailable")
+            account_id = self.create_account(db, "username", password_hash)
+            db.execute("INSERT INTO toc_username_identities(account_id,username) VALUES (?,?)", (account_id, name))
+            self.database.record_customer_event(db, account_id, "username.registered", source_ip)
+            return self._create_session_in_connection(db, account_id, "", int(self.clock()))
+
     def _issue_email_action(
         self,
         connection,
@@ -184,11 +240,11 @@ class TocAuthService:
         return EmailAction(recipient=recipient, purpose=purpose, token=token)
 
     @staticmethod
-    def _can_issue_verification(connection, account_id: str, now: int) -> bool:
+    def _can_issue_verification(connection, account_id: str, now: int, purpose: str = "verify_email") -> bool:
         recent = connection.execute(
             "SELECT COUNT(*) AS send_count,MAX(issued_at) AS last_issued_at "
-            "FROM toc_email_tokens WHERE account_id=? AND purpose='verify_email' AND issued_at>?",
-            (account_id, now - 60 * 60),
+            "FROM toc_email_tokens WHERE account_id=? AND purpose=? AND issued_at>?",
+            (account_id, purpose, now - 60 * 60),
         ).fetchone()
         last_issued_at = recent["last_issued_at"]
         return (
@@ -281,10 +337,11 @@ class TocAuthService:
             ),
         )
         identity = connection.execute(
-            "SELECT masked_number FROM toc_phone_identities WHERE account_id=?", (account_id,)
+            "SELECT masked_number,username,wechat_verified_at FROM toc_account_profiles WHERE id=?", (account_id,)
         ).fetchone()
         return {
-            "account": {"id": account_id, "email": email, **({"phoneMasked": identity[0]} if identity else {})},
+            "account": account_payload(account_id, email, identity["masked_number"], identity["username"],
+                                       bool(identity["wechat_verified_at"])),
             "sessionId": session_id,
             "sessionToken": session_token,
             "csrfToken": csrf_token,
@@ -322,8 +379,10 @@ class TocAuthService:
         assert session is not None
         return session
 
-    def verify_email_code(self, email: str, code: str) -> dict[str, object]:
+    def verify_email_code(self, email: str, code: str, password: str | None = None) -> dict[str, object]:
         normalized = normalize_email(email)
+        if password is not None:
+            validate_customer_password(password, normalized)
         if not re.fullmatch(r"\d{6}", code):
             raise ApiError("验证码无效或已过期，请检查后重试", 400, "invalid_email_code")
 
@@ -367,6 +426,13 @@ class TocAuthService:
                     )
                     invalid = True
                 else:
+                    # Only the mailbox owner can confirm the password. A previous
+                    # incomplete registration may have used a different one.
+                    if password is not None:
+                        connection.execute(
+                            "UPDATE toc_accounts SET password_hash=? WHERE id=? AND status='pending_email'",
+                            (self.password_hasher.hash(password), account["id"]),
+                        )
                     connection.execute(
                         "UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE id=?",
                         (token["id"],),
@@ -400,6 +466,8 @@ class TocAuthService:
                 (normalized,),
             ).fetchone()
             if account is None or account["status"] != "active":
+                return None
+            if not self._can_issue_verification(connection, account["id"], now, "reset_password"):
                 return None
             return self._issue_email_action(
                 connection,
@@ -466,13 +534,15 @@ class TocAuthService:
             connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE account_id=?", (row["account_id"],))
             self.database.record_customer_event(connection, row["account_id"], "password.reset", source_ip)
 
-    def verify_binding_password(self, account_id: str, password: str) -> str:
+    def verify_binding_password(self, account_id: str, password: str, *,
+                                method: Literal["phone", "wechat"] = "phone") -> str:
         now = int(self.clock())
-        identifier = _digest(f"phone-bind:{account_id}")
+        identifier = _digest(f"identity-bind:{account_id}")
         self._check_login_limit(identifier, now)
         with self.database.connect() as connection:
             row = connection.execute(
-                "SELECT password_hash FROM toc_accounts WHERE id=? AND status='active' AND email_verified_at IS NOT NULL",
+                "SELECT a.password_hash FROM toc_accounts a JOIN toc_account_profiles p ON a.id=p.id "
+                "WHERE a.id=? AND a.status='active' AND (a.email_verified_at IS NOT NULL OR p.username IS NOT NULL)",
                 (account_id,),
             ).fetchone()
         try:
@@ -481,7 +551,7 @@ class TocAuthService:
             valid = False
         if not valid:
             self._record_login_failure(identifier, now)
-            raise ApiError("当前密码验证失败", 403, "phone_binding_verification_failed")
+            raise ApiError("当前密码验证失败", 403, f"{method}_binding_verification_failed")
         return row[0]
 
     def _check_login_limit(self, identifier_hash: str, now: int) -> None:
@@ -535,14 +605,27 @@ class TocAuthService:
             )
 
     def login(self, email: str, password: str) -> dict[str, object]:
-        normalized = normalize_email(email)
+        return self._password_login(normalize_email(email), password, username=False)
+
+    def login_username(self, username: str, password: str, source_ip: str | None) -> dict:
+        name = normalize_username(username)
+        self.throttle("username-login", source_ip, 120)
+        return self._password_login(name.lower(), password, username=True)
+
+    def _password_login(self, normalized: str, password: str, *, username: bool) -> dict:
         now = int(self.clock())
         identifier_hash = _digest(f"login:{normalized}")
         self._check_login_limit(identifier_hash, now)
         with self.database.connect() as connection:
-            account = connection.execute(
-                "SELECT * FROM toc_accounts WHERE email_normalized=?", (normalized,)
-            ).fetchone()
+            if username:
+                account = connection.execute(
+                    "SELECT a.* FROM toc_username_identities u JOIN toc_accounts a ON a.id=u.account_id "
+                    "WHERE u.username=?", (normalized,),
+                ).fetchone()
+            else:
+                account = connection.execute(
+                    "SELECT * FROM toc_accounts WHERE email_normalized=?", (normalized,)
+                ).fetchone()
 
         candidate_hash = account["password_hash"] if account is not None else self._dummy_hash
         try:
@@ -553,24 +636,25 @@ class TocAuthService:
             account is None
             or not password_matches
             or account["status"] != "active"
-            or account["email_verified_at"] is None
+            or (not username and account["email_verified_at"] is None)
         ):
             self._record_login_failure(identifier_hash, now)
-            raise ApiError("邮箱或密码错误", 401, "invalid_customer_credentials")
+            raise ApiError("账号或密码错误", 401, "invalid_customer_credentials")
 
         account_changed = False
         session: dict[str, object] | None = None
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current_account = connection.execute(
-                "SELECT id,email,status,email_verified_at,password_hash FROM toc_accounts "
-                "WHERE id=?",
+                "SELECT p.id,p.email,p.status,p.email_verified_at,p.username,a.password_hash "
+                "FROM toc_account_profiles p JOIN toc_accounts a ON a.id=p.id WHERE a.id=?",
                 (account["id"],),
             ).fetchone()
             if (
                 current_account is None
                 or current_account["status"] != "active"
-                or current_account["email_verified_at"] is None
+                or (not username and current_account["email_verified_at"] is None)
+                or (username and (current_account["username"] or "").lower() != normalized)
                 or current_account["password_hash"] != account["password_hash"]
             ):
                 account_changed = True
@@ -583,7 +667,7 @@ class TocAuthService:
                 )
         if account_changed or current_account is None:
             self._record_login_failure(identifier_hash, now)
-            raise ApiError("邮箱或密码错误", 401, "invalid_customer_credentials")
+            raise ApiError("账号或密码错误", 401, "invalid_customer_credentials")
         assert session is not None
         return session
 
@@ -596,9 +680,8 @@ class TocAuthService:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT s.id,s.account_id,s.csrf_token_hash,s.last_seen_at,s.idle_expires_at,"
-                "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.email_verified_at,p.masked_number "
-                "FROM toc_sessions s JOIN toc_accounts a ON a.id=s.account_id "
-                "LEFT JOIN toc_phone_identities p ON p.account_id=a.id "
+                "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.identity_at,a.masked_number,"
+                "a.username,a.wechat_verified_at FROM toc_sessions s JOIN toc_account_profiles a ON a.id=s.account_id "
                 "WHERE s.token_hash=?",
                 (_digest(session_token),),
             ).fetchone()
@@ -606,7 +689,7 @@ class TocAuthService:
                 invalid = (
                     row["revoked_at"] is not None
                     or row["status"] != "active"
-                    or (row["email_verified_at"] is None and not row["masked_number"])
+                    or row["identity_at"] is None
                     or int(row["idle_expires_at"]) <= now
                     or int(row["absolute_expires_at"]) <= now
                 )
@@ -632,6 +715,8 @@ class TocAuthService:
                         session_id=row["id"],
                         csrf_token_hash=row["csrf_token_hash"],
                         phone_masked=row["masked_number"],
+                        username=row["username"],
+                        wechat_bound=bool(row["wechat_verified_at"]),
                     )
         if principal is None:
             raise ApiError("客户会话无效或已过期", 401, "customer_session_required")

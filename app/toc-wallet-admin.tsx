@@ -9,6 +9,8 @@ import DialogBackdrop from "./dialog-backdrop";
 type WalletAccount = {
   accountId: string;
   email: string;
+  username?: string;
+  wechatBound?: boolean;
   status: "active" | "pending_email" | "disabled";
   emailVerifiedAt?: string | null;
   phoneMasked?: string | null;
@@ -344,7 +346,7 @@ export default function TocWalletAdmin({ adminApi }: { adminApi: AdminApi }) {
                   onClick={() => { setLoadingEntries(true); setSelectedAccountId(account.accountId); }}
                   aria-pressed={selectedAccountId === account.accountId}
                 >
-                  <span className="tocWalletAccountIdentity"><b>{account.email || account.phoneMasked || account.accountId}</b><small>{account.accountId}</small></span>
+                  <span className="tocWalletAccountIdentity"><b>{account.username || account.email || account.phoneMasked || (account.wechatBound ? "微信用户" : account.accountId)}</b><small>{account.accountId}</small></span>
                   <span className={`billingStatus ${account.reviewRequired ? "disabled" : account.status === "active" ? "enabled" : "disabled"}`}>{account.reviewRequired ? "待核对" : account.status === "active" ? "有效" : account.status === "pending_email" ? "待验证" : "已停用"}</span>
                   <span className="tocWalletBalance"><small>可用余额</small><strong>{money(account.availableYuan)}</strong></span>
                   <span className="tocWalletAccountMeta">预占 {money(account.reservedYuan)}  /  活跃 Key {account.activeKeyCount}/{account.keyCount}</span>
@@ -358,7 +360,7 @@ export default function TocWalletAdmin({ adminApi }: { adminApi: AdminApi }) {
           <>
             <section className="panel tocWalletOperations">
               <header className="panelHead">
-                <div><span className="relaySectionLabel"><CircleDollarSign size={14} />额度操作</span><h3>{selectedAccount.email || selectedAccount.phoneMasked || selectedAccount.accountId}</h3><p>可用 {money(selectedAccount.availableYuan)}  /  预占 {money(selectedAccount.reservedYuan)}</p></div>
+                <div><span className="relaySectionLabel"><CircleDollarSign size={14} />额度操作</span><h3>{selectedAccount.username || selectedAccount.email || selectedAccount.phoneMasked || selectedAccount.accountId}</h3><p>可用 {money(selectedAccount.availableYuan)}  /  预占 {money(selectedAccount.reservedYuan)}</p></div>
                 <span className={`billingStatus ${selectedAccount.status === "active" ? "enabled" : "disabled"}`}>{selectedAccount.status === "active" ? "可发放" : "不可发放"}</span>
               </header>
               {selectedAccount.reviewRequired && <div className="formError tocWalletNotice" role="alert">该账户的模型调用已冻结，待核对原因：{selectedAccount.reviewReason || "真实费用超过请求预占上限"}</div>}

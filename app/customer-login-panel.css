@@ -1,0 +1,72 @@
+.customerLoginPanel { max-width: 1080px; }
+.customerLoginPanel .panelHead { flex-wrap: wrap; align-items: center; }
+.customerLoginPanel :is(h3,h4,.loginToggle,.loginState,.loginSaved,.loginCallback,.loginSaveRow) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.customerLoginPanel :is(p,h4,fieldset) { margin: 0; }
+.customerLoginPanel p { line-height: 1.65; }
+.loginState span {
+  padding: 4px 12px;
+  border: 1px solid var(--console-line-strong);
+  border-radius: 99px;
+  font-weight: 600;
+}
+.loginState span[data-open="true"] { color: #066343; border-color: #b5e8d4; background: #edfff6; }
+.loginState span[data-pending="true"] { color: #854706; border-color: #f2d597; background: #fffaed; }
+.loginSettingsBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: clamp(16px, 2.5vw, 32px); }
+.loginSetupIssue, .loginSaved, .loginGuidance {
+  padding: 15px 18px;
+  border-radius: var(--console-radius);
+  border: 1px solid var(--console-line);
+  background: #f6f9fe;
+}
+.loginSetupIssue { color: #824307; border-color: #edd49d; background: #fffbef; }
+.loginSaved { background: #edfff6; color: #066343; }
+.loginGuidance a { display: inline-flex; gap: 4px; align-items: center; color: var(--console-action); text-decoration: underline; }
+.loginGuidance p + p, .customerLoginPanel .loginCallback { margin-top: 8px; }
+.customerLoginPanel .loginCallback { justify-content: space-between; flex-wrap: wrap; }
+.loginCallback code { overflow-wrap: anywhere; }
+.loginToggle { cursor: pointer; font-weight: 650; width: fit-content; }
+.loginToggle input {
+  appearance: none;
+  cursor: pointer;
+  width: 40px;
+  min-width: 40px;
+  height: 24px;
+  padding: 3px;
+  border: 0;
+  border-radius: 20px;
+  background: #778398;
+  margin: 0;
+}
+.loginToggle input::before { content: ""; display: block; width: 18px; height: 18px; background: white; border-radius: 50%; }
+.loginToggle input:checked { background: var(--console-action); }
+.loginToggle input:checked::before { transform: translateX(16px); }
+.loginFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 0;
+  min-width: 0;
+  align-items: center;
+  border: 0;
+}
+.loginFieldGrid .loginFieldWide { grid-column: 1 / -1; }
+.loginFieldGrid :is(label,.loginSmtp) { display: grid; gap: 8px; min-width: 0; font-weight: 600; }
+.loginSmtp span { min-height: 42px; display: flex; align-items: center; font-weight: 400; }
+.customerLoginPanel .loginFieldGrid :is(input,select) {
+  padding: 10px 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--console-line-strong);
+}
+.customerLoginPanel .loginFieldGrid :is(input,select):disabled { cursor: not-allowed; background: #f3f5f9; }
+.loginConfirm { display: grid; gap: 16px; border-top: 1px solid var(--console-line); padding-top: 20px; }
+.customerLoginPanel .loginSaveRow { justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .customerLoginPanel .loginFieldGrid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .customerLoginPanel .loginSaveRow button { width: 100%; }
+}

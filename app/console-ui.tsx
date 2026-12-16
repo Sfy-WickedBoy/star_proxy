@@ -1,19 +1,9 @@
 import type { ReactNode } from "react";
 import { Inbox } from "lucide-react";
 
-type ActionSlot = ReactNode;
+export { Brand as ConsoleBrand } from "../toc-portal/src/portal-brand";
 
-export function ConsoleBrand() {
-  return (
-    <span className="consoleWordmark">
-      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" fill="currentColor">
-        <path d="M15 4C17 15 19 17 30 19C19 21 17 23 15 34C13 23 11 21 0 19C11 17 13 15 15 4Z" />
-        <path d="M29 0C30 5 31 6 36 7C31 8 30 9 29 14C28 9 27 8 22 7C27 6 28 5 29 0Z" />
-      </svg>
-      Star Proxy
-    </span>
-  );
-}
+type ActionSlot = ReactNode;
 
 export function ConsolePageHeading({
   title,

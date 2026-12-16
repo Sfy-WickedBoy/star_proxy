@@ -45,7 +45,8 @@ def evaluate_toc_readiness(settings: Settings, database: Database) -> TocReadine
         if (current_terms and bool(current_terms["enabled"])) or future_enabled_term:
             return TocReadiness(False, "shared_project_billing_enabled", project_name)
 
-    if not settings.toc_email_delivery_configured and not settings.toc_sms_configured:
+    if not (settings.toc_email_delivery_configured or settings.toc_sms_configured
+            or settings.toc_username_configured or settings.toc_wechat_configured):
         return TocReadiness(False, "transactional_email_not_configured", project_name)
 
     return TocReadiness(True, None, project_name)

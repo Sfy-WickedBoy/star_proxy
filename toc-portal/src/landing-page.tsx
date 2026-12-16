@@ -26,13 +26,13 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
               <a className="publicButton publicButtonQuiet" href="/workspace/docs/">阅读 API 文档</a>
             </div>
           </div>
-          <section className="landingRequestCard" aria-label="查询可用模型的代码示例">
+          <section className="landingRequestCard codeSample" aria-label="查询可用模型的代码示例">
             <div className="requestCardTop">
               <div className="segmentGroup" role="group" aria-label="代码示例语言">
                 {(["cURL", "Python"] as const).map((value) =>
                   <button key={value} aria-pressed={value === language} onClick={() => setLanguage(value)}>{value}</button>)}
               </div>
-              <CopyButton label="复制示例" value={example} />
+              <CopyButton label="复制示例" value={example} className="codeCopy" />
             </div>
             <div className="landingCode">
               <code className="requestEndpoint">GET /v1/models</code>

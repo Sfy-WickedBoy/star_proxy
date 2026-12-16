@@ -39,7 +39,7 @@ input::placeholder { color: #000; opacity: 1; }
 }
 :where(a, button, input, select):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 :where(button, .publicButton, .button):active:not(:disabled) { transform: translateY(1px); }
-.button, .publicButton, .balancePill, .filterChips button, .quietDanger, .docsExampleHeader button {
+.button, .publicButton, .balancePill, .filterChips button, .quietDanger {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -51,16 +51,14 @@ input::placeholder { color: #000; opacity: 1; }
   line-height: 1.4;
   font-weight: 600;
 }
-:is(.button, .publicButton, .balancePill, .filterChips button, .quietDanger, .docsExampleHeader button, .avatarButton, .mobileMenuButton, .secretDialog button):hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+:is(.button, .publicButton, .balancePill, .filterChips button, .quietDanger, .avatarButton, .mobileMenuButton, .secretDialog button):hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
 .button.primary, .publicButtonPrimary, .filterChips button.selected { color: #fff; background: var(--blue); border-color: var(--blue); }
 :is(.button.primary, .publicButtonPrimary, .filterChips button.selected):hover:not(:disabled) { background: var(--blue-hover); border-color: var(--blue-hover); color: #fff; }
 .button:disabled, .authForm .ant-btn.authSubmit:disabled { background: #fff; color: #000; border: var(--control); border-style: dashed; font-weight: 400; }
 .textButton, .docsWorkspaceLink, .quickDocsLink, .modelBackLink, .authLinks button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 600; }
 :is(.authLinks button:not(:disabled), .textButton, .quickDocsLink, .docsWorkspaceLink, .modelBackLink, .publicNav nav a:not(.publicButton), .publicFooter a, .authBrand a):hover { color: var(--blue); text-decoration: underline; text-underline-offset: 5px; }
 
-.brandMark, .publicWordmark { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 1.125rem; font-weight: 700; }
-.brandSymbol, .publicWordmarkSymbol { display: block; width: 36px; height: 36px; overflow: hidden; border-radius: 10px; }
-.brandSymbol img, .publicWordmarkSymbol img { display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1); }
+.publicWordmark { display: inline-flex; }
 
 /* Public site and developer documentation */
 .publicNav, .publicFooter, .landingHero, .landingFeatures, .landingSteps, .docsLayout {
@@ -88,7 +86,8 @@ input::placeholder { color: #000; opacity: 1; }
 .landingHeroCopy > p, .authStory p { margin-top: 20px; font-size: 1.125rem; line-height: 1.8; text-wrap: pretty; }
 .landingActions { gap: 12px; margin-top: 30px; flex-wrap: wrap; }
 .landingActions a { min-height: 48px; padding-inline: 22px; }
-.landingRequestCard, .authCard { border: var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.landingRequestCard, .authCard { box-shadow: var(--shadow); }
+.authCard { border: var(--line); border-radius: var(--radius); }
 .requestCardTop, .docsExampleHeader {
   display: flex;
   align-items: center;
@@ -156,13 +155,13 @@ input::placeholder { color: #000; opacity: 1; }
 .docsSection h2 { font-size: 1.625rem; }
 .docsSection > p, .docsExample, .docsInfo, .docsEndpointList { margin-top: 18px; }
 .docsSection > p code { font-weight: 600; }
-.docsInfo, .docsExample, .docsEndpointList, .codeSample { min-width: 0; border: var(--line); border-radius: var(--radius); }
+.docsInfo, .docsEndpointList, .codeSample { min-width: 0; border: var(--line); border-radius: var(--radius); }
 .docsInfo, .docsEndpointList > div { padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
 .docsInfo { justify-content: space-between; }
 .docsInfo span, .docsEndpointList span { font-weight: 600; }
 .docsEndpointList > div + div { border-top: var(--line); }
 .docsEndpointList span { flex: 0 0 86px; }
-.docsExampleHeader button, .quietDanger { min-height: 38px; padding: 6px 12px; }
+.quietDanger { min-height: 38px; padding: 6px 12px; }
 .docsCopyError { padding: 0 var(--inset) 14px; font-weight: 600; }
 .docsSecurity ul { padding-left: 20px; }
 
@@ -213,7 +212,7 @@ input::placeholder { color: #000; opacity: 1; }
 /* Workspace navigation */
 .workspaceHeader { position: sticky; top: 0; z-index: 10; background: #fff; padding-inline: clamp(16px, 3.5vw, 64px); }
 .workspaceIdentity, .headerActions, .workspaceNav, .navItem { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.workspaceIdentity > span { padding-left: 16px; margin-left: 6px; border-left: var(--line); }
+.workspaceLabel { padding-left: 16px; margin-left: 6px; border-left: var(--line); }
 .workspaceNav { align-self: stretch; gap: 4px; }
 .navItem { align-self: stretch; position: relative; padding-inline: 12px; gap: 8px; }
 .navItem::after { position: absolute; inset: auto 8px 0; height: 3px; background: var(--blue); content: ""; transform: scaleX(0); transition: transform 180ms ease-out; }
@@ -221,7 +220,7 @@ input::placeholder { color: #000; opacity: 1; }
 .navItem.active { font-weight: 700; }
 .navItem.active::after { transform: scaleX(1); }
 .balancePill { padding-inline: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.createKeyTop > span { font-size: 1.25rem; line-height: 1; }
+.createKeyTop > span:first-child { font-size: 1.25rem; line-height: 1; }
 .avatarButton, .mobileMenuButton, .secretValue button, .modalClose {
   display: grid;
   flex: none;
@@ -319,7 +318,7 @@ input::placeholder { color: #000; opacity: 1; }
 .modelLink::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
 .modelCard:hover, .modelCard:focus-within { border-color: var(--blue); box-shadow: var(--shadow); }
 .modelCard.chosen { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
-.providerLogo { width: 26px; height: 26px; object-fit: contain; filter: grayscale(1); }
+.providerLogo { width: 26px; height: 26px; object-fit: contain; }
 .modelVendor { display: flex; align-items: center; gap: 8px; }
 .statusBadge, .usageStatus, .capabilityTags span { padding: 2px 9px; border-radius: 6px; border: var(--line); }
 .statusBadge.active { font-weight: 600; }
@@ -494,6 +493,40 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .securityBoundary { padding-top: 20px; border-top: var(--line); grid-template-columns: 1fr 1fr; }
 
 .priceNotice svg { margin-top: 4px; }
+
+/* Match the terminal palette in tools/client-docs/style.css. */
+.codeSample {
+  --line: 1px solid #384760;
+  background: #14223a;
+  color: #f1f6ff;
+  color-scheme: dark;
+}
+.codeSample :is(.requestCardTop, .docsExampleHeader, .exampleOptions) {
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background: #20314c;
+  color: #cbd9ef;
+}
+.codeSample .segmentGroup { border-color: #51617b; }
+.codeSample .segmentGroup button, .codeCopy { background: transparent; }
+.codeCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 38px;
+  border: 1px solid #51617b;
+  border-radius: 6px;
+  color: #e6efff;
+  font-weight: 600;
+}
+.codeSample .segmentGroup button:is(:hover, [aria-pressed="true"]), .codeCopy:hover {
+  color: #fff;
+  background: #36517b;
+}
+.codeSample .segmentGroup button[aria-pressed="true"] { box-shadow: inset 0 -2px #80b4ff; }
+.codeSample :focus-visible { outline-color: #8ec2ff; }
+.codeSample .copyFeedback { background: #20314c; }
+.codeSample :is(.exampleNotes, .docsCopyError), .landingRequestCard > p { color: #cbd9ef; }
 .exampleSection { scroll-margin-top: 20px; outline: 0; }
 .exampleOptions, .exampleHeader { padding: 14px var(--inset); border-bottom: var(--line); gap: 12px; }
 .exampleHeader code { font-weight: 600; }
@@ -525,7 +558,26 @@ body:has(.keyDialog[open]) { overflow: hidden; }
 .phoneCodeLine .button { padding-inline: 10px; }
 .authExplore { margin-top: 12px; }
 .authCard .loginMethods { width: 100%; display: flex; margin-bottom: 20px; }
-.loginMethods button { flex: 1; min-height: 42px; }
+.loginMethods button { flex: 1; min-height: 42px; padding-inline: 4px; }
+.wechatAction { display: grid; gap: 12px; min-width: 0; }
+.authCard .wechatAction { padding-top: 18px; margin-top: 18px; border-top: var(--line); }
+.wechatAction p { color: #4c596e; line-height: 1.55; }
+.wechatAction [role="alert"] { color: #aa2517; }
+.wechatButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  border: var(--control);
+  border-radius: 8px;
+  font-weight: 600;
+}
+.wechatButton span { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 50%; background: #07c160; }
+.wechatButton:hover:not(:disabled) { border-color: #079b50; background: #f3fff8; }
+.wechatButton:disabled { opacity: .55; }
+.bindingActions { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.securityIdentity code { overflow-wrap: anywhere; }
 .phoneForm .pageAlert { margin-bottom: 0; }
 .securityEvents { padding: var(--inset); border: var(--line); border-radius: var(--radius); margin-top: 24px; }
 .securityEvents ol { padding: 0; list-style: none; margin: 0; }
@@ -625,11 +677,11 @@ body:has(.keyDialog[open]) { overflow: hidden; }
 }
 
 @media (max-width: 1500px) {
-  .workspaceIdentity > span { display: none; }
+  .workspaceLabel { display: none; }
   .workspaceHeader { padding-inline: 24px; }
   .navItem { padding-inline: 9px; }
 }
-@media (max-width: 1250px) {
+@media (max-width: 1300px) {
   .workspaceHeader { flex-wrap: wrap; padding-top: 12px; gap: 10px; }
   .workspaceNav { order: 1; width: 100%; min-height: 52px; gap: 12px; }
 }
@@ -682,9 +734,11 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .usageAside, .securityBoundary { grid-template-columns: minmax(0, 1fr); }
   .quickEndpointCard > code { margin-left: 0; }
 }
+@media (max-width: 680px) {
+  .createKeyTop { width: 42px; min-height: 42px; padding: 0; }
+  .createKeyTop .createKeyLabel { display: none; }
+}
 @media (max-width: 600px) {
-  .publicWordmark, .brandMark { font-size: 1rem; gap: 7px; }
-  .publicWordmarkSymbol, .brandSymbol { height: 30px; width: 30px; }
   .balancePill { display: none; }
   .publicNav .publicButton, .landingActions a, .filterChips button { padding-inline: 12px; }
   .publicNav { gap: 8px; }
@@ -694,8 +748,6 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .authCard { padding: 10px 0; border: 0; box-shadow: none; }
   .authCardMark { display: none; }
   .workspaceHeader { gap: 8px; }
-  .createKeyTop { width: 42px; min-height: 42px; padding: 0; }
-  .createKeyTop .createKeyLabel { display: none; }
   .workspaceContent { padding-block: 24px 48px; }
   .pageTitleRow { margin-bottom: 20px; }
   .marketplacePage .filterChips { width: 100%; gap: 5px; margin: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
@@ -709,10 +761,12 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .walletOverview { gap: 12px; }
   .quickEndpointCard { align-items: start; flex-direction: column; }
 }
-@media (max-width: 370px) {
-  .marketplacePage .pageTitleRow .segmentGroup svg { display: none; }
+@media (max-width: 520px) {
   .publicNav { flex-wrap: wrap; padding-block: 12px; }
   .publicNav nav { width: 100%; justify-content: space-between; }
+}
+@media (max-width: 370px) {
+  .marketplacePage .pageTitleRow .segmentGroup svg { display: none; }
   .landingActions a { flex: 1 1 100%; }
 }
 

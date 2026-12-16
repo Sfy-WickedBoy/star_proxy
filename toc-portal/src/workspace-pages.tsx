@@ -1,13 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck } from "./icons";
 
-import { customerApi, type CustomerAccount, type CustomerApiKey, type TocModel } from "./api";
+import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
 import { CopyButton } from "./copy-button";
 import { exampleEndpoints } from "./model-examples";
 import { RequestExample } from "./request-example";
 import { friendlyError, timeLabel } from "./portal-utils";
 import { KeyAccess, KeyDialog } from "./key-access";
 import { PhoneForm } from "./phone-form";
+import { WechatLogin } from "./wechat-login";
 import { SecurityEvents } from "./security-events";
 import { useCustomerData } from "./use-customer-data";
 
@@ -182,8 +183,10 @@ export function QuickstartPage({ models, loading, error, onRetry, onKeys }: Quic
 export function SecurityPage({ account, onLogout, onBound }: {
   account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
 }) {
-  const [binding, setBinding] = useState(false);
-  const methods = useCustomerData<{ phone: boolean }>(account.phoneMasked ? null : "/api/customer/auth/methods");
+  const [binding, setBinding] = useState<"phone" | "wechat" | null>(null);
+  const canBind = Boolean(account.email || account.username);
+  const methods = useCustomerData<LoginMethods>(canBind && (!account.phoneMasked || !account.wechatBound)
+    ? "/api/customer/auth/methods" : null);
   return (
     <section className="standardPage securityPage">
       <div className="pageTitleRow"><div><h1>账号安全</h1><p className="pageSubtitle">管理登录方式，查看账号和密钥的操作记录。</p></div></div>
@@ -191,20 +194,33 @@ export function SecurityPage({ account, onLogout, onBound }: {
         <section className="securityIdentityCard">
           <span className="securityCardIcon"><ShieldCheck size={22} /></span>
           <div className="securityIdentity">
-            <small>{account.email ? "登录邮箱" : "登录手机"}</small>
-            <h2>{account.email || account.phoneMasked}</h2>
-            {account.email && account.phoneMasked && <p>已绑定手机 {account.phoneMasked}</p>}
-            {!account.phoneMasked && methods.data?.phone && <>
-              <button className="textButton" aria-expanded={binding} onClick={() => setBinding(!binding)}>
-                {binding ? "收起绑定" : "绑定手机号"}
-              </button>
-              {binding && <div className="bindingForm">
+            <small>{account.username ? "用户名" : account.email ? "登录邮箱" : account.phoneMasked ? "登录手机" : "微信登录"}</small>
+            <h2>{accountName(account)}</h2>
+            <p>账号 ID <code>{account.id}</code></p>
+            {canBind && account.phoneMasked && <p>已绑定手机 {account.phoneMasked}</p>}
+            {account.wechatBound && <p>已绑定微信</p>}
+            {methods.loading && <p role="status">正在检查可绑定的登录方式…</p>}
+            {methods.error && <button className="textButton" onClick={methods.reload}>重新检查可绑定的登录方式</button>}
+            <div className="bindingActions">
+              {!account.phoneMasked && methods.data?.phone &&
+                <button className="textButton" aria-expanded={binding === "phone"} onClick={() => setBinding(binding === "phone" ? null : "phone")}>
+                  {binding === "phone" ? "收起绑定" : "绑定手机号"}
+                </button>}
+              {!account.wechatBound && methods.data?.wechat &&
+                <button className="textButton" aria-expanded={binding === "wechat"} onClick={() => setBinding(binding === "wechat" ? null : "wechat")}>
+                  {binding === "wechat" ? "收起微信绑定" : "绑定微信"}
+                </button>}
+            </div>
+            {binding === "phone" && !account.phoneMasked && <div className="bindingForm">
                 <p>绑定后可以用短信验证码登录此账号。其他浏览器上的登录会话将退出。</p>
-                <PhoneForm onBound={onBound} />
-              </div>}
-            </>}
+                <PhoneForm onBound={(number) => { setBinding(null); onBound(number); }} />
+            </div>}
+            {binding === "wechat" && <div className="bindingForm">
+              <p>绑定后可用微信登录当前账号。其他浏览器上的登录会话将退出。</p>
+              <WechatLogin bind />
+            </div>}
           </div>
-          <span className="verifiedBadge"><CheckCircle2 size={15} />已验证</span>
+          <span className="verifiedBadge"><CheckCircle2 size={15} />{account.username && !account.wechatBound && !account.phoneMasked ? "已登录" : "已验证"}</span>
           <div className="securityBoundary"><div><b>工作台登录</b><span>管理 API Key、额度和调用记录。</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
         </section>
         <aside className="sessionControl">

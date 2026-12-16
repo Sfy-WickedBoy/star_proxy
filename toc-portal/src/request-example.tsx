@@ -27,7 +27,7 @@ export function RequestExample({ model }: { model?: TocModel }) {
       </div>
       <div className="exampleHeader">
         <code>{mode === "models" ? "GET" : "POST"} {path}</code>
-        <CopyButton value={sample} label="复制接入示例" className="button primary" />
+        <CopyButton value={sample} label="复制接入示例" className="codeCopy" />
       </div>
       <pre><code>{sample}</code></pre>
       <div className="exampleNotes">

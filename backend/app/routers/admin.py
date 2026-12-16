@@ -19,6 +19,8 @@ from ..schemas import (
     AdminUserCreate,
 )
 from ..security import AdminDependency, AdminSessionDependency
+from ..toc_login_settings import LoginChange
+from ..toc_readiness import evaluate_toc_readiness
 
 
 router = APIRouter(prefix="/api/internal", tags=["控制台管理员"])
@@ -280,6 +282,26 @@ def acknowledge_security_alert(
     payload: AdminSecurityAlertAck, request: Request, principal: AdminDependency
 ) -> dict:
     return {"alert": request.app.state.admin_auth.acknowledge_security_alert(principal, payload.alert_id)}
+
+
+@router.get("/admin/customer-login")
+def customer_login_settings(request: Request, principal: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    store = request.app.state.toc_login
+    readiness = evaluate_toc_readiness(store.effective(), request.app.state.database)
+    return {**store.summary(), "workspaceReady": readiness.ready, "issue": readiness.reason}
+
+
+@router.put("/admin/customer-login")
+def update_customer_login(payload: LoginChange, request: Request, principal: AdminDependency) -> dict:
+    auth = request.app.state.admin_auth
+    auth.require_super_admin(principal)
+    action = "admin.customer_login.update"
+    ip, agent = _request_ip(request), _user_agent(request)
+    auth.verify_reauthentication(principal, payload.currentPassword.get_secret_value(), ip, agent, action)
+    auth.verify_sensitive_totp(principal, payload.totpCode.get_secret_value(), ip, agent, action)
+    request.app.state.toc_login.update(payload, principal, ip, agent)
+    return customer_login_settings(request, principal)
 
 
 @router.get("/admin/system-monitor/status")

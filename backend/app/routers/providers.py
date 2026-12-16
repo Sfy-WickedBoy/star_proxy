@@ -358,11 +358,10 @@ def preview_project_models(
                 """
                 SELECT 1 FROM api_keys k
                 LEFT JOIN api_key_access policy ON policy.key_id=k.id
-                LEFT JOIN toc_accounts a ON a.id=k.toc_account_id
-                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
+                LEFT JOIN toc_account_profiles a ON a.id=k.toc_account_id
                 WHERE k.id=? AND k.project_name=? AND k.status='active'
                   AND (k.toc_account_id IS NULL OR
-                       (a.status='active' AND COALESCE(a.email_verified_at,p.verified_at) IS NOT NULL))
+                       (a.status='active' AND a.identity_at IS NOT NULL))
                   AND (policy.operator_expiry IS NULL OR policy.operator_expiry>unixepoch())
                   AND (policy.owner_expiry IS NULL OR policy.owner_expiry>unixepoch())
                 """, (key_id, canonical),

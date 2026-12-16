@@ -177,6 +177,41 @@ CREATE TABLE IF NOT EXISTS toc_phone_identities (
     masked_number TEXT NOT NULL,
     verified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS toc_username_identities (
+    account_id TEXT PRIMARY KEY REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS toc_wechat_identities (
+    account_id TEXT PRIMARY KEY REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    unionid_digest TEXT UNIQUE,
+    key_fingerprint TEXT NOT NULL,
+    verified_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS toc_wechat_openids (
+    openid_digest TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES toc_wechat_identities(account_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS toc_login_settings (
+    method TEXT PRIMARY KEY CHECK(method IN ('username','email','phone','wechat')),
+    version INTEGER NOT NULL,
+    config_ciphertext TEXT NOT NULL
+);
+-- A username grants a login identity, never a verified email or phone.
+CREATE VIEW IF NOT EXISTS toc_account_profiles AS
+    SELECT a.id,a.email,a.status,a.created_at,a.disabled_at,a.email_verified_at,
+           p.masked_number,u.username,w.verified_at AS wechat_verified_at,
+           COALESCE(a.email_verified_at,p.verified_at,u.created_at,w.verified_at) AS identity_at
+      FROM toc_accounts a
+      LEFT JOIN toc_phone_identities p ON p.account_id=a.id
+      LEFT JOIN toc_username_identities u ON u.account_id=a.id
+      LEFT JOIN toc_wechat_identities w ON w.account_id=a.id;
+CREATE TABLE IF NOT EXISTS toc_auth_requests (
+    bucket TEXT NOT NULL,
+    issued_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_toc_auth_bucket ON toc_auth_requests(bucket,issued_at);
+CREATE INDEX IF NOT EXISTS idx_toc_auth_time ON toc_auth_requests(issued_at);
 CREATE TABLE IF NOT EXISTS toc_sms_challenges (
     id TEXT PRIMARY KEY,
     phone_hash TEXT NOT NULL,
@@ -213,6 +248,14 @@ CREATE TABLE IF NOT EXISTS toc_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_toc_sessions_account_expiry
     ON toc_sessions(account_id, revoked_at, idle_expires_at, absolute_expires_at);
+CREATE TABLE IF NOT EXISTS toc_wechat_states (
+    state_hash TEXT PRIMARY KEY,
+    browser_hash TEXT NOT NULL,
+    ticket_hash TEXT UNIQUE,
+    binding_session TEXT REFERENCES toc_sessions(id) ON DELETE CASCADE,
+    issued_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_toc_wechat_issued ON toc_wechat_states(issued_at);
 CREATE TABLE IF NOT EXISTS toc_email_tokens (
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
@@ -2319,12 +2362,12 @@ class Database:
     def list_toc_accounts_for_admin(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute("""
-                SELECT a.id, a.email, p.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
+                SELECT a.id, a.email, a.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
+                    a.username, a.wechat_verified_at AS wechatVerifiedAt,
                     a.disabled_at AS disabledAt, a.created_at AS createdAt,
                     COUNT(k.id) AS totalKeyCount,
                     SUM(CASE WHEN k.status='active' THEN 1 ELSE 0 END) AS activeKeyCount
-                FROM toc_accounts a
-                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
+                FROM toc_account_profiles a
                 LEFT JOIN api_keys k ON k.toc_account_id=a.id AND k.status!='deleted'
                 GROUP BY a.id
                 ORDER BY a.created_at DESC, a.id
@@ -2361,8 +2404,7 @@ class Database:
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             account = connection.execute(
-                "SELECT a.status,COALESCE(a.email_verified_at,p.verified_at) AS verified "
-                "FROM toc_accounts a LEFT JOIN toc_phone_identities p ON p.account_id=a.id WHERE a.id=?", (account_id,)
+                "SELECT status,identity_at AS verified FROM toc_account_profiles WHERE id=?", (account_id,)
             ).fetchone()
             project = connection.execute(
                 "SELECT name FROM projects WHERE name=? COLLATE NOCASE", (configured_project_name,)
@@ -2454,12 +2496,12 @@ class Database:
                 connection=connection,
             )
             row = connection.execute("""
-                SELECT a.id, a.email, p.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
+                SELECT a.id, a.email, a.masked_number AS phoneMasked, a.status, a.email_verified_at AS emailVerifiedAt,
+                    a.username, a.wechat_verified_at AS wechatVerifiedAt,
                     a.disabled_at AS disabledAt, a.created_at AS createdAt,
                     COUNT(k.id) AS totalKeyCount,
                     SUM(CASE WHEN k.status='active' THEN 1 ELSE 0 END) AS activeKeyCount
-                FROM toc_accounts a
-                LEFT JOIN toc_phone_identities p ON p.account_id=a.id
+                FROM toc_account_profiles a
                 LEFT JOIN api_keys k ON k.toc_account_id=a.id AND k.status!='deleted'
                 WHERE a.id=?
                 GROUP BY a.id
@@ -2591,10 +2633,9 @@ class Database:
                 "policy.operator_networks,policy.operator_expiry,"
                 "policy.owner_networks,policy.owner_expiry FROM api_keys k "
                 "LEFT JOIN api_key_access policy ON policy.key_id=k.id "
-                "LEFT JOIN toc_accounts a ON a.id=k.toc_account_id "
-                "LEFT JOIN toc_phone_identities p ON p.account_id=a.id "
+                "LEFT JOIN toc_account_profiles a ON a.id=k.toc_account_id "
                 "WHERE k.key_hash=? AND k.status='active' AND "
-                "(k.toc_account_id IS NULL OR (a.status='active' AND COALESCE(a.email_verified_at,p.verified_at) IS NOT NULL)) "
+                "(k.toc_account_id IS NULL OR (a.status='active' AND a.identity_at IS NOT NULL)) "
                 "LIMIT 1",
                 (key_hash,),
             ).fetchone()

@@ -1,10 +1,13 @@
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from ..config import Settings
 from ..errors import ApiError
-from ..toc_auth import EmailAction
-from ..toc_phone import RESEND_INTERVAL
+from ..toc_auth import EmailAction, TocEmailSender
+from ..toc_login_settings import configured
+from ..toc_phone import RESEND_INTERVAL, PhoneLogin, VolcSmsSender
 from ..toc_readiness import evaluate_toc_readiness
+from ..toc_wechat import STATE_TTL, WechatLogin
 
 
 router = APIRouter(prefix="/api/customer/auth", tags=["ToC 账户认证"])
@@ -15,6 +18,23 @@ class Credentials(BaseModel):
     password: str
 
 
+class UsernameCredentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(max_length=64)
+    password: SecretStr = Field(min_length=1, max_length=256)
+
+
+class WechatTicket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket: SecretStr = Field(min_length=1, max_length=1024)
+    clientState: str = Field(min_length=1, max_length=256)
+
+
+class WechatBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    currentPassword: SecretStr = Field(min_length=1, max_length=128)
+
+
 class EmailRequest(BaseModel):
     email: str
 
@@ -22,6 +42,7 @@ class EmailRequest(BaseModel):
 class EmailVerificationCode(BaseModel):
     email: str
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: SecretStr | None = Field(default=None, max_length=128)
 
 
 class TokenRequest(BaseModel):
@@ -45,33 +66,50 @@ class PhoneBinding(PhoneCode):
     currentPassword: SecretStr = Field(min_length=1, max_length=128)
 
 
-def _phone_ready(request: Request) -> None:
-    settings = request.app.state.settings
+def _phone_ready(request: Request) -> PhoneLogin:
+    state = request.app.state
+    settings = state.toc_login.effective()
     if not settings.toc_sms_configured or not evaluate_toc_readiness(settings, request.app.state.database).ready:
         raise ApiError("短信验证暂不可用", 503, "sms_unavailable")
+    if settings is state.settings:
+        return state.toc_phone
+    return PhoneLogin(state.toc_auth, VolcSmsSender(settings, state.toc_phone.sender.transport))
 
 
 def _source(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def _require_ready(request: Request) -> None:
-    readiness = evaluate_toc_readiness(request.app.state.settings, request.app.state.database)
-    if not readiness.ready or not request.app.state.settings.toc_email_delivery_configured:
+def _require_ready(request: Request, method: str = "email") -> Settings:
+    settings = request.app.state.toc_login.effective()
+    readiness = evaluate_toc_readiness(settings, request.app.state.database)
+    if not readiness.ready or not configured(settings)[method]:
         raise ApiError("ToC 工作台暂不可用", 503, "toc_workbench_unavailable")
+    return settings
 
 
-def _queue_action(request: Request, background_tasks: BackgroundTasks, action: EmailAction | None) -> None:
+def _queue_action(request: Request, background_tasks: BackgroundTasks,
+                  action: EmailAction | None, settings: Settings) -> None:
     if action is not None:
-        background_tasks.add_task(request.app.state.toc_email_sender.send_action_link, action)
+        sender = request.app.state.toc_email_sender
+        if settings is not sender.settings:
+            sender = TocEmailSender(settings, sender.delivery)
+        background_tasks.add_task(sender.send_action_link, action)
 
 
-def _authenticated_customer_response(request: Request, response: Response, session: dict[str, object]) -> dict[str, object]:
+def _email_delivery_settings(request: Request) -> Settings:
+    settings = _require_ready(request)
+    request.app.state.toc_auth.throttle("email-send", _source(request), 20)
+    return settings
+
+
+def _authenticated_customer_response(request: Request, response: Response, session: dict[str, object],
+                                     *, event: str | None = "login.email") -> dict[str, object]:
     settings = request.app.state.settings
-    if request.scope["path"] != "/api/customer/auth/phone/login":
+    if event:
         db = request.app.state.database
         with db.connect() as connection:
-            db.record_customer_event(connection, session["account"]["id"], "login.email", _source(request))
+            db.record_customer_event(connection, session["account"]["id"], event, _source(request))
     response.set_cookie(
         key="toc_session",
         value=str(session["sessionToken"]),
@@ -100,39 +138,95 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
 
 @router.get("/methods")
 def methods(request: Request) -> dict[str, bool]:
-    settings = request.app.state.settings
+    settings = request.app.state.toc_login.effective()
     ready = evaluate_toc_readiness(settings, request.app.state.database).ready
-    return {"email": ready and settings.toc_email_delivery_configured, "phone": ready and settings.toc_sms_configured}
+    return {name: ready and enabled for name, enabled in configured(settings).items()}
+
+
+@router.post("/username/register", status_code=201)
+def username_register(payload: UsernameCredentials, request: Request, response: Response) -> dict:
+    _require_ready(request, "username")
+    session = request.app.state.toc_auth.register_username(
+        payload.username, payload.password.get_secret_value(), _source(request),
+    )
+    return _authenticated_customer_response(request, response, session, event=None)
+
+
+@router.post("/username/login")
+def username_login(payload: UsernameCredentials, request: Request, response: Response) -> dict:
+    _require_ready(request, "username")
+    session = request.app.state.toc_auth.login_username(
+        payload.username, payload.password.get_secret_value(), _source(request),
+    )
+    return _authenticated_customer_response(request, response, session, event="login.username")
+
+
+def _wechat(request: Request) -> WechatLogin:
+    return WechatLogin(request.app.state.toc_auth, _require_ready(request, "wechat"))
+
+
+_WECHAT_PATH = "/api/customer/auth/wechat"
+
+
+@router.post("/wechat/start")
+def wechat_start(request: Request, response: Response) -> dict:
+    url, browser = _wechat(request).start(_source(request))
+    response.set_cookie("toc_wechat", browser, max_age=STATE_TTL, path=_WECHAT_PATH,
+                        httponly=True, secure=True, samesite="lax")
+    return {"url": url}
+
+
+@router.post("/wechat/complete")
+def wechat_complete(payload: WechatTicket, request: Request, response: Response) -> dict:
+    session = _wechat(request).finish(payload.ticket.get_secret_value(), payload.clientState,
+                                      request.cookies.get("toc_wechat"), _source(request))
+    response.delete_cookie("toc_wechat", path=_WECHAT_PATH, secure=True, httponly=True)
+    return _authenticated_customer_response(request, response, session, event=None)
+
+
+@router.post("/wechat/bind/start")
+def wechat_bind_start(payload: WechatBinding, request: Request, response: Response) -> dict:
+    url, browser = _wechat(request).start(
+        _source(request), request.state.toc_principal, payload.currentPassword.get_secret_value(),
+    )
+    response.set_cookie("toc_wechat", browser, max_age=STATE_TTL, path=_WECHAT_PATH,
+                        httponly=True, secure=True, samesite="lax")
+    return {"url": url}
+
+
+@router.post("/wechat/bind/complete")
+def wechat_bind_complete(payload: WechatTicket, request: Request, response: Response) -> dict:
+    result = _wechat(request).finish(payload.ticket.get_secret_value(), payload.clientState,
+                                     request.cookies.get("toc_wechat"), _source(request), request.state.toc_principal)
+    response.delete_cookie("toc_wechat", path=_WECHAT_PATH, secure=True, httponly=True)
+    return result
 
 
 @router.post("/phone/request", status_code=202)
 def request_phone_login(payload: PhoneRequest, request: Request) -> dict:
-    _phone_ready(request)
-    request.app.state.toc_phone.send(payload.phone, _source(request))
+    _phone_ready(request).send(payload.phone, _source(request))
     return {"resendAfterSeconds": RESEND_INTERVAL}
 
 
 @router.post("/phone/login")
 def phone_login(payload: PhoneCode, request: Request, response: Response) -> dict:
-    _phone_ready(request)
-    session = request.app.state.toc_phone.verify(payload.phone, payload.code, _source(request))
-    return _authenticated_customer_response(request, response, session)
+    session = _phone_ready(request).verify(payload.phone, payload.code, _source(request))
+    return _authenticated_customer_response(request, response, session, event=None)
 
 
 @router.post("/phone/bind/request", status_code=202)
 def request_binding(payload: PhoneRequest, request: Request) -> dict:
-    _phone_ready(request)
+    phone = _phone_ready(request)
     principal = request.state.toc_principal
-    if principal.phone_masked or not principal.email:
-        raise ApiError("此账号已绑定手机号", 409, "phone_already_bound")
-    request.app.state.toc_phone.send(payload.phone, _source(request), principal.account_id)
+    if principal.phone_masked or not (principal.email or principal.username):
+        raise ApiError("此账号不支持再次绑定手机号", 409, "phone_already_bound")
+    phone.send(payload.phone, _source(request), principal.account_id)
     return {"resendAfterSeconds": RESEND_INTERVAL}
 
 
 @router.post("/phone/bind")
 def bind_phone(payload: PhoneBinding, request: Request) -> dict:
-    _phone_ready(request)
-    return request.app.state.toc_phone.verify(
+    return _phone_ready(request).verify(
         payload.phone, payload.code, _source(request), request.state.toc_principal,
         payload.currentPassword.get_secret_value(),
     )
@@ -144,9 +238,9 @@ def register(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, object]:
-    _require_ready(request)
+    settings = _email_delivery_settings(request)
     action = request.app.state.toc_auth.register(payload.email, payload.password)
-    _queue_action(request, background_tasks, action)
+    _queue_action(request, background_tasks, action, settings)
     return {
         "message": "如果该邮箱可以注册，验证码将发送至该邮箱。请检查收件箱和垃圾邮件。",
         "resendAfterSeconds": 60,
@@ -167,7 +261,9 @@ def verify_email_code(
     response: Response,
 ) -> dict[str, object]:
     _require_ready(request)
-    session = request.app.state.toc_auth.verify_email_code(payload.email, payload.code)
+    session = request.app.state.toc_auth.verify_email_code(
+        payload.email, payload.code, payload.password.get_secret_value() if payload.password is not None else None,
+    )
     return _authenticated_customer_response(request, response, session)
 
 
@@ -177,9 +273,9 @@ def resend_verification(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, object]:
-    _require_ready(request)
+    settings = _email_delivery_settings(request)
     action = request.app.state.toc_auth.resend_verification(payload.email)
-    _queue_action(request, background_tasks, action)
+    _queue_action(request, background_tasks, action, settings)
     return {
         "message": "如果该邮箱需要验证且未超过发送频率限制，新验证码将发送至该邮箱。请检查收件箱和垃圾邮件。",
         "resendAfterSeconds": 60,
@@ -201,8 +297,7 @@ def current_session(request: Request) -> dict[str, object]:
         raise ApiError("客户会话无效或已过期", 401, "customer_session_required")
     return {
         "authenticated": True,
-        "account": {"id": principal.account_id, "email": principal.email,
-                    **({"phoneMasked": principal.phone_masked} if principal.phone_masked else {})},
+        "account": principal.account,
         "csrfToken": csrf_token,
     }
 
@@ -226,9 +321,9 @@ def request_password_reset(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
-    _require_ready(request)
+    settings = _email_delivery_settings(request)
     action = request.app.state.toc_auth.request_password_reset(payload.email)
-    _queue_action(request, background_tasks, action)
+    _queue_action(request, background_tasks, action, settings)
     return {"message": "如果该邮箱对应有效账户，密码重置邮件将发送至该邮箱"}
 
 

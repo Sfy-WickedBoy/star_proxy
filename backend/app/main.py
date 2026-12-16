@@ -45,9 +45,9 @@ from .routers import vega_images, model_rates
 from .storage import TosStorage
 from .system_monitor import DiskMonitor
 from .toc_auth import TocAuthService, TocEmailSender
+from .toc_login_settings import LoginSettingsStore
 from .toc_model_catalog import TocModelCatalog
 from .toc_phone import PhoneLogin, VolcSmsSender
-from .toc_readiness import evaluate_toc_readiness
 from .toc_wallet import TocWalletService
 from .volcengine import VolcengineClient
 from .vega_resources import VegaResources
@@ -56,6 +56,10 @@ from .vega_resources import VegaResources
 _PUBLIC_CUSTOMER_AUTH_PATHS = frozenset(
     {
         "/api/customer/auth/methods",
+        "/api/customer/auth/username/register",
+        "/api/customer/auth/username/login",
+        "/api/customer/auth/wechat/start",
+        "/api/customer/auth/wechat/complete",
         "/api/customer/auth/phone/request",
         "/api/customer/auth/phone/login",
         "/api/customer/auth/register",
@@ -100,7 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logging.getLogger(__name__).warning("MULTI_PROVIDER_ENABLED 已废弃且不再控制模型中转，请检查项目模型权限")
         database = Database(resolved.database_path)
         database.initialize()
-        app.state.toc_readiness = evaluate_toc_readiness(resolved, database)
+        app.state.toc_login = LoginSettingsStore(database, resolved)
         app.state.toc_auth = TocAuthService(database, resolved)
         app.state.toc_phone = PhoneLogin(app.state.toc_auth, VolcSmsSender(resolved))
         app.state.toc_email_sender = TocEmailSender(resolved)
@@ -241,7 +245,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.middleware("http")
     async def customer_session_boundary(request, call_next):
         path = request.scope["path"]
-        if path in {"/api/customer/auth/phone/request", "/api/customer/auth/phone/login"} and request.method == "POST":
+        if (path in _PUBLIC_CUSTOMER_AUTH_PATHS and request.method == "POST"
+                and path.startswith(("/api/customer/auth/phone/", "/api/customer/auth/username/",
+                                     "/api/customer/auth/wechat/"))):
             origin = _origin_tuple(request.headers.get("origin"))
             if origin is None or origin != _origin_tuple(resolved.toc_public_base_url):
                 return JSONResponse(status_code=403, content={

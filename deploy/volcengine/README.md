@@ -49,7 +49,7 @@ export PROXY_HOME=/opt/avatar-proxy
 python3 deploy/volcengine/station.py init --admin-ips 192.0.2.11 --project personal_workspace
 ```
 
-`init` 仅用于新机。它创建 `shared/backend.env` 与 `data/`，生成相互独立的 TOTP、供应商凭证加密密钥和手机号 HMAC 密钥。环境文件权限为 0600。已有配置或非空数据目录时会停止。用受控的配置管理工具或服务器编辑器补齐外部服务参数，并单独加密备份。禁止用 `docker compose config` 直接打印展开后的生产配置，`station.py config` 使用静默检查。
+`init` 仅用于新机。它创建 `shared/backend.env` 与 `data/`，生成相互独立的 TOTP 加密密钥、供应商凭证加密密钥、手机身份和微信身份 HMAC 密钥。环境文件权限为 0600。已有配置或非空数据目录时会停止。用受控的配置管理工具或服务器编辑器补齐外部服务参数，并单独加密备份。禁止用 `docker compose config` 直接打印展开后的生产配置，`station.py config` 使用静默检查。
 
 | 配置 | 上线前核对 |
 | --- | --- |
@@ -59,13 +59,21 @@ python3 deploy/volcengine/station.py init --admin-ips 192.0.2.11 --project perso
 | `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY` | 旧项目校验、素材和 TOS 备用凭证。保留原值，不要用新用户的密钥覆盖 |
 | `TOS_*` | 如需上传中转，配置 TOS 区域、存储桶、可用域名和最小权限身份 |
 | `TOC_SHARED_PROJECT_NAME`、`TOC_PUBLIC_BASE_URL` | 工作台专用项目和同源根地址 `https://api.richbest.cn` |
-| `TOC_SMS_*` | 默认关闭，需短信专用身份、短信账号、已审核签名、验证码模板和独立 HMAC 密钥 |
-| `TOC_EMAIL_*` | 可选的注册验证与找回密码邮件。与磁盘告警 SMTP 配置隔离 |
+| `TOC_USERNAME_ENABLED` | 用户名和密码，默认关闭，无需外部服务 |
+| `TOC_WECHAT_*` | 默认关闭。使用统一授权站点的标识、站点密钥和独立的微信身份 HMAC 密钥 |
+| `TOC_SMS_*` | 默认关闭，需短信专用凭据、消息组 ID、已审核签名、验证码模板和独立的手机身份 HMAC 密钥 |
+| `TOC_EMAIL_*` | 注册验证与找回密码邮件。支持 QQ 或 163 发件，和磁盘告警 SMTP 配置隔离 |
 | `ADMIN_COOKIE_SECURE`、`TOC_COOKIE_SECURE`、`ENABLE_API_DOCS` | 前两项为 true，文档开关为 false。后台与工作台的会话独立 |
+
+### 开通登录方式
+
+先按[公司开通指南与费用](../../docs/个人工作台登录开通指南.md)准备服务，在超级管理员「登录与注册」中按需开启。保存需要当前管理员密码和验证器动态码，按方式即时生效，已保存的后台设置优先于同一方式的环境配置。只开用户名和密码即可先测试工作台。
+
+微信使用[统一授权服务](https://auth.aikelaidev.cn/api-docs)，在站点白名单登记 `https://api.richbest.cn/workspace/wechat`。保留同源 HTTPS、安全 Cookie、时间同步和服务端 HTTPS 出站访问。请勿复用支付回调。首次通过后台保存登录设置时会在持久卷创建 `data/toc_login.key`。此密钥不包含在 SQLite 备份中，需独立安全备份。已有用户后不要更换微信站点标识或手机、微信的身份 HMAC 密钥。
 
 ### 火山引擎短信
 
-参考 [SendSms 说明](https://docs.volcengine.com/docs/sms-service/send-sms-send-sms-1?lang=zh) 和 [签名说明](https://docs.volcengine.com/docs/sms-service/call-method?lang=zh)。使用已审核的国内验证码业务。在服务器侧填写 `TOC_SMS_ACCESS_KEY`、`TOC_SMS_SECRET_KEY`、`TOC_SMS_ACCOUNT`、`TOC_SMS_SIGN`、`TOC_SMS_TEMPLATE_ID` 和模板参数名 `TOC_SMS_TEMPLATE_VARIABLE`（默认 `code`）。保留初次生成的 `TOC_SMS_HMAC_KEY`。确认短信预算、服务商限额和模板后，才将 `TOC_SMS_ENABLED` 设为 true 并重建 API 容器。此后通过正式入口请求验证码会产生真实发送费用。
+参考 [SendSms 说明](https://docs.volcengine.com/docs/sms-service/send-sms-send-sms-1?lang=zh) 和 [签名说明](https://docs.volcengine.com/docs/sms-service/call-method?lang=zh)。使用已审核的国内验证码业务。如需通过环境配置，在服务器侧填写 `TOC_SMS_ACCESS_KEY`、`TOC_SMS_SECRET_KEY`、`TOC_SMS_ACCOUNT`（消息组 ID）、`TOC_SMS_SIGN`、`TOC_SMS_TEMPLATE_ID` 和模板参数名 `TOC_SMS_TEMPLATE_VARIABLE`（默认 `code`）。保留初次生成的 `TOC_SMS_HMAC_KEY`。确认短信预算、服务商限额和模板后，将 `TOC_SMS_ENABLED` 设为 true 并重建 API 容器。此后通过正式入口请求验证码会产生真实发送费用。
 
 手机登录支持中国大陆号码。验证码 5 分钟内单次有效，最多尝试 5 次，重新发送间隔 60 秒。每号每小时最多 5 次、滚动 24 小时 10 次，每个来源每小时 20 次。全站滚动 24 小时上限由 `TOC_SMS_DAILY_LIMIT` 控制，默认 500。发送失败也计入限额。数据库保存脱敏显示号码和独立 HMAC 摘要。丢失身份密钥会影响原账号登录，即使临时关闭了短信也要保留原密钥。
 
@@ -90,7 +98,7 @@ python3 deploy/volcengine/station.py status
 
 | 身份 | 工作范围 |
 | --- | --- |
-| 超级管理员 | 管理账号、二次认证、安全审计、备份恢复、供应商渠道凭据和全局模型销售价 |
+| 超级管理员 | 管理账号和登录方式、二次认证、安全审计、备份恢复、供应商渠道凭据和全局模型销售价 |
 | 普通管理员 | 校验创建资源项目，配置模型渠道组、Key、额度、用量与客户余额 |
 | 个人用户 | 登录自己的工作台，签发、设置、轮换和停用本人的密钥，检查个人用量与安全记录 |
 | 游客 | 浏览首页、公开模型及开发文档，比较价格，复制示例。无权查看客户数据或调用收费接口 |
@@ -117,7 +125,7 @@ python3 deploy/volcengine/station.py status
 
 ## 已有服务器升级与回滚
 
-1. 不运行 `init`。确认原 Compose 项目名、环境变量、域名、端口、网段和数据位置。工具沿用项目名 `avatar-proxy`。确认备份可恢复，保留上一版发布目录、镜像标识、数据库和原配置中的所有加密密钥。首次升级若沿用已有 `admin_totp.key` 或 `provider_credentials.key`，保留文件及权限，切勿重新生成。
+1. 不运行 `init`。确认原 Compose 项目名、环境变量、域名、端口、网段和数据位置。工具沿用项目名 `avatar-proxy`。确认备份可恢复，保留上一版发布目录、镜像标识、数据库和原配置中的所有加密密钥。首次升级若沿用已有 `admin_totp.key`、`provider_credentials.key` 或 `toc_login.key`，保留文件及权限，切勿重新生成。
 2. 在隔离副本上核对旧库迁移。将新增变量合入受保护配置，短信默认关闭。先执行 `config`、`build`。镜像标签可能重用，构建前务必为旧镜像保留独立回滚标识。
 3. 在维护窗口排空模型创建、长请求和结算任务，暂停写入并停止旧 API。保留独立支付入口，避免直接停止整组服务。确认没有其他进程持有数据卷。
 4. 执行 `python3 deploy/volcengine/station.py prepare --existing`。它会检查挂载、原数据库和密钥，创建 `data/preflight/` 一致性回滚点，然后执行幂等迁移和外键检查。检查报告中的 `rollbackFile`。现有卷不会递归改写属主。遇到异常保留原文件与快照，查明原因再继续。

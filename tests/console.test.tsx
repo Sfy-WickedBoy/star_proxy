@@ -276,6 +276,10 @@ describe("内部控制台", () => {
     const user = userEvent.setup();
     render(<ConsolePage />);
     const dialog = await screen.findByRole("dialog", { name: "登录内部控制台" });
+    const brand = dialog.querySelector(".platformBrand");
+    expect(brand).toHaveTextContent(/星辰平台\s*star-proxy/);
+    expect(brand?.querySelector("svg")).toHaveAttribute("fill", "#155eef");
+    expect(document.querySelector(".consoleBrand .platformBrand")).toEqual(brand);
     expect(within(dialog).getByLabelText("用户名")).toHaveFocus();
     await user.tab({ shift: true });
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
@@ -1038,7 +1042,7 @@ describe("内部控制台", () => {
     const { calls } = installFetch({ role: "super_admin" });
     const user = await login();
     const nav = screen.getByRole("navigation", { name: "控制台导航" });
-    const labels = ["安全管理", "管理员账号", "火山项目凭证", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
+    const labels = ["安全管理", "管理员账号", "账号密码", "第三方登录", "短信设置", "邮箱注册", "火山项目凭证", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
     expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(labels);
     expect(calls.some((call) => call.path.includes("/key-risks"))).toBe(false);
     await screen.findByText("超级管理员账号已登录");

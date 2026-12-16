@@ -13,6 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "star-proxy/"
+LOGIN_GUIDE = "docs/个人工作台登录开通指南.md"
 PATHS = (
     ".dockerignore", ".gitattributes", ".openai/hosting.json",
     "package.json", "package-lock.json", "eslint.config.mjs", "next-env.d.ts", "next.config.ts",
@@ -54,7 +55,10 @@ def build(output: Path) -> Path:
     ref = git("rev-parse", "--verify", "HEAD").decode().strip()
     timestamp = int(git("show", "-s", "--format=%ct", ref).decode())
     date = datetime.fromtimestamp(timestamp, UTC).timetuple()[:6]
-    archive = git("archive", "--format=zip", ref, "--", *PATHS)
+    # Older revisions predate the guide. Read it only from the release commit.
+    include_guide = git("ls-tree", "-z", "--name-only", ref, "--", LOGIN_GUIDE)
+    paths = (*PATHS, LOGIN_GUIDE) if include_guide else PATHS
+    archive = git("archive", "--format=zip", ref, "--", *paths)
     destination.mkdir(parents=True, exist_ok=True)
     target = destination / f"star-proxy-volcengine-{ref[:12]}.zip"
     checksum = target.with_name(target.name + ".sha256")
@@ -63,7 +67,7 @@ def build(output: Path) -> Path:
     with tempfile.TemporaryDirectory(dir=destination) as folder, zipfile.ZipFile(io.BytesIO(archive)) as source:
         files = [entry for entry in source.infolist() if not entry.is_dir()]
         names = {entry.filename for entry in files}
-        if any(path not in names for path in PATHS if not path.endswith("/")):
+        if any(path not in names for path in paths if not path.endswith("/")):
             raise ValueError("部署包缺少必需文件")
         for path in ("backend/app/data/o200k_base.tiktoken", "toc-portal/scripts/build-public.mjs",
                      "backend/scripts/platform_setup.py"):

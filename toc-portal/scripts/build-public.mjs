@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { createServer } from "vite";
@@ -28,8 +28,6 @@ const pages = [
 
 const template = await readFile("dist/index.html", "utf8");
 assert.ok(template.includes('<div id="root"></div>') && template.includes("noindex"));
-const logo = (await readdir("dist/assets")).find((file) => /^mascot-b2-[\w-]+\.png$/.test(file));
-assert.ok(logo, "找不到品牌图片");
 await mkdir("dist/app", { recursive: true });
 await writeFile("dist/app/index.html", template);
 const server = await createServer({
@@ -41,8 +39,8 @@ const server = await createServer({
 try {
   for (const page of pages) {
     const module = await server.ssrLoadModule(`/src/${page.module}.tsx`);
-    const body = renderToString(createElement(module[page.name], { origin }))
-      .replaceAll("/src/assets/mascot-b2.png", `/workspace/assets/${logo}`);
+    const body = renderToString(createElement(module[page.name], { origin }));
+    assert.ok(body.includes('class="platformBrand"') && body.includes("星辰平台") && body.includes("star-proxy"), page.path);
     const canonical = origin + page.path;
     const structured = {
       "@context": "https://schema.org", "@type": page.name === "LandingPage" ? "WebSite" : "WebPage",
@@ -62,7 +60,7 @@ try {
       .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${page.description}" />`)
       .replace(/<meta name="robots"[^>]*>/, () => meta)
       .replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
-    assert.ok(html.includes("<h1>") && html.includes(logo) && !html.includes("/src/") && !html.includes("noindex"), page.path);
+    assert.ok(html.includes("<h1>") && !html.includes("/src/") && !html.includes("noindex"), page.path);
     await mkdir(new URL("../dist/" + page.file.split("/").slice(0, -1).join("/"), import.meta.url), { recursive: true });
     await writeFile("dist/" + page.file, html);
   }

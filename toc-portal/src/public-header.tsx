@@ -3,7 +3,7 @@ import { BrandWordmark } from "./portal-brand";
 export function PublicHeader({ current }: { current: "home" | "models" | "docs" }) {
   return (
     <header className="publicNav">
-      <BrandWordmark href="/workspace/" ariaLabel="星辰模型开放平台首页" />
+      <BrandWordmark />
       <nav aria-label="主导航">
         <a href="/workspace/models/" aria-current={current === "models" ? "page" : undefined}>模型广场</a>
         <a href="/workspace/docs/" aria-current={current === "docs" ? "page" : undefined}>接入文档</a>
@@ -16,7 +16,7 @@ export function PublicHeader({ current }: { current: "home" | "models" | "docs" 
 export function PublicFooter() {
   return (
     <footer className="publicFooter">
-      <BrandWordmark href="/workspace/" />
+      <BrandWordmark />
       <nav aria-label="页脚导航">
         <a href="/workspace/models/">模型广场</a>
         <a href="/workspace/docs/">API 文档</a>

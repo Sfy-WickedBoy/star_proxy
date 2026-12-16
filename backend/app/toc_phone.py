@@ -83,7 +83,7 @@ class PhoneLogin:
     def __init__(self, auth: TocAuthService, sender: VolcSmsSender):
         self.auth = auth
         self.db = auth.database
-        self.settings = auth.settings
+        self.settings = sender.settings
         self.sender = sender
 
     def _digest(self, purpose: str, value: str) -> str:
@@ -192,14 +192,7 @@ class PhoneLogin:
                         result = {"phoneMasked": masked}
                 elif not identity or identity["status"] == "active":
                     if not identity:
-                        account_id = "tacc_" + uuid.uuid4().hex
-                        # Existing databases require a unique non-null email index.
-                        # This internal key cannot match a valid email or password.
-                        connection.execute(
-                            "INSERT INTO toc_accounts(id,email,email_normalized,password_hash,status) "
-                            "VALUES (?,'',?,'','active')", (account_id, "phone:" + account_id)
-                        )
-                        connection.execute("INSERT INTO toc_wallet_accounts(account_id) VALUES (?)", (account_id,))
+                        account_id = self.auth.create_account(connection, "phone")
                         self._link(connection, account_id, number_hash, masked)
                     else:
                         account_id = identity["id"]

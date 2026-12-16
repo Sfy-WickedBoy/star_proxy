@@ -901,14 +901,14 @@ class TocWalletService:
     def list_accounts(self) -> list[dict[str, Any]]:
         with self.database.connect() as connection:
             rows = connection.execute(
-                "SELECT a.id,a.email,a.status,a.email_verified_at,a.created_at,p.masked_number,"
+                "SELECT a.id,a.email,a.status,a.email_verified_at,a.created_at,a.masked_number,"
+                "a.username,a.wechat_verified_at,"
                 "COALESCE(w.available_micro,0) AS available_micro,"
                 "COALESCE(w.reserved_micro,0) AS reserved_micro,"
                 "f.reason AS review_reason,"
                 "COUNT(k.id) AS key_count,"
                 "SUM(CASE WHEN k.status='active' THEN 1 ELSE 0 END) AS active_key_count "
-                "FROM toc_accounts a LEFT JOIN toc_wallet_accounts w ON w.account_id=a.id "
-                "LEFT JOIN toc_phone_identities p ON p.account_id=a.id "
+                "FROM toc_account_profiles a LEFT JOIN toc_wallet_accounts w ON w.account_id=a.id "
                 "LEFT JOIN toc_wallet_freezes f ON f.account_id=a.id "
                 "LEFT JOIN api_keys k ON k.toc_account_id=a.id AND k.status!='deleted' "
                 "GROUP BY a.id ORDER BY a.created_at DESC,a.id"
@@ -916,6 +916,8 @@ class TocWalletService:
         return [{
             "accountId": row["id"],
             "email": row["email"],
+            **({"username": row["username"]} if row["username"] else {}),
+            **({"wechatBound": True} if row["wechat_verified_at"] else {}),
             **({"phoneMasked": row["masked_number"]} if row["masked_number"] else {}),
             "status": row["status"],
             "emailVerifiedAt": row["email_verified_at"],

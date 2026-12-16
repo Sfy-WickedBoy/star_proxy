@@ -37,6 +37,7 @@ def generate_environment(home: Path, allowlist: str, project: str):
         "ADMIN_IP_ALLOWLIST": ",".join(ips), "TOC_SHARED_PROJECT_NAME": project,
         "TOC_PUBLIC_BASE_URL": "https://" + DOMAIN, "CORS_ORIGINS": "https://" + DOMAIN,
         "TOC_SMS_ENABLED": "false", "TOC_SMS_HMAC_KEY": secrets.token_urlsafe(36),
+        "TOC_WECHAT_ENABLED": "false", "TOC_WECHAT_HMAC_KEY": secrets.token_urlsafe(36),
         "PROVIDER_CREDENTIAL_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         "VOLCENGINE_PROJECT_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         "ADMIN_TOTP_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
@@ -55,7 +56,7 @@ def generate_environment(home: Path, allowlist: str, project: str):
     fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
         stream.write("\n".join(result) + "\n")
-    print("已生成独立的服务器配置，请安全备份并补全外部服务参数。短信默认关闭。")
+    print("已生成独立的服务器配置，请安全备份并补全外部服务参数。微信和短信默认关闭。")
 
 
 def main():

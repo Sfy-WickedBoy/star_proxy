@@ -34,8 +34,8 @@ function ExampleBlock({ title, example }: { title: string; example: string }) {
   }
 
   return (
-    <section className="docsExample">
-      <div className="docsExampleHeader"><h3>{title}</h3><button type="button" onClick={() => void copyExample()}>{copied ? "已复制" : "复制示例"}</button></div>
+    <section className="docsExample codeSample">
+      <div className="docsExampleHeader"><h3>{title}</h3><button className="codeCopy" type="button" onClick={() => void copyExample()}>{copied ? "已复制" : "复制示例"}</button></div>
       <pre><code>{example}</code></pre>
       {copyError && <p className="docsCopyError" role="status">复制失败，请手动选择并复制示例。</p>}
     </section>
