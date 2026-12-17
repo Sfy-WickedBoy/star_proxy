@@ -1,0 +1,387 @@
+import secrets
+
+import pytest
+
+from app.billing import current_month, next_month, previous_month
+from app.database import Database
+from app.errors import ApiError
+from conftest import ADMIN_HEADERS, create_key, create_project
+from scripts.platform_setup import prepare
+from test_billing import PASSWORD, _insert_relay_usage
+from test_toc_admin import setup_super_admin
+from test_toc_auth import ready_client
+from test_toc_migrations import create_legacy_database
+
+
+ADMIN = "/api/internal/enterprises"
+AUTH = "/api/customer/auth"
+OVERVIEW = "/api/customer/enterprise/overview"
+DETAIL = "/api/customer/enterprise/project"
+USAGE = "/api/customer/enterprise/usage"
+EMAIL = "business@example.test"
+
+
+def grant(*keys, name="drama_prod", full=False):
+    return {"projectName": name, "keyIds": list(keys), "fullProject": full}
+
+
+def change(*projects, email=EMAIL, revision=0, enabled=True):
+    return {"name": "测试企业", "email": email, "projects": list(projects), "revision": revision,
+            "enabled": enabled, "currentPassword": PASSWORD}
+
+
+@pytest.fixture
+def client(tmp_path, client_factory):
+    with ready_client(tmp_path / "enterprise.db", client_factory, toc_shared_project_name="",
+                      toc_cookie_secure=False) as c:
+        c.sent = []
+        c.app.state.toc_email_sender.delivery = c.sent.append
+        create_project(c)
+        create_project(c, "ads")
+        c.film, _ = create_key(c)
+        c.ads, _ = create_key(c, "ads", "Ad service")
+        yield c
+
+
+def invite(c, *projects, email=EMAIL):
+    result = c.post(ADMIN, headers=ADMIN_HEADERS, json=change(*projects, email=email))
+    assert result.status_code == 201, result.text
+    return ADMIN + "/" + result.json()["id"]
+
+
+def activate(c, email=EMAIL):
+    credentials = {"email": email, "password": secrets.token_urlsafe(20)}
+    assert c.post(AUTH + "/register", json=credentials).status_code == 202
+    action = c.sent[-1]
+    verify = c.post(AUTH + "/verify-email-code", json={**credentials, "code": action.token})
+    assert verify.status_code == 200
+    return credentials, verify.json()["account"]
+
+
+def test_enterprise_registration_without_personal_workspace(client):
+    c = client
+    assert not any(c.get(AUTH + "/methods").json().values())
+    assert c.get(OVERVIEW).status_code == 401  # admin cookie alone is insufficient
+    invite(c, grant(c.film), grant(c.ads, name="ads"), email=EMAIL.upper())
+    methods = c.get(AUTH + "/methods").json()
+    assert methods["email"] and methods["enterpriseOnly"] and not methods["phone"]
+    other = {"email": "outside@example.test", "password": secrets.token_urlsafe(22)}
+    for route in ("/register", "/resend-verification", "/password-reset/request"):
+        assert c.post(AUTH + route, json=other).status_code == 202
+    assert c.sent == []
+    assert c.post(AUTH + "/login", json=other).status_code == 401
+    credentials = {**other, "email": EMAIL}
+    assert c.post(AUTH + "/register", json=credentials).status_code == 202
+    proof = {"email": EMAIL, "code": c.sent[-1].token}
+    assert c.post(AUTH + "/verify-email-code", json=proof).status_code == 400
+    credentials["password"] = secrets.token_urlsafe(20)
+    account = c.post(AUTH + "/verify-email-code", json={**proof, **credentials}).json()["account"]
+    assert account["enterprise"]["name"] == "测试企业" and not account["personalWorkspaceReady"]
+    assert c.get(AUTH + "/session").json()["account"] == account
+    assert c.get(ADMIN, headers=ADMIN_HEADERS).json()["enterprises"][0]["verification"] == "verified"
+    assert c.get("/api/customer/keys").json()["apiKeys"] == []
+    assert c.get("/v1/models").status_code == 401
+    assert c.get("/api/customer/keys/" + c.film + "/access").status_code == 404
+    assert c.post(AUTH + "/password-reset/request", json=credentials).status_code == 202
+    new = secrets.token_urlsafe(20)
+    assert c.post(AUTH + "/password-reset/complete",
+                  json={"newPassword": new, "token": c.sent[-1].token}).status_code == 200
+    assert c.get(OVERVIEW).status_code == 401
+    assert c.post(AUTH + "/login", json=credentials).status_code == 401
+    assert c.post(AUTH + "/login", json={**credentials, "password": new}).json()["account"] == account
+    assert {p["name"] for p in c.get(OVERVIEW).json()["projects"]} == {"ads", "drama_prod"}
+
+
+def test_existing_personal_login_with_grant_then_revocation(tmp_path, client_factory):
+    with ready_client(tmp_path / "personal.db", client_factory, toc_cookie_secure=False) as c:
+        c.sent = []
+        c.app.state.toc_email_sender.delivery = c.sent.append
+        credentials, account = activate(c)
+        assert "enterprise" not in account
+        assert c.get(OVERVIEW).status_code == 403
+        create_project(c)
+        key, _ = create_key(c)
+        url = invite(c, grant(key))
+        assert c.get(OVERVIEW).status_code == 401
+        account = c.post(AUTH + "/login", json=credentials).json()["account"]
+        assert account["enterprise"] and account["personalWorkspaceReady"]
+        assert c.get(OVERVIEW).status_code == 200
+        disabled = change(revision=1, enabled=False)
+        assert c.put(url, headers=ADMIN_HEADERS, json=disabled).status_code == 200
+        assert c.get(OVERVIEW).status_code == 401
+        assert "enterprise" not in c.post(AUTH + "/login", json=credentials).json()["account"]
+        assert c.get(OVERVIEW).status_code == 403
+        bad = change(grant(key, name="toc-platform"))
+        assert c.post(ADMIN, headers=ADMIN_HEADERS, json={**bad, "email": "a@b.test"}).status_code == 409
+        with c.app.state.database.connect() as db:
+            assert db.execute("SELECT status FROM api_keys WHERE id=?", (key,)).fetchone()[0] == "active"
+
+
+def test_operator_reauthentication_csrf_audit_and_atomicity(client):
+    c = client
+    body = change(grant(c.film))
+    assert c.post(ADMIN, json=body).status_code == 403
+    wrong = c.post(ADMIN, headers=ADMIN_HEADERS, json={**body, "currentPassword": "wrong"})
+    assert wrong.status_code == 401 and wrong.json()["error"]["code"] == "admin_reauthentication_failed"
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=change()).status_code == 422
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json={**body, "name": " "}).status_code == 422
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json={**body, "email": "not-email"}).status_code == 422
+    bad = c.post(ADMIN, headers=ADMIN_HEADERS, json={**body, "admin": "pretend"})
+    assert bad.status_code == 422 and PASSWORD not in bad.text
+    assert c.put(ADMIN + "/wrong", headers=ADMIN_HEADERS, json=body).status_code == 404
+    url = invite(c, grant(c.film))
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=body).status_code == 409
+    conflict = change(grant(c.film), email="other@example.test")
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=conflict).status_code == 409
+    assert c.put(url, headers=ADMIN_HEADERS, json=body).status_code == 409
+    for invalid in (grant(c.ads), grant(c.film, c.film), grant(c.film, name="corp")):
+        failure = change(grant(c.ads, name="ads"), invalid, revision=1)
+        assert c.put(url, headers=ADMIN_HEADERS, json=failure).status_code == 409
+    data = c.get(ADMIN, headers=ADMIN_HEADERS).json()
+    assert data["emailConfigured"] and len(data["enterprises"]) == 1
+    assert data["enterprises"][0]["projects"][0]["keyIds"] == [c.film]
+    assert data["enterprises"][0]["revision"] == 1
+    with c.app.state.database.connect() as db:
+        audit = db.execute("SELECT * FROM admin_audit_logs WHERE action='enterprise.create'").fetchone()
+        assert audit and PASSWORD not in str(tuple(audit)) and EMAIL not in str(tuple(audit))
+    c.cookies.clear()
+    assert c.get(ADMIN).status_code == 401
+
+
+def test_super_admin_cannot_inspect_or_assign_customer_scopes(tmp_path, client_factory):
+    with client_factory(tmp_path / "roles.db") as c:
+        admin = setup_super_admin(c)
+        assert c.get(ADMIN).status_code == 403
+        assert c.post(ADMIN, json=change(), headers={"X-CSRF-Token": admin["csrfToken"]}).status_code == 403
+
+
+def test_usage_logs_models_and_keys_never_cross_projects_or_customers(client, monkeypatch):
+    c = client
+    foreign, _ = create_key(c, name="private customer")
+    invite(c, grant(c.film))
+    invite(c, grant(foreign), email="other@example.test")
+    activate(c)
+    state = c.app.state
+    _insert_relay_usage(c.app, c.film, input_tokens=33, output_tokens=7)
+    _insert_relay_usage(c.app, foreign, usage_id="other")
+    _insert_relay_usage(c.app, c.film, usage_id="failed")
+    with state.database.connect() as db:
+        db.execute("UPDATE inference_usage SET status='failed' WHERE id='failed'")
+        db.execute("INSERT INTO project_quotas(project_name,enabled,read_qpm) VALUES ('drama_prod',1,34)")
+        db.execute("INSERT INTO api_key_quotas(api_key_id,read_qpm) VALUES (?,7)", (c.film,))
+        for key, request in [(c.film, "own-1"), (c.film, "own-2"), (foreign, "private-request")]:
+            db.execute("""INSERT INTO request_logs(api_key_id,project_name,action,status_code,duration_ms,
+                log_type,request_id,source_ip,error_message) VALUES (?,'drama_prod','chat',200,12,'http',?,
+                '192.0.2.9','private-error')""", (key, request))
+    monkeypatch.setattr(state.provider_relay, "available_models", lambda principal: [
+        {"id": "glm-5.2", "display_name": "GLM", "modality": "text", "channel": "private-channel",
+         "capabilities": {"chat": True, "responses": False, "channel": "private-channel"}}])
+    assert c.get(DETAIL, params={"projectName": "ads"}).status_code == 404
+    for key in (foreign, c.ads, "unknown"):
+        assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": key}).status_code == 404
+    for month in ("2001-13", "0000-01", next_month(current_month())):
+        assert c.get(OVERVIEW, params={"month": month}).status_code == 422
+    params = {"projectName": "drama_prod", "keyId": c.film, "limit": 1}
+    response = c.get(DETAIL, params=params)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert all(word not in response.text for word in ("private", "192.0.2.9", foreign, "key_hash", "credential"))
+    data = response.json()
+    assert len(data["keys"]) == 1 and data["keys"][0]["quota"]["readQpm"] == 7
+    assert data["quota"] is None and data["models"][0]["id"] == "glm-5.2"
+    assert data["models"][0]["capabilities"] == {"chat": True, "responses": False}
+    assert data["usage"][0]["tokens"] == 40 and data["usage"][0]["images"] is None
+    assert data["usage"][0]["calls"] == 1 and data["logs"][0]["requestId"] == "own-2"
+    second = c.get(DETAIL, params={**params, "before": data["nextBefore"]}).json()
+    assert second["nextBefore"] is None and second["logs"][0]["requestId"] == "own-1"
+    monkeypatch.setattr(state.provider_relay, "available_models",
+                        lambda p: (_ for _ in ()).throw(ApiError("private", 503, "unavailable")))
+    assert c.get(DETAIL, params=params).json()["models"] is None
+    assert c.get(OVERVIEW).json()["projects"][0]["usage"] == data["usage"]
+    state.database.bind_api_key_project(c.film, "ads")
+    state.database.bind_api_key_project(c.film, "drama_prod")
+    assert c.get(OVERVIEW).json()["projects"] == []
+
+
+def test_enterprise_request_history_scopes_each_record_and_excludes_wallet_and_channel_data(client):
+    c = client
+    params = {"projectName": "drama_prod"}
+    other, _ = create_key(c, name="foreign")
+    second, _ = create_key(c, name="other service")
+    url = invite(c, grant(c.film, second), grant(c.ads, name="ads"))
+    invite(c, grant(other), email="other@example.test")
+    assert c.get(USAGE, params=params).status_code == 401
+    activate(c)
+    for key, uid in [(c.film, "first"), (second, "second"), (other, "foreign"), (c.ads, "wrong-project")]:
+        _insert_relay_usage(c.app, key, usage_id=uid, input_tokens=0, output_tokens=7)
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE inference_usage SET created_at='2026-05-01 23:59:59', provider_request_id='private-id'")
+        db.execute("UPDATE inference_usage SET created_at='2026-05-02 00:00:00', status='failed',"
+                   "input_tokens=NULL,output_tokens=NULL,total_tokens=NULL WHERE id='second'")
+        db.execute("UPDATE api_keys SET status='disabled' WHERE id=?", (second,))
+    response = c.get(USAGE, params=params)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert all(name not in response.text for name in (
+        "reservationStatus", "reservedYuan", "billedYuan", "billing-channel", "private-id", "foreign", "wrong-project",
+    ))
+    assert response.json()["limit"] == 100
+    failed, first = response.json()["usage"]
+    assert failed["status"] == "failed" and failed["usageStatus"] == "unknown"
+    assert failed["usage"]["totalTokens"] is None and failed["apiKeyId"] == second
+    assert first["requestId"] == "request-first" and first["usage"]["inputTokens"] == 0
+    assert first["usage"]["outputTokens"] == 7 and first["usageStatus"] == "known"
+    dates = dict(params, model="glm-5.2", startDate="2026-05-01", endDate="2026-05-01")
+    assert c.get(USAGE, params=dates).json()["usage"] == [first]
+    assert c.get(USAGE, params=dict(params, keyId=second)).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, limit=1)).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, model="different")).json()["usage"] == []
+    assert c.get(USAGE, params={"projectName": "ads"}).json()["usage"] == []
+    assert c.get(USAGE, params=dict(params, projectName="unknown")).status_code == 404
+    for key in (other, c.ads, "missing"):
+        denied = c.get(USAGE, params=dict(params, keyId=key))
+        assert denied.status_code == 404 and denied.json()["error"]["code"] == "enterprise_key_not_found"
+    for invalid in ({"limit": 201}, {"startDate": "bad"}, {"startDate": "2026-05-10", "endDate": "2026-05-01"}):
+        assert c.get(USAGE, params={**params, **invalid}).status_code == 422
+    assert c.get(USAGE).status_code == 422
+    assert c.get("/api/customer/usage", params=params).json()["usage"] == []
+    c.app.state.database.bind_api_key_project(c.film, "ads")
+    assert c.get(USAGE, params=params).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, keyId=c.film)).status_code == 404
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(revision=2, enabled=False)).status_code == 200
+    assert c.get(USAGE, params=params).status_code == 401
+
+
+def test_whole_project_billing_and_downgrade_on_unapproved_key(client):
+    c = client
+    url = invite(c, grant(c.film, full=True), grant(c.ads, name="ads", full=True))
+    activate(c)
+    month = current_month()
+    past = previous_month(month)
+    with c.app.state.database.connect() as db:
+        db.execute("INSERT INTO project_quotas(project_name,enabled,write_qpm) VALUES ('ads',1,20)")
+        db.execute("INSERT INTO project_billing_terms(id,project_name,effective_month,enabled,updated_by) "
+                   "VALUES ('terms','ads',?,1,'admin')", (month,))
+        for i, (project, status, period, value) in enumerate([
+            ("ads", "draft", month, 0), ("drama_prod", "draft", month, 98765),
+            ("ads", "paid", past, 4000000), ("drama_prod", "confirmed", past, 2000001),
+            ("ads", "draft", previous_month(past), 9999999),
+        ]):
+            db.execute("""INSERT INTO billing_statements(id,statement_number,project_name,billing_month,status,
+                total_micros,payment_reference,payment_note) VALUES (?,?,?,?,?,?,'hidden-reference','hidden-note')""",
+                       (str(i), str(i), project, period, status, value))
+    assert c.get(DETAIL, params={"projectName": "ads"}).json()["quota"]["writeQpm"] == 20
+    assert c.get(OVERVIEW).json()["billing"]["totalYuan"] == "0.000000"
+    assert c.get(OVERVIEW, params={"month": previous_month(past)}).json()["billing"]["totalYuan"] is None
+    response = c.get(OVERVIEW, params={"month": past})
+    assert "hidden" not in response.text
+    assert response.json()["billing"] == {
+        "count": 2, "totalYuan": "6.000001", "paidYuan": "4.000000", "unpaidYuan": "2.000001", "pendingCount": 0,
+    }
+    new, _ = create_key(c, name="unseen")
+    after = c.get(OVERVIEW, params={"month": past}).json()
+    assert after["billing"]["totalYuan"] == "4.000000"
+    assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": new}).status_code == 404
+    invalid = change(grant(c.film, full=True), revision=1)
+    assert c.put(url, headers=ADMIN_HEADERS, json=invalid).status_code == 409
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE api_keys SET customer_ref='C-22' WHERE id=?", (new,))
+    mixed = change(grant(c.film, new, full=True), revision=1)
+    assert c.put(url, headers=ADMIN_HEADERS, json=mixed).status_code == 409
+    assert c.get(OVERVIEW).status_code == 200
+
+
+def test_replacing_contact_revokes_old_login_and_recovery_link(client):
+    c = client
+    url = invite(c, grant(c.film))
+    credentials, original = activate(c)
+    assert c.post(AUTH + "/password-reset/request", json=credentials).status_code == 202
+    reset = c.sent[-1]
+    replacement = "new-contact@example.test"
+    new = change(grant(c.film), email=replacement, revision=1)
+    assert c.put(url, headers=ADMIN_HEADERS, json=new).status_code == 200
+    assert c.sent[-1] is reset
+    assert c.get(OVERVIEW).status_code == 401
+    assert c.post(AUTH + "/login", json=credentials).status_code == 401
+    assert c.post(AUTH + "/password-reset/complete", json={
+        "token": reset.token, "newPassword": secrets.token_urlsafe(20),
+    }).status_code == 400
+    _, updated = activate(c, replacement)
+    assert updated["id"] != original["id"] and updated["enterprise"] == original["enterprise"]
+    assert c.get(OVERVIEW).json()["projects"][0]["name"] == "drama_prod"
+
+
+def test_rotation_preserves_access_but_customer_assignment_invalidates_grant_and_editor(client):
+    c = client
+    companion, _ = create_key(c, name="second")
+    project = grant(c.film, companion, full=True)
+    url = invite(c, project)
+    activate(c)
+    path = "/api/internal/apikey/" + c.film
+    rotated = c.post(path + "/rotate", headers=ADMIN_HEADERS, json={"revision": 0, "currentPassword": PASSWORD})
+    assert rotated.status_code == 200
+    detail = c.get(DETAIL, params={"projectName": "drama_prod"})
+    assert detail.json()["fullProject"] and rotated.json()["secret"] not in detail.text
+    assert rotated.json()["keyPrefix"] in {key["keyPrefix"] for key in detail.json()["keys"]}
+    result = c.put(path + "/access", headers=ADMIN_HEADERS, json={
+        "revision": 1, "customerRef": "C-22", "currentPassword": PASSWORD, "allowedIps": [], "expiresAt": None,
+    })
+    assert result.status_code == 200
+    assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": c.film}).status_code == 404
+    item = c.get(OVERVIEW).json()["projects"][0]
+    assert item["keyCount"] == 1 and not item["fullProject"]
+    stale = c.put(url, headers=ADMIN_HEADERS, json=change(project, revision=1))
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "enterprise_revision_conflict"
+    data = c.get(ADMIN, headers=ADMIN_HEADERS).json()["enterprises"][0]
+    assert data["revision"] == 2 and not data["projects"][0]["fullProject"]
+    assert data["projects"][0]["keyIds"] == [companion]
+
+
+def test_old_charges_from_transferred_key_prevent_full_billing_and_expired_key_has_no_models(client, monkeypatch):
+    c = client
+    db = c.app.state.database
+    with db.connect() as connection:
+        connection.execute("""
+            INSERT INTO billing_usage_items(id,source_type,source_id,api_key_id,project_name,model_alias,
+                usage_month,billing_month,occurred_at,status)
+            VALUES ('history','relay','event',?,'drama_prod','sample','2025-01','2025-01',CURRENT_TIMESTAMP,'rated')
+        """, (c.ads,))
+        connection.execute("INSERT INTO api_key_access(key_id,operator_expiry) VALUES (?,1)", (c.film,))
+    result = c.post(ADMIN, headers=ADMIN_HEADERS, json=change(grant(c.film, full=True)))
+    assert result.status_code == 409 and result.json()["error"]["code"] == "enterprise_not_exclusive"
+    invite(c, grant(c.film))
+    activate(c)
+    monkeypatch.setattr(c.app.state.provider_relay, "available_models", lambda _: pytest.fail("Key expired"))
+    detail = c.get(DETAIL, params={"projectName": "drama_prod"}).json()
+    assert detail["models"] == [] and detail["keys"][0]["effectiveExpiresAt"] == "1970-01-01T00:00:01Z"
+    assert c.get(OVERVIEW).json()["billing"]["totalYuan"] is None
+
+
+def test_enterprise_preflight_is_read_only_and_detects_missing_revocation_trigger(client):
+    c = client
+    invite(c, grant(c.film))
+    settings = c.app.state.settings
+    report = prepare(settings, False)
+    assert report["enterpriseInvitations"] == 1 and report["enterpriseEmailLogin"]
+    assert not report["personalWorkspace"] and EMAIL not in str(report)
+    with c.app.state.database.connect() as db:
+        db.execute("DROP TRIGGER revoke_reassigned_enterprise_key")
+    with pytest.raises(ValueError, match="企业 Key 归属变更"):
+        prepare(settings, False)
+    c.app.state.database.initialize()
+    assert prepare(settings, False)["enterpriseInvitations"] == 1
+
+
+def test_legacy_key_is_not_automatically_granted_and_reinitialization_keeps_grants(tmp_path):
+    path = tmp_path / "legacy.db"
+    create_legacy_database(path)
+    database = Database(path)
+    database.initialize()
+    with database.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM enterprise_workspaces").fetchone()[0] == 0
+        db.execute("INSERT INTO enterprise_workspaces(id,name,email_normalized,enabled) VALUES ('org','org',?,1)", (EMAIL,))
+        db.execute("INSERT INTO enterprise_projects VALUES ('org','legacy-project',1)")
+        db.execute("INSERT INTO enterprise_key_grants VALUES ('legacy-key','org','legacy-project')")
+    database.initialize()
+    database.initialize()
+    with database.connect() as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT key_id FROM enterprise_key_grants").fetchone()[0] == "legacy-key"

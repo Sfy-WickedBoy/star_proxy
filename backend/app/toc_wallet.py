@@ -7,11 +7,12 @@ import re
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 from typing import Any
 
 from .billing import micros_to_yuan, signed_yuan_to_micros, yuan_to_micros
+from .customer_usage import PersonalAccount, read_usage
 from .database import Database
 from .errors import ApiError
 
@@ -1026,99 +1027,11 @@ class TocWalletService:
         model: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
-        bounded_limit = min(max(int(limit), 1), 200)
-        clauses = ["k.toc_account_id=?"]
-        params: list[Any] = [account_id]
-        if key_id:
-            clauses.append("u.api_key_id=?")
-            params.append(key_id)
-        if model:
-            clauses.append("u.model_alias=?")
-            params.append(model)
-        if start_date:
-            clauses.append("u.created_at>=?")
-            params.append(start_date.isoformat())
-        if end_date:
-            clauses.append("u.created_at<?")
-            params.append((end_date + timedelta(days=1)).isoformat())
-        params.append(bounded_limit)
-
         with self.database.connect() as connection:
-            account = connection.execute(
-                "SELECT 1 FROM toc_accounts WHERE id=?", (account_id,)
-            ).fetchone()
-            if account is None:
+            if not connection.execute("SELECT 1 FROM toc_accounts WHERE id=?", (account_id,)).fetchone():
                 raise ApiError("ToC 账户不存在", 404, "toc_account_not_found")
-            rows = connection.execute(
-                "SELECT u.id,u.request_id,u.task_id,u.api_key_id,k.name AS api_key_name,"
-                "u.model_alias,m.modality,u.status,u.input_tokens,u.cached_input_tokens,"
-                "u.output_tokens,u.total_tokens,u.generated_images,u.video_seconds,"
-                "u.video_width,u.video_height,u.input_characters,u.audio_seconds,u.created_at,"
-                "r.status AS reservation_status,r.reserved_micro,r.actual_micro "
-                "FROM inference_usage u JOIN api_keys k ON k.id=u.api_key_id "
-                "JOIN model_catalog m ON m.alias=u.model_alias "
-                "LEFT JOIN toc_usage_reservations r ON r.usage_id=u.id "
-                f"WHERE {' AND '.join(clauses)} ORDER BY u.created_at DESC,u.id DESC LIMIT ?",
-                params,
-            ).fetchall()
-
-        required_metrics = {
-            "text": ("input_tokens", "output_tokens"),
-            "image": ("generated_images",),
-            "video": ("video_seconds",),
-            "embedding": ("input_tokens",),
-            "audio": ("audio_seconds",),
-        }
-        metric_names = {
-            "input_tokens": "inputTokens",
-            "cached_input_tokens": "cachedInputTokens",
-            "output_tokens": "outputTokens",
-            "total_tokens": "totalTokens",
-            "generated_images": "generatedImages",
-            "video_seconds": "videoSeconds",
-            "video_width": "videoWidth",
-            "video_height": "videoHeight",
-            "input_characters": "inputCharacters",
-            "audio_seconds": "audioSeconds",
-        }
-        usage_unit = {
-            "text": "tokens",
-            "image": "images",
-            "video": "seconds",
-            "embedding": "tokens",
-            "audio": "seconds",
-        }
-        results: list[dict[str, Any]] = []
-        for row in rows:
-            required = required_metrics.get(row["modality"], ())
-            known_count = sum(row[column] is not None for column in required)
-            usage_state = (
-                "unknown" if known_count == 0 else "known" if known_count == len(required) else "partial"
-            )
-            actual_micro = row["actual_micro"]
-            is_settled = row["reservation_status"] == "settled" and actual_micro is not None
-            results.append({
-                "id": row["id"],
-                "requestId": row["request_id"],
-                "taskId": row["task_id"],
-                "apiKeyId": row["api_key_id"],
-                "apiKeyName": row["api_key_name"],
-                "model": row["model_alias"],
-                "modality": row["modality"],
-                "status": row["status"],
-                "usageStatus": usage_state,
-                "usageUnit": usage_unit.get(row["modality"]),
-                "usage": {public: row[column] for column, public in metric_names.items()},
-                "reservationStatus": row["reservation_status"],
-                "reservedYuan": (
-                    micros_to_yuan(int(row["reserved_micro"]))
-                    if row["reserved_micro"] is not None
-                    else None
-                ),
-                "billedYuan": micros_to_yuan(int(actual_micro)) if is_settled else None,
-                "createdAt": row["created_at"],
-            })
-        return results
+            return read_usage(connection, PersonalAccount(account_id), start_date=start_date, end_date=end_date,
+                              key_id=key_id, model=model, limit=limit)
 
     def grant(
         self,

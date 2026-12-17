@@ -16,7 +16,7 @@ export function supportsVideoIdentifier(model?: TocModel) {
 
 export function exampleEndpoints(model?: TocModel): Endpoint[] {
   const modes: Endpoint[] = [];
-  if (model?.prices.length) {
+  if (model && (model.prices.length || model.projectAccess)) {
     const { capabilities: caps, modality, requestLimits } = model;
     if (modality === "text" && caps.chat) modes.push("chat");
     if (modality === "text" && caps.responses) modes.push("responses");

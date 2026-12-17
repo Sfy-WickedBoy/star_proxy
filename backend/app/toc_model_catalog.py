@@ -42,7 +42,7 @@ _IMAGE_DIMENSIONED_USAGE_MODELS = frozenset({
 })
 
 
-def _public_capabilities(model: dict[str, Any]) -> dict[str, Any]:
+def public_capabilities(model: dict[str, Any]) -> dict[str, Any]:
     source = model.get("capabilities")
     if not isinstance(source, dict):
         return {}
@@ -289,7 +289,7 @@ class TocModelCatalog:
         for model in catalog:
             model_id = str(model.get("id") or "").strip()
             rate = rates_by_model.get(model_id)
-            capabilities = _public_capabilities(model)
+            capabilities = public_capabilities(model)
             if not model_id:
                 continue
             prices = _public_prices(rate) if rate and rate.get("configured") else []

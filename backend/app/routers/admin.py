@@ -2,6 +2,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 
 from ..admin_auth import AdminPrincipal
 from ..backup import RESTORE_CONFIRMATION
+from ..enterprise import has_invitations
 from ..errors import ApiError
 from ..schemas import (
     AdminLogin,
@@ -289,7 +290,8 @@ def customer_login_settings(request: Request, principal: AdminDependency) -> dic
     request.app.state.admin_auth.require_super_admin(principal)
     store = request.app.state.toc_login
     readiness = evaluate_toc_readiness(store.effective(), request.app.state.database)
-    return {**store.summary(), "workspaceReady": readiness.ready, "issue": readiness.reason}
+    return {**store.summary(), "workspaceReady": readiness.ready, "issue": readiness.reason,
+            "enterpriseInvited": has_invitations(request.app.state.database)}
 
 
 @router.put("/admin/customer-login")

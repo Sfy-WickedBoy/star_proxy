@@ -11,6 +11,8 @@ const COLLAPSED_COUNT = 20;
 type Props = {
   models: TocModel[];
   guest?: boolean;
+  projectOnly?: boolean;
+  onProjectOnly?: (only: boolean) => void;
   month: string | null;
   loading: boolean;
   error: string;
@@ -31,13 +33,17 @@ function PricePreview({ model }: { model: TocModel }) {
   </div>;
 }
 
-export function MarketplacePage({ models, guest = false, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+export function MarketplacePage({ models, guest = false, projectOnly, onProjectOnly, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
   const modelBase = guest ? "/workspace/models/" : "/workspace/app/models/";
   const catalog = useMemo(() => models.map(catalogItem), [models]);
   const modalities = [...new Set(models.map((model) => model.modality))];
   const vendors = [...new Set(catalog.map((item) => item.vendor))].sort((a, b) => a.localeCompare(b, "zh-CN"));
   const features = [...new Set(catalog.flatMap((item) => item.features))];
-  const results = filterCatalog(catalog, filters);
+  const enterprise = Boolean(onProjectOnly);
+  const available = catalog.filter((item) => item.model.projectAccess);
+  const results = filterCatalog(projectOnly ? available : catalog, filters);
+  // Prioritize available cards without reordering the filters when the project changes.
+  if (enterprise && !projectOnly) results.sort((a, b) => Number(b.model.projectAccess) - Number(a.model.projectAccess));
   const canExpand = results.length > COLLAPSED_COUNT;
   const expanded = canExpand && filters.expanded;
   const visible = expanded ? results : results.slice(0, COLLAPSED_COUNT);
@@ -45,10 +51,13 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
   const grid = useRef<HTMLDivElement>(null);
   const focusAfterToggle = useRef(false);
   const search = catalogSearch(filters);
-  const active = filters.query || filters.modality !== "all" || filters.vendor || filters.capability || filters.priced;
+  const active = filters.query || filters.modality !== "all" || filters.vendor || filters.capability || filters.priced || projectOnly;
   const chosen = selected.flatMap((id) => models.filter((item) => item.id === id));
   const change = (update: Partial<CatalogFilters>) => onFilters({ ...filters, ...update, expanded: false });
-  const clear = () => onFilters({ ...readCatalogFilters(""), list: filters.list });
+  const clear = () => {
+    onProjectOnly?.(false);
+    onFilters({ ...readCatalogFilters(""), list: filters.list });
+  };
 
   // Move to the first newly available model only on an explicit toggle.
   // Returning from details restores the catalog's previous scroll position.
@@ -68,13 +77,17 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
           <button aria-pressed={!filters.list} onClick={() => onFilters({ ...filters, list: false })}><Layers3 size={18} />卡片</button>
           <button aria-pressed={filters.list} onClick={() => onFilters({ ...filters, list: true })}><Menu size={18} />列表</button>
         </div>
-        <span className="catalogMonth">{month && `${month} · `}人民币税前价</span>
+        <span className="catalogMonth">{month && `${month} · `}{enterprise && "公开标价 · "}人民币税前价</span>
       </div>
       {guest && <p className="guestNotice">这里展示平台公开标价。登录后可创建 API Key，查询此 Key 实际可用的模型。</p>}
       <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
-          <button aria-pressed={filters.modality === "all"} className={filters.modality === "all" ? "selected" : ""}
-            onClick={() => change({ modality: "all" })}>全部 {models.length}</button>
+          <button aria-pressed={!projectOnly && filters.modality === "all"} className={!projectOnly && filters.modality === "all" ? "selected" : ""}
+            onClick={() => { onProjectOnly?.(false); change({ modality: "all" }); }}>全部 {models.length}</button>
+          {enterprise && <button className={projectOnly ? "selected" : ""} aria-pressed={Boolean(projectOnly)}
+            disabled={projectOnly === undefined} onClick={() => onProjectOnly?.(!projectOnly)}>
+            项目可用 {projectOnly === undefined ? "—" : available.length}
+          </button>}
           {modalities.map((item) => {
             const Icon = modalityIcons[item];
             return <button key={item} className={filters.modality === item ? "selected" : ""} aria-pressed={filters.modality === item}
@@ -114,7 +127,8 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
           </div>
           {!results.length ? <div className="emptyPanel">
             <Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b>
-            <p>{models.length ? "试试其他关键词，或清除筛选条件。" : "稍后再来查看模型目录。"}</p>
+            <p>{projectOnly && available.length === 0 ? "当前项目没有可用模型，请联系管理员核对模型和 Key 授权。"
+              : models.length ? "试试其他关键词，或清除筛选条件。" : "稍后再来查看模型目录。"}</p>
           </div> : (
             <div ref={grid} id={gridId} className={filters.list ? "modelGrid asList" : "modelGrid"}>
               {visible.map(({ model, vendor, features, brand }) => {
@@ -126,7 +140,9 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
                       onClick={onNavigate} className="modelLink">
                       <span className="modelVendor">
                         {brand ? <img className="providerLogo" src={brand.src} alt="" /> : <Icon size={22} />}
-                        {vendor} · {modalityLabels[model.modality]}{!model.prices.length && " · 目录收录"}
+                        {vendor} · {modalityLabels[model.modality]}{enterprise ? <span className="projectAvailability" data-enabled={model.projectAccess === true}>
+                          {model.projectAccess === null ? "权限待确认" : model.projectAccess ? "项目可用" : "项目不可用"}
+                        </span> : !model.prices.length && " · 目录收录"}
                       </span>
                       <h3>{model.displayName}</h3>
                     </a>

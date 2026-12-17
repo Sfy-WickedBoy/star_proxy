@@ -106,6 +106,7 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
             <input value={customerRef} autoComplete="off" disabled={busy} maxLength={26} pattern="C-[A-Z0-9]{2,24}"
               placeholder="C-1001" onChange={(event) => setCustomerRef(event.target.value.trim().toUpperCase())} />
             <small>使用 C- 加 2 至 24 位大写字母或数字。登记后固定，后续调用按此编号汇总。请勿填写手机号或密钥。</small>
+            {customerRef && <small>补登编号会撤销这把 Key 的企业工作台授权，请在「企业客户」重新核对并授权。</small>}
           </label>)}
         <label>IP 白名单
           <textarea value={ips} spellCheck={false} disabled={busy} rows={3} maxLength={4096}

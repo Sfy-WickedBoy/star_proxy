@@ -943,7 +943,7 @@ describe("内部控制台", () => {
     await waitFor(() => expect(calls.some((call) => call.path === "/api/internal/auth/sessions/session-old" && call.init?.method === "DELETE")).toBe(true));
   });
 
-  it("超级管理员使用当前密码和TOTP停用ToC账户并撤销业务Key", async () => {
+  it("超级管理员使用当前密码和 TOTP 停用工作台账户及个人 Key，提示企业项目 Key 保持原状态", async () => {
     const { calls } = installFetch({ role: "super_admin" });
     const user = await login();
     await user.click(screen.getByRole("button", { name: "管理员账号" }));
@@ -953,7 +953,8 @@ describe("内部控制台", () => {
     await user.click(screen.getByRole("button", { name: "停用账户" }));
     const dialog = screen.getByRole("dialog", { name: "停用客户账户" });
     await user.type(within(dialog).getByLabelText("超级管理员当前密码"), "correct-password");
-    await user.type(within(dialog).getByLabelText("停用 ToC 账户的 TOTP 动态验证码"), "654321");
+    expect(within(dialog).getByText(/企业项目的 Key 保持原有状态/)).toBeVisible();
+    await user.type(within(dialog).getByLabelText("停用工作台账户的 TOTP 动态验证码"), "654321");
     await user.click(within(dialog).getByRole("button", { name: "验证并停用" }));
 
     await waitFor(() => expect(calls.some((call) => call.path === "/api/internal/admin/toc/accounts/toc-account-1/disable" && call.init?.method === "PUT")).toBe(true));

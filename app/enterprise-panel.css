@@ -1,0 +1,18 @@
+.enterpriseAdmin .enterpriseChoice {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--console-line);
+  padding-top: 16px;
+}
+.enterpriseAdmin .enterpriseChoice code { font: .875rem var(--console-mono); color: var(--ob-muted); }
+.enterpriseAdmin .enterpriseCheck { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.enterpriseAdmin .enterpriseCheck input { flex: none; width: 17px; height: 17px; }
+.enterpriseAdmin .enterpriseCheck:has(:disabled), .enterpriseAdmin label[data-unavailable="true"] {
+  color: var(--ob-muted);
+  cursor: not-allowed;
+  background-color: var(--console-shell);
+}
+.enterpriseAdmin .obTags code { overflow-wrap: anywhere; white-space: normal; }
+.enterpriseAdmin .obStatus { font-weight: 500; }
+.enterpriseAdmin small { margin-top: 3px; }
+.enterpriseAdmin footer .obGrid { align-items: end; }

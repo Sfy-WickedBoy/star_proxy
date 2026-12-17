@@ -73,8 +73,11 @@ export async function customerApi<T = Record<string, unknown>>(
   return data as T;
 }
 
-export type CustomerAccount = { id: string; email: string; phoneMasked?: string; username?: string; wechatBound?: boolean };
-export type LoginMethods = { email: boolean; phone: boolean; username: boolean; wechat: boolean };
+export type CustomerAccount = {
+  id: string; email: string; phoneMasked?: string; username?: string; wechatBound?: boolean;
+  enterprise?: { id: string; name: string }; personalWorkspaceReady?: boolean;
+};
+export type LoginMethods = { email: boolean; phone: boolean; username: boolean; wechat: boolean; enterpriseOnly?: boolean };
 
 export function accountName(account: CustomerAccount) {
   return account.username || account.email || account.phoneMasked || (account.wechatBound ? "微信用户" : account.id);
@@ -96,6 +99,8 @@ export type TocModel = {
   modality: "text" | "image" | "video" | "embedding" | "audio";
   capabilities: Record<string, boolean | number>;
   prices: ModelPrice[];
+  // Absent for guests and personal accounts, null while project access is unknown.
+  projectAccess?: boolean | null;
   requestLimits?: {
     maxRequestBytes: number;
     maxMessages?: number;
@@ -108,7 +113,7 @@ export type TocModel = {
     maxDurationSeconds?: number;
     maxResolution?: string;
     supportedResolutions?: string[];
-    maxReservationYuan: string;
+    maxReservationYuan?: string;
   };
 };
 

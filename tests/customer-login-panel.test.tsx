@@ -20,7 +20,23 @@ async function enterVerification(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("验证器动态码"), "123456");
 }
 
-describe("个人工作台登录设置", () => {
+describe("工作台登录设置", () => {
+  it("邮箱配置与个人专用项目分开显示，授权企业后可单独开放邮箱登录", async () => {
+    const user = userEvent.setup();
+    const state = initial();
+    Object.assign(state.methods.email, { enabled: true, configured: true, hasCredentials: true });
+    const adminApi = vi.fn().mockResolvedValueOnce(state).mockResolvedValue({ ...state, enterpriseInvited: true });
+    render(<CustomerLoginPanel adminApi={adminApi} method="email" />);
+    expect(await screen.findByText("待授权企业")).toBeVisible();
+    expect(screen.getByText(/资源管理 → 企业客户/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "重新加载登录设置" }));
+    expect(await screen.findByText("企业已开放")).toBeVisible();
+    expect(screen.getByText(/已授权企业邮箱可登录/)).toBeVisible();
+    expect(screen.getByText(/如需开放个人注册/)).toBeVisible();
+    await user.click(screen.getByRole("switch"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/个人和企业用户都无法通过邮箱/);
+  });
+
   it("按方法分区，只读配置不触发真实认证，微信凭据不回填", async () => {
     const user = userEvent.setup();
     expect(loginMethod("admin-login-wechat")).toBe("wechat");

@@ -1,0 +1,122 @@
+.workspaceContext, .contextIdentity, .contextActions { display: flex; align-items: center; gap: 12px; }
+.workspaceContext {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 16px var(--gutter) 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: .95rem;
+}
+.workspaceContext + .workspaceContent { padding-top: 26px; }
+.contextIdentity { flex: 1; min-width: 0; }
+.contextIdentity svg { color: var(--blue); }
+.contextIdentity b, .contextIdentity select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contextIdentity b { max-width: 42%; }
+.contextIdentity select {
+  border: var(--line);
+  border-radius: 8px;
+  max-width: min(100%, 360px);
+  min-height: 40px;
+  font-weight: 600;
+  padding: 6px 28px 6px 10px;
+}
+.contextIdentity select:hover { border-color: var(--blue); }
+.contextIdentity .refreshProject { flex: 0 0 36px; justify-content: center; min-height: 36px; }
+.contextIdentity .refreshProject:hover { background: #f3f5f8; border-radius: 8px; }
+.contextIdentity > span { white-space: nowrap; }
+.contextActions { margin-left: auto; gap: 20px; }
+.contextActions .textButton { gap: 6px; font-weight: 500; }
+.contextActions button:first-child:not(:last-child), .companyBilling[aria-current] { color: var(--blue); }
+.projectMobileNav { display: none; }
+.projectAvailability {
+  display: inline-flex;
+  border-radius: 5px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  font-size: .825rem;
+  color: #505d70;
+  background: #f3f5f8;
+}
+.modelVendor .projectAvailability { margin-left: auto; }
+.projectAvailability[data-enabled="true"] { color: #066647; background: #e6f8ef; }
+.projectPriceNote { padding-block: 8px; color: #505d70; }
+.usageEntryFacts.projectFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.projectFacts .copyableId { display: flex; margin-top: 2px; max-width: 100%; }
+.projectFacts .copyableId code { white-space: normal; }
+.usageTabs { margin-bottom: 20px; }
+.entLimits .entTags, .entLimits .entMuted, .keyRow .entTags, .keyRow .entMuted { margin-block: 12px; font-size: .9rem; }
+.entLimits .button { margin-top: 18px; }
+.entMuted { display: block; color: #596374; }
+.entBody { --ent-muted: #596374; font-variant-numeric: tabular-nums; }
+.entBody { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.entBody .pageTitleRow { margin: 0; align-items: center; }
+.entBody .pageTitleRow > div:first-child { flex: 1 1 320px; }
+.entBody :is(small, .entMuted, .entHint, .pageSubtitle, .entBreakdown, .entProjectName code) { color: var(--ent-muted); }
+.entBody :is(small, .entMuted, .entHint, .entBreakdown, code, .entTags) { font-size: .9rem; }
+.entBody :is(select, input) { padding: 8px 12px; border: var(--control); border-radius: 8px; max-width: 100%; min-height: 44px; }
+.entBody select { max-width: min(320px, 100%); text-overflow: ellipsis; }
+.entBody .textButton { color: var(--blue); }
+.entBody .textButton:hover { color: var(--blue-hover); }
+.entRow, .entHeading, .entBreakdown, .entTags { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+.entRow, .entHeading { justify-content: space-between; }
+.entRow > *, .entHeading > * { min-width: 0; }
+.entMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.entMetrics > div, .entPanel { border: var(--line); border-radius: var(--radius); }
+.entMetrics > div { padding: 20px; display: grid; gap: 7px; align-content: start; }
+.entMetrics > div:last-child { background: #f3f7ff; border-color: #cedfff; }
+.entMetrics span { display: flex; gap: 8px; align-items: center; color: var(--ent-muted); }
+.entMetrics svg, .entMetrics > div:last-child strong { color: var(--blue); }
+.entMetrics strong { font-size: clamp(1.4rem, 2.3vw, 2rem); line-height: 1.25; letter-spacing: -.025em; }
+.entHeading, .entProject, .entLog, .entInset { padding: 18px var(--inset); }
+.entPanel > * + :is(.entProject, .entLog, .entInset) { border-top: var(--line); }
+.entPanel > .inlineError { margin: var(--inset); }
+.entPanel .entHint { padding: 0 var(--inset) 18px; }
+.entProjectRow { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr 1.25fr auto; align-items: center; gap: 16px; }
+.entStatementId { grid-column: span 2; }
+.entProjectRow small, .entProjectName code { display: block; }
+.entProjectName { text-align: left; overflow-wrap: anywhere; }
+.entProjectName:hover b { color: var(--blue); }
+.entCost { text-align: right; display: grid; }
+.entProjectRow > .entMuted { text-align: right; }
+.entProject .entBreakdown { margin: 12px 0 8px; }
+.entTags { gap: 8px; }
+.entTags span { border-radius: 6px; padding: 4px 9px; background-color: #f3f5f8; }
+.entLog .statusBadge { color: #106044; }
+.entLog .statusBadge[data-error="true"] { color: #a62c1e; }
+.entLog .copyableId { margin-top: 6px; color: var(--ent-muted); }
+.entLog .copyableId code, .entInset .copyableId code { white-space: normal; }
+@media (max-width: 880px) {
+  .entMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .entMetrics > div { padding: 14px; }
+  .entProjectRow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .entProjectName { grid-column: 1; }
+  .entProjectRow > :is(.entCost, .entMuted) { grid-row: 1; grid-column: 2; }
+  .entProjectRow > button.textButton { justify-self: start; }
+  .entBody .pageTitleRow > .entRow { width: 100%; justify-content: flex-start; gap: 10px; }
+}
+@media (max-width: 560px) {
+  .entBody { gap: 16px; }
+  .entBody .pageTitleRow select, .entHeading input { width: 100%; max-width: 100%; }
+  .entBody .pageTitleRow input { flex: 1; }
+  .entMetrics strong { font-size: 1.15rem; }
+  .entBody .segmentGroup button { padding-inline: 6px; font-size: .9rem; }
+  .entBody .segmentGroup { justify-content: center; }
+}
+
+@media (max-width: 760px) {
+  .workspaceContext { padding-block: 12px 0; gap: 4px 16px; }
+  .workspaceContext + .workspaceContent { padding-top: 16px; }
+  .contextIdentity { flex: 1 1 340px; gap: 8px; }
+  .contextIdentity select { flex: 1; min-width: 0; }
+  .contextActions { gap: 16px; }
+  .projectMobileNav { display: grid; gap: 4px; border-top: var(--line); padding-top: 4px; }
+  .projectMobileNav .navItem { text-align: left; }
+  .usageEntryFacts.projectFacts { grid-template-columns: 1fr; }
+  .modelVendor:has(.projectAvailability) { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .usageTabs button { font-size: .9rem; padding-inline: 7px; }
+  .entMonth { min-width: 0; max-width: 100%; }
+  .contextIdentity b { max-width: 35%; }
+  .contextIdentity select { padding-right: 5px; }
+}

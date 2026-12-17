@@ -343,6 +343,30 @@ CREATE TABLE IF NOT EXISTS api_key_access (
     owner_expiry INTEGER,
     revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0)
 );
+-- Email is an invitation. Access also requires a verified customer session.
+-- Never derive a grant from a customer reference or a matching project name.
+CREATE TABLE IF NOT EXISTS enterprise_workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email_normalized TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+    revision INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS enterprise_projects (
+    enterprise_id TEXT NOT NULL REFERENCES enterprise_workspaces(id) ON DELETE CASCADE,
+    project_name TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,
+    full_project INTEGER NOT NULL CHECK(full_project IN (0,1)),
+    PRIMARY KEY(enterprise_id,project_name)
+);
+CREATE TABLE IF NOT EXISTS enterprise_key_grants (
+    key_id TEXT PRIMARY KEY REFERENCES api_keys(id) ON DELETE CASCADE,
+    enterprise_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    FOREIGN KEY(enterprise_id,project_name)
+        REFERENCES enterprise_projects(enterprise_id,project_name) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_enterprise_grants_project ON enterprise_key_grants(enterprise_id,project_name);
 CREATE TABLE IF NOT EXISTS toc_wallet_accounts (
     account_id TEXT PRIMARY KEY,
     available_micro INTEGER NOT NULL DEFAULT 0 CHECK(available_micro >= 0),
@@ -1285,6 +1309,8 @@ CREATE INDEX IF NOT EXISTS idx_billing_terms_lookup
     ON project_billing_terms(project_name,effective_month DESC);
 CREATE INDEX IF NOT EXISTS idx_billing_items_month
     ON billing_usage_items(project_name,billing_month,status);
+CREATE INDEX IF NOT EXISTS idx_billing_items_project_key
+    ON billing_usage_items(project_name,api_key_id);
 CREATE INDEX IF NOT EXISTS idx_billing_statements_month
     ON billing_statements(billing_month,status);
 """
@@ -1674,6 +1700,21 @@ class Database:
                 connection.execute("ALTER TABLE api_keys ADD COLUMN customer_ref TEXT")
             if "generation" not in api_key_columns:
                 connection.execute("ALTER TABLE api_keys ADD COLUMN generation INTEGER NOT NULL DEFAULT 1")
+            # Invalidate both the grant and any open editor when the Key's
+            # ownership changes. Rotating the secret does not change ownership.
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS revoke_reassigned_enterprise_key
+                AFTER UPDATE OF project_name,customer_ref,toc_account_id ON api_keys
+                WHEN OLD.project_name IS NOT NEW.project_name OR OLD.customer_ref IS NOT NEW.customer_ref
+                  OR OLD.toc_account_id IS NOT NEW.toc_account_id
+                BEGIN
+                    UPDATE enterprise_workspaces SET revision=revision+1, updated_at=CURRENT_TIMESTAMP
+                        WHERE id=(SELECT enterprise_id FROM enterprise_key_grants WHERE key_id=OLD.id);
+                    UPDATE enterprise_projects SET full_project=0 WHERE project_name=OLD.project_name AND
+                        enterprise_id=(SELECT enterprise_id FROM enterprise_key_grants WHERE key_id=OLD.id);
+                    DELETE FROM enterprise_key_grants WHERE key_id=OLD.id;
+                END
+            """)
             # A request may finish after a rotation, transfer or reactivation.
             # Never apply evidence for the old identity to a replacement.
             connection.execute("""

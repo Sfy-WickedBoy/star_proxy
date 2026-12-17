@@ -2,6 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from ..config import Settings
+from ..enterprise import has_invitations, membership
 from ..errors import ApiError
 from ..toc_auth import EmailAction, TocEmailSender
 from ..toc_login_settings import configured
@@ -97,10 +98,25 @@ def _queue_action(request: Request, background_tasks: BackgroundTasks,
         background_tasks.add_task(sender.send_action_link, action)
 
 
-def _email_delivery_settings(request: Request) -> Settings:
-    settings = _require_ready(request)
-    request.app.state.toc_auth.throttle("email-send", _source(request), 20)
-    return settings
+def _email_access(request: Request, *, sending: bool = False) -> tuple[Settings, bool]:
+    state = request.app.state
+    settings = state.toc_login.effective()
+    personal = evaluate_toc_readiness(settings, state.database).ready
+    if not settings.toc_email_delivery_configured or (not personal and not has_invitations(state.database)):
+        raise ApiError("工作台暂不可用", 503, "toc_workbench_unavailable")
+    if sending:
+        state.toc_auth.throttle("email-send", _source(request), 20)
+    return settings, not personal
+
+
+def _with_workspace(request: Request, account: dict, session_id: str) -> dict:
+    state = request.app.state
+    with state.database.connect() as db:
+        company = membership(db, account["id"], session_id)
+    if not company:
+        return account
+    ready = evaluate_toc_readiness(state.toc_login.effective(), state.database).ready
+    return {**account, "enterprise": company, "personalWorkspaceReady": ready}
 
 
 def _authenticated_customer_response(request: Request, response: Response, session: dict[str, object],
@@ -130,7 +146,7 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
     )
     return {
         "authenticated": True,
-        "account": session["account"],
+        "account": _with_workspace(request, session["account"], session["sessionId"]),
         "csrfToken": session["csrfToken"],
         "absoluteExpiresAt": session["absoluteExpiresAt"],
     }
@@ -140,7 +156,10 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
 def methods(request: Request) -> dict[str, bool]:
     settings = request.app.state.toc_login.effective()
     ready = evaluate_toc_readiness(settings, request.app.state.database).ready
-    return {name: ready and enabled for name, enabled in configured(settings).items()}
+    result = {name: ready and enabled for name, enabled in configured(settings).items()}
+    if not ready and settings.toc_email_delivery_configured and has_invitations(request.app.state.database):
+        result.update(email=True, enterpriseOnly=True)
+    return result
 
 
 @router.post("/username/register", status_code=201)
@@ -238,8 +257,8 @@ def register(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, object]:
-    settings = _email_delivery_settings(request)
-    action = request.app.state.toc_auth.register(payload.email, payload.password)
+    settings, restricted = _email_access(request, sending=True)
+    action = request.app.state.toc_auth.register(payload.email, payload.password, invited_only=restricted)
     _queue_action(request, background_tasks, action, settings)
     return {
         "message": "如果该邮箱可以注册，验证码将发送至该邮箱。请检查收件箱和垃圾邮件。",
@@ -260,9 +279,10 @@ def verify_email_code(
     request: Request,
     response: Response,
 ) -> dict[str, object]:
-    _require_ready(request)
+    _, restricted = _email_access(request)
     session = request.app.state.toc_auth.verify_email_code(
         payload.email, payload.code, payload.password.get_secret_value() if payload.password is not None else None,
+        invited_only=restricted,
     )
     return _authenticated_customer_response(request, response, session)
 
@@ -273,8 +293,8 @@ def resend_verification(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, object]:
-    settings = _email_delivery_settings(request)
-    action = request.app.state.toc_auth.resend_verification(payload.email)
+    settings, restricted = _email_access(request, sending=True)
+    action = request.app.state.toc_auth.resend_verification(payload.email, invited_only=restricted)
     _queue_action(request, background_tasks, action, settings)
     return {
         "message": "如果该邮箱需要验证且未超过发送频率限制，新验证码将发送至该邮箱。请检查收件箱和垃圾邮件。",
@@ -284,8 +304,8 @@ def resend_verification(
 
 @router.post("/login")
 def login(payload: Credentials, request: Request, response: Response) -> dict[str, object]:
-    _require_ready(request)
-    session = request.app.state.toc_auth.login(payload.email, payload.password)
+    _, restricted = _email_access(request)
+    session = request.app.state.toc_auth.login(payload.email, payload.password, invited_only=restricted)
     return _authenticated_customer_response(request, response, session)
 
 
@@ -297,7 +317,7 @@ def current_session(request: Request) -> dict[str, object]:
         raise ApiError("客户会话无效或已过期", 401, "customer_session_required")
     return {
         "authenticated": True,
-        "account": principal.account,
+        "account": _with_workspace(request, principal.account, principal.session_id),
         "csrfToken": csrf_token,
     }
 
@@ -321,14 +341,14 @@ def request_password_reset(
     request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
-    settings = _email_delivery_settings(request)
-    action = request.app.state.toc_auth.request_password_reset(payload.email)
+    settings, restricted = _email_access(request, sending=True)
+    action = request.app.state.toc_auth.request_password_reset(payload.email, invited_only=restricted)
     _queue_action(request, background_tasks, action, settings)
     return {"message": "如果该邮箱对应有效账户，密码重置邮件将发送至该邮箱"}
 
 
 @router.post("/password-reset/complete")
 def complete_password_reset(payload: PasswordReset, request: Request) -> dict[str, str]:
-    _require_ready(request)
-    request.app.state.toc_auth.reset_password(payload.token, payload.newPassword, _source(request))
+    _, restricted = _email_access(request)
+    request.app.state.toc_auth.reset_password(payload.token, payload.newPassword, _source(request), invited_only=restricted)
     return {"message": "密码已重置，请使用新密码登录"}

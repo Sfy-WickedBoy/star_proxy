@@ -94,9 +94,17 @@
 - 签发在同一事务中完成模型渠道绑定、项目额度、推理 QPS、来源限制和密钥哈希写入。任一步失败均回滚该次签发。渠道停用时请超级管理员核对后再启用。提交成功但网络中断导致未收到密钥时，刷新后若已开通，请在「API Keys → 设置」轮换，无法找回旧密钥。
 - 超级管理员可以用密码与 TOTP 撤销未完成的开通单。已创建的项目、渠道仍保留。前者可继续按原有管理流程处理，后者如需停用应单独操作。已完成的记录是签发时快照，后续权限和状态以当前项目及 Key 设置为准。
 
+### 企业工作台
+
+配套更新后端、控制台和 `toc-portal`，沿用 `/workspace/app/` 和同源 `/api/customer/`。配置 `TOC_PUBLIC_BASE_URL`、生产 HTTPS 和 `TOC_COOKIE_SECURE=true`，沿用工作台的邮箱注册、验证和找回密码配置。只开企业访问时可留空 `TOC_SHARED_PROJECT_NAME`。现有 `--require-workspace` 仍检查个人专用项目，企业访问按下述流程单独核对。
+
+升级前备份 SQLite、数据目录和独立加密密钥。初始化会幂等创建 `enterprise_workspaces`、`enterprise_projects`、`enterprise_key_grants` 和 Key 归属变更撤权触发器。离线预检 `python -m scripts.platform_setup` 会检查这些结构。`enterpriseInvitations` 是启用的企业授权数，`enterpriseEmailLogin` 表示已启用企业授权且邮箱配置就绪，仍需实际验证邮件投递和可见项目。旧项目、同编号 Key 和已有个人账户都不会自动获得授权。使用普通管理员在「资源管理 → 企业客户」维护授权，操作需 Session、CSRF、当前密码及版本校验，事务内写入审计。详见[企业工作台开通](../README.md#企业工作台)。
+
+使用已授权的测试邮箱验证同一账号能切换两个项目，未选 Key 不可见。确认新增 Key 后整张账单自动隐藏，暂停授权后旧会话失效。回滚前暂停企业授权，再切回配套旧版本，保留扩展表和原始计费数据。恢复备份后需复核邮箱和 Key 的授权范围。试运行使用模拟邮箱和测试库。
+
 ### ToC 自助工作台前置条件
 
-个人工作台使用 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`，并至少启用一种登录方式。地址应填写 HTTPS 根地址，不含 `/workspace/` 路径。生产环境使用 `TOC_COOKIE_SECURE=true`。`GET /api/customer/auth/methods` 返回四个开关，未就绪时均为假。公开首页、文档、模型广场和 `GET /api/public/models` 不要求登录。
+个人工作台使用 `TOC_SHARED_PROJECT_NAME` 和 `TOC_PUBLIC_BASE_URL`，并至少启用一种登录方式。地址应填写 HTTPS 根地址，不含 `/workspace/` 路径。生产环境使用 `TOC_COOKIE_SECURE=true`。`GET /api/customer/auth/methods` 返回四个开关。邮箱登录仅对已授权企业开放时还会返回 `enterpriseOnly=true`。公开首页、文档、模型广场和 `GET /api/public/models` 不要求登录。
 
 配置入口为超级管理员「登录与注册」。保存需要当前管理员密码和验证器动态码，按登录方式即时生效，优先于对应的环境配置。修改微信、短信或邮箱配置会使相应的未完成授权或验证码失效。保存时不会发短信、发邮件或申请付费服务。操作步骤和预算见[开通指南](../docs/个人工作台登录开通指南.md)。
 
@@ -111,7 +119,7 @@
 
 `TOC_SHARED_PROJECT_NAME` 必须指向已在本地控制台创建并验证过的**平台专用项目**。该项目不得关联任何 ToB API Key，也不得在当前或未来账期启用 B2B 月结，否则 ToC 启动就绪检查会关闭工作台；已有 ToB 项目和调用不受影响。平台管理员仍通过现有项目模型渠道组统一控制 ToC 可用模型。
 
-工作台未就绪时不接受新注册、登录或新 Key 申请。已有账户和 Key 保留，关停登录不会自动吊销已签发的密钥。要停止账户的访问，由超级管理员执行账户停用，或由运营管理员禁用相关 Key。账户体验额度由普通管理员手动发放。
+个人工作台未就绪时不接受未授权邮箱注册、登录或个人 Key 申请。已有账户和 Key 保留，关停登录不会自动吊销已签发的密钥。要停止账户的访问，由超级管理员执行账户停用，或由运营管理员禁用相关 Key。账户体验额度由普通管理员手动发放。
 
 多供应商模型中转始终开启，旧配置 `MULTI_PROVIDER_ENABLED` 不再控制功能。升级后，原先依靠该开关关闭中转的环境中，已启用且有可用渠道的项目模型将可由有效业务 Key 调用；升级前应检查项目权限。回滚到旧版本前需重新核对旧开关及模型访问状态。如果没有通过部署 Secret 提供 `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`，服务会在 SQLite 同目录自动生成 `provider_credentials.key` 并在后续启动时自动加载。该密钥不得复用 `ADMIN_TOTP_ENCRYPTION_KEY`，不得写入仓库、镜像或日志。生产环境仍推荐使用部署 Secret；使用自动密钥文件时必须确认数据库目录位于持久卷。SQLite 备份只包含供应商凭证密文，不包含主密钥；灾备时必须分开保管并同时恢复，否则已有渠道凭证无法解密。
 

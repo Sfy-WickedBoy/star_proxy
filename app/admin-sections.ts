@@ -30,6 +30,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
     label: "资源管理",
     items: [
       onboarding,
+      { id: "enterprises", label: "企业客户", title: "企业客户", description: "授权企业邮箱查看多个项目的 Key、用量和账单。" },
       { id: "projects", label: "项目", title: "项目", description: "将业务资源映射到火山引擎项目。" },
       { id: "keys", label: "API Keys", title: "API Keys", description: "管理客户业务 Key、归属项目与状态。" },
       { id: "models", label: "项目模型", title: "项目模型", description: "为项目配置模型能力和可用供应商渠道。" },
@@ -57,11 +58,11 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
 
 export const adminSections = [
   { id: "admins", label: "安全管理", title: "超级管理员控制中心", description: "管理 TOTP、登录告警与会话安全。" },
-  { id: "admin-users", label: "管理员账号", title: "管理员账号管理", description: "管理管理员账号与 ToC 用户账户。" },
+  { id: "admin-users", label: "管理员账号", title: "管理员账号管理", description: "管理管理员账号与工作台登录账户。" },
   { id: "admin-login-username", label: "账号密码", title: "账号密码", description: "管理个人工作台的用户名注册和密码登录。" },
   { id: "admin-login-wechat", label: "第三方登录", title: "第三方登录", description: "配置个人工作台的微信扫码和微信内授权。" },
   { id: "admin-login-phone", label: "短信设置", title: "短信设置", description: "管理中国大陆手机号注册和验证码登录。" },
-  { id: "admin-login-email", label: "邮箱注册", title: "邮箱注册", description: "设置个人工作台的注册验证码和密码找回邮件。" },
+  { id: "admin-login-email", label: "邮箱注册", title: "邮箱注册", description: "设置个人和企业工作台的注册验证码与密码找回邮件。" },
   { id: "admin-volc", label: "火山项目凭证", title: "火山项目凭证管理", description: "核验项目所属的火山用户，管理素材访问权限和凭证版本。" },
   { id: "admin-channels", label: "供应商渠道", title: "供应商渠道管理", description: "管理客户项目的上游凭证与路由渠道。" },
   { id: "admin-rates", label: "全局模型价目", title: "全局模型价格管理", description: "维护全局模型价格及其生效月份。" },

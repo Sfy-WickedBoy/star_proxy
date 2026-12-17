@@ -1,0 +1,72 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import EnterprisePanel from "../app/enterprise-panel";
+import { operatorNavGroups, superAdminNavGroups } from "../app/admin-sections";
+
+const key = (name: string, customerRef: string, owner?: string) =>
+  ({ id: name, name, customerRef, owner, keyPrefix: "masked…", status: "active" });
+const data = {
+  emailConfigured: true, enterprises: [],
+  projects: [
+    { name: "studio", displayName: "工作室", keys: [key("视频服务", "C-01")] },
+    { name: "shared", displayName: "共用项目", keys: [key("广告服务", "C-02"), key("搜索服务", "C-03"), key("其他", "C-02", "other")] },
+  ],
+};
+
+it("普通管理员在一份授权里选择多个项目，不默认开放账单，不跨客户编号", async () => {
+  expect(operatorNavGroups.flatMap((g) => g.items).some((i) => i.id === "enterprises")).toBe(true);
+  expect(superAdminNavGroups.flatMap((g) => g.items).some((i) => i.id === "enterprises")).toBe(false);
+  const api = vi.fn().mockResolvedValueOnce(data).mockResolvedValueOnce({ id: "saved" }).mockResolvedValue(data);
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  expect(await screen.findByText("暂无企业客户")).toBeVisible();
+  await user.click(screen.getByText("新增企业"));
+  const save = screen.getByText("保存授权");
+  expect(save).toBeDisabled();
+  await user.type(screen.getByLabelText("企业名称"), "示例影视");
+  await user.type(screen.getByLabelText("负责人登录邮箱"), "film@example.test");
+  await user.click(screen.getByRole("checkbox", { name: /视频服务/ }));
+  const billing = screen.getByRole("checkbox", { name: /确认该项目/ });
+  expect(billing).not.toBeChecked();
+  await user.click(billing);
+  await user.click(screen.getByRole("checkbox", { name: /广告服务/ }));
+  expect(screen.getByRole("checkbox", { name: /搜索服务/ })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: /已授权给其他企业/ })).toBeDisabled();
+  await user.type(screen.getByLabelText("当前管理员密码"), "mock");
+  await user.click(save);
+  expect(await screen.findByText(/已保存授权/)).toBeVisible();
+  expect(api.mock.calls[1][0]).toBe("/api/internal/enterprises");
+  expect(api.mock.calls[1][1].method).toBe("POST");
+  expect(JSON.parse(api.mock.calls[1][1].body)).toMatchObject({
+    email: "film@example.test", enabled: true, revision: 0,
+    projects: [{ projectName: "studio", keyIds: ["视频服务"], fullProject: true },
+      { projectName: "shared", keyIds: ["广告服务"], fullProject: false }],
+  });
+});
+
+it("授权变更冲突保留选择、清空再认证字段，加载失败可以重试", async () => {
+  const saved = { ...data, emailConfigured: false, enterprises: [{
+    id: "existing", name: "客户", email: "company@example.test", revision: 4, enabled: true,
+    projects: [{ projectName: "studio", keyIds: ["视频服务"], fullProject: true, billingAvailable: false }],
+  }] };
+  const api = vi.fn().mockRejectedValueOnce(new Error("无权访问")).mockResolvedValueOnce(saved)
+    .mockRejectedValueOnce(new Error("企业已更新，请刷新"));
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("无权访问");
+  await user.click(screen.getByLabelText("刷新企业客户"));
+  expect(await screen.findByText(/整项目账单已隐藏/)).toBeVisible();
+  expect(screen.getByText(/尚未启用邮箱登录/)).toBeVisible();
+  await user.click(screen.getByText("编辑授权"));
+  expect(screen.getByRole("checkbox", { name: /确认该项目/ })).not.toBeChecked();
+  await user.click(screen.getByLabelText("启用企业工作台"));
+  await user.type(screen.getByLabelText("当前管理员密码"), "mock");
+  await user.click(screen.getByText("保存并暂停访问"));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("企业已更新"));
+  expect(screen.getByLabelText("当前管理员密码")).toHaveValue("");
+  expect(api.mock.calls[2][0]).toBe("/api/internal/enterprises/existing");
+  expect(api.mock.calls[2][1].method).toBe("PUT");
+  expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({ revision: 4, enabled: false });
+  expect(screen.getByRole("checkbox", { name: /视频服务/ })).toBeChecked();
+});

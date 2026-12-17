@@ -28,6 +28,7 @@ export {
   MenuRegular as Menu,
   MessageSquareTextRegular,
   PicRegular as ImageIcon,
+  Refresh2Regular as Refresh,
   RightRegular as ChevronRight,
   SafeShieldRegular as ShieldCheck,
   User1Regular as UserIcon,

@@ -1,8 +1,9 @@
 import icons from "./mingcute-data.json";
-import { ClipboardList, KeyRound, Mail, MessagesSquare, Smartphone } from "lucide-react";
+import { Building2, ClipboardList, KeyRound, Mail, MessagesSquare, Smartphone } from "lucide-react";
 
 const sectionIcons: Record<string, typeof Mail> = {
   onboarding: ClipboardList,
+  enterprises: Building2,
   "admin-login-username": KeyRound, "admin-login-wechat": MessagesSquare,
   "admin-login-phone": Smartphone, "admin-login-email": Mail,
 };

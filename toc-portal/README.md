@@ -1,8 +1,19 @@
-# 星辰模型开放平台 · ToC 客户端
+# 星辰模型开放平台 · 个人与企业工作台
 
 生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，文档位于 `/workspace/docs/`。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
+
+## 企业登录与项目查询
+
+个人和企业登录后默认进入同一个模型广场，共用 API Keys、额度与用量、快速接入和账号安全。企业负责人首次使用时，用普通管理员授权的邮箱注册并验证。已验证账号可以直接登录。双重身份账号可切换到个人工作台，企业页不会发起个人钱包、密钥或用量请求。
+
+- 在企业名称旁切换项目。模型广场保留完整公开目录、搜索、对比和详情。点击「项目可用」可筛选该项目当前允许调用的模型。公开标价和参考限制仅供对比，项目价格以业务 Key 查询 `/v1/pricing` 为准。快速接入优先展示当前可用模型的示例。
+- 企业 API Keys 只显示已授权 Key 的前缀、状态、来源 IP 是否受限、有效期和额度。新建、停用和访问设置由平台管理员操作。个人空间仍可管理自己的 Key。
+- 「额度与用量 → 请求明细」支持按 UTC 日期、Key、模型筛选，并可在返回结果中搜索请求或任务 ID。「月度用量与调用记录」按北京时间自然月汇总成功用量，保留近 30 天可见 HTTP 日志。
+- 「项目概览」和「企业账单」可跨项目核对数据。只有获整项目授权时才能看项目额度和完整账单，个人钱包余额与扣款不会计入企业账务。
+
+只用企业工作台时，按[企业工作台开通说明](../README.md#企业工作台)配置站点根地址、邮箱和授权即可，无需配置个人工作台共享项目。企业账单按北京时间自然月查询，金额以服务端十进制字符串为准。
 
 ## 在工作台选择模型
 
