@@ -4,6 +4,12 @@
 
 本文档供项目维护人员使用，记录方舟模型进入 Star Proxy 内置目录的判定标准、固定映射和验收方法。模型厂商与渠道接入类型独立：例如方舟渠道可提供已验证的智谱和 DeepSeek 模型；项目模型可配置多个渠道，新请求先筛选可用且能力兼容的渠道，再按相对权重随机分配。客户可见的实时模型清单始终以业务 Key 请求 `GET /v1/models` 的结果为准，完整调用契约以 [CLIENT_API.md](CLIENT_API.md) 为准。
 
+## 国内 Seedance 2.0 Mini 输出声音
+
+`doubao-seedance-2.0-mini` 对应 `doubao-seedance-2-0-mini-260615`。按方舟[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，目录中的 `audio` 表示允许参考音频输入，`generateAudio` 表示可控制输出声音。创建任务时，`generate_audio` 传布尔值 `false` 生成无声视频，传 `true` 生成有声视频。省略时平台不补写该字段，沿用上游默认值。
+
+已有项目随目录初始化刷新能力，无需重建渠道或业务 Key。回归测试使用 MockTransport 核对请求体、重试幂等、用户标识及重复初始化后的模型列表。本次未发起真实付费推理。
+
 ## 国内视频用户标识
 
 按[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，`safety_identifier` 标记固定的终端用户，最多 64 个字符。本站所有 `volcengine_ark` 视频创建请求，包括普通视频、Draft 样片和成片，均在请求体顶层注入 64 位十六进制摘要。项目必填与自动补齐规则见[客户接入说明](docs/client-api/videos.md#视频用户标识)。不改变模型别名、真实模型、凭证选择或计量方式，海外 BytePlus 及其他渠道不携带此字段。

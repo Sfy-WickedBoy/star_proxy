@@ -11816,7 +11816,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 | `duration` | 否 | 4～30 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 | `draft` | 否 | 布尔值；true 开启样片，必须明确指定 resolution=480p；成片须省略或为 false |
 | `output_format` | 否 | mp4、mov |
@@ -11994,7 +11994,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.5" \
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 
 #### 创建示例
@@ -12114,7 +12114,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0" \
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 
 #### 创建示例
@@ -12234,7 +12234,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-fast" \
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 
 #### 创建示例
@@ -12354,7 +12354,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-mini" \
 | `duration` | 否 | 2～12 秒 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 不支持该字段，请省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 
 #### 创建示例
@@ -12474,7 +12474,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-1.0-pro" \
 | `duration` | 否 | 2～12 秒 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
+| `generate_audio` | 否 | 不支持该字段，请省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
 
 #### 创建示例

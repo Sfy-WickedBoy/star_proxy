@@ -326,6 +326,7 @@
       "image": true,
       "video": true,
       "audio": true,
+      "generateAudio": true,
       "durationMin": 4,
       "durationMax": 15,
       "smartDuration": true,

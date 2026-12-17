@@ -1557,6 +1557,62 @@ def test_all_volcengine_video_models_submit_and_refresh(
     ]
 
 
+@pytest.mark.parametrize("audio", [False, True, None])
+def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(
+    tmp_path: Path, audio: bool | None,
+) -> None:
+    submitted = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        submitted.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "cgt-mini-test"})
+
+    with relay_client(tmp_path) as client:
+        alias = "doubao-seedance-2.0-mini"
+        _, secret, _ = provision(client, provider="volcengine_ark", alias=alias, upstream_model="ignored-model")
+        client.app.state.provider_relay.transport = httpx.MockTransport(upstream)
+        headers = {"Authorization": f"Bearer {secret}", "Idempotency-Key": "mini-audio"}
+        path = "/api/v3/contents/generations/tasks"
+        payload = {
+            "model": alias,
+            "content": [{"type": "text", "text": "sunrise over the sea"}],
+            "duration": 4, "resolution": "480p", "ratio": "16:9",
+        }
+        if audio is not None:
+            payload["generate_audio"] = audio
+        result = client.post(path, headers=headers, json=payload)
+        assert result.status_code == 200
+        assert client.post(path, headers=headers, json=payload).json() == result.json()
+        assert len(submitted) == 1
+        assert submitted[0]["model"] == "doubao-seedance-2-0-mini-260615"
+        assert len(submitted[0]["safety_identifier"]) == 64
+        if audio is None:
+            assert "generate_audio" not in submitted[0]
+        else:
+            assert submitted[0]["generate_audio"] is audio
+            changed = client.post(path, headers=headers, json={**payload, "generate_audio": not audio})
+            assert changed.status_code == 409
+            assert len(submitted) == 1
+
+
+def test_seedance_mini_audio_capability_refreshes_for_existing_projects(tmp_path: Path) -> None:
+    with relay_client(tmp_path) as client:
+        alias = "doubao-seedance-2.0-mini"
+        _, secret, _ = provision(client, provider="volcengine_ark", alias=alias, upstream_model="ignored-model")
+        db = client.app.state.database
+        with db.connect() as connection:
+            connection.execute(
+                "UPDATE model_catalog SET capabilities_json=json_remove(capabilities_json, '$.generateAudio') WHERE alias=?",
+                (alias,),
+            )
+        db.initialize()
+        db.initialize()
+        models = client.get("/v1/models", headers={"Authorization": f"Bearer {secret}"}).json()["data"]
+        mini = next(model for model in models if model["id"] == alias)
+        assert mini["capabilities"]["generateAudio"] is True
+        assert mini["capabilities"]["audio"] is True
+
+
 def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path: Path) -> None:
     submitted: list[dict[str, object]] = []
 

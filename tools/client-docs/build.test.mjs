@@ -47,6 +47,14 @@ test('domestic Seedance Draft has distinct idempotency keys and no repeated inhe
   }
 });
 
+test('domestic video guides distinguish the output audio switch from audio input', () => {
+  for (const model of supplierCatalog.filter(item => item.modality === 'video' && item.provider === 'volcengine_ark')) {
+    const row = modelGuide(model, {}).split('\n').find(line => line.includes('| `generate_audio` |'));
+    assert.ok(row, model.id);
+    assert.match(row, model.capabilities.generateAudio ? /false 生成无声视频/ : /不支持该字段，请省略/, model.id);
+  }
+});
+
 test('only domestic Ark video guides include a per-user identifier', () => {
   for (const model of supplierCatalog.filter(item => item.modality === 'video')) {
     const guide = modelGuide(model, {});

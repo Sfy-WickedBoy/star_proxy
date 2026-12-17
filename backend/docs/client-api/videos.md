@@ -103,6 +103,8 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 - **生成控制**　`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`。
 - **任务与输出**　`service_tier`、`execution_expires_after`、`task_type`、`output_format`。
 
+国内 Seedance 的 `capabilities.audio` 表示可传入参考音频。控制视频是否带声音，请查看 `/v1/models` 返回的 `capabilities.generateAudio`。该值为 `true` 时（含 `doubao-seedance-2.0-mini`），传 `"generate_audio": false` 生成无声视频，传 `true` 生成有声视频，省略时默认有声。未声明该能力的国内模型请省略此字段。
+
 各模型支持的字段见[渠道与模型参数](#渠道与模型参数)。不支持或不属于兼容契约的字段会返回 `422`，不会直接转发。
 
 ### 保存任务 ID

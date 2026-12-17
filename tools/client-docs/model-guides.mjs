@@ -237,6 +237,12 @@ function videoGuide(model) {
   ].join('\n\n');
   const seedance = id.includes('seedance');
   const domesticArk = (model.provider ?? model.defaultProvider) === 'volcengine_ark';
+  let audioOption = id.startsWith('minimax') ? '不支持该字段' : '按模型能力决定是否接受，示例中省略';
+  if (domesticArk) {
+    audioOption = caps.generateAudio
+      ? '布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声'
+      : '不支持该字段，请省略';
+  }
   const identity = domesticArk ? { safety_identifier: 'userid-7f2a94bc51e8' } : {};
   const overseas = id.startsWith('dreamina');
   const cancellable = caps.cancelSupported !== false && seedance;
@@ -253,7 +259,7 @@ function videoGuide(model) {
       [inline('duration'), '否', seedance ? caps.durationMin + '～' + caps.durationMax + ' 秒' + (caps.smartDuration ? '；支持 -1 智能时长' : '') : '模型支持的时长，按当前能力和返回校验结果设置'],
       [inline('resolution'), '否', seedance ? caps.resolutions.join('、') : id.startsWith('wan') ? '当前默认 1080P' : '当前默认 768P'],
       [inline('ratio'), '否', '画幅比例，例如 16:9；不使用 aspect_ratio'],
-      [inline('generate_audio'), '否', id.startsWith('minimax') ? '不支持该字段' : '按模型能力决定是否接受，示例中省略'],
+      [inline('generate_audio'), '否', audioOption],
       [inline('watermark'), '否', '布尔值，按模型能力决定是否支持'],
       ...(caps.draft ? [[inline('draft'), '否', '布尔值；true 开启样片，必须明确指定 resolution=480p；成片须省略或为 false']] : []),
       ...(overseas && caps.seed ? [[inline('seed'), '否', '随机种子；当前渠道接受，具体范围由服务端校验']] : []),

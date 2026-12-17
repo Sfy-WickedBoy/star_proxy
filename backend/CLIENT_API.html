@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="bbd4c381b3705fa479f1269282723446cfd4a10c2bfa87de843e43d716e5ab21"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="7ea5c364c41f65f8d8a7074edcbe9f0026ea5cae67a3daf380b2f3981f321e69"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -906,6 +906,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>请求参数</strong>　使用 <code>/v1/models</code> 返回的公开模型 ID。不得在请求中指定 <code>provider</code>、供应商 Key、供应商项目名、渠道 ID、Base URL 覆盖值或真实上游模型 ID。</li>
 <li><strong>任务归属</strong>　同一项目的 Key 共享模型授权，图片幂等、视频和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。</li>
 <li><strong>国内 Seedance 视频</strong>　若 <code>GET /api/auth/me</code> 返回 <code>arkVideoSafetyRequired: true</code>，该项目的所有业务 Key 每次创建视频都要在请求体顶层传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。收到标识校验错误时，请<a href="#videos--客户端如何提醒用户补填">引导用户补填或修正</a>。</li>
+<li><strong>国内 Seedance 输出声音</strong>　先查看 <code>/v1/models</code> 中的 <code>capabilities.generateAudio</code>。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在<a href="#videos--可选字段">创建请求</a>中传入 <code>&quot;generate_audio&quot;: false</code>。</li>
 <li><strong>返回方式</strong>　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，<code>succeeded</code> 表示成功。</li>
 <li><strong>防止重复提交</strong>　创建图片或视频前，请保存 <code>Idempotency-Key</code> 和原始请求。建议用业务记录 ID 构造唯一的幂等键。</li>
 <li><strong>断线恢复</strong>　超时或断线后仍可能生成并扣费，请勿换键或开启 SDK 自动重试。长耗时任务请勿设置 30 秒总超时，见<a href="#errors--等待时间">等待时间与断线恢复</a>。</li>
@@ -5505,6 +5506,7 @@ with response:
 <li><strong>生成控制</strong>　<code>generate_audio</code>、<code>draft</code>、<code>seed</code>、<code>camera_fixed</code>、<code>watermark</code>、<code>return_last_frame</code>。</li>
 <li><strong>任务与输出</strong>　<code>service_tier</code>、<code>execution_expires_after</code>、<code>task_type</code>、<code>output_format</code>。</li>
 </ul>
+<p>国内 Seedance 的 <code>capabilities.audio</code> 表示可传入参考音频。控制视频是否带声音，请查看 <code>/v1/models</code> 返回的 <code>capabilities.generateAudio</code>。该值为 <code>true</code> 时（含 <code>doubao-seedance-2.0-mini</code>），传 <code>&quot;generate_audio&quot;: false</code> 生成无声视频，传 <code>true</code> 生成有声视频，省略时默认有声。未声明该能力的国内模型请省略此字段。</p>
 <p>各模型支持的字段见<a href="#videos--渠道与模型参数">渠道与模型参数</a>。不支持或不属于兼容契约的字段会返回 <code>422</code>，不会直接转发。</p>
 <h3 id="videos--保存任务-id">保存任务 ID</h3>
 <p>创建成功只返回中转站任务 ID。</p>
@@ -14178,7 +14180,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
@@ -14612,7 +14614,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
@@ -14861,7 +14863,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
@@ -15110,7 +15112,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
@@ -15359,7 +15361,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>不支持该字段，请省略</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
@@ -15608,7 +15610,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>generate_audio</code></td>
 <td>否</td>
-<td>按模型能力决定是否接受，示例中省略</td>
+<td>不支持该字段，请省略</td>
 </tr>
 <tr>
 <td><code>watermark</code></td>
