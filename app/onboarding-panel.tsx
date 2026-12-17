@@ -1,0 +1,151 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Download, FileUp, Plus, RefreshCw } from "lucide-react";
+import type { AdminApi } from "./admin-api";
+import { ConsoleEmptyState, ConsoleLoadingState, ConsolePageHeading } from "./console-ui";
+import OnboardingForm from "./onboarding-form";
+import { Delivery, OrderDetail, Progress } from "./onboarding-order";
+import {
+  emptySpec, endpoint, parseImport, readyFor, stageTitles, template, type Order, type Spec, type Workspace,
+} from "./onboarding";
+import "./onboarding.css";
+
+const fileUrl = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(template, null, 2));
+const filters = ["全部", "待我处理", "进行中", "已结束"];
+
+function Inbox({ data, supervisor, busy, selected, onSelect, onAction }: {
+  data: Workspace; supervisor: boolean; busy: boolean; selected: string;
+  onSelect: (id: string) => void; onAction: (order: Order, action: string, payload?: Record<string, unknown>) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState(0);
+  const pending = data.orders.filter((order) => readyFor(order, supervisor));
+  const matching = data.orders.filter((order) => {
+    const complete = ["complete", "cancelled"].includes(order.stage);
+    if (filter === 1 && !readyFor(order, supervisor) || filter === 2 && complete || filter === 3 && !complete) return false;
+    return [order.id, order.spec.customerName, order.spec.projectName, order.spec.customerRef].some((value) =>
+      value.toLowerCase().includes(search.trim().toLowerCase()));
+  });
+  const current = matching.find((item) => item.id === selected) ?? matching.find((item) => readyFor(item, supervisor)) ?? matching[0];
+  if (!data.orders.length) return <section className="obCard obBlock">
+    <Progress stage="project" />
+    <ConsoleEmptyState title="暂无开通单" description={supervisor ?
+      "从 JSON 导入，或新建开通单。提交后普通管理员可在这里确认项目。" : "超级管理员提交开通单后，项目会出现在这里。"} />
+  </section>;
+  return <div className="obInbox">
+    <section className="obCard obList" aria-label="客户开通单">
+      <div className="obBlock">
+        <div className="obRow"><h3>开通单 · {data.orders.length}</h3><span className="obHint">{pending.length} 项待我处理</span></div>
+        <input type="search" disabled={busy} aria-label="搜索开通单" placeholder="客户、编号、项目名或单号" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="obFilters">{filters.map((label, i) => <button key={label} disabled={busy}
+          aria-pressed={filter === i} onClick={() => setFilter(i)}>{label}</button>)}</div>
+      </div>
+      <div className="obItems">
+        {matching.map((item) => <button type="button" key={item.id} disabled={busy}
+          aria-current={current?.id === item.id ? "true" : undefined} onClick={() => onSelect(item.id)}>
+          <span className="obRow"><b>{item.spec.customerName}</b>
+            <span className="obStatus" data-stage={item.stage}>{stageTitles[item.stage]}</span></span>
+          <small>{item.spec.customerRef} · {item.spec.projectName}</small>
+          {item.updatedAt && <small>更新于 {new Date(item.updatedAt.replace(" ", "T") + "Z").toLocaleString("zh-CN")}</small>}
+        </button>)}
+      </div>
+    </section>
+    {current ? <OrderDetail key={current.id + current.stage} order={current} busy={busy} supervisor={supervisor}
+      onAction={(action, payload) => onAction(current, action, payload)} /> :
+      <ConsoleEmptyState title="没有匹配的开通单" description="请调整筛选条件或搜索词。" />}
+  </div>;
+}
+
+export default function OnboardingPanel({ adminApi, supervisor, onChanged }: {
+  adminApi: AdminApi; supervisor: boolean; onChanged: () => void;
+}) {
+  const [data, setData] = useState<Workspace>();
+  const [reload, setReload] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Spec>();
+  const [selected, setSelected] = useState("");
+  const [delivery, setDelivery] = useState<{ order: Order; secret: string }>();
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void adminApi(endpoint, { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(result.orders) || !Array.isArray(result.models)) throw new Error("无法识别开通单，请刷新重试。");
+      setData(result as unknown as Workspace);
+    }).catch((caught) => {
+      if (!controller.signal.aborted) setProblem(caught instanceof Error ? caught.message : "开通单加载失败。");
+    });
+    return () => controller.abort();
+  }, [adminApi, reload]);
+
+  function refresh() {
+    setProblem("");
+    setData(undefined);
+    setReload((value) => value + 1);
+  }
+
+  async function readFile(upload: File) {
+    if (!data || busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      if (upload.size > 64 * 1024) throw new Error("开通单不能超过 64 KiB。");
+      const raw = await upload.text();
+      setEditing(parseImport(raw, data));
+    } catch (caught) {
+      setProblem(caught instanceof Error ? caught.message : "无法读取开通单。");
+    } finally { setBusy(false); }
+  }
+
+  async function submit(path: string, payload?: Spec | Record<string, unknown>) {
+    if (busy || !data) return;
+    setProblem("");
+    setBusy(true);
+    try {
+      const result = await adminApi(endpoint + path, { method: "POST", body: payload && JSON.stringify(payload) });
+      const order = result.order as Order;
+      if (!order?.id) throw new Error("未能确认操作结果，请刷新核对进度。");
+      setData({ ...data, orders: [order, ...data.orders.filter((item) => item.id !== order.id)] });
+      setSelected(order.id);
+      setEditing(undefined);
+      if (typeof result.secret === "string" && result.secret) setDelivery({ order, secret: result.secret });
+      if (!supervisor) onChanged();
+      if (window.scrollY) window.scrollTo({ top: 0 });
+    } catch (caught) {
+      setProblem(caught instanceof Error ? caught.message : "操作未确认，请刷新核对进度。");
+      if (window.scrollY) window.scrollTo({ top: 0 });
+    } finally { setBusy(false); }
+  }
+
+  if (delivery) return <div className="content obCenter"><Delivery {...delivery} close={() => setDelivery(undefined)} /></div>;
+  return <div className="content obCenter">
+    <ConsolePageHeading title={editing ? "新建开通单" : "客户开通单"}
+      description={editing ? "填写客户资料，预览时将只读校验火山项目。" : supervisor ?
+        "登记客户资料，待项目确认后授权方舟渠道。" : "确认本地项目，待渠道授权后核对来源并签发业务 Key。"}
+      actions={!editing && <>
+        <button className="iconButton" disabled={busy || (!data && !problem)} aria-label="刷新开通单" onClick={refresh}><RefreshCw size={16} /></button>
+        {supervisor && <>
+          <a className="secondary" href={fileUrl} download="customer-onboarding.json"><Download size={16} />下载模板</a>
+          <input type="file" accept=".json,application/json" ref={file} hidden aria-label="选择开通单文件" onChange={(event) => {
+            const upload = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (upload) void readFile(upload);
+          }} />
+          <button className="secondary" disabled={busy || !data} onClick={() => file.current?.click()}><FileUp size={16} />导入 JSON</button>
+          <button className="primary" disabled={busy || !data} onClick={() => { setProblem(""); setEditing(emptySpec); }}><Plus size={16} />新建开通单</button>
+        </>}
+      </>} />
+    {problem && <p className="obWarning" role="alert">{problem}</p>}
+    {!data && !problem && <ConsoleLoadingState label="正在读取开通单…" />}
+    {data && supervisor && !data.references?.length && <p className="obWarning">
+      暂无可用凭证引用。请在服务端配置 VOLCENGINE_ONBOARDING_ACCOUNTS_JSON 后刷新。模板只接收引用，请勿上传凭证原文。
+    </p>}
+    {data && (editing ? <OnboardingForm adminApi={adminApi} workspace={data} initial={editing} busy={busy}
+      onClose={() => { setEditing(undefined); setProblem(""); }} onSubmit={(spec) => void submit("", spec)} /> :
+      <Inbox data={data} supervisor={supervisor} busy={busy} selected={selected}
+        onSelect={(id) => { setSelected(id); setProblem(""); }}
+        onAction={(order, action, payload) => void submit("/" + encodeURIComponent(order.id) + "/" + action, payload)} />)}
+  </div>;
+}

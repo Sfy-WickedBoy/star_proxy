@@ -49,7 +49,14 @@ function responseError(data: unknown, fallback: string) {
   if (!data || typeof data !== "object") return { message: fallback, code: "request_failed" };
   const value = data as { error?: { message?: unknown; code?: unknown }; detail?: unknown; message?: unknown; code?: unknown };
   const text = (value: unknown) => typeof value === "string" && value ? value : undefined;
-  const fields: Record<string, string> = { allowedIps: "IP 地址或 CIDR 网段", expiresAt: "到期时间", projectName: "客户项目", name: "渠道名称", secret: "供应商 API Key", currentPassword: "当前管理员密码", totpCode: "TOTP 动态验证码", provider: "供应商", config: "供应商配置" };
+  const fields: Record<string, string> = {
+    allowedIps: "IP 地址或 CIDR 网段", expiresAt: "到期时间", projectName: "客户项目", name: "渠道名称",
+    secret: "供应商 API Key", currentPassword: "当前管理员密码", totpCode: "TOTP 动态验证码",
+    provider: "供应商", config: "供应商配置",
+    customerName: "客户名称", customerRef: "客户编号", credentialRef: "凭证引用",
+    keyName: "Key 名称", volcengineUsername: "火山用户名", access: "IP 白名单策略",
+    models: "开通模型", qps: "推理 QPS", quotas: "项目额度",
+  };
   // FastAPI's validation detail can contain the submitted password/Key in input.
   // Only use known field names, never stringify detail or its input/context.
   const invalidFields = Array.isArray(value.detail) ? [...new Set(value.detail.flatMap((item) => {

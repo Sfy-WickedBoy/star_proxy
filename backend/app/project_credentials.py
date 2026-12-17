@@ -168,6 +168,27 @@ class ProjectCredentials:
                 target_id=cid, after={"version": version, "projectName": row["upstream_name"]},
             )
 
+    async def verify_for_order(self, cid: str, project: str, actor: dict) -> sqlite3.Row:
+        row = self._row(cid)
+        if not row["enabled"] or row["upstream_name"] != project:
+            raise conflict()
+        await self._validate(row, pending=False, actor=actor)
+        return row
+
+    @staticmethod
+    def attach_to_order(db: sqlite3.Connection, project: str, verified: sqlite3.Row) -> None:
+        # Only attach the exact version verified outside this write transaction.
+        if not db.execute(
+            "UPDATE volcengine_credentials SET checked_at=CURRENT_TIMESTAMP,check_error=NULL,revision=revision+1 "
+            "WHERE id=? AND revision=? AND enabled=1 AND upstream_name=? "
+            "AND NOT EXISTS(SELECT 1 FROM projects WHERE volc_credential_id=?)",
+            (verified["id"], verified["revision"], project, verified["id"]),
+        ).rowcount:
+            raise conflict()
+        if not db.execute("UPDATE projects SET volc_credential_id=? WHERE name=? AND volc_credential_id IS NULL",
+                          (verified["id"], project)).rowcount:
+            raise conflict()
+
     async def bind(self, cid: str, revision: int, actor: dict, *, display: str | None = None,
                    description: str = "", migrate: str | None = None) -> dict:
         row = self._row(cid, revision)
@@ -184,7 +205,18 @@ class ProjectCredentials:
             ).fetchone()
         if legacy:
             # Prove ownership using the ORIGINAL credential before touching historical records.
-            old = await self.client.get_project(name)
+            with self.db.connect() as db:
+                order = db.execute("SELECT credential_ref FROM customer_onboardings WHERE linked_project=?",
+                                   (name,)).fetchone()
+            if order:
+                profile = self.settings.onboarding_account(order["credential_ref"], name)
+                if "credential_id" in profile:
+                    raise conflict()
+                old = await self.client.get_project(
+                    name, credentials=(profile["access_key_id"], profile["secret_access_key"])
+                )
+            else:
+                old = await self.client.get_project(name)
             if not old or old["ProjectName"] != name or not old.get("AccountID"):
                 raise ApiError("无法核实旧项目主账号，请检查原全局凭证", 409, "volc_migration_unverified")
             if str(old["AccountID"]) == row["account_id"]:
@@ -197,6 +229,14 @@ class ProjectCredentials:
         user = await self._validate(row, pending=False, actor=actor)
         try:
             with self.db.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute(
+                    "SELECT 1 FROM customer_onboardings WHERE stage='project' "
+                    "AND (project_name=? OR iam_credential_id=?)", (name, cid),
+                ).fetchone():
+                    raise ApiError("请在客户开通中心确认此项目", 409, "onboarding_pending")
+                if migrate is not None:
+                    self.db.check_project_ready(db, migrate)
                 if not db.execute(
                     "UPDATE volcengine_credentials SET checked_at=CURRENT_TIMESTAMP,check_error=NULL,user_name=?,"
                     "revision=revision+1 WHERE id=? AND revision=? AND enabled=1", (user, cid, revision)

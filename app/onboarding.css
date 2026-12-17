@@ -1,0 +1,96 @@
+.consoleRoot .obCenter {
+  --ob-muted: #596374;
+  --ob-padding: clamp(16px, 2vw, 26px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 20px;
+  container: onboarding / inline-size;
+}
+.obCenter :is(h3, p, fieldset, dd, dl, ol) { margin: 0; }
+.obCenter fieldset { border: 0; padding: 0; min-width: 0; }
+.obCenter form[hidden], .obCenter input[hidden] { display: none; }
+.obCenter h3, .obRow, .obSearch, .obActions, .obSecret, .obTags, .obFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.obCenter h3 { font-size: 1.125rem; }
+.obRow, .obSecret { justify-content: space-between; }
+.obCard {
+  min-width: 0;
+  border-radius: var(--console-radius-large);
+  background: var(--console-surface);
+  border: 1px solid var(--console-line);
+}
+.obBlock, .obGrid, .obSummary, .obPolicy, .obInbox, .obModels { display: grid; min-width: 0; gap: 16px; }
+.obBlock { padding: var(--ob-padding); grid-template-columns: minmax(0, 1fr); }
+.obBlock + .obBlock, .obCenter footer { border-top: 1px solid var(--console-line); }
+.obGrid, .obSummary, .obModels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
+.obWide { grid-column: 1/-1; }
+.obSummary dt, .obHint, .obCenter small { color: var(--ob-muted); }
+.obSummary dt, .obCenter small { display: block; font-size: .875rem; font-weight: 400; }
+.obSummary dd { margin-top: 4px; font-weight: 550; }
+.obTags { gap: 6px; }
+.obTags code { font: .875rem/1.6 var(--console-mono); padding: 2px 8px; border-radius: 5px; background: #f0f3f8; }
+.obWarning, .obSuccess { padding: 12px 16px; border-radius: 8px; line-height: 1.65; }
+.obWarning { color: #834000; background: #fff6e7; }
+.obSuccess, .obStatus[data-stage="complete"] { color: #106044; background: #ecf9f2; }
+.obCenter .obGrid label, .obPolicy label, .obDecision > label { display: grid; gap: 7px; font-weight: 550; min-width: 0; }
+.obCenter :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--console-line-strong); }
+.obCenter textarea { resize: vertical; }
+.obCenter input[readonly] { background: var(--console-shell); }
+.obCenter details { border-top: 1px solid var(--console-line); padding-top: 16px; }
+.obCenter summary { cursor: pointer; font-weight: 550; }
+.obCenter .quotaFieldGrid { margin-top: 18px; }
+.obSearch input { flex: 1; }
+.obModels { max-height: 276px; overflow-y: auto; gap: 8px; }
+.obModels label, .obDecision label.obConfirm {
+  display: flex; gap: 10px; align-items: center; padding: 10px 12px;
+  border-radius: 8px; border: 1px solid var(--console-line); cursor: pointer;
+}
+.obModels input, .obConfirm input { flex: none; width: 17px; height: 17px; }
+.obModels label:has(:checked) { border-color: var(--console-action); background: #f6f9ff; }
+.obInbox { grid-template-columns: minmax(320px, .9fr) minmax(0, 1.65fr); align-items: start; gap: 20px; }
+.obList { overflow: hidden; }
+.obList .obBlock { padding: 18px; }
+.obItems { max-height: 62vh; overflow: auto; }
+.obItems button {
+  display: grid; width: 100%; text-align: left; gap: 5px; padding: 16px 18px;
+  border-top: 1px solid var(--console-line); background: transparent;
+}
+.obItems button:enabled:hover { background: #f6f8fb; }
+.obItems button[aria-current="true"] { background: #f0f6ff; box-shadow: inset 3px 0 var(--console-action); }
+.obItems button:focus-visible { outline-offset: -4px; }
+.obStatus { padding: 3px 9px; border-radius: 20px; color: #1248ac; background: #eaf1ff; font-size: .85rem; }
+.obStatus[data-stage="cancelled"] { color: var(--ob-muted); background: var(--console-shell); }
+.obFilters { gap: 4px; }
+.obFilters button { padding: 5px 8px; border-radius: 6px; font-size: .9rem; color: var(--ob-muted); }
+.obFilters button[aria-pressed="true"] { color: #104ac0; background: #eaf1ff; font-weight: 600; }
+.obProgress { display: flex; gap: 12px; justify-content: space-between; list-style: none; padding: 6px 0; }
+.obProgress li { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ob-muted); }
+.obProgress li > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #edf0f4; font-size: .875rem; }
+.obProgress li[aria-current] { color: var(--console-action); }
+.obProgress li[aria-current] > span { color: white; background: var(--console-action); }
+.obProgress li[data-done="true"] > span { color: #106044; background: #d7f5e7; }
+.obActions { justify-content: flex-end; }
+.obSecret { padding: 16px; border: 1px dashed var(--console-line-strong); border-radius: 10px; background: #f8faff; }
+.obSecret code { font-family: var(--console-mono); user-select: all; }
+.obCenter .obHint a { color: var(--console-action); text-decoration: underline; }
+@container onboarding (width < 880px) {
+  .obInbox { grid-template-columns: minmax(0, 1fr); }
+  .obItems { max-height: 220px; }
+}
+@container onboarding (width < 600px) {
+  .obCenter .consolePageActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obCenter .consolePageActions .iconButton { grid-column: 2; grid-row: 1; width: 100%; display: flex; justify-content: center; }
+  .obCenter .consolePageActions .primary { grid-column: 1; grid-row: 1; }
+  .obCenter .consolePageActions:has(.primary) .iconButton::after { content: "刷新"; margin-left: 8px; }
+  .obCenter .consolePageActions:not(:has(.primary)) { display: flex; width: auto; }
+  .obCenter .consolePageActions .iconButton { min-height: 40px; }
+  .obGrid, .obSummary, .obModels, .obCenter .quotaFieldGrid { grid-template-columns: minmax(0, 1fr); }
+  .obProgress li { flex-direction: column; text-align: center; font-size: .9rem; }
+  .obProgress small { font-size: .75rem; }
+  .obActions > button { flex: 1 0 auto; }
+}

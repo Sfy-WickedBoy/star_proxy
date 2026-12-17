@@ -56,6 +56,7 @@ python3 deploy/volcengine/station.py init --admin-ips 192.0.2.11 --project perso
 | `DATABASE_PATH` | 保持 `/app/data/avatar_proxy.db`，容器外对应 `$PROXY_HOME/data/avatar_proxy.db` |
 | `ADMIN_IP_ALLOWLIST` | 管理端登录和全部管理 API 来源限制，留空则不增加 IP 限制。最多 64 条 IPv4、IPv6 或 CIDR |
 | `VOLCENGINE_PROJECT_ENCRYPTION_KEY` | 新机自动生成，已有服务器首次启用时添加独立 Fernet 主密钥，必须与数据库及密文目录分开备份 |
+| `VOLCENGINE_ONBOARDING_ACCOUNTS_JSON` | 可选。客户开通中心使用的服务端 Secret，独立于 SQLite 备份。核对[凭证引用和轮换步骤](../../backend/DEPLOYMENT.md#客户开通中心) |
 | `VOLCENGINE_ACCESS_KEY`、`VOLCENGINE_SECRET_KEY` | 旧项目校验、素材和 TOS 备用凭证。保留原值，不要用新用户的密钥覆盖 |
 | `TOS_*` | 如需上传中转，配置 TOS 区域、存储桶、可用域名和最小权限身份 |
 | `TOC_SHARED_PROJECT_NAME`、`TOC_PUBLIC_BASE_URL` | 工作台专用项目和同源根地址 `https://api.richbest.cn` |

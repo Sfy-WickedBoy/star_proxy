@@ -25,6 +25,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, u
 
 import AdminPanel from "./admin-panel";
 import ProjectBindingDialog from "./project-binding";
+import OnboardingPanel from "./onboarding-panel";
 import KeyAccessDialog from "./key-access-dialog";
 import KeyRiskCenter from "./key-risk-center";
 import { isAdminSection, operatorNavGroups, superAdminNavGroups, type AdminSection } from "./admin-sections";
@@ -61,6 +62,7 @@ type ApiKey = {
   customerRef?: string | null;
   accountId?: string | null;
   hasIpLimits?: boolean;
+  projectFixed?: boolean;
   effectiveExpiresAt?: string | null;
   id: string;
   name: string;
@@ -115,7 +117,7 @@ type QuotaUsage = {
   cleanupObjects: CleanupObject[];
 };
 
-type Tab = "overview" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
+type Tab = "overview" | "onboarding" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
 type AuthStatus = "checking" | "anonymous" | "password_change_required" | "totp_required" | "totp_setup_required" | "recovery_codes" | "authenticated";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -523,11 +525,13 @@ export default function ConsolePage() {
       onMenuOpenChange={setMenuOpen}
       onSelect={(id) => { if (sections.some((section) => section.id === id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
-      onRefresh={currentUser?.role !== "super_admin" ? () => void loadAll() : undefined}
+      onRefresh={currentUser?.role !== "super_admin" && tab !== "onboarding" ? () => void loadAll() : undefined}
       onChangePassword={() => { setAuthMessage(""); setShowPasswordForm(true); }}
       onLogout={() => void logout()}
     >
 
+        {authStatus === "authenticated" && currentUser && tab === "onboarding" && <OnboardingPanel
+          adminApi={adminApi} supervisor={currentUser.role === "super_admin"} onChanged={loadAll} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && <KeyRiskCenter
           active={tab === "key-risks"} adminApi={adminApi} refreshing={loading}
           onOpen={() => navigateTab("key-risks")} onLogs={showKeyLogs} onChanged={loadAll}
@@ -865,7 +869,7 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
           <span className="mono" data-label="Key 前缀">{key.keyPrefix}
             <small>{key.isPersonal ? "个人" : "业务"}{key.hasIpLimits ? " · IP 白名单" : ""}</small>
           </span>
-          <span data-label="绑定项目">{key.isPersonal ? <span>{key.projectName}</span> : <select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select>}</span>
+          <span data-label="绑定项目">{key.isPersonal || key.projectFixed ? <span>{key.projectName}{key.projectFixed && <small>专用账号 · 固定项目</small>}</span> : <select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select>}</span>
           <span data-label="最近使用">{formatTime(key.lastUsedAt)}
             {key.effectiveExpiresAt && <small>{formatTime(key.effectiveExpiresAt)} 到期</small>}
           </span>

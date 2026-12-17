@@ -116,12 +116,18 @@ class VolcengineClient:
     def asset_binding(self, name: str) -> tuple[str, ProjectKeys, str | None]:
         with self.database.connect() as db:
             row = db.execute(
-                "SELECT p.volc_credential_id,v.* FROM projects p LEFT JOIN volcengine_credentials v "
-                "ON v.id=p.volc_credential_id WHERE p.name=?", (name,)
+                "SELECT p.volc_credential_id,v.*,ob.credential_ref AS onboarding_ref "
+                "FROM projects p LEFT JOIN volcengine_credentials v ON v.id=p.volc_credential_id "
+                "LEFT JOIN customer_onboardings ob ON ob.linked_project=p.name WHERE p.name=?", (name,)
             ).fetchone()
         if row is None:
             raise unavailable()
         if row["volc_credential_id"] is None:
+            if row["onboarding_ref"]:
+                account = self.settings.onboarding_account(row["onboarding_ref"], name)
+                if "credential_id" in account:
+                    raise unavailable()
+                return name, ProjectKeys(account["access_key_id"], account["secret_access_key"]), None
             return name, self._legacy_keys(), None
         if not row["enabled"]:
             raise unavailable()
@@ -175,9 +181,12 @@ class VolcengineClient:
             "authorization": authorization,
         }
 
-    async def get_project(self, project_name: str) -> dict[str, Any] | None:
-        """Legacy project validation only. Dedicated credentials never fall back."""
-        return await self._get_project(project_name, self._legacy_keys())
+    async def get_project(
+        self, project_name: str, *, credentials: tuple[str, str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Use the designated onboarding identity for pre-registration checks."""
+        keys = ProjectKeys(*credentials) if credentials is not None else self._legacy_keys()
+        return await self._get_project(project_name, keys)
 
     async def _get_project(self, project_name: str, keys: ProjectKeys) -> dict[str, Any] | None:
         url, headers = self._signed_get_request(

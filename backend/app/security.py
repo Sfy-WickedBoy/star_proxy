@@ -25,6 +25,7 @@ class ApiPrincipal:
     customer_ref: str | None = None
     toc_account_id: str | None = None
     ark_video_safety_required: bool = False
+    onboarding_ref: str | None = None
 
 
 def hash_api_key(value: str) -> str:
@@ -109,6 +110,7 @@ def _authenticate_key(
     return ApiPrincipal(
         id=row["id"], project_name=project_name, customer_ref=row["customer_ref"],
         toc_account_id=row["toc_account_id"], ark_video_safety_required=bool(row["ark_video_safety_required"]),
+        onboarding_ref=row["onboarding_ref"],
     )
 
 

@@ -11,6 +11,11 @@ export type ConsoleNavGroup = {
   items: readonly ConsoleSection[];
 };
 
+const onboarding = {
+  id: "onboarding", label: "客户开通中心", title: "客户开通中心",
+  description: "在同一张开通单中核对项目、授权渠道并签发客户密钥。",
+};
+
 export const operatorNavGroups: readonly ConsoleNavGroup[] = [
   {
     id: "workspace",
@@ -24,6 +29,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
     id: "resources",
     label: "资源管理",
     items: [
+      onboarding,
       { id: "projects", label: "项目", title: "项目", description: "将业务资源映射到火山引擎项目。" },
       { id: "keys", label: "API Keys", title: "API Keys", description: "管理客户业务 Key、归属项目与状态。" },
       { id: "models", label: "项目模型", title: "项目模型", description: "为项目配置模型能力和可用供应商渠道。" },
@@ -67,7 +73,7 @@ export const adminSections = [
 export const superAdminNavGroups: readonly ConsoleNavGroup[] = [
   { id: "identity", label: "身份与安全", items: adminSections.slice(0, 2) },
   { id: "login", label: "登录与注册", items: adminSections.filter((item) => item.id.startsWith("admin-login-")) },
-  { id: "platform", label: "平台运维", items: adminSections.filter((item) => ["admin-volc", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id)) },
+  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
   { id: "records", label: "审计记录", items: adminSections.filter((item) => item.id === "admin-audits") },
 ];
 

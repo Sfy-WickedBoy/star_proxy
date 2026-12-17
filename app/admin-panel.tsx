@@ -27,6 +27,9 @@ type AdminAudit = {
 
 const auditLabels: Record<string, string> = {
   ...volcAuditLabels,
+  "onboarding.submit": "提交客户开通单", "onboarding.project": "确认客户项目",
+  "onboarding.channel": "授权客户方舟渠道", "onboarding.issue": "完成客户开通",
+  "onboarding.cancel": "撤销客户开通单",
   "admin.customer_login.update": "更新个人工作台登录配置",
   "apikey.create": "创建 API Key", "apikey.rotate": "轮换 API Key",
   "apikey.enable": "启用 API Key", "apikey.disable": "禁用 API Key",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import secrets
 import ssl
@@ -81,6 +82,35 @@ def send(client, path, body=None, *, status=200, method=None, csrf=None, bearer=
     return response.json()
 
 
+def verify_onboarding(owner, operator, owner_token, operator_token, owner_password, operator_password, totp):
+    """Exercise the downloadable template against the isolated IAM and Ark simulators."""
+    base = "/api/internal/onboarding"
+    spec = json.loads((ROOT / "app/customer-onboarding.example.json").read_text(encoding="utf-8"))
+    preview = send(owner, base + "/preview", spec, csrf=owner_token)["spec"]
+    check(not send(owner, base)["orders"], "preview is read only")
+    order = send(owner, base, preview, status=201, csrf=owner_token)["order"]
+    path = base + "/" + order["id"]
+    send(operator, path + "/project", {}, csrf=operator_token)
+    # The setup timecode has already been consumed. Use the next timecode in the demo's verification window.
+    send(owner, path + "/channel", {
+        "currentPassword": owner_password, "totpCode": totp.at(int(time.time()) + totp.interval),
+    }, csrf=owner_token)
+    auth = {"currentPassword": operator_password}
+    blocked = send(operator, path + "/issue", auth, status=422, csrf=operator_token)
+    check(blocked["error"]["code"] == "onboarding_ip_pending", "pending IP must block issuance")
+    issue = {**auth, "access": {"mode": "allowlist", "allowedIps": [HOST]}}
+    key = send(operator, path + "/issue", issue, csrf=operator_token)["secret"]
+    send(operator, path + "/issue", issue, status=409, csrf=operator_token)
+    check(key not in str(send(operator, base)) and key not in str(send(owner, base)), "one-time delivery")
+    send(operator, "/v1/models", status=401)
+    models = send(operator, "/v1/models", bearer=key)["data"]
+    check([model["id"] for model in models] == spec["models"], "onboarded model permissions")
+    reply = send(operator, "/v1/chat/completions", {
+        "model": MODEL, "messages": [{"role": "user", "content": "local"}],
+    }, bearer=key)
+    check(reply["choices"][0]["message"]["content"].startswith("本地模拟"), "onboarded mock channel")
+
+
 def bootstrap(origin, ca, mailbox):
     context = ssl.create_default_context(cafile=str(ca)) if ca else True
     settings = dict(base_url=origin, verify=context, trust_env=False, headers={"Origin": origin}, timeout=25)
@@ -116,7 +146,8 @@ def bootstrap(origin, ca, mailbox):
         initial = mailbox.pop("本机管理员 owner 的一次性初始密码")
         owner_token = activate(owner, "owner", initial, owner_password)
         setup = send(owner, auth + "totp/setup", {}, csrf=owner_token)
-        send(owner, auth + "totp/confirm", {"code": pyotp.TOTP(setup["secret"]).now()}, csrf=owner_token)
+        totp = pyotp.TOTP(setup["secret"])
+        send(owner, auth + "totp/confirm", {"code": totp.now()}, csrf=owner_token)
         network = send(owner, "/api/internal/admin/security/login-policy")["network"]
         check(network["allowedIps"] == [HOST] and network["sourceIp"] == HOST, "trusted gateway")
         send(owner, "/api/internal/project/list", status=403)
@@ -131,6 +162,7 @@ def bootstrap(origin, ca, mailbox):
         send(operator, "/api/internal/admin/users", status=403)
         send(operator, "/api/internal/admin/audits", status=403)
         send(operator, "/api/internal/volcengine/credentials", status=403)
+        verify_onboarding(owner, operator, owner_token, operator_token, owner_password, operator_password, totp)
         sources = send(operator, "/api/internal/project/sources")["sources"]
         check(len(sources) == 2 and {row["accountSuffix"] for row in sources} == {"1001", "2002"},
               "isolated simulated users")

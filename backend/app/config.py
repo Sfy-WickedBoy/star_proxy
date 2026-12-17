@@ -1,3 +1,5 @@
+import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -6,6 +8,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .errors import ApiError
 from .network_policy import normalize_networks
 
 
@@ -16,6 +19,7 @@ class Settings(BaseSettings):
     volcengine_access_key: str = Field(default="", repr=False)
     volcengine_secret_key: str = Field(default="", repr=False)
     volcengine_project_encryption_key: SecretStr | None = None
+    volcengine_onboarding_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     # Accepted only to warn existing deployments; it never controls routing.
     multi_provider_enabled: bool | str = False
     provider_credential_encryption_key: SecretStr | None = None
@@ -156,6 +160,45 @@ class Settings(BaseSettings):
     model_image_max_inflight: int = Field(default=16, ge=1, le=128)
     model_channel_failure_threshold: int = Field(default=3, ge=1, le=100)
     model_channel_cooldown_seconds: int = Field(default=60, ge=1, le=86400)
+
+    @field_validator("volcengine_onboarding_accounts_json")
+    @classmethod
+    def validate_onboarding_accounts(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        try:
+            accounts = json.loads(value.get_secret_value())
+        except ValueError:
+            raise ValueError("客户开通凭证配置必须是 JSON 对象") from None
+        direct = {"project_name", "access_key_id", "secret_access_key"}
+        registered = {"project_name", "credential_id"}
+        if not isinstance(accounts, dict) or any(
+            not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", ref)
+            or not isinstance(account, dict) or account.keys() - {"ark_api_key"} not in (direct, registered)
+            or any(not isinstance(item, str) or not item or item != item.strip() for item in account.values())
+            or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", account["project_name"])
+            or ("credential_id" in account and not re.fullmatch(r"[a-f0-9]{32}", account["credential_id"]))
+            or ("ark_api_key" in account and not 8 <= len(account["ark_api_key"]) <= 4096)
+            or any(account.get(key) in (ref, account["project_name"])
+                   for key in ("access_key_id", "secret_access_key", "ark_api_key"))
+            for ref, account in accounts.items()
+        ):
+            raise ValueError("客户开通凭证配置无效，请核对引用、项目及专用凭证")
+        return value
+
+    def onboarding_account(self, ref: str, project_name: str, *, require_ark: bool = False) -> dict[str, str]:
+        configured = self.volcengine_onboarding_accounts_json
+        account = json.loads(configured.get_secret_value()).get(ref) if configured else None
+        if not account or account["project_name"] != project_name or (require_ark and "ark_api_key" not in account):
+            raise ApiError("未配置匹配该项目的开通凭证，请联系超级管理员核对服务端配置",
+                           503, "onboarding_account_unavailable")
+        return account
+
+    def onboarding_references(self) -> list[dict[str, str]]:
+        configured = self.volcengine_onboarding_accounts_json
+        accounts = json.loads(configured.get_secret_value()) if configured else {}
+        return [{"ref": ref, "projectName": item["project_name"]}
+                for ref, item in accounts.items() if "ark_api_key" in item and bool(self.volcengine_project_encryption_key) == ("credential_id" in item)]
 
     @field_validator("system_monitor_path", mode="before")
     @classmethod

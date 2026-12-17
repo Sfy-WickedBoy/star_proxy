@@ -1,7 +1,8 @@
 import icons from "./mingcute-data.json";
-import { KeyRound, Mail, MessagesSquare, Smartphone } from "lucide-react";
+import { ClipboardList, KeyRound, Mail, MessagesSquare, Smartphone } from "lucide-react";
 
-const loginIcons: Record<string, typeof Mail> = {
+const sectionIcons: Record<string, typeof Mail> = {
+  onboarding: ClipboardList,
   "admin-login-username": KeyRound, "admin-login-wechat": MessagesSquare,
   "admin-login-phone": Smartphone, "admin-login-email": Mail,
 };
@@ -17,8 +18,8 @@ const navigationIcons: Record<string, keyof typeof icons> = {
 };
 
 export function MingCuteIcon({ name, active = false, size = 18 }: { name: string; active?: boolean; size?: number }) {
-  const LoginIcon = loginIcons[name];
-  if (LoginIcon) return <LoginIcon size={size} aria-hidden="true" strokeWidth={active ? 2.4 : 2} />;
+  const SectionIcon = sectionIcons[name];
+  if (SectionIcon) return <SectionIcon size={size} aria-hidden="true" strokeWidth={active ? 2.4 : 2} />;
   const icon = icons[navigationIcons[name] ?? "shield"];
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" focusable="false">
     {icon[active ? "filled" : "regular"].map((element, index) => <path key={index} {...element.attributes} />)}

@@ -11,6 +11,7 @@ import mimetypes
 import os
 import random
 import re
+import sqlite3
 import ssl
 import tempfile
 import time
@@ -874,12 +875,29 @@ class ProviderRelay:
         max_qps: int | None = None,
         max_concurrency: int | None = None,
     ) -> dict[str, Any]:
+        with self.database.connect() as connection:
+            channel_id = self.insert_channel(
+                connection, project_name=project_name, name=name, provider=provider, config=config,
+                secret=secret, actor_id=actor_id, max_qps=max_qps, max_concurrency=max_concurrency,
+            )
+        return self.get_channel(channel_id) or {}
+
+    def insert_channel(
+        self, connection: sqlite3.Connection, *, project_name: str, name: str, provider: str,
+        config: dict[str, Any], secret: str, actor_id: str,
+        max_qps: int | None = None, max_concurrency: int | None = None,
+    ) -> str:
         self.require_enabled()
         max_qps = validate_capacity_limit(max_qps, "最大 QPS")
         max_concurrency = validate_capacity_limit(max_concurrency, "最大并发数")
-        canonical_project = self.database.resolve_project_name(project_name)
-        if canonical_project is None:
+        project = connection.execute(
+            "SELECT p.name,COALESCE(v.upstream_name,p.name) AS upstream_name FROM projects p "
+            "LEFT JOIN volcengine_credentials v ON v.id=p.volc_credential_id WHERE p.name=? COLLATE NOCASE",
+            (project_name,),
+        ).fetchone()
+        if project is None:
             raise ApiError("项目不存在", 404, "project_not_found")
+        canonical_project = project["name"]
         normalized_name = name.strip()
         if not normalized_name or len(normalized_name) > 100:
             raise ApiError("渠道名称长度无效", 422, "provider_channel_name_invalid")
@@ -889,29 +907,28 @@ class ProviderRelay:
         # The customer project is already bound to the canonical Volcengine
         # ProjectName. Never trust or require a second client-supplied value.
         if provider in {"volcengine_ark", "volcengine_speech"}:
-            normalized_config["projectName"] = self.database.upstream_project_name(canonical_project)
+            normalized_config["projectName"] = project["upstream_name"]
         channel_id = f"pch_{uuid.uuid4().hex}"
         credential_id = f"pcr_{uuid.uuid4().hex}"
         ciphertext = self.vault.encrypt(secret)
-        with self.database.connect() as connection:
-            try:
-                connection.execute(
-                    "INSERT INTO provider_channels "
-                    "(id,project_name,name,provider,config_json,created_by,max_qps,max_concurrency) "
-                    "VALUES (?,?,?,?,?,?,?,?)",
-                    (channel_id, canonical_project, normalized_name, provider, _json(normalized_config), actor_id,
-                     max_qps, max_concurrency),
-                )
-                connection.execute(
-                    "INSERT INTO provider_credentials "
-                    "(id,channel_id,secret_ciphertext,secret_hint,created_by) VALUES (?,?,?,?,?)",
-                    (credential_id, channel_id, ciphertext, "Vega凭证已加密" if provider == "vega" else _secret_hint(secret), actor_id),
-                )
-            except Exception as error:
-                if "UNIQUE constraint" in str(error):
-                    raise ApiError("项目中已存在同名渠道", 409, "provider_channel_exists") from error
-                raise
-        return self.get_channel(channel_id) or {}
+        try:
+            connection.execute(
+                "INSERT INTO provider_channels "
+                "(id,project_name,name,provider,config_json,created_by,max_qps,max_concurrency) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (channel_id, canonical_project, normalized_name, provider, _json(normalized_config), actor_id,
+                 max_qps, max_concurrency),
+            )
+            connection.execute(
+                "INSERT INTO provider_credentials "
+                "(id,channel_id,secret_ciphertext,secret_hint,created_by) VALUES (?,?,?,?,?)",
+                (credential_id, channel_id, ciphertext, "Vega凭证已加密" if provider == "vega" else _secret_hint(secret), actor_id),
+            )
+        except Exception as error:
+            if "UNIQUE constraint" in str(error):
+                raise ApiError("项目中已存在同名渠道", 409, "provider_channel_exists") from error
+            raise
+        return channel_id
 
     def update_channel_capacity(self, channel_id: str, updates: dict[str, int | None]) -> dict[str, Any]:
         allowed_columns = {"max_qps": "最大 QPS", "max_concurrency": "最大并发数"}
@@ -1011,6 +1028,11 @@ class ProviderRelay:
 
     def delete_channel(self, channel_id: str) -> None:
         with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute(
+                "SELECT 1 FROM customer_onboardings WHERE channel_id=? AND stage='issue'", (channel_id,)
+            ).fetchone():
+                raise ApiError("请先完成或撤销使用该渠道的客户开通单", 409, "onboarding_pending")
             channel = connection.execute(
                 "SELECT id FROM provider_channels WHERE id=? AND deleted_at IS NULL", (channel_id,)
             ).fetchone()
@@ -1176,87 +1198,98 @@ class ProviderRelay:
             raise ApiError("项目不存在", 404, "project_not_found")
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            binding = connection.execute(
-                "SELECT version,enabled,routing_mode FROM project_model_bindings WHERE project_name=? AND model_alias=?",
-                (canonical, alias),
-            ).fetchone()
-            if version != (binding["version"] if binding else 0):
-                raise ApiError("配置已更新，请刷新后重试", 409, "model_binding_conflict")
-            if routing_mode not in (None, "manual", "automatic"):
-                raise ApiError("选路模式无效", 422, "model_binding_invalid")
-            mode = routing_mode or (binding["routing_mode"] if binding else "manual")
-            model = connection.execute(
-                "SELECT provider,upstream_model FROM model_catalog WHERE alias=? AND enabled=1", (alias,)
-            ).fetchone()
-            if model is None:
-                raise ApiError("模型不存在", 404, "model_or_channel_not_found")
-            if not channels:
-                raise ApiError("渠道组不能为空", 422, "model_binding_invalid")
-            seen: set[str] = set()
-            normalized: list[tuple[str, int]] = []
-            has_active_channel = False
-            for item in channels:
-                channel_id, weight = item.get("channelId"), item.get("weight")
-                if not isinstance(channel_id, str) or not channel_id or channel_id in seen or type(weight) is not int or not 1 <= weight <= 10000:
-                    raise ApiError("渠道或权重无效", 422, "model_binding_invalid")
-                seen.add(channel_id)
-                channel = connection.execute(
-                    "SELECT c.project_name,c.provider,c.config_json,c.legacy_retired_at,c.status,"
-                    "EXISTS(SELECT 1 FROM provider_credentials pc WHERE pc.channel_id=c.id "
-                    "AND pc.status='active') AS has_credential FROM provider_channels c "
-                    "WHERE c.id=? AND c.deleted_at IS NULL", (channel_id,)
-                ).fetchone()
-                if channel is None:
-                    raise ApiError("渠道不存在", 404, "model_or_channel_not_found")
-                if channel["project_name"] != canonical:
-                    raise ApiError("不能绑定其他项目的渠道", 403, "cross_project_channel_forbidden")
-                if channel["legacy_retired_at"]:
-                    raise ApiError("历史 MaxModel 渠道仅保留历史记录，不能加入模型组", 409, "provider_channel_legacy")
-                if channel["provider"] not in _model_providers(alias, model["provider"]):
-                    raise ApiError("模型与渠道不兼容", 422, "model_provider_mismatch")
-                upstream = str(_channel_model(
-                    alias, channel["provider"], model["upstream_model"], "{}",
-                    _loaded(channel["config_json"], {}),
-                )[0] or "").strip()
-                if not upstream or len(upstream) > 256:
-                    raise ApiError("模型目录中的上游模型ID无效", 500, "model_catalog_invalid")
-                if channel["status"] == "active" and channel["has_credential"]:
-                    has_active_channel = True
-                normalized.append((channel_id, weight))
-            if enabled and not (binding and binding["enabled"]) and not has_active_channel:
-                raise ApiError("所选渠道已停用或缺少有效凭证，请刷新后重新选择", 409, "model_channel_unavailable")
-            connection.execute(
-                "INSERT INTO project_model_bindings(project_name,model_alias,enabled,updated_by,version,routing_mode) "
-                "VALUES (?,?,?, ?,1,?) ON CONFLICT(project_name,model_alias) DO UPDATE SET "
-                "enabled=excluded.enabled,updated_by=excluded.updated_by,routing_mode=excluded.routing_mode,"
-                "updated_at=CURRENT_TIMESTAMP,version=version+1",
-                (canonical, alias, int(enabled), actor_id, mode),
-            )
-            if binding is not None and bool(binding["enabled"]) != bool(enabled):
-                # Results from requests admitted under the previous binding
-                # state must not change health after an administrator toggles it.
-                connection.execute(
-                    "UPDATE channel_health SET generation=generation+1,"
-                    "state=CASE WHEN state='half_open' THEN 'open' ELSE state END,"
-                    "probe_token=NULL,probe_expires_at=NULL "
-                    "WHERE project_name=? AND model_alias=?",
-                    (canonical, alias),
-                )
-            existing = connection.execute(
-                "SELECT channel_id FROM project_model_channels WHERE project_name=? AND model_alias=?", (canonical, alias)
-            ).fetchall()
-            connection.executemany(
-                "DELETE FROM project_model_channels WHERE project_name=? AND model_alias=? AND channel_id=?",
-                [(canonical, alias, row["channel_id"]) for row in existing if row["channel_id"] not in seen],
-            )
-            connection.executemany(
-                "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) VALUES (?,?,?,?) "
-                "ON CONFLICT(project_name,model_alias,channel_id) DO UPDATE SET weight=excluded.weight",
-                [(canonical, alias, channel_id, weight) for channel_id, weight in normalized],
+            self.database.check_project_ready(connection, canonical)
+            mode = self.write_model_channel_group(
+                connection, canonical, alias, channels, enabled, version, actor_id, routing_mode
             )
         if mode == "manual":
             self.dynamic_weights.clear_group(canonical, alias)
         return next(item for item in self.project_models(canonical) if item["model"] == alias)
+
+    @staticmethod
+    def write_model_channel_group(
+        connection: sqlite3.Connection, canonical: str, alias: str, channels: list[dict[str, Any]],
+        enabled: bool, version: int, actor_id: str, routing_mode: str | None = None,
+    ) -> str:
+        binding = connection.execute(
+            "SELECT version,enabled,routing_mode FROM project_model_bindings WHERE project_name=? AND model_alias=?",
+            (canonical, alias),
+        ).fetchone()
+        if version != (binding["version"] if binding else 0):
+            raise ApiError("配置已更新，请刷新后重试", 409, "model_binding_conflict")
+        if routing_mode not in (None, "manual", "automatic"):
+            raise ApiError("选路模式无效", 422, "model_binding_invalid")
+        mode = routing_mode or (binding["routing_mode"] if binding else "manual")
+        model = connection.execute(
+            "SELECT provider,upstream_model FROM model_catalog WHERE alias=? AND enabled=1", (alias,)
+        ).fetchone()
+        if model is None:
+            raise ApiError("模型不存在", 404, "model_or_channel_not_found")
+        if not channels:
+            raise ApiError("渠道组不能为空", 422, "model_binding_invalid")
+        seen: set[str] = set()
+        normalized: list[tuple[str, int]] = []
+        has_active_channel = False
+        for item in channels:
+            channel_id, weight = item.get("channelId"), item.get("weight")
+            if not isinstance(channel_id, str) or not channel_id or channel_id in seen or type(weight) is not int or not 1 <= weight <= 10000:
+                raise ApiError("渠道或权重无效", 422, "model_binding_invalid")
+            seen.add(channel_id)
+            channel = connection.execute(
+                "SELECT c.project_name,c.provider,c.config_json,c.legacy_retired_at,c.status,"
+                "EXISTS(SELECT 1 FROM provider_credentials pc WHERE pc.channel_id=c.id "
+                "AND pc.status='active') AS has_credential FROM provider_channels c "
+                "WHERE c.id=? AND c.deleted_at IS NULL", (channel_id,)
+            ).fetchone()
+            if channel is None:
+                raise ApiError("渠道不存在", 404, "model_or_channel_not_found")
+            if channel["project_name"] != canonical:
+                raise ApiError("不能绑定其他项目的渠道", 403, "cross_project_channel_forbidden")
+            if channel["legacy_retired_at"]:
+                raise ApiError("历史 MaxModel 渠道仅保留历史记录，不能加入模型组", 409, "provider_channel_legacy")
+            if channel["provider"] not in _model_providers(alias, model["provider"]):
+                raise ApiError("模型与渠道不兼容", 422, "model_provider_mismatch")
+            upstream = str(_channel_model(
+                alias, channel["provider"], model["upstream_model"], "{}",
+                _loaded(channel["config_json"], {}),
+            )[0] or "").strip()
+            if not upstream or len(upstream) > 256:
+                raise ApiError("模型目录中的上游模型ID无效", 500, "model_catalog_invalid")
+            if channel["status"] == "active" and channel["has_credential"]:
+                has_active_channel = True
+            normalized.append((channel_id, weight))
+        if enabled and not (binding and binding["enabled"]) and not has_active_channel:
+            raise ApiError("所选渠道已停用或缺少有效凭证，请刷新后重新选择", 409, "model_channel_unavailable")
+        connection.execute(
+            "INSERT INTO project_model_bindings(project_name,model_alias,enabled,updated_by,version,routing_mode) "
+            "VALUES (?,?,?, ?,1,?) ON CONFLICT(project_name,model_alias) DO UPDATE SET "
+            "enabled=excluded.enabled,updated_by=excluded.updated_by,routing_mode=excluded.routing_mode,"
+            "updated_at=CURRENT_TIMESTAMP,version=version+1",
+            (canonical, alias, int(enabled), actor_id, mode),
+        )
+        if binding is not None and bool(binding["enabled"]) != bool(enabled):
+            # Results from requests admitted under the previous binding
+            # state must not change health after an administrator toggles it.
+            connection.execute(
+                "UPDATE channel_health SET generation=generation+1,"
+                "state=CASE WHEN state='half_open' THEN 'open' ELSE state END,"
+                "probe_token=NULL,probe_expires_at=NULL "
+                "WHERE project_name=? AND model_alias=?",
+                (canonical, alias),
+            )
+        existing = connection.execute(
+            "SELECT channel_id FROM project_model_channels WHERE project_name=? AND model_alias=?", (canonical, alias)
+        ).fetchall()
+        connection.executemany(
+            "DELETE FROM project_model_channels WHERE project_name=? AND model_alias=? AND channel_id=?",
+            [(canonical, alias, row["channel_id"]) for row in existing if row["channel_id"] not in seen],
+        )
+        connection.executemany(
+            "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) VALUES (?,?,?,?) "
+            "ON CONFLICT(project_name,model_alias,channel_id) DO UPDATE SET weight=excluded.weight",
+            [(canonical, alias, channel_id, weight) for channel_id, weight in normalized],
+        )
+        return mode
 
     def resolve(
         self, principal: ApiPrincipal, alias: str, *, operation: str | None = None,

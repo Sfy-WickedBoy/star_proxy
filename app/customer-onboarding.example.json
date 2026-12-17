@@ -1,0 +1,19 @@
+{
+  "customerName": "示例影视",
+  "customerRef": "C-1001",
+  "projectName": "example-film",
+  "volcengineUsername": "example-user",
+  "credentialRef": "example-account",
+  "keyName": "制作服务",
+  "models": ["glm-5.2"],
+  "qps": 3,
+  "quotas": {
+    "readQpm": 60,
+    "maxConcurrency": 2
+  },
+  "expiresAt": null,
+  "access": {
+    "mode": "pending",
+    "allowedIps": []
+  }
+}

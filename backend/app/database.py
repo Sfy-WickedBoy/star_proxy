@@ -14,6 +14,7 @@ from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERS
 from .vega import VEGA_MODEL_CATALOG, VEGA_RATES, VEGA_VERSION
 from .vega_image import MODEL_CATALOG as VEGA_IMAGE_CATALOG, RATES as VEGA_IMAGE_RATES
 from .vega_vl import MODEL_CATALOG as VEGA_VL_CATALOG, RATES as VEGA_VL_RATES
+from .errors import ApiError
 from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 
 from .official_rates import (
@@ -303,6 +304,21 @@ CREATE TABLE IF NOT EXISTS projects (
     ark_video_safety_required INTEGER NOT NULL DEFAULT 0 CHECK(ark_video_safety_required IN (0,1)),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS customer_onboardings (
+    id TEXT PRIMARY KEY,
+    project_name TEXT NOT NULL COLLATE NOCASE,
+    credential_ref TEXT NOT NULL,
+    iam_credential_id TEXT,
+    spec_json TEXT NOT NULL,
+    stage TEXT NOT NULL CHECK(stage IN ('project','channel','issue','complete','cancelled')),
+    linked_project TEXT UNIQUE REFERENCES projects(name) ON DELETE SET NULL,
+    channel_id TEXT,
+    issued_key_id TEXT UNIQUE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_onboarding_open_project ON customer_onboardings(project_name)
+    WHERE stage!='cancelled' AND (stage='project' OR linked_project IS NOT NULL);
 CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -2256,11 +2272,22 @@ class Database:
 
     def create_project(self, name: str, display_name: str, description: str) -> dict[str, Any]:
         with self.connect() as connection:
-            connection.execute(
-                "INSERT INTO projects (name, display_name, description) VALUES (?, ?, ?)",
-                (name, display_name, description),
-            )
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute("SELECT 1 FROM projects WHERE name=? COLLATE NOCASE", (name,)).fetchone():
+                raise ApiError("项目标识已存在", 409, "project_exists")
+            if connection.execute(
+                "SELECT 1 FROM customer_onboardings WHERE project_name=? AND stage='project'", (name,)
+            ).fetchone():
+                raise ApiError("此项目有待处理的开通单，请在客户开通中心确认", 409, "onboarding_pending")
+            self.insert_project(connection, name, display_name, description)
         return {"name": name, "displayName": display_name, "description": description}
+
+    @staticmethod
+    def insert_project(connection: sqlite3.Connection, name: str, display_name: str, description: str) -> None:
+        connection.execute(
+            "INSERT INTO projects (name, display_name, description) VALUES (?, ?, ?)",
+            (name, display_name, description),
+        )
 
     def resolve_project_name(self, name: str) -> str | None:
         with self.connect() as connection:
@@ -2281,6 +2308,7 @@ class Database:
             if row is None:
                 return None
             canonical_name = row["name"]
+            self.check_project_ready(connection, canonical_name)
             key_count = connection.execute(
                 "SELECT COUNT(*) FROM api_keys WHERE project_name = ? AND status != 'deleted'",
                 (canonical_name,),
@@ -2358,6 +2386,7 @@ class Database:
         SELECT k.id,k.name,k.key_prefix AS keyPrefix,k.status,k.created_at AS createdAt,k.last_used_at AS lastUsedAt,
             k.project_name AS projectName,k.toc_account_id IS NOT NULL AS isPersonal,
             k.customer_ref AS customerRef,k.toc_account_id AS accountId,
+            EXISTS(SELECT 1 FROM customer_onboardings ob WHERE ob.issued_key_id=k.id) AS projectFixed,
             strftime('%Y-%m-%dT%H:%M:%SZ',COALESCE(MIN(p.operator_expiry,p.owner_expiry),
                 p.operator_expiry,p.owner_expiry),'unixepoch') AS effectiveExpiresAt,
             (COALESCE(p.operator_networks,'')!='' OR COALESCE(p.owner_networks,'')!='') AS hasIpLimits
@@ -2367,7 +2396,8 @@ class Database:
     def list_api_keys(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(self._KEY_LIST + " ORDER BY k.created_at DESC,k.id").fetchall()
-        return [dict(row, isPersonal=bool(row["isPersonal"]), hasIpLimits=bool(row["hasIpLimits"])) for row in rows]
+        return [dict(row, isPersonal=bool(row["isPersonal"]), hasIpLimits=bool(row["hasIpLimits"]),
+                     projectFixed=bool(row["projectFixed"])) for row in rows]
 
     def list_toc_accounts_for_admin(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
@@ -2518,13 +2548,28 @@ class Database:
             """, (account_id,)).fetchone()
             return dict(row)
 
+    @staticmethod
+    def check_project_ready(connection: sqlite3.Connection, project_name: str) -> None:
+        if connection.execute(
+            "SELECT 1 FROM customer_onboardings WHERE linked_project=? AND stage IN ('channel','issue')",
+            (project_name,),
+        ).fetchone():
+            raise ApiError("请先在客户开通中心完成该项目的首次签发", 409, "onboarding_pending")
+
     def create_api_key(self, key_id: str, name: str, prefix: str, key_hash: str, project_name: str,
                        customer_ref: str | None = None) -> None:
         with self.connect() as connection:
-            connection.execute(
-                "INSERT INTO api_keys (id, name, key_prefix, key_hash, project_name,customer_ref) VALUES (?,?,?,?,?,?)",
-                (key_id, name, prefix, key_hash, project_name,customer_ref),
-            )
+            connection.execute("BEGIN IMMEDIATE")
+            self.check_project_ready(connection, project_name)
+            self.insert_api_key(connection, key_id, name, prefix, key_hash, project_name, customer_ref)
+
+    @staticmethod
+    def insert_api_key(connection: sqlite3.Connection, key_id: str, name: str, prefix: str, key_hash: str,
+                       project_name: str, customer_ref: str | None) -> None:
+        connection.execute(
+            "INSERT INTO api_keys (id, name, key_prefix, key_hash, project_name,customer_ref) VALUES (?,?,?,?,?,?)",
+            (key_id, name, prefix, key_hash, project_name, customer_ref),
+        )
 
     def disable_api_key(self, key_id: str) -> bool:
         with self.connect() as connection:
@@ -2630,6 +2675,13 @@ class Database:
 
     def bind_api_key_project(self, key_id: str, project_name: str) -> bool:
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.check_project_ready(connection, project_name)
+            if connection.execute(
+                "SELECT 1 FROM customer_onboardings WHERE issued_key_id=? AND project_name!=?",
+                (key_id, project_name),
+            ).fetchone():
+                raise ApiError("此 Key 使用专用火山账号，不能转移到其他项目", 409, "onboarding_key_project_fixed")
             cursor = connection.execute(
                 "UPDATE api_keys SET project_name = ? WHERE id = ? AND status != 'deleted' AND toc_account_id IS NULL",
                 (project_name, key_id),
@@ -2640,11 +2692,12 @@ class Database:
         with self.connect() as connection:
             row = connection.execute(
                 "SELECT k.id,k.project_name AS projectName,k.key_prefix,k.generation,k.customer_ref,k.toc_account_id,"
-                "project.ark_video_safety_required,"
+                "project.ark_video_safety_required,ob.credential_ref AS onboarding_ref,"
                 "policy.operator_networks,policy.operator_expiry,"
                 "policy.owner_networks,policy.owner_expiry FROM api_keys k "
                 "LEFT JOIN projects project ON project.name=k.project_name COLLATE NOCASE "
                 "LEFT JOIN api_key_access policy ON policy.key_id=k.id "
+                "LEFT JOIN customer_onboardings ob ON ob.linked_project=k.project_name "
                 "LEFT JOIN toc_account_profiles a ON a.id=k.toc_account_id "
                 "WHERE k.key_hash=? AND k.status='active' AND "
                 "(k.toc_account_id IS NULL OR (a.status='active' AND a.identity_at IS NOT NULL)) "

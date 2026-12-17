@@ -135,9 +135,24 @@ async def demo_asset_users(client, *, temporary):
         return httpx.Response(503, json={"error": {"message": "本机仅模拟项目校验和素材组列表"}})
 
     client.transport = httpx.MockTransport(respond)
+    from pydantic import SecretStr
+
+    def configure_example(binding):
+        client.settings.volcengine_onboarding_accounts_json = SecretStr(json.dumps({
+            "example-account": {"project_name": "example-film", "ark_api_key": secrets.token_urlsafe(32), **binding},
+        }))
+
+    sample = ProjectKeys(secrets.token_hex(16), secrets.token_urlsafe(32))
+    identities[sample.access] = (30003003, 303, "example-film")
     if not temporary:
+        configure_example({"access_key_id": sample.access, "secret_access_key": sample.secret})
         return
     store = ProjectCredentials(client)
+    cid = await store.stage("example-film", sample)
+    await store.change(cid, 1, "activate", {
+        "actor": "local-fixture", "actor_id": None, "source_ip": None, "user_agent": None,
+    })
+    configure_example({"credential_id": cid})
     for account, uid, name in ((10001001, 101, "demo_studio"), (20002002, 202, "demo_studio"),
                                (10001001, 103, "demo_business")):
         keys = ProjectKeys(secrets.token_hex(16), secrets.token_urlsafe(32))

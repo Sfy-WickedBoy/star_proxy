@@ -87,6 +87,8 @@ class QuotaManager:
         placeholders = ", ".join("?" for _ in columns)
         updates = ", ".join(f"{column}=excluded.{column}" for column in columns)
         with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.database.check_project_ready(connection, project_name)
             connection.execute(
                 f"INSERT INTO project_quotas (project_name, {', '.join(columns)}) VALUES (?, {placeholders}) "
                 f"ON CONFLICT(project_name) DO UPDATE SET {updates}, updated_at=CURRENT_TIMESTAMP",

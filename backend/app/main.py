@@ -37,6 +37,7 @@ from .routers import (
     internal,
     key_access,
     key_risk,
+    onboarding,
     openai_compat,
     providers,
     vega,
@@ -323,6 +324,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(key_access.router)
     app.include_router(key_risk.router)
     app.include_router(internal.router)
+    app.include_router(onboarding.router)
     app.include_router(providers.router)
     app.include_router(billing.router)
     app.include_router(assets.router)

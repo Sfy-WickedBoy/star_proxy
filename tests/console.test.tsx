@@ -209,6 +209,7 @@ function installFetch(data: MockData = {}) {
     if (url.pathname === "/api/internal/project/list") return jsonResponse({ projects, dedicatedCredentials: Boolean(data.projectSources) });
     if (url.pathname === "/api/internal/project/sources") return jsonResponse({ required: Boolean(data.projectSources), sources: data.projectSources || [] });
     if (url.pathname === "/api/internal/project/migrate") return jsonResponse({ project: projects[0] });
+    if (url.pathname === "/api/internal/onboarding") return jsonResponse({ orders: [], models: [], references: [], rateEnabled: true });
     if (url.pathname === "/api/internal/volcengine/credentials") return jsonResponse({ configured: true, credentials: data.volcCredentials || [] });
     if (url.pathname.startsWith("/api/internal/volcengine/credentials/")) return jsonResponse({ ok: true, history: [] });
     if (url.pathname === "/api/internal/project/ark-video-safety" && init?.method === "PUT") {
@@ -1046,7 +1047,7 @@ describe("内部控制台", () => {
     const { calls } = installFetch({ role: "super_admin" });
     const user = await login();
     const nav = screen.getByRole("navigation", { name: "控制台导航" });
-    const labels = ["安全管理", "管理员账号", "账号密码", "第三方登录", "短信设置", "邮箱注册", "火山项目凭证", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
+    const labels = ["安全管理", "管理员账号", "账号密码", "第三方登录", "短信设置", "邮箱注册", "客户开通中心", "火山项目凭证", "供应商渠道", "全局模型价目", "磁盘与邮件", "备份与恢复", "安全审计"];
     expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(labels);
     expect(calls.some((call) => call.path.includes("/key-risks"))).toBe(false);
     await screen.findByText("超级管理员账号已登录");
@@ -1056,6 +1057,7 @@ describe("内部控制台", () => {
 
     const pages = [
       { label: "管理员账号", heading: "管理员账号管理", path: "/api/internal/admin/users" },
+      { label: "客户开通中心", heading: "客户开通单", path: "/api/internal/onboarding" },
       { label: "火山项目凭证", heading: "火山项目凭证管理", path: "/api/internal/volcengine/credentials" },
       { label: "供应商渠道", heading: "供应商渠道管理", path: "/api/internal/provider/channels" },
       { label: "全局模型价目", heading: "全局模型价格管理", path: "/api/internal/billing/rates" },
