@@ -9,6 +9,7 @@ Star Proxy 将多家供应商的文本、图片、视频、向量和音频接口
 | 选模型、比价格 | 游客打开 `/workspace/models/`，勾选 2–3 个模型并排比较。`/workspace/docs/` 提供公开接入文档。 |
 | 创建个人 Key | 在 [个人工作台](toc-portal/README.md) 按已开放的方式使用用户名、邮箱、手机号或微信登录。多把 Key 共用账户余额，普通管理员发放额度，当前未开放在线充值。 |
 | 给企业项目开通模型 | 管理员按[企业接入流程](#接入第一个企业客户)创建项目、配置渠道、签发 Key，交付前可预览客户能看到的模型。 |
+| 开通国内 Seedance 2.5 | [按角色看操作截图](docs/seedance-2.5/README.md) · [客户版 PDF](docs/seedance-2.5/Seedance-2.5-Customer.pdf) · [完整手册 PDF](docs/seedance-2.5/Seedance-2.5-Guide.pdf) · [流程图](docs/seedance-2.5/Seedance-2.5-Flow.png) |
 | 已有 Key，准备接入 | 先[查询权限与单价](#查询权限与单价)，再用 SDK 或[客户工具](user-portal/README.md)调用模型。 |
 
 > **模型广场展示平台目录。** 使用业务 Key 请求 `GET /v1/models` 才能确认这把 Key 的可用模型和能力。`GET /v1/pricing` 返回所属项目的价目。
@@ -237,6 +238,18 @@ npm run dev -- --host 127.0.0.1
 4. 在「API Keys」按应用签发业务 Key，按需登记客户编号、来源 IP 和有效期。在「额度与用量」和「模型限流」设置项目及 Key 的限制。有月结需求时再启用项目计费。
 5. 在「项目模型 → 客户视角预览」选中项目内有效的 Key，核对可见模型和公开 ID。完整密钥仅在创建或轮换时显示一次，请安全保存并交付给客户。
 6. 客户先查询可用模型与单价，再按授权范围发起真实请求。请求仍受来源 IP、有效期、额度、渠道健康和实时容量限制。
+
+### 开通国内 Seedance 2.5
+
+已有业务 Key 的客户先[查询权限与单价](#查询权限与单价)。如果 `GET /v1/models` 已返回 `doubao-seedance-2.5`，可沿用这把 Key，继续核对价格、额度和[视频用户标识](backend/docs/client-api/videos.md#视频用户标识)。
+
+1. **客户**在个人工作台「API Keys → 新建 API Key」创建个人 Key，企业客户向运营领取项目 Key。查不到模型时，提供账户或项目名、Key 名称和所需规格，勿发送密钥原文。
+2. **管理员**核对所属项目。缺少可用渠道时，超级管理员在「供应商渠道」为该项目配置火山方舟 Key。普通管理员在「项目模型」搜索模型 ID，勾选渠道，点「保存并启用」，再用「客户视角预览」核对目标 Key。
+3. **客户**用自己的业务 Key 复查。确认费用授权后再[创建视频任务](backend/docs/client-api/videos.md#创建任务)，保存任务 ID，用原 Key 查询并及时下载结果。
+
+**两种 Key 通过项目的模型渠道配置关联。** 客户用业务 Key 访问星辰平台，平台在提交任务时选择可用渠道并用该渠道的上游 Key 调用方舟。同一项目的多把业务 Key 可以共享渠道，无需一一配对。
+
+[图文操作指南](docs/seedance-2.5/README.md) · [离线 HTML（下载后打开）](docs/seedance-2.5/Seedance-2.5-Guide.html) · [开通流程图](docs/seedance-2.5/Seedance-2.5-Flow.png)
 
 ### 查询权限与单价
 
