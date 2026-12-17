@@ -3,6 +3,34 @@ import type { TocModel } from "./api";
 import { CopyButton } from "./copy-button";
 import { endpoints, exampleEndpoints, requestExample, supportsVideoIdentifier, type Endpoint, type Language } from "./model-examples";
 
+function VideoIdentifierOptions({ include, onChange }: { include: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <div className="segmentGroup" role="group" aria-label="示例中的视频用户标识">
+      <button type="button" aria-pressed={!include} onClick={() => onChange(false)}>自动补齐</button>
+      <button type="button" aria-pressed={include} onClick={() => onChange(true)}>按用户传入</button>
+    </div>
+  );
+}
+
+export function VideoIdentifierExample() {
+  const [include, setInclude] = useState(true);
+  const example = JSON.stringify({ safety_identifier: "<MASKED_USER_ID>" }, null, 2);
+  return (
+    <section className="docsExample codeSample" aria-label="视频请求体字段示例">
+      <div className="exampleOptions">
+        <VideoIdentifierOptions include={include} onChange={setInclude} />
+        {include && <CopyButton value={example} label="复制字段示例" className="codeCopy" />}
+      </div>
+      <div className="exampleNotes" role="status">
+        {include
+          ? <p>将下方字段加入视频请求体顶层。请在服务端把 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。</p>
+          : <p>仅在项目允许自动补齐时省略 safety_identifier，不要传空字符串或 null。多人共用 Key 时，选择“按用户传入”才能区分个人。</p>}
+      </div>
+      {include && <pre><code>{example}</code></pre>}
+    </section>
+  );
+}
+
 export function RequestExample({ model }: { model?: TocModel }) {
   const [preferred, setPreferred] = useState<Endpoint | null>(null);
   const [language, setLanguage] = useState<Language>("Python");
@@ -26,11 +54,11 @@ export function RequestExample({ model }: { model?: TocModel }) {
             <button key={item} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item}</button>
           ))}
         </div>
-        {videoIdentity && <div className="segmentGroup" role="group" aria-label="示例中的视频用户标识">
-          <button type="button" aria-pressed={!includeIdentifier} onClick={() => setIncludeIdentifier(false)}>自动补齐</button>
-          <button type="button" aria-pressed={includeIdentifier} onClick={() => setIncludeIdentifier(true)}>按用户传入</button>
-        </div>}
+        {videoIdentity && <VideoIdentifierOptions include={includeIdentifier} onChange={setIncludeIdentifier} />}
       </div>
+      {supportsVideoIdentifier(model) && !modes.includes("video") && <div className="exampleNotes">
+        <p>创建国内视频前，请确认项目是否要求每位抽卡师提供脱敏 ID。<a href="/workspace/docs/#video-safety">查看视频标识示例与补填方法</a></p>
+      </div>}
       {videoIdentity && <div className="exampleNotes" role="status">
         {includeIdentifier
           ? <p>请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。同一人每次使用相同值，不同人分别分配。请勿使用姓名、手机号、邮箱或密钥。</p>

@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { PublicHeader, PublicFooter } from "./public-header";
+import { VideoIdentifierExample } from "./request-example";
 
 function examples(origin: string) {
   const apiRoot = origin + "/v1";
@@ -97,6 +98,7 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
           <section id="video-safety" className="docsSection">
             <h2>国内 Seedance 视频用户标识</h2>
             <p>用业务 Key 调用 <code>GET /api/auth/me</code>。若返回 <code>arkVideoSafetyRequired: true</code>，该项目所有 Key 每次创建视频都要在请求体顶层传入 <code>safety_identifier</code>，包括样片和成片。其他项目和个人账号可由平台自动补齐。</p>
+            <VideoIdentifierExample />
             <p>多人共用 Key 时，由接入方服务端根据当前登录账号取得固定脱敏 ID。每人使用一个值，跨任务和重试保持一致。请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字，避免传入个人信息或密钥。</p>
             <p>收到标识缺失或无效的 422 响应时，在客户端显示 <code>error.message</code>，保留提示词、素材和参数。请核对账号映射，未获得编码时联系平台管理员。补齐后再手动提交。用户被限流时，请保留原 ID，暂停提交。</p>
             <a className="docsWorkspaceLink" href="/docs/client-api.html#videos--视频用户标识">查看视频请求示例与错误处理</a>
