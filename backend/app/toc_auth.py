@@ -19,6 +19,7 @@ from argon2.exceptions import VerificationError, VerifyMismatchError
 
 from .config import Settings
 from .database import Database
+from .enterprise import invited
 from .errors import ApiError
 
 
@@ -252,7 +253,7 @@ class TocAuthService:
             and (last_issued_at is None or now - int(last_issued_at) >= _EMAIL_SEND_COOLDOWN_SECONDS)
         )
 
-    def register(self, email: str, password: str) -> EmailAction | None:
+    def register(self, email: str, password: str, *, invited_only: bool = False) -> EmailAction | None:
         normalized = normalize_email(email)
         validate_customer_password(password, normalized)
         password_hash = self.password_hasher.hash(password)
@@ -261,6 +262,8 @@ class TocAuthService:
 
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if invited_only and (not email.isascii() or not invited(connection, normalized)):
+                return None
             existing = connection.execute(
                 "SELECT id,email,status FROM toc_accounts WHERE email_normalized=?",
                 (normalized,),
@@ -294,11 +297,13 @@ class TocAuthService:
                     )
         return action
 
-    def resend_verification(self, email: str) -> EmailAction | None:
+    def resend_verification(self, email: str, *, invited_only: bool = False) -> EmailAction | None:
         normalized = normalize_email(email)
         now = int(self.clock())
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if invited_only and not invited(connection, normalized):
+                return None
             account = connection.execute(
                 "SELECT id,email,status FROM toc_accounts WHERE email_normalized=?",
                 (normalized,),
@@ -364,6 +369,7 @@ class TocAuthService:
                 or row["consumed_at"] is not None
                 or int(row["expires_at"]) <= now
                 or row["status"] != "pending_email"
+                or invited(connection, row["email"].strip().casefold())
             ):
                 raise ApiError("验证链接无效或已过期", 400, "invalid_email_token")
             connection.execute(
@@ -379,7 +385,8 @@ class TocAuthService:
         assert session is not None
         return session
 
-    def verify_email_code(self, email: str, code: str, password: str | None = None) -> dict[str, object]:
+    def verify_email_code(self, email: str, code: str, password: str | None = None, *,
+                          invited_only: bool = False) -> dict[str, object]:
         normalized = normalize_email(email)
         if password is not None:
             validate_customer_password(password, normalized)
@@ -397,7 +404,11 @@ class TocAuthService:
                 (normalized,),
             ).fetchone()
             token = None
-            if account is not None and account["status"] == "pending_email":
+            enterprise = invited(connection, normalized)
+            # Enterprise activation must set the mailbox owner's password, even
+            # when another browser started a pending registration earlier.
+            if (account is not None and account["status"] == "pending_email"
+                    and (not invited_only or enterprise) and (not enterprise or password is not None)):
                 token = connection.execute(
                     "SELECT id,token_hash,expires_at,consumed_at,attempt_count "
                     "FROM toc_email_tokens WHERE account_id=? AND purpose='verify_email' "
@@ -456,11 +467,13 @@ class TocAuthService:
         assert session is not None
         return session
 
-    def request_password_reset(self, email: str) -> EmailAction | None:
+    def request_password_reset(self, email: str, *, invited_only: bool = False) -> EmailAction | None:
         normalized = normalize_email(email)
         now = int(self.clock())
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if invited_only and not invited(connection, normalized):
+                return None
             account = connection.execute(
                 "SELECT id,email,status FROM toc_accounts WHERE email_normalized=?",
                 (normalized,),
@@ -477,7 +490,8 @@ class TocAuthService:
                 now=now,
             )
 
-    def reset_password(self, token: str, new_password: str, source_ip: str | None = None) -> None:
+    def reset_password(self, token: str, new_password: str, source_ip: str | None = None, *,
+                       invited_only: bool = False) -> None:
         token_hash = _digest(token)
         now = int(self.clock())
         with self.database.connect() as connection:
@@ -511,6 +525,7 @@ class TocAuthService:
                 or row["consumed_at"] is not None
                 or int(row["expires_at"]) <= now
                 or row["status"] != "active"
+                or (invited_only and not invited(connection, row["email_normalized"]))
             ):
                 raise ApiError("重置链接无效或已过期", 400, "invalid_password_reset_token")
             connection.execute(
@@ -604,15 +619,15 @@ class TocAuthService:
                 headers={"Retry-After": str(retry)},
             )
 
-    def login(self, email: str, password: str) -> dict[str, object]:
-        return self._password_login(normalize_email(email), password, username=False)
+    def login(self, email: str, password: str, *, invited_only: bool = False) -> dict[str, object]:
+        return self._password_login(normalize_email(email), password, username=False, invited_only=invited_only)
 
     def login_username(self, username: str, password: str, source_ip: str | None) -> dict:
         name = normalize_username(username)
         self.throttle("username-login", source_ip, 120)
         return self._password_login(name.lower(), password, username=True)
 
-    def _password_login(self, normalized: str, password: str, *, username: bool) -> dict:
+    def _password_login(self, normalized: str, password: str, *, username: bool, invited_only: bool = False) -> dict:
         now = int(self.clock())
         identifier_hash = _digest(f"login:{normalized}")
         self._check_login_limit(identifier_hash, now)
@@ -654,6 +669,7 @@ class TocAuthService:
                 current_account is None
                 or current_account["status"] != "active"
                 or (not username and current_account["email_verified_at"] is None)
+                or (invited_only and not invited(connection, normalized))
                 or (username and (current_account["username"] or "").lower() != normalized)
                 or current_account["password_hash"] != account["password_hash"]
             ):

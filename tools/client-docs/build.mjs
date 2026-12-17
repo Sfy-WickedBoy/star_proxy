@@ -19,7 +19,7 @@ export const pages = [
   ['start', '开始接入', '快速开始', 'backend/CLIENT_API.md'],
   ['basics', '开始接入', '鉴权与通用约定', 'backend/docs/client-api/basics.md'],
   ['models', '开始接入', '模型目录与价格', 'backend/docs/client-api/models.md'],
-  ['toc-workspace', '开始接入', 'ToC 自助工作台', 'backend/docs/client-api/toc-workspace.md'],
+  ['toc-workspace', '开始接入', '个人与企业工作台', 'backend/docs/client-api/toc-workspace.md'],
   ['maxmodel-catalog', '开始接入', 'MaxModel 与阿里模型目录', 'backend/MAXMODEL_MODEL_CATALOG.md'],
   ['metering', '开始接入', '平台用量与计量规则', 'backend/docs/platform-meter-inventory.md'],
   ['text', '模型接口', '文本与视觉', 'backend/docs/client-api/text.md'],

@@ -221,7 +221,7 @@ export function SecurityPage({ account, onLogout, onBound }: {
             </div>}
           </div>
           <span className="verifiedBadge"><CheckCircle2 size={15} />{account.username && !account.wechatBound && !account.phoneMasked ? "已登录" : "已验证"}</span>
-          <div className="securityBoundary"><div><b>工作台登录</b><span>管理 API Key、额度和调用记录。</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
+          <div className="securityBoundary"><div><b>工作台登录</b><span>{account.enterprise ? "查看已授权的项目、Key 和调用记录。" : "管理 API Key、额度和调用记录。"}</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
         </section>
         <aside className="sessionControl">
           <span className="sessionControlIcon"><LogOut size={19} /></span>

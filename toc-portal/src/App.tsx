@@ -32,6 +32,7 @@ const AuthPanel = lazy(async () => {
   const module = await import("./auth-page");
   return { default: module.AuthPanel };
 });
+const EnterpriseWorkspace = lazy(() => import("./enterprise-workspace"));
 
 function resolvePortalRoute(pathname: string): PortalRoute {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -107,6 +108,8 @@ function App() {
   });
   const [resetToken, setResetToken] = useState(initialRoute.token);
   const [account, setAccount] = useState<CustomerAccount | null>(null);
+  const [personal, setPersonal] = useState(() => initialRoute.route.kind === "model-detail"
+    || ["keys", "usage", "quickstart", "security"].includes(new URLSearchParams(window.location.search).get("view") ?? ""));
   const [wechatWarning, setWechatWarning] = useState(false);
   const [authNotice, setAuthNotice] = useState(() => initialRoute.path.endsWith("/verify-email") && !initialRoute.token
     ? "验证链接无效或已过期，请重新申请验证邮件。"
@@ -175,6 +178,7 @@ function App() {
     const expire = () => {
       clearCustomerSessionState();
       setAccount(null);
+      setPersonal(false);
       setAuthNotice("登录已过期，请重新登录。");
       setAuthView("login");
     };
@@ -197,6 +201,7 @@ function App() {
     clearCustomerSessionState();
     window.history.replaceState(null, "", "/workspace/app/");
     setAccount(null);
+    setPersonal(false);
     setAuthView("login");
     setAuthNotice("已退出工作台。");
   }
@@ -226,13 +231,28 @@ function App() {
     );
   }
 
-  return <Workspace key={account.id} account={account} onLogout={() => void logout()}
+  function switchWorkspace(next: boolean) {
+    window.history.replaceState(null, "", "/workspace/app/");
+    setPersonal(next);
+    window.scrollTo({ top: 0 });
+  }
+
+  if (account.enterprise && (!personal || !account.personalWorkspaceReady)) {
+    return <Suspense fallback={<main className="listLoading" role="status">正在打开企业工作台…</main>}>
+      <EnterpriseWorkspace key={account.id} account={account} company={account.enterprise}
+        onLogout={() => void logout()} onPersonal={() => switchWorkspace(true)}
+        bindingError={authNotice} dismissError={() => setAuthNotice("")}
+        onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />
+    </Suspense>;
+  }
+
+  return <Workspace key={account.id} account={account} onLogout={() => void logout()} onEnterprise={() => switchWorkspace(false)}
     bindingError={authNotice} dismissError={() => setAuthNotice("")}
     onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />;
 }
 
-function Workspace({ account, onLogout, onBound, bindingError, dismissError }: {
-  account: CustomerAccount; onLogout: () => void; onBound: (phoneMasked: string) => void;
+function Workspace({ account, onLogout, onBound, bindingError, dismissError, onEnterprise }: {
+  account: CustomerAccount; onLogout: () => void; onBound: (phoneMasked: string) => void; onEnterprise: () => void;
   bindingError: string; dismissError: () => void;
 }) {
   const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } = useWorkspaceNavigation();
@@ -272,6 +292,8 @@ function Workspace({ account, onLogout, onBound, bindingError, dismissError }: {
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
+          {account.enterprise && !modelId && <div className="inlineNotice pageAlert">个人工作台
+            <button className="textButton" onClick={onEnterprise}>返回企业工作台</button></div>}
           {modelId ? (
             <ModelDetailPage model={models.find((item) => item.id === modelId)} {...catalogState}
               returnSearch={catalogSearch(filters)} onNavigate={navigateCatalog}

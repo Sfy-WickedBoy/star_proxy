@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Building2, Plus, RefreshCw } from "lucide-react";
+import type { AdminApi } from "./admin-api";
+import { ConsoleEmptyState, ConsoleLoadingState, ConsolePageHeading } from "./console-ui";
+import "./onboarding.css";
+import "./enterprise-panel.css";
+
+const endpoint = "/api/internal/enterprises";
+type KeyOption = { id: string; name: string; keyPrefix: string; status: string; customerRef: string | null; owner: string | null };
+type Project = { name: string; displayName: string; keys: KeyOption[] };
+type Grant = { projectName: string; keyIds: string[]; fullProject: boolean; billingAvailable?: boolean };
+type Company = {
+  id: string; name: string; email: string; revision: number; enabled: boolean; projects: Grant[];
+  verification?: "verified" | "pending" | "disabled";
+};
+type Data = { enterprises: Company[]; projects: Project[]; emailConfigured: boolean };
+const empty: Company = { id: "", name: "", email: "", revision: 0, enabled: true, projects: [] };
+const statuses: Record<string, string> = { active: "启用", disabled: "停用", deleted: "已注销" };
+
+function ProjectPicker({ project, company, grant, update }: {
+  project: Project; company: Company; grant?: Grant; update: (next: Grant) => void;
+}) {
+  const keys = project.keys;
+  const selected = grant?.keyIds ?? [];
+  const first = keys.find((key) => selected.includes(key.id));
+  const complete = selected.length === keys.length && new Set(keys.map((key) => key.customerRef)).size === 1;
+  return <section className="enterpriseChoice" aria-label={project.displayName}>
+    <div className="obRow"><div><b>{project.displayName}</b> <code>{project.name}</code></div>
+      <small>已选 {selected.length} / {keys.length}</small></div>
+    <div className="obModels">
+      {keys.map((key) => {
+        const checked = selected.includes(key.id);
+        const reason = key.owner && key.owner !== company.id ? "已授权给其他企业"
+          : !checked && first && first.customerRef !== key.customerRef ? "客户编号不同" : "";
+        return <label key={key.id} data-unavailable={Boolean(reason)}>
+          <input type="checkbox" checked={checked} disabled={Boolean(reason)}
+            onChange={() => update({ projectName: project.name, fullProject: false,
+              keyIds: checked ? selected.filter((id) => id !== key.id) : [...selected, key.id] })} />
+          <span>{key.name} · {key.customerRef || "未登记客户编号"}
+            <small>{key.keyPrefix} · {statuses[key.status]} {reason}</small></span>
+        </label>;
+      })}
+    </div>
+    {grant && <label className="enterpriseCheck">
+      <input type="checkbox" checked={grant.fullProject} disabled={!complete}
+        onChange={(event) => update({ ...grant, fullProject: event.target.checked })} />
+      {complete ? "确认该项目仅供本企业使用，开放项目额度和整张月度账单" : "仅显示已选 Key 的用量和记录。整项目授权需选中同一客户的全部 Key。"}
+    </label>}
+  </section>;
+}
+
+function Editor({ data, company, adminApi, close }: {
+  data: Data; company: Company; adminApi: AdminApi; close: (message?: string) => void;
+}) {
+  const [grants, setGrants] = useState<Grant[]>(() => company.projects.map((p) =>
+    ({ projectName: p.projectName, keyIds: p.keyIds, fullProject: p.fullProject && p.billingAvailable !== false })));
+  const [enabled, setEnabled] = useState(company.enabled);
+  const [email, setEmail] = useState(company.email);
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const query = search.trim().toLowerCase();
+  const projects = data.projects.filter((project) => [project.name, project.displayName,
+    ...project.keys.flatMap((key) => [key.name, key.customerRef ?? "", key.keyPrefix])]
+    .some((value) => value.toLowerCase().includes(query)));
+  function update(grant: Grant) {
+    const rest = grants.filter((item) => item.projectName !== grant.projectName);
+    setGrants(grant.keyIds.length ? [...rest, grant] : rest);
+  }
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setProblem("");
+    setBusy(true);
+    try {
+      const result = await adminApi(company.id ? endpoint + "/" + encodeURIComponent(company.id) : endpoint, {
+        method: company.id ? "PUT" : "POST",
+        body: JSON.stringify({ name: String(fields.get("businessName")).trim(), email: email.trim(), enabled,
+          revision: company.revision, projects: grants, currentPassword: fields.get("currentPassword") }),
+      });
+      if (!result.id) throw new Error("无法确认授权结果，请刷新核对。");
+      close(enabled ? "已保存授权。请企业负责人用指定邮箱注册验证或重新登录工作台。" : "已暂停企业工作台访问。项目 API Key 保持原有状态。");
+    } catch (caught) {
+      setProblem(caught instanceof Error ? caught.message : "无法保存企业授权，请重试。");
+    } finally {
+      form.querySelector<HTMLInputElement>('input[name="currentPassword"]')!.value = "";
+      setBusy(false);
+    }
+  }
+  return <form className="obCard" autoComplete="off" onSubmit={(e) => void save(e)}>
+    <fieldset disabled={busy}>
+      <section className="obBlock">
+        <div className="obRow"><h3><Building2 size={20} />企业信息</h3>
+          <label className="enterpriseCheck"><input type="checkbox" checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)} />启用企业工作台</label></div>
+        <div className="obGrid">
+          <label>企业名称<input required name="businessName" maxLength={100} defaultValue={company.name} /></label>
+          <label>负责人登录邮箱<input required type="email" maxLength={254} value={email}
+            onChange={(e) => setEmail(e.target.value)} placeholder="负责人用于登录的邮箱" /></label>
+        </div>
+        <p className="obHint">首次使用请负责人在网站工作台用该邮箱注册并验证。已有账号可直接登录。保存授权不会自动发送邮件。</p>
+        {company.email && company.email !== email.trim().toLowerCase() &&
+          <p className="obWarning">更换邮箱将立即撤销原邮箱的企业访问权限。请核实新邮箱归属。</p>}
+      </section>
+      <section className="obBlock">
+        <div className="obRow"><h3>项目与 Key 授权</h3><span>已选 {grants.length} 个项目 · {grants.reduce((n, g) => n + g.keyIds.length, 0)} 把 Key</span></div>
+        <p className="obHint">仅勾选属于这家企业的 Key，包含需要核对历史用量的已注销 Key。新增 Key 需要另行授权。</p>
+        <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号或 Key 名称" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company}
+          grant={grants.find((g) => g.projectName === project.name)} update={update} />)}
+        {!projects.length && <ConsoleEmptyState title={query ? "没有匹配的项目" : "暂无可授权的企业 Key"}
+          description={query ? "请调整搜索条件。" : "请先在「API Keys」为企业项目签发业务 Key。"} />}
+      </section>
+      <footer className="obBlock">
+        <div className="obGrid"><label>当前管理员密码<input type="password" autoComplete="current-password"
+          required name="currentPassword" maxLength={256} /></label>
+          <p className="obHint">保存后相关账号需要重新登录。暂停访问会保留所选 Key，取消勾选可解除关联。</p></div>
+        {problem && <p role="alert" className="obWarning">{problem}</p>}
+        <div className="obActions">
+          <button type="button" className="secondary" onClick={() => close()}>取消</button>
+          <button type="submit" className="primary" disabled={busy || (enabled && !grants.length)}>
+            {busy ? "正在保存…" : enabled ? "保存授权" : "保存并暂停访问"}
+          </button>
+        </div>
+      </footer>
+    </fieldset>
+  </form>;
+}
+
+export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
+  const [data, setData] = useState<Data>();
+  const [version, setVersion] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState<Company>();
+  const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void adminApi(endpoint, { signal: controller.signal }).then((result) => {
+      if (!Array.isArray(result.enterprises) || !Array.isArray(result.projects)) throw new Error("无法读取企业授权，请刷新重试。");
+      if (!controller.signal.aborted) setData(result as unknown as Data);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : "加载企业客户失败。");
+    });
+    return () => controller.abort();
+  }, [adminApi, version]);
+  function refresh(note = "") {
+    setData(undefined);
+    setMessage(note);
+    setProblem("");
+    setVersion((v) => v + 1);
+  }
+  const matches = data?.enterprises.filter((company) => [company.name, company.email, ...company.projects.map((p) => p.projectName)]
+    .some((value) => value.toLowerCase().includes(query.toLowerCase().trim())));
+  return <div className="content obCenter enterpriseAdmin">
+    <ConsolePageHeading title={editing ? editing.id ? "编辑企业授权" : "新增企业客户" : "企业工作台授权"}
+      description="一个企业邮箱可查看多个项目。企业负责人只能查看获授权的数据。"
+      actions={!editing && <>
+        <button className="iconButton" aria-label="刷新企业客户" onClick={() => refresh()} disabled={!problem && !data}><RefreshCw size={16} /></button>
+        <button className="primary" onClick={() => setEditing(empty)} disabled={!data}><Plus size={16} />新增企业</button>
+      </>} />
+    {problem && <p className="obWarning" role="alert">{problem}</p>}
+    {!editing && message && <p role="status" className="obSuccess">{message}</p>}
+    {!data && !problem && <ConsoleLoadingState label="正在读取企业客户…" />}
+    {data && !data.emailConfigured && <p className="obWarning">尚未启用邮箱登录。请超级管理员在「登录与注册 → 邮箱注册」配置发件邮箱。</p>}
+    {data && (editing ? <Editor adminApi={adminApi} data={data} company={editing} close={(note) => {
+      setEditing(undefined);
+      if (note) { setQuery(""); refresh(note); }
+    }} /> : <section className="obCard">
+      <div className="obBlock"><div className="obRow"><h3>全部企业 · {data.enterprises.length}</h3>
+        <a className="secondary" href="/workspace/app/" target="_blank" rel="noreferrer">打开客户工作台</a></div>
+        <input type="search" placeholder="搜索企业名称、邮箱或项目名" aria-label="搜索企业" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      {matches?.map((company) => <article key={company.id} className="obBlock">
+        <div className="obRow"><div><h3>{company.name}
+          <span className="obStatus" data-stage={!company.enabled ? "cancelled" : company.verification === "verified" ? "complete" : ""}>
+            {!company.enabled ? "已暂停" : company.verification === "verified" ? "邮箱已验证" : company.verification === "disabled" ? "账号已停用" : "待验证邮箱"}
+          </span></h3><small>{company.email}</small></div>
+          <button className="secondary" aria-label={"编辑授权 " + company.name} onClick={() => setEditing(company)}>编辑授权</button></div>
+        <div className="obTags">{company.projects.map((grant) => <code key={grant.projectName}>
+          {grant.projectName} · {grant.keyIds.length} 把 Key · {grant.billingAvailable ? "含账单" : "部分授权"}</code>)}
+          {!company.projects.length && <small>暂无项目授权</small>}</div>
+        {company.projects.some((p) => p.fullProject && !p.billingAvailable) &&
+          <p className="obWarning">项目归属发生变化，整项目账单已隐藏。请重新核对 Key。</p>}
+      </article>)}
+      {!matches?.length && <ConsoleEmptyState title={query ? "没有匹配的企业" : "暂无企业客户"}
+        description={query ? "请调整搜索条件。" : "点击「新增企业」，为负责人邮箱授权已有项目和 Key。"} />}
+    </section>)}
+  </div>;
+}

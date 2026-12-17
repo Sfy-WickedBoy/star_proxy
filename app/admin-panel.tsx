@@ -404,7 +404,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
       setTocDisableForm({ currentPassword: "", totpCode: "" });
       await loadSecurityData();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "ToC 账户停用失败");
+      setError(caught instanceof Error ? caught.message : "工作台账户停用失败");
     } finally {
       setBusyId("");
     }
@@ -708,13 +708,13 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     </section>}
 
     {section === "admin-users" && <section className="panel adminSection tocAdminAccounts">
-      <div className="panelHead tocAccountHeading"><div><h3>ToC 用户账户</h3><p>停用会撤销账户会话并停用其全部业务 Key，已有用量和账本历史会保留。</p></div></div>
+      <div className="panelHead tocAccountHeading"><div><h3>工作台登录账户</h3><p>个人和企业共用登录账户。停用后，该账户将退出所有工作台，个人 Key 同时停用。企业项目的 Key 保持原有状态。</p></div></div>
       <div className="dataTable adminTable">
-        <div className="tableRow tableHead"><span>登录账号</span><span>状态</span><span>Key</span><span>注册时间</span><span>身份验证</span><span>操作</span></div>
+        <div className="tableRow tableHead"><span>登录账号</span><span>状态</span><span>个人 Key</span><span>注册时间</span><span>身份验证</span><span>操作</span></div>
         {tocAccounts.map((account) => <div className="tableRow" key={account.id}>
           <div data-label="登录账号"><b>{account.username || account.email || account.phoneMasked || (account.wechatVerifiedAt ? "微信用户" : account.id)}</b>{(account.username || account.email) && account.phoneMasked && <small>{account.phoneMasked}</small>}<small>{account.id}</small></div>
           <span data-label="状态" className={`state ${account.status === "active" ? "active" : account.status === "disabled" ? "disabled" : "pending"}`}>{account.status === "active" ? "启用" : account.status === "disabled" ? "已停用" : "待验证"}</span>
-          <span data-label="Key">{account.activeKeyCount} 启用 / {account.totalKeyCount} 个</span>
+          <span data-label="个人 Key">{account.activeKeyCount} 启用 / {account.totalKeyCount} 个</span>
           <span data-label="注册时间">{formatTime(account.createdAt)}</span>
           <span data-label="身份验证">{account.emailVerifiedAt ? formatTime(account.emailVerifiedAt) : account.phoneMasked ? "手机已验证" : account.username ? "用户名注册" : account.wechatVerifiedAt ? "微信已验证" : "未验证"}{account.wechatVerifiedAt && (account.username || account.email) && <small>已绑定微信</small>}</span>
           <div data-label="操作" className="adminActions">
@@ -723,7 +723,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
             </button>
           </div>
         </div>)}
-        {!loading && !tocAccounts.length && <div className="emptyRow">暂无 ToC 用户账户</div>}
+        {!loading && !tocAccounts.length && <div className="emptyRow">暂无工作台登录账户</div>}
       </div>
     </section>}
 
@@ -788,9 +788,9 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {tocDisableTarget && section === "admin-users" && <DialogBackdrop><section className="modal" role="dialog" aria-modal="true" aria-labelledby="toc-disable-title">
       <header><div><h2 id="toc-disable-title">停用客户账户</h2></div><button onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }} aria-label="关闭"><X size={18} /></button></header>
       <form className="stackForm" onSubmit={disableTocAccount}>
-        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.username || tocDisableTarget.email || tocDisableTarget.phoneMasked || tocDisableTarget.id}</b><p>该账户的所有会话将被撤销，所有业务 Key 将停用；已产生的用量和账本历史保留。</p></div></div>
+        <div className="restoreWarning"><ShieldAlert size={21} /><div><b>{tocDisableTarget.username || tocDisableTarget.email || tocDisableTarget.phoneMasked || tocDisableTarget.id}</b><p>该账户将无法登录个人和企业工作台，全部会话将被撤销，个人 Key 将停用。企业项目的 Key 保持原有状态。历史用量和账本会保留。</p></div></div>
         <label>超级管理员当前密码<input type="password" autoComplete="current-password" required value={tocDisableForm.currentPassword} onChange={(event) => setTocDisableForm({ ...tocDisableForm, currentPassword: event.target.value })} /></label>
-        <label>新一组 TOTP 动态验证码<input aria-label="停用 ToC 账户的 TOTP 动态验证码" type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} pattern="\d{6}" value={tocDisableForm.totpCode} onChange={(event) => setTocDisableForm({ ...tocDisableForm, totpCode: event.target.value.replace(/\D/g, "").slice(0, 6) })} /></label>
+        <label>新一组 TOTP 动态验证码<input aria-label="停用工作台账户的 TOTP 动态验证码" type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} pattern="\d{6}" value={tocDisableForm.totpCode} onChange={(event) => setTocDisableForm({ ...tocDisableForm, totpCode: event.target.value.replace(/\D/g, "").slice(0, 6) })} /></label>
         <div className="passwordActions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => { setTocDisableTarget(null); setTocDisableForm({ currentPassword: "", totpCode: "" }); }}>取消</button><button className="dangerButton" disabled={Boolean(busyId) || !tocDisableForm.currentPassword || tocDisableForm.totpCode.length !== 6}>{busyId === `toc-${tocDisableTarget.id}` ? <><LoaderCircle size={15} className="spin" />正在停用</> : "验证并停用"}</button></div>
       </form>
     </section></DialogBackdrop>}

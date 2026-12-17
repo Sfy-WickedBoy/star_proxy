@@ -23,6 +23,7 @@ from app.toc_wechat import wechat_key_matches
 
 CORE = {"projects", "api_keys", "admin_users", "admin_audit_logs"}
 REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc_sessions",
+                   "enterprise_workspaces", "enterprise_projects", "enterprise_key_grants",
                    "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events",
                    "toc_login_settings", "toc_username_identities", "toc_auth_requests",
                    "toc_wechat_identities", "toc_wechat_openids", "toc_wechat_states",
@@ -137,6 +138,9 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         raise ValueError("找不到数据库，首次初始化请使用 --prepare")
     with reader.connect() as db:
         check(db, REQUIRED)
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name='api_keys' "
+                          "AND name='revoke_reassigned_enterprise_key'").fetchone():
+            raise ValueError("缺少企业 Key 归属变更撤权触发器，请检查迁移")
         key_risk = check_key_risk(db, settings)
         if production:
             verify_deployment_keys(settings, db)
@@ -147,8 +151,9 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
             raise ValueError("数据库存在外键异常，请核对备份与应用版本")
         counts = {
             table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in sorted(CORE | {"toc_accounts", "toc_security_events"})
+            for table in sorted(CORE | {"toc_accounts", "toc_security_events", "enterprise_workspaces"})
         }
+        invitations = db.execute("SELECT COUNT(*) FROM enterprise_workspaces WHERE enabled=1").fetchone()[0]
         super_admin = db.execute(
             "SELECT COUNT(*) FROM admin_users WHERE role='super_admin' AND status='active'"
         ).fetchone()[0]
@@ -157,6 +162,8 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts, "keyRisk": key_risk,
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
+        "enterpriseInvitations": invitations,
+        "enterpriseEmailLogin": bool(invitations and settings.toc_email_delivery_configured),
         "smsConfigured": settings.toc_sms_configured, "emailConfigured": settings.toc_email_delivery_configured,
         "usernameConfigured": settings.toc_username_configured, "wechatConfigured": settings.toc_wechat_configured,
         "adminIpRestricted": bool(settings.admin_ip_allowlist), "trustedProxyConfigured": bool(settings.trusted_proxy_cidrs),

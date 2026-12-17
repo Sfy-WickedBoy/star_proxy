@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from .. import enterprise
+from ..admin_auth import AdminPrincipal
+from ..errors import ApiError
+from ..mail_settings import valid_email
+from ..schemas import PROJECT_NAME_PATTERN
+from ..security import ApiPrincipal, BusinessAdminDependency
+from ..toc_auth import normalize_email
+from .internal import audit_action
+
+
+router = APIRouter(tags=["企业工作台"])
+ADMIN = "/api/internal/enterprises"
+CUSTOMER = "/api/customer/enterprise"
+
+
+class Grant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    projectName: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
+    keyIds: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(min_length=1, max_length=1000)
+    fullProject: bool = Field(default=False, strict=True)
+
+
+class Change(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=1, max_length=254)
+    enabled: bool = Field(strict=True)
+    projects: list[Grant] = Field(max_length=200)
+    revision: int = Field(ge=0, strict=True)
+    currentPassword: SecretStr = Field(min_length=1, max_length=256)
+
+
+def _list(db: sqlite3.Connection, shared: str) -> dict:
+    workspaces = {}
+    for item in db.execute("""
+        SELECT e.id,e.name,e.email_normalized AS email,e.enabled,e.revision,
+               CASE WHEN a.status='disabled' THEN 'disabled'
+                    WHEN a.status='active' AND a.email_verified_at IS NOT NULL AND lower(a.email)=e.email_normalized
+                    THEN 'verified' ELSE 'pending' END AS verification
+        FROM enterprise_workspaces e LEFT JOIN toc_accounts a ON a.email_normalized=e.email_normalized
+        ORDER BY e.name,e.id
+    """):
+        workspaces[item["id"]] = dict(item, enabled=bool(item["enabled"]), projects=[])
+    options = {}
+    groups = {}
+    for key in db.execute("""
+        SELECT p.name AS project,p.display_name,k.id,k.name,k.key_prefix AS keyPrefix,k.status,
+               k.customer_ref AS customerRef,g.enterprise_id AS owner,ep.full_project
+          FROM api_keys k JOIN projects p ON k.project_name=p.name
+          LEFT JOIN enterprise_key_grants g ON g.key_id=k.id AND g.project_name=k.project_name
+          LEFT JOIN enterprise_projects ep ON ep.enterprise_id=g.enterprise_id AND ep.project_name=p.name
+         WHERE k.toc_account_id IS NULL AND p.name!=? COLLATE NOCASE
+         ORDER BY p.display_name,p.name,k.name,k.id
+    """, (shared.strip(),)):
+        project, owner = key["project"], key["owner"]
+        option = options.setdefault(project, {"name": project, "displayName": key["display_name"], "keys": []})
+        option["keys"].append({field: key[field] for field in ("id", "name", "keyPrefix", "status", "customerRef", "owner")})
+        if owner:
+            if (owner, project) not in groups:
+                full = bool(key["full_project"])
+                grant = {"projectName": project, "keyIds": [], "fullProject": full,
+                         "billingAvailable": full and enterprise.whole_project(db, owner, project)}
+                groups[owner, project] = grant
+                workspaces[owner]["projects"].append(grant)
+            groups[owner, project]["keyIds"].append(key["id"])
+    return {"enterprises": list(workspaces.values()), "projects": list(options.values())}
+
+
+@router.get(ADMIN)
+def list_enterprises(request: Request, _: BusinessAdminDependency) -> dict:
+    state = request.app.state
+    with state.database.connect() as db:
+        db.execute("BEGIN")
+        return {**_list(db, state.settings.toc_shared_project_name),
+                "emailConfigured": state.toc_login.effective(db).toc_email_delivery_configured}
+
+
+def _install(db: sqlite3.Connection, workspace_id: str, grants: list[Grant], shared: str) -> None:
+    db.execute("DELETE FROM enterprise_projects WHERE enterprise_id=?", (workspace_id,))
+    seen = set()
+    for grant in grants:
+        name = grant.projectName
+        if name in seen or name.casefold() == shared.strip().casefold():
+            raise ApiError("不能重复授权项目或选择个人工作台项目", 409, "enterprise_project_invalid")
+        seen.add(name)
+        keys = {row["id"]: row for row in db.execute("""
+            SELECT k.id,k.customer_ref,g.enterprise_id FROM api_keys k
+            LEFT JOIN enterprise_key_grants g ON g.key_id=k.id
+            WHERE k.project_name=? AND k.toc_account_id IS NULL
+        """, (name,))}
+        if len(set(grant.keyIds)) != len(grant.keyIds) or any(
+                kid not in keys or keys[kid]["enterprise_id"] for kid in grant.keyIds):
+            raise ApiError("Key 已被占用、重复或不属于所选企业项目，请刷新核对", 409, "enterprise_grant_invalid")
+        if len({keys[kid]["customer_ref"] for kid in grant.keyIds}) > 1:
+            raise ApiError("同一项目只能选择同一客户编号的 Key，请先补齐客户编号", 409, "enterprise_owner_conflict")
+        db.execute("INSERT INTO enterprise_projects(enterprise_id,project_name,full_project) VALUES (?,?,?)",
+                   (workspace_id, name, grant.fullProject))
+        db.executemany("INSERT INTO enterprise_key_grants(enterprise_id,project_name,key_id) VALUES (?,?,?)",
+                       [(workspace_id, name, kid) for kid in grant.keyIds])
+        if grant.fullProject and not enterprise.whole_project(db, workspace_id, name):
+            raise ApiError("请确认项目全部 Key 和历史账单都属于该企业，或取消整项目授权", 409, "enterprise_not_exclusive")
+
+
+def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id: str | None) -> dict:
+    state = request.app.state
+    action = "enterprise.update" if workspace_id else "enterprise.create"
+    state.admin_auth.verify_current_password(
+        admin, change.currentPassword.get_secret_value(), request.client.host if request.client else None,
+        request.headers.get("user-agent"), action,
+    )
+    email = normalize_email(change.email)
+    if not change.email.isascii() or not valid_email(email) or not change.name.strip():
+        raise ApiError("请输入企业名称和有效的登录邮箱", 422, "enterprise_invalid")
+    if change.enabled and not change.projects:
+        raise ApiError("启用前请至少授权一个项目的 Key", 422, "enterprise_grant_required")
+    shared = state.settings.toc_shared_project_name
+    with state.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        old = db.execute("SELECT * FROM enterprise_workspaces WHERE id=?", (workspace_id,)).fetchone()
+        if workspace_id and not old:
+            raise ApiError("企业不存在", 404, "enterprise_not_found")
+        if change.revision != (old["revision"] if old else 0):
+            raise ApiError("企业已更新，请刷新后重新编辑", 409, "enterprise_revision_conflict")
+        workspace_id = workspace_id or "ent_" + uuid.uuid4().hex
+        if db.execute("SELECT 1 FROM enterprise_workspaces WHERE email_normalized=? AND id!=?",
+                      (email, workspace_id)).fetchone():
+            raise ApiError("该邮箱已绑定其他企业", 409, "enterprise_email_taken")
+        previous = None
+        if old:
+            previous = {"revision": old["revision"], "enabled": bool(old["enabled"]),
+                        "projects": [dict(row) for row in db.execute("""
+                            SELECT g.project_name,g.key_id,p.full_project FROM enterprise_key_grants g
+                            JOIN enterprise_projects p USING(enterprise_id,project_name) WHERE g.enterprise_id=?
+                        """, (workspace_id,))]}
+        db.execute("""
+            INSERT INTO enterprise_workspaces(id,name,email_normalized,enabled) VALUES (?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,email_normalized=excluded.email_normalized,
+                enabled=excluded.enabled,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+        """, (workspace_id, change.name.strip(), email, change.enabled))
+        _install(db, workspace_id, change.projects, shared)
+        # A stale browser session must never acquire new access, even on first assignment.
+        emails = (email, old["email_normalized"] if old else email)
+        db.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND "
+                   "account_id IN (SELECT id FROM toc_accounts WHERE email_normalized IN (?,?))", emails)
+        db.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL AND "
+                   "account_id IN (SELECT id FROM toc_accounts WHERE email_normalized IN (?,?))", emails)
+        audit_action(request, admin, action, "enterprise", workspace_id, connection=db, before=previous,
+                     after={"revision": change.revision + 1, "enabled": change.enabled,
+                            "emailChanged": emails[0] != emails[1], "projects": [p.model_dump() for p in change.projects]})
+    return {"id": workspace_id, "revision": change.revision + 1}
+
+
+@router.post(ADMIN, status_code=201)
+def create(change: Change, request: Request, admin: BusinessAdminDependency) -> dict:
+    return _save(request, admin, change, None)
+
+
+@router.put(ADMIN + "/{workspace_id}")
+def update(workspace_id: str, change: Change, request: Request, admin: BusinessAdminDependency) -> dict:
+    return _save(request, admin, change, workspace_id)
+
+
+def _scope(db: sqlite3.Connection, request: Request, project: str | None = None) -> tuple[dict, dict]:
+    principal = request.state.toc_principal
+    db.execute("BEGIN")
+    company = enterprise.membership(db, principal.account_id, principal.session_id)
+    if company is None:
+        raise ApiError("当前账户没有企业工作台权限", 403, "enterprise_access_denied")
+    return company, enterprise.grants(db, company["id"], request.app.state.settings.toc_shared_project_name, project)
+
+
+@router.get(CUSTOMER + "/overview")
+def overview(request: Request, month: str | None = None) -> dict:
+    with request.app.state.database.connect() as db:
+        company, projects = _scope(db, request)
+        return {"enterprise": company, **enterprise.overview(db, company["id"], projects, month)}
+
+
+@router.get(CUSTOMER + "/project")
+def project(request: Request, project_name: str = Query(alias="projectName", min_length=1, max_length=64),
+            month: str | None = None, key_id: str | None = Query(None, alias="keyId", min_length=1, max_length=120),
+            before: int | None = Query(None, ge=1, le=9223372036854775807),
+            limit: int = Query(25, ge=1, le=100)) -> dict:
+    state = request.app.state
+    with state.database.connect() as db:
+        company, projects = _scope(db, request, project_name)
+        if project_name not in projects:
+            raise ApiError("找不到已授权的项目", 404, "enterprise_project_not_found")
+        data = enterprise.project_detail(db, company["id"], projects[project_name], month, key_id, before, limit)
+    # List public model aliases with the same provider/capability checks as /v1/models.
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    key = next((k for k in data["keys"] if k["status"] == "active"
+                and (not k["effectiveExpiresAt"] or k["effectiveExpiresAt"] > now)), None)
+    try:
+        models = state.provider_relay.available_models(ApiPrincipal(key["id"], project_name)) if key else []
+        data["models"] = [{"id": item["id"], "displayName": item["display_name"], "modality": item["modality"]}
+                          for item in models]
+    except ApiError:
+        data["models"] = None
+    return data

@@ -9,7 +9,7 @@
 ## 快速开始
 
 ### 准备业务 Key
-- **企业项目（ToB）**　请联系管理员签发 Key 并开通模型。
+- **企业项目（ToB）**　请联系管理员签发 Key 并开通模型。企业负责人可用授权邮箱登录[企业工作台](docs/client-api/toc-workspace.md#企业工作台)，一个账号查看多个项目、用量和账单。
 - **个人用户（ToC）**　注册[自助工作台](#toc-自助工作台账户与会话)后创建 Key。工作台 Cookie 不能替代业务 Key。
 
 在自己的服务器上用 Bash 验证 Key。每个应用使用独立的 Key，请勿将它放进浏览器、公开仓库或 URL。
@@ -93,7 +93,7 @@ curl "$BASE_URL/v1/chat/completions" \
 ## 接口总览
 素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
 
-下表路径相对正式 API 根地址。除 `GET /health` 外，均需携带 `Authorization: Bearer <业务 Key>`。JSON 请求还需携带 `Content-Type: application/json`。使用独立会话的 [ToC 账户接口](docs/client-api/toc-workspace.md)单独列出。
+下表路径相对正式 API 根地址。除 `GET /health` 外，均需携带 `Authorization: Bearer <业务 Key>`。JSON 请求还需携带 `Content-Type: application/json`。使用独立会话的[个人与企业工作台接口](docs/client-api/toc-workspace.md)单独列出。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|

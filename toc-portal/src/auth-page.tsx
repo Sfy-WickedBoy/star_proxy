@@ -121,6 +121,7 @@ export function AuthPanel({
   const [username, setUsername] = useState("");
   const [selected, setSelected] = useState<Mode | null>(null);
   const methods = useCustomerData<LoginMethods>("/api/customer/auth/methods");
+  const enterpriseOnly = methods.data?.enterpriseOnly;
   const choices = modes.filter((item) => methods.data?.[item.id]);
   const choosing = view === "login" || view === "register";
   const mode = choosing ? (selected && methods.data?.[selected] ? selected : choices[0]?.id) : "email";
@@ -280,13 +281,15 @@ export function AuthPanel({
         <div className="authLayout">
           <section className="authStory" aria-label="工作台简介">
             <h1>管理模型调用，<br />从这里开始。</h1>
-            <p>选择模型、管理 API Key，并查看每次请求的用量。</p>
+            <p>个人用户可管理 API Key，企业用户可查看多个项目的用量和账单。</p>
             <a className="textButton authExplore" href="/workspace/models/">先浏览模型广场 →</a>
           </section>
           <section className="authCard" aria-labelledby="auth-title">
           <div className="authCardHead" key={view}><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
             {locating && <span role="status">正在获取登录方式…</span>}
             {choosing && !locating && (methods.error ? "暂时无法获取登录方式。" : unavailable ? "个人工作台暂未开放。"
+              : enterpriseOnly && mode === "email" ? (view === "register" ? "请用管理员授权的企业邮箱注册，验证后即可查看项目。"
+                : choices.length === 1 ? "仅开放企业工作台。请用已授权的邮箱登录，首次使用请先注册。" : "请用已授权的企业邮箱登录，首次使用请先注册。")
               : !mode ? "使用微信授权进入工作台。"
               : mode === "phone" ? (view === "register" ? "用短信验证码注册并登录。" : "使用短信验证码登录。")
               : useUsername ? (view === "register" ? "设置用户名和密码即可进入工作台。" : "使用用户名和密码登录。")
@@ -299,7 +302,9 @@ export function AuthPanel({
           {choosing && choices.length > 1 &&
             <div className="segmentGroup loginMethods" role="group" aria-label={view === "register" ? "注册方式" : "登录方式"}>
               {choices.map((item) => <button key={item.id} type="button" disabled={busy} aria-pressed={mode === item.id}
-                onClick={() => { if (mode !== item.id) choose(item.id); }}>{item[view]}</button>)}
+                onClick={() => { if (mode !== item.id) choose(item.id); }}>
+                {enterpriseOnly && item.id === "email" ? (view === "login" ? "企业邮箱" : "企业邮箱注册") : item[view]}
+              </button>)}
             </div>}
           {locating ? null : unavailable ? <div className="phoneForm">
             <p role="status">你仍然可以浏览公开模型、比较价格和阅读接入文档。</p>

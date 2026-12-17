@@ -21,6 +21,7 @@ type Common = { enabled: boolean; configured: boolean; version: number; hasCrede
 type Settings = {
   callbackUrl: string | null;
   workspaceReady: boolean;
+  enterpriseInvited?: boolean;
   issue: string | null;
   methods: {
     username: Common;
@@ -122,7 +123,11 @@ function MethodForm({ adminApi, method, initial, reload }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const { name, icon: Icon, note } = options[method];
-  const open = current.configured && settings.workspaceReady;
+  const enterpriseEmail = method === "email" && settings.enterpriseInvited;
+  const open = current.configured && (settings.workspaceReady || enterpriseEmail);
+  const emailOnly = method === "email" && !settings.workspaceReady && current.configured;
+  const availability = emailOnly ? (enterpriseEmail ? "企业已开放" : "待授权企业")
+    : open ? "已开放" : current.enabled ? "待就绪" : "已关闭";
   const lastMethod = current.enabled && !enabled && !Object.entries(settings.methods).some(([key, item]) => key !== method && item.configured);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,13 +161,21 @@ function MethodForm({ adminApi, method, initial, reload }: {
     <header className="panelHead">
       <div><h3><Icon size={19} />{name}</h3><p>{note}</p></div>
       <div className="loginState"><span data-open={open && !pending} data-pending={pending} aria-live="polite">
-        {pending ? "待保存" : open ? "已开放" : current.enabled ? "待就绪" : "已关闭"}
+        {pending ? "待保存" : availability}
       </span>
         <button type="button" className="iconButton" aria-label="重新加载登录设置" onClick={reload} disabled={busy}><RefreshCw size={16} /></button>
       </div>
     </header>
     <div className="loginSettingsBody">
-      {!settings.workspaceReady && <p role="status" className="loginSetupIssue">工作台暂未开放。{issues[settings.issue || ""] || "请检查工作台配置。"}</p>}
+      {method === "email" && <p className={enterpriseEmail && current.configured ? "loginSaved" : "loginGuidance"}>
+        {enterpriseEmail && current.configured
+          ? "已授权企业邮箱可登录。负责人首次使用时，请在网站工作台用指定邮箱注册并验证。"
+          : "普通管理员在「资源管理 → 企业客户」授权负责人邮箱和项目后，企业即可使用已配置的邮箱登录。"}
+        企业登录无需配置个人工作台专用项目。
+      </p>}
+      {!settings.workspaceReady && <p role="status" className={emailOnly && settings.issue === "shared_project_not_configured" ? "loginGuidance" : "loginSetupIssue"}>
+        个人工作台暂未开放。{emailOnly && settings.issue === "shared_project_not_configured" ? "如需开放个人注册，请配置个人工作台专用项目。" : issues[settings.issue || ""] || "请检查工作台配置。"}
+      </p>}
       <label className="loginToggle"><input type="checkbox" role="switch" checked={enabled} disabled={busy}
         onChange={(event) => setEnabled(event.target.checked)} />启用{name}</label>
       {method === "wechat" && !settings.callbackUrl?.startsWith("https://") &&
@@ -171,7 +184,9 @@ function MethodForm({ adminApi, method, initial, reload }: {
       <fieldset key={current.version} className="loginFieldGrid" disabled={!enabled || busy} onChange={() => setFieldsChanged(true)}>
         <SettingsFields method={method} settings={settings} />
       </fieldset>
-      {lastMethod && <p className="loginSetupIssue" role="alert">关闭后将没有可用的登录方式，个人工作台会暂停开放。</p>}
+      {method === "email" && current.enabled && !enabled &&
+        <p className="loginSetupIssue" role="alert">关闭后，个人和企业用户都无法通过邮箱注册、登录或找回密码。</p>}
+      {lastMethod && method !== "email" && <p className="loginSetupIssue" role="alert">关闭后将没有可用的登录方式，个人工作台会暂停开放。</p>}
       <div className="loginConfirm">
         <h4><ShieldCheck size={18} />管理员验证</h4>
         <div className="loginFieldGrid">

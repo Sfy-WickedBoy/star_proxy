@@ -1,0 +1,67 @@
+.enterpriseShell { --ent-muted: #596374; font-variant-numeric: tabular-nums; }
+.enterpriseShell .workspaceHeader { row-gap: 4px; }
+.enterpriseShell .headerActions { gap: 20px; }
+.enterpriseShell .workspaceContent { max-width: 1320px; }
+.entBody { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.entBody .pageTitleRow { margin: 0; align-items: center; }
+.entBody .pageTitleRow > div:first-child { flex: 1 1 320px; }
+.entBody :is(small, .entMuted, .entHint, .pageSubtitle, .entBreakdown, .entProjectName code) { color: var(--ent-muted); }
+.entBody :is(small, .entMuted, .entHint, .entBreakdown, code, .entTags) { font-size: .9rem; }
+.entBody :is(select, input) { padding: 8px 12px; border: var(--control); border-radius: 8px; max-width: 100%; min-height: 44px; }
+.entBody select { max-width: min(320px, 100%); text-overflow: ellipsis; }
+.entBody .textButton { color: var(--blue); }
+.entBody .textButton:hover { color: var(--blue-hover); }
+.entRow, .entHeading, .entBreakdown, .entTags { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+.entRow, .entHeading { justify-content: space-between; }
+.entRow > *, .entHeading > * { min-width: 0; }
+.entMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.entMetrics > div, .entPanel { border: var(--line); border-radius: var(--radius); }
+.entMetrics > div { padding: 20px; display: grid; gap: 7px; align-content: start; }
+.entMetrics > div:last-child { background: #f3f7ff; border-color: #cedfff; }
+.entMetrics span { display: flex; gap: 8px; align-items: center; color: var(--ent-muted); }
+.entMetrics svg, .entMetrics > div:last-child strong { color: var(--blue); }
+.entMetrics strong { font-size: clamp(1.4rem, 2.3vw, 2rem); line-height: 1.25; letter-spacing: -.025em; }
+.entHeading, .entProject, .entKey, .entLog, .entInset { padding: 18px var(--inset); }
+.entPanel > * + :is(.entProject, .entKey, .entLog, .entInset) { border-top: var(--line); }
+.entPanel > .inlineError { margin: var(--inset); }
+.entPanel .entHint { padding: 0 var(--inset) 18px; }
+.entProjectRow { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr 1.25fr auto; align-items: center; gap: 16px; }
+.entStatementId { grid-column: span 2; }
+.entProjectRow small, .entProjectName code { display: block; }
+.entProjectName { text-align: left; overflow-wrap: anywhere; }
+.entProjectName:hover b { color: var(--blue); }
+.entCost { text-align: right; display: grid; }
+.entProjectRow > .entMuted { text-align: right; }
+.entProject .entBreakdown, .entKey .entBreakdown { margin: 12px 0 8px; }
+.entTags { gap: 8px; }
+.entTags span { border-radius: 6px; padding: 4px 9px; background-color: #f3f5f8; }
+.entLog .statusBadge { color: #106044; }
+.entLog .statusBadge[data-error="true"] { color: #a62c1e; }
+.entLog .copyableId { margin-top: 6px; color: var(--ent-muted); }
+.entLog .copyableId code, .entInset .copyableId code { white-space: normal; }
+@media (max-width: 880px) {
+  .enterpriseShell .workspaceHeader { flex-wrap: wrap; padding-top: 10px; }
+  .enterpriseShell .workspaceNav { display: flex; order: 1; width: 100%; justify-content: space-between; gap: 0; min-height: 48px; }
+  .enterpriseShell .navItem { padding: 4px 8px; border-radius: 0; }
+  .enterpriseShell .navItem.active { color: var(--blue); background: #fff; }
+  .enterpriseShell .navItem::after { display: block; }
+  .entMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .entMetrics > div { padding: 14px; }
+  .entProjectRow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .entProjectName { grid-column: 1; }
+  .entProjectRow > :is(.entCost, .entMuted) { grid-row: 1; grid-column: 2; }
+  .entProjectRow > button.textButton { justify-self: start; }
+  .entBody .pageTitleRow > .entRow { width: 100%; justify-content: flex-start; gap: 10px; }
+}
+@media (max-width: 560px) {
+  .enterpriseShell .workspaceNav svg, .enterpriseShell .headerActions span { display: none; }
+  .enterpriseShell .headerActions { gap: 12px; }
+  .enterpriseShell .headerActions .textButton { font-size: .925rem; }
+  .enterpriseShell .workspaceHeader { column-gap: 4px; }
+  .entBody { gap: 16px; }
+  .entBody .pageTitleRow select, .entHeading input { width: 100%; max-width: 100%; }
+  .entBody .pageTitleRow input { flex: 1; }
+  .entMetrics strong { font-size: 1.15rem; }
+  .entBody .segmentGroup button { padding-inline: 6px; font-size: .9rem; }
+  .entBody .segmentGroup { justify-content: center; }
+}

@@ -1,8 +1,14 @@
-# 星辰模型开放平台 · ToC 客户端
+# 星辰模型开放平台 · 个人与企业工作台
 
 生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，文档位于 `/workspace/docs/`。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
+
+## 企业登录与项目查询
+
+企业负责人通过普通管理员授权的邮箱登录同一个 `/workspace/app/`。首次使用先选择邮箱注册并验证，已验证账号可直接登录。企业项目、Key 和账单均由运营方授权，负责人可按月份切换项目、按 Key 筛选用量和调用记录。个人工作台同时开放时可切换身份，企业页面不会加载个人钱包或提供企业 Key 写操作。账号安全、登录和登出使用原有客户会话。
+
+只用企业工作台时，按[企业工作台开通说明](../README.md#企业工作台)配置站点根地址、邮箱和授权即可，无需配置个人工作台共享项目。企业账单按北京时间自然月查询，金额以服务端十进制字符串为准。
 
 ## 在工作台选择模型
 

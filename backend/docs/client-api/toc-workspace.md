@@ -1,6 +1,23 @@
-# ToC 工作台客户 API
+# 个人与企业工作台客户 API
 
-ToC 用户使用独立账户会话访问工作台；模型调用仍使用业务 Bearer Key。工作台账户、模型广场、多 Key、钱包、用量筛选和错误约定如下。
+个人和企业负责人使用客户账户会话访问工作台。模型调用仍使用各项目的业务 Bearer Key。
+
+## 企业工作台
+
+负责人在 `/workspace/app/` 使用管理员授权的邮箱。首次使用先注册，输入邮件验证码并确认密码。已有验证账号直接登录。登录或恢复会话时，具有企业权限的 `account` 包含 `enterprise`（`id`、`name`）及 `personalWorkspaceReady`。一个账号可查看多个已授权项目。企业与个人账务独立，切换项目不需要重新登录或输入项目 Key。
+
+以下两个只读接口使用同源客户会话，服务端按当前授权筛选。不要在页面、URL 或请求参数中提交完整业务 Key。
+
+| 方法和路径 | 查询参数 | 响应 |
+| --- | --- | --- |
+| `GET /api/customer/enterprise/overview` | 可选 `month`，北京时间自然月，格式 `YYYY-MM`，默认本月 | `enterprise`、`month`、`currentMonth`、`projects`、`billing`。项目提供标识 `name`、显示名、Key 数、成功用量、整项目授权状态和可见账单。 |
+| `GET /api/customer/enterprise/project` | 必填 `projectName`，可选 `month`、`keyId`、`before`、`limit`（默认 25，范围 1 至 100） | `keys` 仅返回授权 Key 的前缀和状态等信息。另有 `models`、`quota`、按模型归集的 `usage`、最近 30 天内的 `logs`。使用 `nextBefore` 作为下一页的 `before`，为空时已到末页。 |
+
+`keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。可用模型以项目有效 Key 查询 `/v1/models` 的结果为准。工作台不提供企业 Key 的创建、轮换或停用权限。
+
+只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。`statement` 为空表示无可见账单。状态有 `estimated`（本月最近归集的预估）、`confirmed`（已确认）、`paid`（已支付）。`billing` 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 `totalYuan` 为空，明确零元返回 `"0.000000"`。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。
+
+会话失效返回 `401 customer_session_required`，无企业权限返回 `403 enterprise_access_denied`。未授权的项目或 Key 与不存在的记录分别统一返回 `404 enterprise_project_not_found` 或 `404 enterprise_key_not_found`。账期无效返回 `422 billing_month_invalid`。
 
 ## 游客访问
 
@@ -12,7 +29,7 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 
 | 方法 | 路径 | 请求字段 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/customer/auth/methods` | 无 | 获取 `username`、`email`、`phone`、`wechat` 四个布尔值，全部为假时暂未开放登录。 |
+| `GET` | `/api/customer/auth/methods` | 无 | 获取 `username`、`email`、`phone`、`wechat` 四个布尔值，全部为假时暂未开放登录。可选 `enterpriseOnly=true` 表示邮箱注册与登录仅对已授权的企业邮箱开放，其他登录方式仍以各自的开关为准。 |
 | `POST` | `/api/customer/auth/username/register` | `username`、`password` | 注册用户名，成功返回 HTTP 201 和已登录会话。 |
 | `POST` | `/api/customer/auth/username/login` | `username`、`password` | 密码登录，成功返回 HTTP 200 和已登录会话。 |
 | `POST` | `/api/customer/auth/wechat/start` | 无 | 返回授权链接 `url`，在当前浏览器打开。 |
@@ -24,7 +41,7 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 | `POST` | `/api/customer/auth/phone/bind/request` | `phone` | 已登录的用户名或邮箱账户申请绑定，需同源会话与 CSRF 令牌。 |
 | `POST` | `/api/customer/auth/phone/bind` | `phone`、`code`、`currentPassword` | 完成绑定，返回 `phoneMasked` 并撤销其他会话。 |
 | `POST` | `/api/customer/auth/register` | `email`、`password` | 创建待验证账户并发送 6 位邮箱验证码，返回 HTTP 202 与 `resendAfterSeconds`。密码长度为 14–128 个字符，不能与邮箱相同。 |
-| `POST` | `/api/customer/auth/verify-email-code` | `email`、`code`、`password` | 验证 6 位验证码，有效期 10 分钟且只能使用一次。工作台同步确认本次注册密码，旧客户端可省略该字段。成功后激活账户并返回已登录会话。 |
+| `POST` | `/api/customer/auth/verify-email-code` | `email`、`code`、`password` | 验证 6 位验证码，有效期 10 分钟且只能使用一次。企业邮箱必须同时确认本次注册密码。旧个人客户端可省略该字段。成功后激活账户并返回已登录会话。 |
 | `POST` | `/api/customer/auth/verify-email` | `token` | 兼容已发出的旧验证链接；成功后同样立即登录。 |
 | `POST` | `/api/customer/auth/resend-verification` | `email` | 申请重发验证码，返回 HTTP 202 与 `resendAfterSeconds`。页面需提供 60 秒冷却提示；每个账户最多每小时发送 5 封。 |
 | `POST` | `/api/customer/auth/login` | `email`、`password` | 登录成功后设置账户会话 Cookie，并返回 `account`、`csrfToken` 和 `absoluteExpiresAt`。 |
