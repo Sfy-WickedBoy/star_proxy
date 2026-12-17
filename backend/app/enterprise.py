@@ -166,13 +166,17 @@ def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict],
     }
 
 
+def check_key(project: dict, key_id: str | None) -> None:
+    if key_id is not None and not any(key["id"] == key_id for key in project["keys"]):
+        raise ApiError("找不到已授权的 Key", 404, "enterprise_key_not_found")
+
+
 def project_detail(db: sqlite3.Connection, enterprise: str, project: dict, month: str | None,
                    key_id: str | None, before: int | None, limit: int) -> dict[str, Any]:
     name = project["name"]
     month, start, end = period(month)
     keys = project["keys"]
-    if key_id is not None and not any(key["id"] == key_id for key in keys):
-        raise ApiError("找不到已授权的 Key", 404, "enterprise_key_not_found")
+    check_key(project, key_id)
     quota = db.execute("SELECT * FROM project_quotas WHERE project_name=? AND enabled=1", (name,)).fetchone()
     key_quotas = {row["api_key_id"]: row for row in db.execute("""
         SELECT q.* FROM api_key_quotas q JOIN enterprise_key_grants g ON g.key_id=q.api_key_id

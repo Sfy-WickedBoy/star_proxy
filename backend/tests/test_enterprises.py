@@ -17,6 +17,7 @@ ADMIN = "/api/internal/enterprises"
 AUTH = "/api/customer/auth"
 OVERVIEW = "/api/customer/enterprise/overview"
 DETAIL = "/api/customer/enterprise/project"
+USAGE = "/api/customer/enterprise/usage"
 EMAIL = "business@example.test"
 
 
@@ -173,7 +174,8 @@ def test_usage_logs_models_and_keys_never_cross_projects_or_customers(client, mo
                 log_type,request_id,source_ip,error_message) VALUES (?,'drama_prod','chat',200,12,'http',?,
                 '192.0.2.9','private-error')""", (key, request))
     monkeypatch.setattr(state.provider_relay, "available_models", lambda principal: [
-        {"id": "glm-5.2", "display_name": "GLM", "modality": "text", "channel": "private-channel"}])
+        {"id": "glm-5.2", "display_name": "GLM", "modality": "text", "channel": "private-channel",
+         "capabilities": {"chat": True, "responses": False, "channel": "private-channel"}}])
     assert c.get(DETAIL, params={"projectName": "ads"}).status_code == 404
     for key in (foreign, c.ads, "unknown"):
         assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": key}).status_code == 404
@@ -186,6 +188,7 @@ def test_usage_logs_models_and_keys_never_cross_projects_or_customers(client, mo
     data = response.json()
     assert len(data["keys"]) == 1 and data["keys"][0]["quota"]["readQpm"] == 7
     assert data["quota"] is None and data["models"][0]["id"] == "glm-5.2"
+    assert data["models"][0]["capabilities"] == {"chat": True, "responses": False}
     assert data["usage"][0]["tokens"] == 40 and data["usage"][0]["images"] is None
     assert data["usage"][0]["calls"] == 1 and data["logs"][0]["requestId"] == "own-2"
     second = c.get(DETAIL, params={**params, "before": data["nextBefore"]}).json()
@@ -197,6 +200,54 @@ def test_usage_logs_models_and_keys_never_cross_projects_or_customers(client, mo
     state.database.bind_api_key_project(c.film, "ads")
     state.database.bind_api_key_project(c.film, "drama_prod")
     assert c.get(OVERVIEW).json()["projects"] == []
+
+
+def test_enterprise_request_history_scopes_each_record_and_excludes_wallet_and_channel_data(client):
+    c = client
+    params = {"projectName": "drama_prod"}
+    other, _ = create_key(c, name="foreign")
+    second, _ = create_key(c, name="other service")
+    url = invite(c, grant(c.film, second), grant(c.ads, name="ads"))
+    invite(c, grant(other), email="other@example.test")
+    assert c.get(USAGE, params=params).status_code == 401
+    activate(c)
+    for key, uid in [(c.film, "first"), (second, "second"), (other, "foreign"), (c.ads, "wrong-project")]:
+        _insert_relay_usage(c.app, key, usage_id=uid, input_tokens=0, output_tokens=7)
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE inference_usage SET created_at='2026-05-01 23:59:59', provider_request_id='private-id'")
+        db.execute("UPDATE inference_usage SET created_at='2026-05-02 00:00:00', status='failed',"
+                   "input_tokens=NULL,output_tokens=NULL,total_tokens=NULL WHERE id='second'")
+        db.execute("UPDATE api_keys SET status='disabled' WHERE id=?", (second,))
+    response = c.get(USAGE, params=params)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert all(name not in response.text for name in (
+        "reservationStatus", "reservedYuan", "billedYuan", "billing-channel", "private-id", "foreign", "wrong-project",
+    ))
+    assert response.json()["limit"] == 100
+    failed, first = response.json()["usage"]
+    assert failed["status"] == "failed" and failed["usageStatus"] == "unknown"
+    assert failed["usage"]["totalTokens"] is None and failed["apiKeyId"] == second
+    assert first["requestId"] == "request-first" and first["usage"]["inputTokens"] == 0
+    assert first["usage"]["outputTokens"] == 7 and first["usageStatus"] == "known"
+    dates = dict(params, model="glm-5.2", startDate="2026-05-01", endDate="2026-05-01")
+    assert c.get(USAGE, params=dates).json()["usage"] == [first]
+    assert c.get(USAGE, params=dict(params, keyId=second)).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, limit=1)).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, model="different")).json()["usage"] == []
+    assert c.get(USAGE, params={"projectName": "ads"}).json()["usage"] == []
+    assert c.get(USAGE, params=dict(params, projectName="unknown")).status_code == 404
+    for key in (other, c.ads, "missing"):
+        denied = c.get(USAGE, params=dict(params, keyId=key))
+        assert denied.status_code == 404 and denied.json()["error"]["code"] == "enterprise_key_not_found"
+    for invalid in ({"limit": 201}, {"startDate": "bad"}, {"startDate": "2026-05-10", "endDate": "2026-05-01"}):
+        assert c.get(USAGE, params={**params, **invalid}).status_code == 422
+    assert c.get(USAGE).status_code == 422
+    assert c.get("/api/customer/usage", params=params).json()["usage"] == []
+    c.app.state.database.bind_api_key_project(c.film, "ads")
+    assert c.get(USAGE, params=params).json()["usage"] == [failed]
+    assert c.get(USAGE, params=dict(params, keyId=c.film)).status_code == 404
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(revision=2, enabled=False)).status_code == 200
+    assert c.get(USAGE, params=params).status_code == 401
 
 
 def test_whole_project_billing_and_downgrade_on_unapproved_key(client):

@@ -99,6 +99,8 @@ export type TocModel = {
   modality: "text" | "image" | "video" | "embedding" | "audio";
   capabilities: Record<string, boolean | number>;
   prices: ModelPrice[];
+  // Absent for guests and personal accounts, null while project access is unknown.
+  projectAccess?: boolean | null;
   requestLimits?: {
     maxRequestBytes: number;
     maxMessages?: number;
@@ -111,7 +113,7 @@ export type TocModel = {
     maxDurationSeconds?: number;
     maxResolution?: string;
     supportedResolutions?: string[];
-    maxReservationYuan: string;
+    maxReservationYuan?: string;
   };
 };
 

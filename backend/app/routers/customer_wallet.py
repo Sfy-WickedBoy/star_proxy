@@ -2,9 +2,6 @@ from datetime import date
 
 from fastapi import APIRouter, Query, Request
 
-from ..errors import ApiError
-
-
 router = APIRouter(prefix="/api/customer", tags=["ToC 账户钱包和用量"])
 
 
@@ -23,8 +20,6 @@ def customer_usage(
     model: str | None = Query(default=None, min_length=1, max_length=120),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict:
-    if start_date and end_date and start_date > end_date:
-        raise ApiError("开始日期不能晚于结束日期", 422, "toc_usage_date_range_invalid")
     account_id = request.state.toc_principal.account_id
     usage = request.app.state.toc_wallet.customer_usage(
         account_id,

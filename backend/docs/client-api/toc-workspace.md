@@ -6,12 +6,17 @@
 
 负责人在 `/workspace/app/` 使用管理员授权的邮箱。首次使用先注册，输入邮件验证码并确认密码。已有验证账号直接登录。登录或恢复会话时，具有企业权限的 `account` 包含 `enterprise`（`id`、`name`）及 `personalWorkspaceReady`。一个账号可查看多个已授权项目。企业与个人账务独立，切换项目不需要重新登录或输入项目 Key。
 
-以下两个只读接口使用同源客户会话，服务端按当前授权筛选。不要在页面、URL 或请求参数中提交完整业务 Key。
+企业与个人共用模型广场、API Keys、额度与用量、快速接入和账号安全页。企业空间通过 `GET /api/public/models` 获取平台公开目录和标价，叠加所选项目的模型权限。浏览目录、查看示例不代表已开通调用权限。项目实际价格通过业务 Key 查询 `GET /v1/pricing`。企业项目不使用个人钱包的单次预占规则。
+
+以下只读接口使用同源客户会话，服务端按当前授权筛选。不要在页面、URL 或请求参数中提交完整业务 Key。
 
 | 方法和路径 | 查询参数 | 响应 |
 | --- | --- | --- |
 | `GET /api/customer/enterprise/overview` | 可选 `month`，北京时间自然月，格式 `YYYY-MM`，默认本月 | `enterprise`、`month`、`currentMonth`、`projects`、`billing`。项目提供标识 `name`、显示名、Key 数、成功用量、整项目授权状态和可见账单。 |
-| `GET /api/customer/enterprise/project` | 必填 `projectName`，可选 `month`、`keyId`、`before`、`limit`（默认 25，范围 1 至 100） | `keys` 仅返回授权 Key 的前缀和状态等信息。另有 `models`、`quota`、按模型归集的 `usage`、最近 30 天内的 `logs`。使用 `nextBefore` 作为下一页的 `before`，为空时已到末页。 |
+| `GET /api/customer/enterprise/project` | 必填 `projectName`，可选 `month`、`keyId`、`before`、`limit`（默认 25，范围 1 至 100） | `keys` 仅返回授权 Key 的前缀和状态等信息。另有 `models`（公开别名、展示名、类型与允许公开的能力）、`quota`、按模型归集的 `usage`、最近 30 天内的 `logs`。使用 `nextBefore` 作为下一页的 `before`，为空时已到末页。 |
+| `GET /api/customer/enterprise/usage` | 必填 `projectName`，可选 `keyId`、`model`、`startDate`、`endDate`、`limit`（默认 100，范围 1 至 200） | `usage` 和 `limit`。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。 |
+
+请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。
 
 `keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。可用模型以项目有效 Key 查询 `/v1/models` 的结果为准。工作台不提供企业 Key 的创建、轮换或停用权限。
 

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { AlertCircle, ArrowDownUp, BarChart3, CircleDollarSign, LoaderCircle, Search, Wallet } from "./icons";
 
+import { ProjectActivity, ProjectAside, ProjectOverview } from "./enterprise-workspace";
+import type { Enterprise } from "./use-enterprise";
 import type { CustomerApiKey, TocModel, WalletSnapshot } from "./api";
 import { CopyableId } from "./copy-button";
 import { modalityLabels } from "./model-catalog";
@@ -45,9 +47,9 @@ type UsageItem = {
   usageStatus: "known" | "partial" | "unknown";
   usageUnit: string | null;
   usage: Record<string, number | string | null>;
-  reservationStatus: string | null;
-  reservedYuan: string | null;
-  billedYuan: string | null;
+  reservationStatus?: string | null;
+  reservedYuan?: string | null;
+  billedYuan?: string | null;
   createdAt: string;
 };
 
@@ -111,10 +113,13 @@ function UsageAside({ wallet, loading }: { wallet?: WalletResponse; loading: boo
   );
 }
 
-export type UsageFilters = { startDate?: string; endDate?: string; keyId?: string; model?: string };
+export type UsageFilters = { monthly?: boolean; startDate?: string; endDate?: string; keyId?: string; model?: string };
 type Props = {
   filters: UsageFilters;
   onFilters: (filters: UsageFilters) => void;
+  enterprise: Enterprise | null;
+  onBilling: () => void;
+  onKeys: () => void;
   walletData: ReturnType<typeof useCustomerData<WalletResponse>>;
   models: TocModel[];
   catalogError: string;
@@ -127,7 +132,7 @@ const usageMetrics: Record<string, string> = {
   videoWidth: "视频宽度", videoHeight: "视频高度", audioSeconds: "音频秒数", inputCharacters: "输入字符数",
 };
 
-function RequestRow({ item, disabled }: { item: UsageItem; disabled: boolean }) {
+function RequestRow({ item, disabled, enterprise }: { item: UsageItem; disabled: boolean; enterprise: boolean }) {
   return (
     <article className="usageEntry">
       <div className="usageEntryTop">
@@ -138,15 +143,17 @@ function RequestRow({ item, disabled }: { item: UsageItem; disabled: boolean }) 
         <div><h3>{item.model}</h3><span>{modalityLabels[item.modality as keyof typeof modalityLabels] ?? item.modality}</span></div>
         <b>{item.apiKeyName}{disabled && <> · <span>已停用 Key</span></>}</b>
       </div>
-      <div className="usageEntryFacts">
+      <div className={enterprise ? "usageEntryFacts projectFacts" : "usageEntryFacts"}>
         <span><small>真实用量</small><b>{usageValueLabel(item)}</b></span>
-        <span><small>预占金额</small><b>{money(item.reservedYuan)}{item.reservationStatus === "pending_review" && <i>等待核对</i>}</b></span>
-        <span><small>实际扣款</small><b>{money(item.billedYuan)}</b></span>
+        {enterprise ? <span><small>请求 ID</small><CopyableId value={item.requestId} label="请求 ID" /></span> : <>
+          <span><small>预占金额</small><b>{money(item.reservedYuan)}{item.reservationStatus === "pending_review" && <i>等待核对</i>}</b></span>
+          <span><small>实际扣款</small><b>{money(item.billedYuan)}</b></span>
+        </>}
       </div>
       <details className="requestDetails">
         <summary>请求详情</summary>
         <dl>
-          {item.requestId && <div><dt>请求 ID</dt><dd><CopyableId value={item.requestId} label="请求 ID" /></dd></div>}
+          {!enterprise && item.requestId && <div><dt>请求 ID</dt><dd><CopyableId value={item.requestId} label="请求 ID" /></dd></div>}
           {item.taskId && <div><dt>任务 ID</dt><dd><CopyableId value={item.taskId} label="任务 ID" /></dd></div>}
           {Object.entries(usageMetrics).map(([metric, name]) => item.usage[metric] != null &&
             <div key={metric}><dt>{name}</dt><dd>{item.usage[metric]}</dd></div>)}
@@ -170,9 +177,12 @@ function DataError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
-export function UsagePage({ filters, onFilters, walletData, models, catalogError, onReloadModels }: Props) {
+export function UsagePage({ filters, onFilters, walletData, models, catalogError, onReloadModels, enterprise, onBilling, onKeys }: Props) {
+  const project = enterprise?.details.data;
+  const monthly = enterprise && filters.monthly;
   const { data: wallet } = walletData;
-  const { startDate = "", endDate = "", keyId = "", model = "" } = filters;
+  const { startDate = "", endDate = "", keyId: selectedKey = "", model = "" } = filters;
+  const keyId = project && !project.keys.some((key) => key.id === selectedKey) ? "" : selectedKey;
   const [query, setQuery] = useState("");
   const invalid = Boolean(startDate && endDate && startDate > endDate);
   const params = new URLSearchParams();
@@ -180,10 +190,13 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
   if (endDate) params.set("endDate", endDate);
   if (keyId) params.set("keyId", keyId);
   if (model) params.set("model", model);
-  const keysData = useCustomerData<{ apiKeys: CustomerApiKey[] }>("/api/customer/keys");
-  const keys = keysData.data?.apiKeys ?? [];
+  const keysData = useCustomerData<{ apiKeys: CustomerApiKey[] }>(enterprise ? null : "/api/customer/keys");
+  const keys = project?.keys ?? keysData.data?.apiKeys ?? [];
+  const request = new URLSearchParams(params);
+  if (project) request.set("projectName", project.name);
+  const endpoint = enterprise ? "/api/customer/enterprise/usage" : "/api/customer/usage";
   const records = useCustomerData<{ usage: UsageItem[]; limit: number }>(
-    invalid ? null : `/api/customer/usage${params.size ? "?" + params.toString() : ""}`,
+    invalid || monthly || (enterprise && !project) ? null : endpoint + (request.size ? "?" + request : ""),
   );
   const usage = records.data?.usage ?? [];
   const terms = query.trim().toLocaleLowerCase();
@@ -195,15 +208,24 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
   return (
     <section className="standardPage usagePage">
       <div className="pageTitleRow">
-        <div><h1>额度与用量</h1><p className="pageSubtitle">查看余额、处理中预占和请求用量。</p></div>
+        <div><h1>额度与用量</h1><p className="pageSubtitle">{enterprise ? "查看当前项目的额度、真实用量和调用记录。" : "查看余额、处理中预占和请求用量。"}</p></div>
         <button className="button" disabled={walletData.loading || records.loading}
-          onClick={() => { walletData.reload(); records.reload(); }}>刷新数据</button>
+          onClick={() => {
+            if (enterprise) enterprise.refresh();
+            else { walletData.reload(); records.reload(); }
+          }}>刷新数据</button>
       </div>
       {walletData.error && <DataError message={walletData.error} retry={walletData.reload} />}
       {wallet?.wallet.reviewRequired && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />
         模型调用已暂停，平台正在核对异常用量{wallet.wallet.reviewReason ? `（${wallet.wallet.reviewReason}）` : ""}
       </div>}
-      <section className="walletOverview" aria-label="账户额度">
+      {enterprise ? <>
+        <ProjectOverview scope={enterprise} onBilling={onBilling} />
+        <div className="segmentGroup usageTabs" role="group" aria-label="用量视图">
+          <button aria-pressed={!monthly} onClick={() => change({ monthly: false })}>请求明细</button>
+          <button aria-pressed={Boolean(monthly)} onClick={() => change({ monthly: true })}>月度用量与调用记录</button>
+        </div>
+      </> : <section className="walletOverview" aria-label="账户额度">
         <div className="walletAvailable"><span><Wallet size={20} />可用额度</span>
           <strong>{wallet ? money(wallet.wallet.availableYuan) : walletData.loading ? "读取中" : "—"}</strong>
           <small>由平台发放，不支持在线充值</small></div>
@@ -211,7 +233,8 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
           <strong>{wallet ? money(wallet.wallet.reservedYuan) : walletData.loading ? "读取中" : "—"}</strong>
           <small>请求处理中或等待用量核对</small></div>
         <div className="walletRule"><CircleDollarSign size={20} /><div><b>按真实用量结算</b><span>未知用量会保留为待核对，不按零计费。</span></div></div>
-      </section>
+      </section>}
+      {monthly ? <ProjectActivity scope={enterprise} keyId={keyId} onKey={(id) => change({ keyId: id })} /> :
       <div className="usageBoard">
         <div className="usageMainColumn">
           <section className="usageFilterPanel" aria-label="筛选用量">
@@ -230,7 +253,7 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
             <label>API Key<select value={keyId} onChange={(event) => change({ keyId: event.target.value })}>
               <option value="">全部 Key</option>
               {keyId && !keys.some((key) => key.id === keyId) && <option value={keyId}>已选择的 Key</option>}
-              {keys.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "disabled" ? "（已停用）" : ""}</option>)}
+              {keys.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "deleted" ? "（已注销）" : item.status === "disabled" ? "（已停用）" : ""}</option>)}
             </select></label>
             <label>模型<select value={model} onChange={(event) => change({ model: event.target.value })}>
               <option value="">全部模型</option>
@@ -256,14 +279,14 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
               !results.length ? <div className="emptyPanel compactEmpty"><BarChart3 size={23} /><b>没有符合条件的记录</b>
                 <p>试试其他筛选条件，或在模型调用后再查看。</p></div> : (
                 <div className="usageEntries">
-                  {results.map((item) => <RequestRow key={item.id} item={item}
-                    disabled={keys.some((key) => key.id === item.apiKeyId && key.status === "disabled")} />)}
+                  {results.map((item) => <RequestRow key={item.id} item={item} enterprise={Boolean(enterprise)}
+                    disabled={keys.some((key) => key.id === item.apiKeyId && key.status !== "active")} />)}
                 </div>
               )}
           </section>}
         </div>
-        <UsageAside wallet={wallet} loading={walletData.loading} />
-      </div>
+        {project ? <ProjectAside data={project} onKeys={onKeys} /> : <UsageAside wallet={wallet} loading={walletData.loading} />}
+      </div>}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
@@ -16,13 +16,29 @@ const summary = {
     { name: "commercial", displayName: "商业广告", fullProject: false, keyCount: 1, usage: [], statement: null },
   ],
 };
+const catalog = {
+  month: "2026-12",
+  data: [
+    { id: "demo-image", displayName: "图像模型", manufacturer: "示例", modality: "image",
+      capabilities: { generations: true }, prices: [{ metric: "image", unit: "张", effectivePriceYuan: "1.2", unitSize: 1 }] },
+    { id: "studio-model", displayName: "示例模型", manufacturer: "示例", modality: "text",
+      capabilities: { chat: true, responses: true }, prices: [], requestLimits: { maxReservationYuan: "10.00" } },
+  ],
+};
+const record = {
+  id: "inference", requestId: "request-studio", taskId: "task-1", model: "studio-model", apiKeyId: "studio-key",
+  apiKeyName: "studio 服务", modality: "text", status: "succeeded", usageStatus: "known", usageUnit: "tokens",
+  usage: { inputTokens: 0, outputTokens: 24, totalTokens: 24 }, createdAt: "2026-12-01 12:30:00",
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 function detail(name: string) {
   return {
-    ...summary.projects.find((project) => project.name === name),
+    ...summary.projects.find((project) => project.name === name), month: summary.month,
     keys: [{ name: name + " 服务", id: name + "-key", status: "active", keyPrefix: "masked…", quota: { readQpm: 10 } }],
-    models: [{ id: "studio-model", displayName: "示例模型", modality: "text" }],
-    logs: [{ id: 1, requestId: "test-request", keyId: "studio-key", statusCode: 200, durationMs: 120, model: "studio-model" }],
+    models: name === "studio"
+      ? [{ id: "studio-model", displayName: "示例模型", modality: "text", capabilities: { chat: true, responses: false } }]
+      : [{ ...catalog.data[0] }],
+    logs: name === "commercial" ? [] : [{ id: 1, requestId: "test-request", keyId: "studio-key", statusCode: 200, durationMs: 120, model: "studio-model" }],
     nextBefore: null, quota: { readQpm: 15 },
   };
 }
@@ -30,6 +46,12 @@ function detail(name: string) {
 const api = vi.fn(async (path: string, init?: RequestInit): Promise<Response> => {
   const url = new URL(path, window.location.href);
   if (url.pathname === "/api/customer/auth/session") return json(session);
+  if (url.pathname === "/api/public/models" || url.pathname === "/api/customer/models") return json(catalog);
+  if (url.pathname === "/api/customer/wallet") return json({ wallet: { availableYuan: "9.00" }, ledger: [], reservations: [] });
+  if (url.pathname === "/api/customer/keys") return json({ apiKeys: [] });
+  if (url.pathname === "/api/customer/security/events") return json({ events: [], hasMore: false });
+  if (url.pathname === "/api/customer/enterprise/usage")
+    return json({ limit: 100, usage: url.searchParams.get("projectName") === "studio" ? [record] : [] });
   if (url.pathname === "/api/customer/enterprise/overview") return json({ ...summary, month: url.searchParams.get("month") || summary.month });
   if (url.pathname === "/api/customer/enterprise/project") return json(detail(url.searchParams.get("projectName")!));
   if (url.pathname === "/api/customer/auth/logout" && init?.method === "POST") return json({});
@@ -48,36 +70,121 @@ afterEach(() => {
   api.mockClear();
 });
 
-it("企业账号只加载授权项目，按项目和 Key 查看用量，切换项目不残留上一个项目数据", async () => {
+const button = (name: string) => screen.getByRole("button", { name });
+function noPersonalRequests() {
+  const paths = api.mock.calls.map(([path]) => path);
+  expect(paths.some((p) => /^\/api\/customer\/(wallet|keys|usage|models)\b/.test(p))).toBe(false);
+  expect(paths.some((p) => p.startsWith("/v1/"))).toBe(false);
+}
+it("企业默认进入同一模型广场，筛选、对比、详情和使用范围独立于目录价格", async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole("button", { name: "查看项目 短剧制作" }, { timeout: 5000 }));
-  expect(await screen.findByText("studio 服务")).toBeVisible();
-  expect(screen.queryByText("新建 API Key")).toBeNull();
-  await user.click(screen.getByText("模型与额度"));
+  await screen.findByRole("heading", { name: "模型广场" });
+  const nav = screen.getByRole("navigation", { name: "工作台导航" });
+  for (const name of ["模型广场", "API Keys", "额度与用量", "快速接入", "账号安全"]) {
+    expect(within(nav).getByRole("button", { name })).toBeVisible();
+  }
+  await user.click(await screen.findByRole("button", { name: "项目可用 1" }));
+  expect(screen.queryByText("图像模型")).toBeNull();
   expect(screen.getByText("示例模型")).toBeVisible();
+  expect(api.mock.calls.find(([path]) => path === "/api/public/models")?.[1]?.credentials).toBe("omit");
+  await user.click(button("项目可用 1"));
+  await user.click(button("列表"));
+  await user.click(screen.getByLabelText("对比 图像模型"));
+  await user.click(screen.getByLabelText("对比 示例模型"));
+  await user.click(button("对比模型（2/3）"));
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.queryByText(/单次预占/)).toBeNull();
+  await user.click(button("关闭对比"));
+  await user.click(screen.getByRole("link", { name: "示例模型 模型详情" }));
+  expect(screen.getByText(/公开标价仅供参考/)).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "项目销售价" })).toBeNull();
+  expect(screen.getByText("POST /v1/chat/completions")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Responses" })).toBeNull();
+  await user.click(button("查看用量"));
+  expect(await screen.findByText("request-studio")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "模型" })).toHaveValue("studio-model");
+  expect(api.mock.calls.some(([url]) => url.includes("model=studio-model&projectName=studio"))).toBe(true);
+  noPersonalRequests();
+});
+
+it("切换项目只改变模型卡片的优先级，分类控件顺序保持不变", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const types = () => within(screen.getByRole("group", { name: "筛选模型类型" }))
+    .getAllByRole("button").slice(2).map((element) => element.textContent);
+  const first = () => screen.getAllByRole("link", { name: /模型详情$/ })[0];
+  await screen.findByRole("button", { name: "项目可用 1" });
+  const before = types();
+  expect(first()).toHaveAccessibleName("示例模型 模型详情");
+  await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
+  await screen.findByRole("button", { name: "项目可用 1" });
+  expect(first()).toHaveAccessibleName("图像模型 模型详情");
+  expect(types()).toEqual(before);
+  noPersonalRequests();
+});
+
+it("企业复用快速接入和账号安全，授权模型排在前面，平台示例不触发真实请求", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/workspace/app/?view=quickstart");
+  render(<App />);
+  await screen.findByRole("option", { name: /示例模型.*项目可用/ });
+  expect(screen.getByLabelText("选择接入模型")).toHaveValue("studio-model");
+  await user.click(button("cURL"));
+  expect(screen.getByText(/curl -X POST/)).toHaveTextContent("studio-model");
+  await user.selectOptions(screen.getByLabelText("选择接入模型"), "demo-image");
+  expect(screen.getByText(/示例仅供参考/)).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
+  expect(await screen.findByRole("option", { name: /图像模型.*项目可用/ })).toBeVisible();
+  expect(screen.queryByText(/示例仅供参考/)).toBeNull();
+  await user.click(button("账号安全"));
+  expect(await screen.findByText(account.email)).toBeVisible();
+  expect(button("退出登录")).toBeVisible();
+  noPersonalRequests();
+});
+
+it("企业项目沿用 Key 卡片、请求记录和日期筛选，保留原有月度日志、账单及项目切换", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "项目概览" }));
+  await user.click(await screen.findByRole("button", { name: "查看项目 短剧制作" }));
+  expect(await screen.findByText("studio 服务")).toBeVisible();
+  for (const name of ["新建 API Key", "停用", "访问设置", "轮换"]) expect(screen.queryByText(name)).toBeNull();
   expect(screen.getByText("15")).toBeVisible();
-  await user.click(screen.getByText("API Keys"));
-  await user.click(screen.getByText("查看用量"));
-  expect(await screen.findByText("24 Token")).toBeVisible();
-  expect(screen.getByText("test-request")).toBeVisible();
-  expect(api.mock.calls.some(([url]) => url.includes("projectName=studio&month=2026-12&keyId=studio-key"))).toBe(true);
+  expect(screen.getByText("10")).toBeVisible();
+  await user.click(button("查看 studio 服务 用量"));
+  expect(await screen.findByText("request-studio")).toBeVisible();
+  expect(screen.getByText("0 输入 · 24 输出 Token")).toBeVisible();
+  expect(screen.queryByText("实际扣款")).toBeNull();
+  expect(screen.queryByText("预占记录")).toBeNull();
+  await user.click(screen.getByText("请求详情"));
+  expect(screen.getByText("task-1")).toBeVisible();
+  await user.click(button("近 7 天"));
+  await screen.findByText("request-studio");
+  expect(api.mock.calls.some(([url]) => url.includes("/enterprise/usage?startDate=") &&
+    url.includes("keyId=studio-key") && url.includes("projectName=studio"))).toBe(true);
+  fireEvent.change(screen.getByLabelText("在当前记录中搜索"), { target: { value: "NOT-FOUND" } });
+  expect(screen.queryByText("request-studio")).toBeNull();
+  await user.click(button("月度用量与调用记录"));
+  expect(await screen.findByText("test-request")).toBeVisible();
+  expect(screen.getByText("24 Token")).toBeVisible();
   fireEvent.change(screen.getByLabelText("选择月份"), { target: { value: "2026-10" } });
   expect(await screen.findByLabelText("按 Key 筛选")).toHaveValue("studio-key");
   expect(api.mock.calls.at(-1)?.[0]).toContain("projectName=studio&month=2026-10&keyId=studio-key");
-  await user.click(screen.getByText("刷新"));
+  await user.click(button("刷新数据"));
   expect(await screen.findByLabelText("按 Key 筛选")).toHaveValue("studio-key");
   await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
-  expect(await screen.findByText("commercial 服务")).toBeVisible();
+  expect(await screen.findByText("没有符合条件的记录")).toBeVisible();
   expect(screen.queryByText("test-request")).toBeNull();
   expect(screen.queryByText("studio 服务")).toBeNull();
   expect(api.mock.calls.at(-1)?.[0]).not.toContain("keyId");
-  await user.click(screen.getByRole("button", { name: "企业账单" }));
+  await user.click(button("企业账单"));
   expect(screen.getByText("原价 ¥3.000001")).toBeVisible();
   expect(screen.getByText("未授权整张账单")).toBeVisible();
   fireEvent.change(screen.getByLabelText("选择月份"), { target: { value: "2026-11" } });
-  await waitFor(() => expect(api.mock.calls.at(-1)?.[0]).toBe("/api/customer/enterprise/overview?month=2026-11"));
-  expect(api.mock.calls.every(([url, init]) => (url.includes("/enterprise/") || url.endsWith("/auth/session")) && init?.method === "GET")).toBe(true);
+  await waitFor(() => expect(api.mock.calls.some(([url]) => url === "/api/customer/enterprise/overview?month=2026-11")).toBe(true));
+  expect(api.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+  noPersonalRequests();
 });
 
 it("同时开放用户名和受邀邮箱时，两个入口分别显示登录和注册说明", async () => {
@@ -116,22 +223,118 @@ it("授权已撤销时清除企业资料，刷新失败可以重试", async () =
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("无权访问");
   await user.click(screen.getByText("重试"));
-  await screen.findByText("短剧制作");
+  await screen.findByRole("button", { name: "项目可用 1" });
+  await user.click(button("项目概览"));
   api.mockResolvedValueOnce(json({}, 401));
   await user.click(screen.getByText("刷新"));
   expect(await screen.findByText(/登录已过期/)).toBeVisible();
   expect(screen.queryByText("星河影业")).toBeNull();
 });
 
-it("有双重身份时可切换回个人空间，个人钱包独立加载", async () => {
+it("切换身份时个人钱包独立加载，回到企业重新授权原项目，撤销后只显示剩余项目", async () => {
   const user = userEvent.setup();
   api.mockResolvedValueOnce(json({ ...session, account: { ...account, personalWorkspaceReady: true } }));
   render(<App />);
-  await screen.findByText("短剧制作");
+  await screen.findByRole("button", { name: "项目可用 1" });
+  await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
+  await user.click(button("API Keys"));
+  expect(await screen.findByText("commercial 服务")).toBeVisible();
   await user.click(screen.getByText("个人工作台"));
   expect(await screen.findByText("返回企业工作台")).toBeVisible();
+  expect(screen.queryByText("commercial 服务")).toBeNull();
   expect(api.mock.calls.some(([url]) => url === "/api/customer/wallet")).toBe(true);
   await user.click(screen.getByText("返回企业工作台"));
-  expect(await screen.findByText("短剧制作")).toBeVisible();
+  expect(await screen.findByText("commercial 服务")).toBeVisible();
+  expect(api.mock.calls.filter(([url]) => url.includes("projectName=commercial"))).toHaveLength(2);
   expect(screen.queryByText("新建 API Key")).toBeNull();
+  api.mockResolvedValueOnce(json({ ...summary, projects: [summary.projects[0]] }));
+  await user.click(button("刷新项目授权"));
+  expect(await screen.findByText("studio 服务")).toBeVisible();
+  expect(screen.queryByText("commercial 服务")).toBeNull();
+  expect(screen.getByLabelText("切换项目")).toHaveValue("studio");
+  expect(window.location.href).not.toContain("commercial");
+});
+
+it("模型深链接按企业权限打开，仍能浏览未开通的模型和示例，手动选择身份后刷新保留选择", async () => {
+  const user = userEvent.setup();
+  const dual = { ...session, account: { ...account, personalWorkspaceReady: true } };
+  window.history.replaceState(null, "", "/workspace/app/models/demo-image");
+  api.mockResolvedValueOnce(json(dual));
+  const first = render(<App />);
+  expect(await screen.findByText(/当前项目暂不可调用此模型/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "公开标价" })).toBeVisible();
+  expect(screen.getByText("POST /v1/images/generations")).toBeVisible();
+  noPersonalRequests();
+  await user.click(button("查看项目 Key"));
+  expect(await screen.findByText("studio 服务")).toBeVisible();
+  await user.click(button("个人工作台"));
+  expect(await screen.findByRole("heading", { name: "新建 API Key" })).toBeVisible();
+  expect(screen.queryByText("studio 服务")).toBeNull();
+  first.unmount();
+  api.mockResolvedValueOnce(json(dual));
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "新建 API Key" })).toBeVisible();
+  await user.click(button("返回企业工作台"));
+  expect(await screen.findByText("studio 服务")).toBeVisible();
+  expect(window.location.href).not.toContain("studio-key");
+});
+
+it("切换项目时丢弃上一个项目迟到的用量响应，局部授权不显示项目总额度或整张账单", async () => {
+  const user = userEvent.setup();
+  let done: (response: Response) => void = () => {};
+  const pending = new Promise<Response>((resolve) => { done = resolve; });
+  let signal: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    if (path.includes("/enterprise/usage?") && path.includes("projectName=studio")) {
+      signal = init.signal;
+      return pending;
+    }
+    return api(path, init);
+  });
+  window.history.replaceState(null, "", "/workspace/app/?view=usage");
+  render(<App />);
+  await waitFor(() => expect(signal).toBeDefined());
+  await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
+  expect(await screen.findByText("没有符合条件的记录")).toBeVisible();
+  expect(signal?.aborted).toBe(true);
+  done(json({ usage: [record], limit: 100 }));
+  expect(await screen.findByText("未授权整张账单")).toBeVisible();
+  expect(screen.getByText(/仅授权部分数据/)).toBeVisible();
+  expect(screen.queryByText("request-studio")).toBeNull();
+  expect(screen.queryByText("15")).toBeNull();
+  expect(screen.queryByText("¥2.000001")).toBeNull();
+  noPersonalRequests();
+});
+
+it("仅浏览的个人账号保留相同导航，不能通过链接进入 Key 创建表单", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    if (path.endsWith("/auth/session")) return Promise.resolve(json({ ...session, account: { id: "viewer", username: "user" } }));
+    if (path.endsWith("/customer/models")) return Promise.resolve(json({ ...catalog, accountOnly: true }));
+    return api(path, init);
+  });
+  window.history.replaceState(null, "", "/workspace/app/?view=keys");
+  render(<App />);
+  expect(await screen.findByText(/个人 API Key 暂未开放创建/)).toBeVisible();
+  expect(screen.queryByText("新建 API Key")).toBeNull();
+  expect(screen.queryByRole("button", { name: "企业账单" })).toBeNull();
+  await user.click(button("快速接入"));
+  expect(screen.getByText("了解 API Key")).toBeVisible();
+  expect(api.mock.calls.some(([path]) => path === "/api/customer/keys" || path.includes("/enterprise/"))).toBe(false);
+});
+
+it("没有项目或模型权限查询异常时可继续查看平台目录，不显示可调用或个人写操作", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    if (path.includes("/enterprise/overview")) return Promise.resolve(json({ ...summary, projects: [] }));
+    return api(path, init);
+  });
+  render(<App />);
+  expect(await screen.findByText(/暂无可查看的企业项目/)).toBeVisible();
+  expect(await screen.findByRole("link", { name: "图像模型 模型详情" })).toBeVisible();
+  expect(button("项目可用 —")).toBeDisabled();
+  await user.click(button("API Keys"));
+  expect(screen.queryByRole("textbox", { name: "Key 名称" })).toBeNull();
+  expect(screen.queryByText("新建 API Key")).toBeNull();
+  noPersonalRequests();
 });

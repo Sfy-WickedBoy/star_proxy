@@ -2,6 +2,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck } from "./icons";
 
 import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
+import { Limits, ProjectLimits } from "./enterprise-workspace";
+import type { Details, Quota } from "./use-enterprise";
 import { CopyButton } from "./copy-button";
 import { exampleEndpoints } from "./model-examples";
 import { RequestExample } from "./request-example";
@@ -12,9 +14,12 @@ import { WechatLogin } from "./wechat-login";
 import { SecurityEvents } from "./security-events";
 import { useCustomerData } from "./use-customer-data";
 
-export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
-  const [keys, setKeys] = useState<CustomerApiKey[]>([]);
-  const [loading, setLoading] = useState(true);
+export function KeysPage({ project, onUsage, onQuickstart }: {
+  project?: Details; onUsage: (keyId: string) => void; onQuickstart: () => void;
+}) {
+  const [personalKeys, setKeys] = useState<CustomerApiKey[]>([]);
+  const keys: (CustomerApiKey & { quota?: Quota })[] = project?.keys ?? personalKeys;
+  const [loading, setLoading] = useState(!project);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -24,20 +29,21 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
   const [newKeyName, setNewKeyName] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const load = async () => {
-    const data = await customerApi<{ apiKeys: CustomerApiKey[] }>("/api/customer/keys");
-    setKeys(data.apiKeys ?? []);
-  };
   useEffect(() => {
-    let current = true;
-    void Promise.resolve().then(() => current ? load() : undefined)
-      .catch((caught: unknown) => { if (current) setError(friendlyError(caught, "无法加载 Key，请稍后重试。")); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, []);
+    if (project) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.resolve().then(() => {
+      if (!signal.aborted) return customerApi<{ apiKeys: CustomerApiKey[] }>("/api/customer/keys", { signal });
+    }).then((data) => { if (!signal.aborted && data) setKeys(data.apiKeys ?? []); })
+      .catch((caught: unknown) => { if (!signal.aborted) setError(friendlyError(caught, "无法加载 Key，请稍后重试。")); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [project]);
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (project) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const data = await customerApi<{ apiKey: CustomerApiKey; secret: string }>("/api/customer/keys", {
@@ -52,6 +58,7 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
   }
 
   async function disableKey(key: CustomerApiKey) {
+    if (project) return;
     if (!window.confirm(`要停用「${key.name}」吗？停用后无法继续调用，历史记录仍会保留。`)) return;
     setBusy(true); setError(""); setMessage("");
     try {
@@ -73,11 +80,16 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
 
   return (
     <section className="standardPage keysPage">
-      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
+      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">{project ? "当前项目只显示授权给你的 Key。新建、轮换或停用请联系管理员。" : "按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。"}</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}</div>}
       {message && <div className="inlineNotice pageAlert" role="status"><CheckCircle2 size={16} />{message}</div>}
       <div className="keyWorkspaceGrid">
-        <aside className="keyCreateDock">
+        {project ? <aside className="keyCreateDock entLimits">
+          <span className="keyCreateMark"><KeyRound size={21} /></span>
+          <ProjectLimits data={project} />
+          <button className="button primary" onClick={onQuickstart}><Code2 size={16} />查看接入示例</button>
+          <div className="keyCreateHint"><ShieldCheck size={17} /><span>这里只展示前缀。调用时请使用管理员交付的完整业务 Key。</span></div>
+        </aside> : <aside className="keyCreateDock">
           <span className="keyCreateMark"><KeyRound size={21} /></span>
           <h2>新建 API Key</h2>
           <p>给 Key 命名，方便区分用途。</p>
@@ -87,21 +99,22 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
             <button className="button primary" disabled={busy || loading || !name.trim()}>{busy ? <LoaderCircle size={16} className="spin" /> : <KeyRound size={16} />}新建 API Key</button>
           </form>
           <div className="keyCreateHint"><ShieldCheck size={17} /><span>完整 Key 只显示一次。创建后请立即复制，并保存在服务端。</span></div>
-        </aside>
-        <section className="keyCollection" aria-label="账户 API Key">
-          <div className="keyCollectionHead"><div><h2>你的 API Keys</h2><p>停用后无法继续调用，历史记录仍会保留。</p></div></div>
-          {loading ? <div className="listLoading"><LoaderCircle className="spin" />正在加载 Key…</div> : keys.length === 0 ? <div className="emptyPanel compactEmpty"><KeyRound size={22} /><b>还没有 API Key</b><p>创建 Key 后，即可从服务端调用模型。</p></div> : (
+        </aside>}
+        <section className="keyCollection" aria-label={project ? "项目 API Key" : "账户 API Key"}>
+          <div className="keyCollectionHead"><div><h2>{project ? "项目 API Keys" : "你的 API Keys"}</h2><p>停用后无法继续调用，历史记录仍会保留。</p></div></div>
+          {loading ? <div className="listLoading"><LoaderCircle className="spin" />正在加载 Key…</div> : keys.length === 0 ? <div className="emptyPanel compactEmpty"><KeyRound size={22} /><b>还没有 API Key</b><p>{project ? "请联系管理员核对项目授权。" : "创建 Key 后，即可从服务端调用模型。"}</p></div> : (
             <div className="keyCardList">
               {keys.map((key) => <article className="keyRow" key={key.id}>
-                <div className="keyCardHeading"><div className="keyName"><span className="keyRowIcon"><KeyRound size={16} /></span><b>{key.name}</b></div><span className={`statusBadge ${key.status}`}>{key.status !== "active" ? "已停用" : key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date() ? "已到期" : "可用"}</span>{key.status === "active" && <button className="quietDanger" disabled={busy} onClick={() => void disableKey(key)}>停用</button>}</div>
+                <div className="keyCardHeading"><div className="keyName"><span className="keyRowIcon"><KeyRound size={16} /></span><b>{key.name}</b></div><span className={`statusBadge ${key.status}`}>{key.status === "deleted" ? "已注销" : key.status !== "active" ? "已停用" : key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date() ? "已到期" : "可用"}</span>{!project && key.status === "active" && <button className="quietDanger" disabled={busy} onClick={() => void disableKey(key)}>停用</button>}</div>
                 <code className="keyPrefix">{key.keyPrefix}</code>
-                {(key.hasIpLimits || key.effectiveExpiresAt) && <div className="keyMeta">
-                  {key.hasIpLimits && <span>已限制来源 IP</span>}
-                  {key.effectiveExpiresAt && <span>到期时间 {timeLabel(key.effectiveExpiresAt)}</span>}
+                {(project || key.hasIpLimits || key.effectiveExpiresAt) && <div className="keyMeta">
+                  {key.hasIpLimits ? <span>已限制来源 IP</span> : project && <span>未限制来源 IP</span>}
+                  {key.effectiveExpiresAt ? <span>到期时间 {timeLabel(key.effectiveExpiresAt)}</span> : project && <span>未设到期时间</span>}
                 </div>}
+                {project && key.status !== "deleted" && <Limits quota={key.quota ?? null} />}
                 <div className="keyMeta"><span>创建于 {timeLabel(key.createdAt)}</span><span>最近使用 {timeLabel(key.lastUsedAt)}</span>
                   <button className="textButton" aria-label={`查看 ${key.name} 用量`} onClick={() => onUsage(key.id)}><BarChart3 size={17} />查看用量</button>
-                  {key.status === "active" && <button className="textButton" aria-label={key.name + " 访问设置"} disabled={busy}
+                  {!project && key.status === "active" && <button className="textButton" aria-label={key.name + " 访问设置"} disabled={busy}
                     onClick={() => { setEditing(key); setMessage(""); setError(""); }}><ShieldCheck size={17} />访问设置</button>}
                 </div>
               </article>)}
@@ -131,6 +144,8 @@ export function KeysPage({ onUsage }: { onUsage: (keyId: string) => void }) {
 }
 
 type QuickstartProps = {
+  accountOnly?: boolean;
+  enterprise: boolean;
   models: TocModel[];
   loading: boolean;
   error: string;
@@ -138,12 +153,15 @@ type QuickstartProps = {
   onKeys: () => void;
 };
 
-export function QuickstartPage({ models, loading, error, onRetry, onKeys }: QuickstartProps) {
+export function QuickstartPage({ enterprise, accountOnly, models, loading, error, onRetry, onKeys }: QuickstartProps) {
   const [selection, setSelection] = useState("");
+  const authorized = enterprise ? models.filter((item) => item.projectAccess) : [];
+  const preferred = authorized.length ? authorized : models;
   const model = models.find((item) => item.id === selection)
-    ?? models.find((item) => exampleEndpoints(item).includes("chat"))
-    ?? models.find((item) => exampleEndpoints(item).length > 1)
-    ?? models[0];
+    ?? preferred.find((item) => exampleEndpoints(item).includes("chat"))
+    ?? preferred.find((item) => exampleEndpoints(item).length > 1)
+    ?? preferred[0];
+  const choices = enterprise ? [...authorized, ...models.filter((item) => !item.projectAccess)] : models;
   const baseUrl = window.location.origin + "/v1";
   return (
     <section className="standardPage quickstartPage">
@@ -159,17 +177,23 @@ export function QuickstartPage({ models, loading, error, onRetry, onKeys }: Quic
           <label className="modelChoice">选择接入模型
             <select disabled={loading || !models.length} value={model?.id ?? ""} onChange={(event) => setSelection(event.target.value)}>
               {!models.length && <option value="">{loading ? "读取中…" : "暂无可选模型"}</option>}
-              {models.map((item) => <option key={item.id} value={item.id}>
-                {item.displayName} · {item.id}{!item.prices.length && "（暂未定价）"}
+              {choices.map((item) => <option key={item.id} value={item.id}>
+                {item.displayName} · {item.id}{enterprise ? (item.projectAccess ? "（项目可用）" : "（参考示例）") : !item.prices.length && "（暂未定价）"}
               </option>)}
             </select>
           </label>
+          {enterprise && model && !model.projectAccess && <p className="inlineNotice" role="status">
+            {model.projectAccess === false ? "此模型当前项目不可用，示例仅供参考。" : "项目权限尚未确认，请先用业务 Key 查询可用模型。"}
+          </p>}
           {!loading && <RequestExample model={model} />}
         </div>
         <aside className="quickstartGuide">
           <h2>接入步骤</h2>
-          <article><span>1</span><div><b>创建 API Key</b><p>为不同应用创建单独的 Key。</p>
-            <button className="textButton" onClick={onKeys}>管理 API Key →</button></div></article>
+          {accountOnly ? <article><span>1</span><div><b>了解 API Key</b><p>个人 Key 开通后即可从服务端接入。</p>
+            <a className="textButton" href="/workspace/docs/">查看接入文档 →</a></div></article> :
+          <article><span>1</span><div><b>{enterprise ? "确认项目 API Key" : "创建 API Key"}</b>
+            <p>{enterprise ? "在项目中核对前缀，使用管理员交付的业务 Key。" : "为不同应用创建单独的 Key。"}</p>
+            <button className="textButton" onClick={onKeys}>{enterprise ? "查看项目 Key" : "管理 API Key"} →</button></div></article>}
           <article><span>2</span><div><b>确认可用模型</b><p>先运行“查询可用模型”，再选择返回列表中的模型。</p></div></article>
           <article><span>3</span><div><b>从服务端调用</b><p>使用业务 Key 鉴权，工作台登录态不能替代它。视频任务请使用示例中的完整地址。</p></div></article>
           <div className="quickWarning"><ShieldCheck size={18} /><span>把 Key 保存在服务端，不要写进网页代码、公开仓库或 URL。</span></div>
@@ -180,7 +204,8 @@ export function QuickstartPage({ models, loading, error, onRetry, onKeys }: Quic
   );
 }
 
-export function SecurityPage({ account, onLogout, onBound }: {
+export function SecurityPage({ account, enterprise, onLogout, onBound }: {
+  enterprise: boolean;
   account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
 }) {
   const [binding, setBinding] = useState<"phone" | "wechat" | null>(null);
@@ -221,7 +246,7 @@ export function SecurityPage({ account, onLogout, onBound }: {
             </div>}
           </div>
           <span className="verifiedBadge"><CheckCircle2 size={15} />{account.username && !account.wechatBound && !account.phoneMasked ? "已登录" : "已验证"}</span>
-          <div className="securityBoundary"><div><b>工作台登录</b><span>{account.enterprise ? "查看已授权的项目、Key 和调用记录。" : "管理 API Key、额度和调用记录。"}</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
+          <div className="securityBoundary"><div><b>工作台登录</b><span>{enterprise ? "查看已授权的项目、Key 和调用记录。" : "管理 API Key、额度和调用记录。"}</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
         </section>
         <aside className="sessionControl">
           <span className="sessionControlIcon"><LogOut size={19} /></span>

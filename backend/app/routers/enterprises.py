@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -10,11 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .. import enterprise
 from ..admin_auth import AdminPrincipal
+from ..customer_usage import EnterpriseProject, read_usage
 from ..errors import ApiError
 from ..mail_settings import valid_email
 from ..schemas import PROJECT_NAME_PATTERN
 from ..security import ApiPrincipal, BusinessAdminDependency
 from ..toc_auth import normalize_email
+from ..toc_model_catalog import public_capabilities
 from .internal import audit_action
 
 
@@ -176,7 +178,10 @@ def _scope(db: sqlite3.Connection, request: Request, project: str | None = None)
     company = enterprise.membership(db, principal.account_id, principal.session_id)
     if company is None:
         raise ApiError("当前账户没有企业工作台权限", 403, "enterprise_access_denied")
-    return company, enterprise.grants(db, company["id"], request.app.state.settings.toc_shared_project_name, project)
+    projects = enterprise.grants(db, company["id"], request.app.state.settings.toc_shared_project_name, project)
+    if project is not None and project not in projects:
+        raise ApiError("找不到已授权的项目", 404, "enterprise_project_not_found")
+    return company, projects
 
 
 @router.get(CUSTOMER + "/overview")
@@ -194,8 +199,6 @@ def project(request: Request, project_name: str = Query(alias="projectName", min
     state = request.app.state
     with state.database.connect() as db:
         company, projects = _scope(db, request, project_name)
-        if project_name not in projects:
-            raise ApiError("找不到已授权的项目", 404, "enterprise_project_not_found")
         data = enterprise.project_detail(db, company["id"], projects[project_name], month, key_id, before, limit)
     # List public model aliases with the same provider/capability checks as /v1/models.
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -203,8 +206,28 @@ def project(request: Request, project_name: str = Query(alias="projectName", min
                 and (not k["effectiveExpiresAt"] or k["effectiveExpiresAt"] > now)), None)
     try:
         models = state.provider_relay.available_models(ApiPrincipal(key["id"], project_name)) if key else []
-        data["models"] = [{"id": item["id"], "displayName": item["display_name"], "modality": item["modality"]}
+        data["models"] = [{"id": item["id"], "displayName": item["display_name"], "modality": item["modality"],
+                           "capabilities": public_capabilities(item)}
                           for item in models]
     except ApiError:
         data["models"] = None
     return data
+
+
+@router.get(CUSTOMER + "/usage")
+def request_history(
+    request: Request,
+    project_name: str = Query(alias="projectName", min_length=1, max_length=64),
+    start_date: date | None = Query(None, alias="startDate"),
+    end_date: date | None = Query(None, alias="endDate"),
+    key_id: str | None = Query(None, alias="keyId", min_length=1, max_length=120),
+    model: str | None = Query(None, min_length=1, max_length=128),
+    limit: int = Query(100, ge=1, le=200),
+) -> dict:
+    with request.app.state.database.connect() as db:
+        company, projects = _scope(db, request, project_name)
+        enterprise.check_key(projects[project_name], key_id)
+        rows = read_usage(db, EnterpriseProject(company["id"], project_name),
+                          start_date=start_date, end_date=end_date, key_id=key_id,
+                          model=model.strip() if model else None, limit=limit)
+        return {"usage": rows, "limit": limit}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type CustomerAccount,
@@ -14,11 +14,13 @@ import { LandingPage } from "./landing-page";
 import { GuestCatalog } from "./guest-catalog";
 import { catalogSearch } from "./catalog-filters";
 import { ModelDetailPage } from "./model-detail-page";
+import { Feedback, PortfolioPage, WorkspaceContext } from "./enterprise-workspace";
+import { useEnterprise, projectCatalog, type Enterprise } from "./use-enterprise";
 import { useCustomerData } from "./use-customer-data";
 import { detailId, useWorkspaceNavigation, type WorkspaceView } from "./workspace-navigation";
 import { MarketplacePage } from "./marketplace-page";
 import { Brand } from "./portal-brand";
-import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
+import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, Layers3, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
 import { completeWechat } from "./wechat-login";
 import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
@@ -32,7 +34,6 @@ const AuthPanel = lazy(async () => {
   const module = await import("./auth-page");
   return { default: module.AuthPanel };
 });
-const EnterpriseWorkspace = lazy(() => import("./enterprise-workspace"));
 
 function resolvePortalRoute(pathname: string): PortalRoute {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -48,7 +49,7 @@ function resolvePortalRoute(pathname: string): PortalRoute {
   return { kind: "not-found" };
 }
 
-function Sidebar({ active, onChange, mobileNav }: { active: WorkspaceView; onChange: (view: WorkspaceView) => void; mobileNav: boolean }) {
+function Sidebar({ active, onChange, mobileNav, enterprise }: { enterprise: boolean; active: WorkspaceView; onChange: (view: WorkspaceView) => void; mobileNav: boolean }) {
   const nav: Array<{ key: WorkspaceView; label: string; icon: MingCuteIcon; activeIcon: MingCuteIcon }> = [
     { key: "marketplace", label: "模型广场", icon: Sparkles, activeIcon: SparklesFilled },
     { key: "keys", label: "API Keys", icon: KeyRound, activeIcon: KeyRoundFilled },
@@ -62,6 +63,10 @@ function Sidebar({ active, onChange, mobileNav }: { active: WorkspaceView; onCha
           const Icon = active === item.key ? item.activeIcon : item.icon;
           return <button key={item.key} className={`navItem ${active === item.key ? "active" : ""}`} aria-current={active === item.key ? "page" : undefined} onClick={() => onChange(item.key)}><Icon size={18} strokeWidth={2.1} /><span>{item.label}</span></button>;
         })}
+        {mobileNav && enterprise && <div className="projectMobileNav">
+          <button className={`navItem ${active === "projects" ? "active" : ""}`} onClick={() => onChange("projects")}><Layers3 size={18} />项目概览</button>
+          <button className={`navItem ${active === "billing" ? "active" : ""}`} onClick={() => onChange("billing")}><Wallet size={18} />企业账单</button>
+        </div>}
       </nav>
   );
 }
@@ -73,20 +78,33 @@ function AppHeader({
   onCreateKey,
   onShowWallet,
   onShowSecurity,
+  enterprise, active, onProjects,
 }: {
+  enterprise: boolean; active: WorkspaceView; onProjects: () => void;
   account: CustomerAccount;
   availableYuan: string | null;
   loadingBalance: boolean;
-  onCreateKey: () => void;
+  onCreateKey?: () => void;
   onShowWallet: () => void;
   onShowSecurity: () => void;
 }) {
   return (
       <div className="headerActions">
-        <button className="balancePill" onClick={onShowWallet}>
-          <Wallet size={16} /><span>可用额度</span><strong>{availableYuan ? `¥${availableYuan}` : loadingBalance ? "读取中" : "查看"}</strong>
-        </button>
-        <button className="button primary createKeyTop" aria-label="＋ 新建 API Key" onClick={onCreateKey}><span>＋</span><span className="createKeyLabel">新建 API Key</span></button>
+        {enterprise ? <>
+          <button className="balancePill companyBilling" aria-current={active === "billing" ? "page" : undefined} onClick={onShowWallet}>
+            <Wallet size={16} />企业账单
+          </button>
+          <button className="button primary createKeyTop" aria-label="项目概览" aria-current={active === "projects" ? "page" : undefined} onClick={onProjects}>
+            <Layers3 size={17} /><span className="createKeyLabel">项目概览</span>
+          </button>
+        </> : <>
+          <button className="balancePill" onClick={onShowWallet}>
+            <Wallet size={16} /><span>可用额度</span><strong>{availableYuan ? `¥${availableYuan}` : loadingBalance ? "读取中" : "查看"}</strong>
+          </button>
+          {onCreateKey && <button className="button primary createKeyTop" aria-label="＋ 新建 API Key" onClick={onCreateKey}>
+            <span>＋</span><span className="createKeyLabel">新建 API Key</span>
+          </button>}
+        </>}
         <button className="avatarButton" aria-label={`账户 ${accountName(account)}`} title={accountName(account)} onClick={onShowSecurity}>
           {account.username || account.email ? accountName(account).slice(0, 1).toUpperCase() : <ShieldCheck size={20} />}
         </button>
@@ -108,8 +126,8 @@ function App() {
   });
   const [resetToken, setResetToken] = useState(initialRoute.token);
   const [account, setAccount] = useState<CustomerAccount | null>(null);
-  const [personal, setPersonal] = useState(() => initialRoute.route.kind === "model-detail"
-    || ["keys", "usage", "quickstart", "security"].includes(new URLSearchParams(window.location.search).get("view") ?? ""));
+  const [personal, setPersonal] = useState(() => window.history.state?.personal === true);
+  const [projectName, setProjectName] = useState("");
   const [wechatWarning, setWechatWarning] = useState(false);
   const [authNotice, setAuthNotice] = useState(() => initialRoute.path.endsWith("/verify-email") && !initialRoute.token
     ? "验证链接无效或已过期，请重新申请验证邮件。"
@@ -179,11 +197,17 @@ function App() {
       clearCustomerSessionState();
       setAccount(null);
       setPersonal(false);
+      setProjectName("");
       setAuthNotice("登录已过期，请重新登录。");
       setAuthView("login");
     };
+    const restoreSpace = () => setPersonal(window.history.state?.personal === true);
     window.addEventListener("customer-session-expired", expire);
-    return () => window.removeEventListener("customer-session-expired", expire);
+    window.addEventListener("popstate", restoreSpace);
+    return () => {
+      window.removeEventListener("customer-session-expired", expire);
+      window.removeEventListener("popstate", restoreSpace);
+    };
   }, []);
 
   function login(session: CustomerSession) {
@@ -202,6 +226,7 @@ function App() {
     window.history.replaceState(null, "", "/workspace/app/");
     setAccount(null);
     setPersonal(false);
+    setProjectName("");
     setAuthView("login");
     setAuthNotice("已退出工作台。");
   }
@@ -231,40 +256,63 @@ function App() {
     );
   }
 
-  function switchWorkspace(next: boolean) {
-    window.history.replaceState(null, "", "/workspace/app/");
-    setPersonal(next);
+  const company = account.enterprise && (!personal || !account.personalWorkspaceReady) ? account.enterprise : undefined;
+  function switchWorkspace() {
+    if (!account?.enterprise || !account.personalWorkspaceReady) return;
+    const view = new URLSearchParams(window.location.search).get("view");
+    const target = view === "billing" || view === "projects" ? "/workspace/app/" : window.location.href;
+    window.history.replaceState({ personal: !personal }, "", target);
+    setPersonal(!personal);
     window.scrollTo({ top: 0 });
   }
 
-  if (account.enterprise && (!personal || !account.personalWorkspaceReady)) {
-    return <Suspense fallback={<main className="listLoading" role="status">正在打开企业工作台…</main>}>
-      <EnterpriseWorkspace key={account.id} account={account} company={account.enterprise}
-        onLogout={() => void logout()} onPersonal={() => switchWorkspace(true)}
-        bindingError={authNotice} dismissError={() => setAuthNotice("")}
-        onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />
-    </Suspense>;
-  }
-
-  return <Workspace key={account.id} account={account} onLogout={() => void logout()} onEnterprise={() => switchWorkspace(false)}
+  return <Workspace key={account.id + (company ? ":enterprise" : ":personal")} account={account} company={company}
+    projectName={projectName} onProjectChange={setProjectName}
+    onLogout={() => void logout()} onSwitch={account.personalWorkspaceReady ? switchWorkspace : undefined}
     bindingError={authNotice} dismissError={() => setAuthNotice("")}
     onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />;
 }
 
-function Workspace({ account, onLogout, onBound, bindingError, dismissError, onEnterprise }: {
-  account: CustomerAccount; onLogout: () => void; onBound: (phoneMasked: string) => void; onEnterprise: () => void;
+function Workspace({ account, company, projectName, onProjectChange, onLogout, onBound, bindingError, dismissError, onSwitch }: {
+  account: CustomerAccount; company?: CustomerAccount["enterprise"]; onLogout: () => void;
+  projectName: string; onProjectChange: (name: string) => void;
+  onBound: (phoneMasked: string) => void; onSwitch?: () => void;
   bindingError: string; dismissError: () => void;
 }) {
-  const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } = useWorkspaceNavigation();
+  const { activeView, modelId, filters, mobileNav, setMobileNav, content, updateFilters, changeView, navigateCatalog } =
+    useWorkspaceNavigation(false, Boolean(company));
   const menuButton = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [usageFilters, setUsageFilters] = useState<UsageFilters>({});
-  const wallet = useCustomerData<WalletResponse>("/api/customer/wallet");
-  const catalog = useCustomerData<{ month: string | null; data: TocModel[] }>("/api/customer/models");
-  const models = catalog.data?.data ?? [];
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const enterprise = useEnterprise(Boolean(company), projectName);
+  const wallet = useCustomerData<WalletResponse>(enterprise ? null : "/api/customer/wallet");
+  const catalog = useCustomerData<{ month: string | null; data: TocModel[]; accountOnly?: boolean }>(
+    enterprise ? "/api/public/models" : "/api/customer/models",
+  );
+  const accountOnly = !enterprise && catalog.data?.accountOnly === true;
+  const grants = enterprise?.details.data?.models;
+  const models = useMemo(() => {
+    const all = catalog.data?.data ?? [];
+    return company ? projectCatalog(all, grants) : all;
+  }, [catalog.data, company, grants]);
   const catalogState = {
-    loading: catalog.loading, error: catalog.error, month: catalog.data?.month ?? null, onRetry: catalog.reload,
+    accountOnly, loading: catalog.loading, error: catalog.error, month: catalog.data?.month ?? null, onRetry: catalog.reload,
   };
+  const aggregate = activeView === "projects" || activeView === "billing";
+  const projectData = enterprise?.details.data;
+  const needsProject = activeView === "keys" || activeView === "usage";
+
+  function chooseProject(name: string) {
+    onProjectChange(name);
+    setUsageFilters({});
+    setAvailableOnly(false);
+  }
+
+  function openProject(name: string) {
+    chooseProject(name);
+    changeView("keys");
+  }
 
   function newKey() {
     changeView("keys");
@@ -286,37 +334,69 @@ function Workspace({ account, onLogout, onBound, bindingError, dismissError, onE
       }}>
         <div className="workspaceIdentity"><Brand /><span className="workspaceLabel">开发者工作台</span></div>
         <button ref={menuButton} className="mobileMenuButton" aria-label={mobileNav ? "关闭导航" : "打开导航"} aria-controls="workspace-nav" aria-expanded={mobileNav} onClick={() => setMobileNav((open) => !open)}>{mobileNav ? <X size={20} /> : <Menu size={20} />}</button>
-        <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} />
-        <AppHeader account={account} availableYuan={wallet.data?.wallet.availableYuan ?? null} loadingBalance={wallet.loading} onCreateKey={newKey} onShowWallet={() => changeView("usage")} onShowSecurity={() => changeView("security")} />
+        <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} enterprise={Boolean(enterprise)} />
+        <AppHeader account={account} availableYuan={wallet.data?.wallet.availableYuan ?? null} loadingBalance={wallet.loading}
+          enterprise={Boolean(enterprise)} active={activeView} onProjects={() => changeView("projects")}
+          onCreateKey={!enterprise && catalog.data && !accountOnly ? newKey : undefined}
+          onShowWallet={() => changeView(enterprise ? "billing" : "usage")} onShowSecurity={() => changeView("security")} />
       </header>}
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
+        {account.enterprise && <WorkspaceContext company={account.enterprise.name} scope={enterprise}
+          aggregate={aggregate} onSelect={chooseProject} onSwitch={onSwitch} onLogout={onLogout} />}
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
-          {account.enterprise && !modelId && <div className="inlineNotice pageAlert">个人工作台
-            <button className="textButton" onClick={onEnterprise}>返回企业工作台</button></div>}
+          {enterprise && aggregate && <PortfolioPage scope={enterprise} billing={activeView === "billing"} open={openProject} />}
+          {enterprise && !aggregate && activeView !== "security" &&
+            <ProjectStatus scope={enterprise} required={needsProject} />}
+          {accountOnly && !modelId && (activeView === "marketplace" || activeView === "quickstart") &&
+            <p className="inlineNotice pageAlert" role="status">你可以浏览模型和价格。个人 API Key 创建与模型调用暂未开放。</p>}
           {modelId ? (
             <ModelDetailPage model={models.find((item) => item.id === modelId)} {...catalogState}
               returnSearch={catalogSearch(filters)} onNavigate={navigateCatalog}
               onKeys={() => changeView("keys")} onUsage={(model) => showUsage({ model })} />
           ) : activeView === "marketplace" && (
             <MarketplacePage models={models} {...catalogState} filters={filters} onFilters={updateFilters}
+              projectOnly={enterprise && projectData?.models ? availableOnly : undefined} onProjectOnly={enterprise ? setAvailableOnly : undefined}
               selected={selected} onSelect={setSelected} onNavigate={navigateCatalog} />
           )}
-          {activeView === "keys" && <KeysPage onUsage={(keyId) => showUsage({ keyId })} />}
-          {activeView === "usage" && (
-            <UsagePage filters={usageFilters} onFilters={setUsageFilters} walletData={wallet} models={models}
+          {activeView === "keys" && (!enterprise || projectData) && (
+            accountOnly ? <section className="standardPage">
+              <h1>API Keys</h1>
+              <p className="pageSubtitle">个人 API Key 暂未开放创建。你可以先阅读接入文档，了解模型调用方式。</p>
+              <a className="textButton" href="/workspace/docs/">查看 API 文档 →</a>
+            </section> : !enterprise && !catalog.data ? <Feedback error={catalog.error} retry={catalog.reload} /> :
+              <KeysPage project={projectData} onQuickstart={() => changeView("quickstart")} onUsage={(keyId) => showUsage({ keyId })} />
+          )}
+          {activeView === "usage" && (!enterprise || projectData) && (
+            <UsagePage key={projectData?.name} filters={usageFilters} onFilters={setUsageFilters} walletData={wallet} models={models}
+              enterprise={enterprise} onBilling={() => changeView("billing")} onKeys={() => changeView("keys")}
               catalogError={catalog.error} onReloadModels={catalog.reload} />
           )}
           {activeView === "quickstart" && (
-            <QuickstartPage models={models} {...catalogState} onKeys={() => changeView("keys")} />
+            <QuickstartPage key={enterprise?.project?.name} enterprise={Boolean(enterprise)} models={models}
+              {...catalogState} onKeys={() => changeView("keys")} />
           )}
           {activeView === "security" && bindingError && <div className="inlineError pageAlert" role="alert">{bindingError}
             <button type="button" className="textButton" onClick={dismissError}>关闭提示</button></div>}
-          {activeView === "security" && <SecurityPage account={account} onLogout={onLogout} onBound={onBound} />}
+          {activeView === "security" && <SecurityPage account={account} enterprise={Boolean(enterprise)} onLogout={onLogout} onBound={onBound} />}
         </main>
       </div>
     </div>
   );
+}
+
+function ProjectStatus({ scope, required }: { scope: Enterprise; required: boolean }) {
+  const { overview, details, project, refresh } = scope;
+  const error = overview.error || details.error;
+  if (error || (required && !details.data && (overview.loading || details.loading))) {
+    return <Feedback error={error} retry={refresh} />;
+  }
+  if (overview.data && !project) return <div role="status" className="inlineNotice pageAlert">
+    暂无可查看的企业项目，请联系管理员核对授权。
+    <button className="textButton" onClick={refresh}>刷新</button>
+  </div>;
+  if (!required && details.data?.models === null) return <Feedback error="暂时无法获取项目模型权限，仍可浏览公开目录。" retry={refresh} />;
+  return null;
 }
 
 export default App;
