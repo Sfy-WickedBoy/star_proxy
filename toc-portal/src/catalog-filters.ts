@@ -9,6 +9,7 @@ export type CatalogFilters = {
   capability: string;
   priced: boolean;
   list: boolean;
+  expanded: boolean;
 };
 
 export function readCatalogFilters(search: string): CatalogFilters {
@@ -22,6 +23,8 @@ export function readCatalogFilters(search: string): CatalogFilters {
     capability: params.get("capability") ?? "",
     priced: params.get("priced") === "1",
     list: params.get("layout") === "list",
+    // Expansion belongs to the current history entry, not to shared catalog URLs.
+    expanded: false,
   };
 }
 

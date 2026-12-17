@@ -595,6 +595,73 @@ describe("工作台模型发现与用量联动", () => {
     expect(window.location.search).toBe("?layout=list");
   });
 
+  it.each(["公开", "登录后"])("%s模型广场先展示 20 个，展开、切换视图和从详情返回时保持顺序与对比项", async (entry) => {
+    const user = userEvent.setup();
+    const models = Array.from({ length: 25 }, (_, index) => ({
+      ...sampleModels[0], id: `model-${index + 1}`, displayName: `目录模型 ${index + 1}`,
+    }));
+    if (entry === "公开") {
+      window.history.replaceState({}, "", "/workspace/models/");
+      configureApi({ models });
+      render(<App />);
+    } else {
+      await openWorkspace({ models });
+    }
+    const ids = () => Array.from(document.querySelectorAll(".modelCard"), (card) => card.getAttribute("data-model"));
+    const expand = await screen.findByRole("button", { name: "展开全部", expanded: false });
+    window.dispatchEvent(new Event("scroll"));
+    expect(screen.getByText("已显示 20 / 25 个模型")).toBeInTheDocument();
+    expect(ids()).toEqual(models.slice(0, 20).map(({ id }) => id));
+    expect(screen.getByText("还有 5 个模型未显示")).toBeInTheDocument();
+    expect(expand).toHaveAttribute("aria-controls", document.querySelector(".modelGrid")?.id);
+    await user.click(expand);
+    expect(ids()).toEqual(models.map(({ id }) => id));
+    expect(screen.getByLabelText("目录模型 21 模型详情")).toHaveFocus();
+    await user.click(screen.getByLabelText("对比 目录模型 25"));
+    await user.click(screen.getByRole("button", { name: "列表" }));
+    expect(ids()).toHaveLength(25);
+    await user.click(screen.getByLabelText("目录模型 25 模型详情"));
+    await user.click(screen.getByRole("link", { name: "返回模型目录" }));
+    expect(await screen.findByText("已显示全部 25 个模型")).toBeInTheDocument();
+    expect(window.location.search).toBe("?layout=list");
+    expect(screen.getByLabelText("对比 目录模型 25")).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "收起至前 20 个", expanded: true }));
+    expect(ids()).toHaveLength(20);
+    expect(screen.getByLabelText("目录模型 1 模型详情")).toHaveFocus();
+    expect(screen.getByLabelText("移除 目录模型 25")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/models"))).toHaveLength(1);
+  });
+
+  it("模型广场搜索和筛选使用完整目录，条件变化收起，恰好 20 个及空结果不显示展开按钮", async () => {
+    const user = userEvent.setup();
+    const models = Array.from({ length: 41 }, (_, index) => ({
+      ...sampleModels[index < 20 ? 1 : 0], id: `catalog-${index + 1}`, displayName: `目录模型 ${index + 1}`,
+    }));
+    await openWorkspace({ models });
+    const search = await screen.findByLabelText("搜索模型");
+    const expand = () => screen.queryByRole("button", { name: "展开全部" });
+    await screen.findByText("还有 21 个模型未显示");
+    await pasteInto(user, search, "catalog-41");
+    expect(screen.getByText("目录模型 41")).toBeInTheDocument();
+    expect(expand()).toBeNull();
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "展开全部" }));
+    await user.click(screen.getByRole("button", { name: "文本" }));
+    expect(screen.getByText("还有 1 个模型未显示")).toBeInTheDocument();
+    expect(screen.queryByText("目录模型 41")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "展开全部" }));
+    expect(screen.getByText("目录模型 41")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "图像" }));
+    expect(document.querySelectorAll(".modelCard")).toHaveLength(20);
+    expect(expand()).toBeNull();
+    expect(screen.queryByRole("button", { name: /收起至前/ })).toBeNull();
+    await pasteInto(user, search, "no-result");
+    expect(screen.getByText("没有符合条件的模型")).toBeInTheDocument();
+    expect(expand()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getByText("还有 21 个模型未显示")).toBeInTheDocument();
+  });
+
   it("对比跨筛选保留，最多三个模型，可清空；未公布价格不会显示为零元", async () => {
     const user = userEvent.setup();
     await openWorkspace({ models: [

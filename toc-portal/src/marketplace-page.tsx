@@ -1,10 +1,12 @@
-import { type MouseEventHandler, useMemo } from "react";
-import { AlertCircle, ChevronRight, Layers3, Menu, Search, X } from "./icons";
+import { type MouseEventHandler, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { AlertCircle, ChevronDown, ChevronRight, Layers3, Menu, Search, X } from "./icons";
 import type { TocModel } from "./api";
 import { catalogItem, catalogSearch, filterCatalog, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
 import { CopyableId } from "./copy-button";
 import { modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
 import { ModelComparison } from "./model-comparison";
+
+const COLLAPSED_COUNT = 20;
 
 type Props = {
   models: TocModel[];
@@ -36,19 +38,35 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
   const vendors = [...new Set(catalog.map((item) => item.vendor))].sort((a, b) => a.localeCompare(b, "zh-CN"));
   const features = [...new Set(catalog.flatMap((item) => item.features))];
   const results = filterCatalog(catalog, filters);
+  const canExpand = results.length > COLLAPSED_COUNT;
+  const expanded = canExpand && filters.expanded;
+  const visible = expanded ? results : results.slice(0, COLLAPSED_COUNT);
+  const gridId = useId();
+  const grid = useRef<HTMLDivElement>(null);
+  const focusAfterToggle = useRef(false);
   const search = catalogSearch(filters);
   const active = filters.query || filters.modality !== "all" || filters.vendor || filters.capability || filters.priced;
   const chosen = selected.flatMap((id) => models.filter((item) => item.id === id));
-  const change = (update: Partial<CatalogFilters>) => onFilters({ ...filters, ...update });
+  const change = (update: Partial<CatalogFilters>) => onFilters({ ...filters, ...update, expanded: false });
   const clear = () => onFilters({ ...readCatalogFilters(""), list: filters.list });
+
+  // Move to the first newly available model only on an explicit toggle.
+  // Returning from details restores the catalog's previous scroll position.
+  useLayoutEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    const card = grid.current?.children[expanded ? COLLAPSED_COUNT : 0];
+    card?.querySelector<HTMLAnchorElement>(".modelLink")?.focus({ preventScroll: true });
+    card?.scrollIntoView?.({ block: expanded ? "nearest" : "start", behavior: "instant" });
+  }, [expanded]);
 
   return (
     <section className="marketplacePage">
       <div className="pageTitleRow">
         <h1>模型广场</h1>
         <div className="segmentGroup" role="group" aria-label="目录视图">
-          <button aria-pressed={!filters.list} onClick={() => change({ list: false })}><Layers3 size={18} />卡片</button>
-          <button aria-pressed={filters.list} onClick={() => change({ list: true })}><Menu size={18} />列表</button>
+          <button aria-pressed={!filters.list} onClick={() => onFilters({ ...filters, list: false })}><Layers3 size={18} />卡片</button>
+          <button aria-pressed={filters.list} onClick={() => onFilters({ ...filters, list: true })}><Menu size={18} />列表</button>
         </div>
         <span className="catalogMonth">{month && `${month} · `}人民币税前价</span>
       </div>
@@ -88,7 +106,9 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
       {loading ? <div className="modelGrid" aria-label="模型加载中" aria-busy="true">{[1, 2, 3].map((item) => <div key={item} className="modelSkeleton" />)}</div> : !error && (
         <section className="catalogColumn" aria-label="平台模型目录">
           <div className="catalogHeading">
-            <span aria-live="polite">{active ? `找到 ${results.length} 个模型` : `共 ${models.length} 个模型`}</span>
+            <span aria-live="polite">{canExpand
+              ? `已显示 ${visible.length} / ${results.length} 个模型`
+              : active ? `找到 ${results.length} 个模型` : `共 ${models.length} 个模型`}</span>
             {active && <button className="textButton" onClick={clear}>清除筛选</button>}
             <span className={chosen.length === 3 ? "catalogHint full" : "catalogHint"}>{chosen.length === 3 ? "已选满 3 个，请先移除一个再添加" : "选择 2–3 个模型对比价格与能力"}</span>
           </div>
@@ -96,8 +116,8 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
             <Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b>
             <p>{models.length ? "试试其他关键词，或清除筛选条件。" : "稍后再来查看模型目录。"}</p>
           </div> : (
-            <div className={filters.list ? "modelGrid asList" : "modelGrid"}>
-              {results.map(({ model, vendor, features, brand }) => {
+            <div ref={grid} id={gridId} className={filters.list ? "modelGrid asList" : "modelGrid"}>
+              {visible.map(({ model, vendor, features, brand }) => {
                 const Icon = modalityIcons[model.modality];
                 const checked = selected.includes(model.id);
                 return <article key={model.id} className={`modelCard${checked ? " chosen" : ""}`} data-model={model.id}>
@@ -126,6 +146,16 @@ export function MarketplacePage({ models, guest = false, month, loading, error, 
               })}
             </div>
           )}
+          {canExpand && <div className="catalogMore">
+            <button type="button" className="button" aria-expanded={expanded} aria-controls={gridId} onClick={() => {
+              focusAfterToggle.current = true;
+              onFilters({ ...filters, expanded: !expanded });
+            }}>
+              <ChevronDown size={18} aria-hidden="true" />
+              {expanded ? `收起至前 ${COLLAPSED_COUNT} 个` : "展开全部"}
+            </button>
+            <span>{expanded ? `已显示全部 ${results.length} 个模型` : `还有 ${results.length - visible.length} 个模型未显示`}</span>
+          </div>}
           {chosen.length > 0 && <ModelComparison modelBase={modelBase} search={search} models={chosen} onSelect={onSelect} onNavigate={onNavigate} />}
         </section>
       )}

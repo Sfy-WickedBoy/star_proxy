@@ -304,6 +304,17 @@ input::placeholder { color: #000; opacity: 1; }
 .catalogHeading { gap: 12px; min-height: 40px; margin-bottom: 12px; }
 .catalogHeading > span:first-child { font-weight: 600; }
 .catalogHint { margin-left: auto; }
+.catalogMore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 24px;
+  overflow-anchor: none;
+}
+.catalogMore [aria-expanded="true"] svg { transform: rotate(180deg); }
+.modelGrid .modelCard { scroll-margin-block: 90px 160px; }
 .modelGrid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 346px), 1fr)); }
 .modelCard, .modelSkeleton { border: var(--line); border-radius: var(--radius); }
 .modelSkeleton { display: grid; place-items: center; min-height: 280px; }
@@ -622,7 +633,6 @@ body:has(.keyDialog[open]) { overflow: hidden; }
     scrollbar-width: thin;
   }
   .filterChips button { flex-shrink: 0; }
-  .modelGrid .modelCard { scroll-margin-block: 90px 160px; }
   .asList .modelCard { padding: 14px; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
   .asList .modelRates { grid-column: 1 / -1; }
   .asList .modelCardFoot { grid-column: 2; grid-row: 1; }

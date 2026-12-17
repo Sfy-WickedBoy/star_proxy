@@ -36,7 +36,9 @@ export function useWorkspaceNavigation(guest = false) {
       const view = guest || id ? "marketplace" : readWorkspaceView();
       if (!id && window.location.pathname.replace(/\/?$/, "/") !== root) return;
       restoreScroll.current = window.history.state?.scrollY ?? 0;
-      if (view === "marketplace") setFilters(readCatalogFilters(window.location.search));
+      if (view === "marketplace") {
+        setFilters({ ...readCatalogFilters(window.location.search), expanded: window.history.state?.catalogExpanded === true });
+      }
       setActiveView(view);
       setModelId(id);
       setMobileNav(false);
@@ -82,7 +84,9 @@ export function useWorkspaceNavigation(guest = false) {
       return;
     }
     const currentUrl = activeView === "marketplace" && !modelId ? catalogUrl : window.location.href;
-    window.history.replaceState({ ...window.history.state, scrollY: window.scrollY }, "", currentUrl);
+    window.history.replaceState({
+      ...window.history.state, scrollY: window.scrollY, catalogExpanded: filters.expanded,
+    }, "", currentUrl);
     window.history.pushState({ fromCatalog: Boolean(id) }, "", href);
     restoreScroll.current = 0;
     setActiveView(view);
