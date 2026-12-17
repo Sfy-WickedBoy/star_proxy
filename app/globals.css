@@ -326,10 +326,14 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 .authChecking > svg { margin-bottom: 8px; color: var(--console-ink); }
 .passwordActions { display: flex; justify-content: flex-end; gap: 9px; }
 .passwordActions .primary, .passwordActions .secondary { min-width: 120px; }
-.modal { overflow: hidden; }
-.modal > header { padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--console-line); }
-.modal > header h2 { margin: 0; font-family: var(--console-font); font-size: 20px; }
-.modal > header button { display: grid; place-items: center; border: 0; background: transparent; color: var(--console-ink); }
+.modal { max-height: calc(100dvh - 44px); overflow: hidden; }
+.modalBackdrop > .modal,
+dialog.modal[open] { display: flex; flex-direction: column; }
+.modal > header { flex-shrink: 0; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--console-line); }
+.modal > header h2 { margin: 0; font-family: var(--console-font); font-size: 20px; overflow-wrap: anywhere; }
+.modal > header button { flex-shrink: 0; display: grid; place-items: center; min-width: 32px; min-height: 32px; border: 0; background: transparent; color: var(--console-ink); }
+/* 标题和关闭按钮留在原位，只有紧随标题的正文参与滚动。 */
+.modal > header + * { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .stackForm, .secretBox { padding: 22px; display: grid; gap: 16px; }
 .note { padding: 12px; border-radius: 9px; background: var(--console-surface); color: var(--console-ink); font-size: 1rem; line-height: 1.55; }
 .deleteProjectConfirm { padding: 22px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; }
@@ -645,7 +649,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 .providerChannelActions > button { flex: 0 0 auto; min-height: 36px; padding: 0 10px; font-size: 1rem; }
 .providerCapacityFields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .providerCapacityFields label { min-width: 0; }
-.providerModal { max-height: 88vh; overflow: auto; }
+.providerModal { max-height: min(88dvh, calc(100dvh - 44px)); }
 .providerFormError { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--console-line); border-radius: 14px; line-height: 1.65; overflow-wrap: anywhere; }
 .providerFormError > svg { flex-shrink: 0; margin-top: 2px; }
 .providerFormError strong { font-size: 1rem; }
@@ -3353,6 +3357,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   .consoleRoot .keyTable .tableRow > :is([data-label="绑定项目"], .keyActions) { grid-column: 1 / -1; }
   .consoleRoot .keyTable .tableRow > .keyActions { display: flex; align-items: center; gap: 12px; }
   .consoleRoot .modalBackdrop { padding: 12px; }
+  .modal { max-height: calc(100dvh - 24px); }
   .consoleRoot .rateDialog { padding: 16px; }
   .consoleRoot .rateDialogActions, .consoleRoot .rateOperationTabs { flex-wrap: wrap; }
   .consoleRoot .rateDialogActions > button { flex: 1 0 auto; }
@@ -3409,7 +3414,6 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   max-height: calc(100dvh - 32px);
   margin: auto;
   padding: 0;
-  overflow: auto;
   color: var(--console-ink);
   overflow-wrap: anywhere;
 }
@@ -3555,7 +3559,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 }
 
 /* Project IAM identities. Always keep the account and user beside the real project name. */
-.consoleRoot .volcDialog { max-height: calc(100dvh - 48px); overflow: auto; }
+.consoleRoot .volcDialog { max-height: calc(100dvh - 48px); }
 .consoleRoot .volcDialog .stackForm { grid-template-columns: minmax(0,1fr); }
 .consoleRoot .volcDialog p, .consoleRoot .volcPanel p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
 .volcSelector { border: 0; min-width: 0; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }

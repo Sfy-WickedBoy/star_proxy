@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import KeyAccessDialog from "../app/key-access-dialog";
@@ -13,11 +14,32 @@ function setup(personal = false, stale = false) {
     return { ...policy, ...(request.method === "POST" ? { secret: "once" } : {}) };
   });
   const onSaved = vi.fn();
-  render(<KeyAccessDialog adminApi={adminApi} onSaved={onSaved} onClose={vi.fn()} item={{ id: "key-test", name: "测试应用", isPersonal: personal }} />);
-  return { adminApi, onSaved, user: userEvent.setup() };
+  const onClose = vi.fn();
+  render(<div className="consoleRoot">
+    <KeyAccessDialog adminApi={adminApi} onSaved={onSaved} onClose={onClose} item={{ id: "key-test", name: "测试应用", isPersonal: personal }} />
+  </div>);
+  return { adminApi, onSaved, onClose, user: userEvent.setup() };
 }
 
 describe("业务密钥的访问限制", () => {
+  it("仅表单滚动，标题栏的关闭按钮始终可用且不提交设置", async () => {
+    render(<style>{readFileSync("app/globals.css", "utf8")}</style>);
+    const { adminApi, onClose, user } = setup();
+    const form = (await screen.findByLabelText("当前管理员密码")).closest("form")!;
+    const dialog = screen.getByRole("dialog", { name: "访问设置" });
+    const close = screen.getByRole("button", { name: "关闭访问设置" });
+    const header = close.closest("header")!;
+    expect(dialog).toHaveStyle({ display: "flex", flexDirection: "column", overflow: "hidden" });
+    expect(header.parentElement).toBe(dialog);
+    expect(header).toHaveStyle({ flexShrink: "0" });
+    expect(form).toHaveStyle({ overflow: "auto" });
+    expect(form).not.toContainElement(close);
+    fireEvent.scroll(form, { target: { scrollTop: 400 } });
+    await user.click(close);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(adminApi).toHaveBeenCalledOnce();
+  });
+
   it("个人密钥仅允许调整管理员一侧的设置，并要求重新验证密码", async () => {
     const { adminApi, onSaved, user } = setup(true);
     const input = await screen.findByLabelText(/IP 白名单/);
