@@ -3,6 +3,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Request
 from fastapi.responses import JSONResponse, Response
 
+from ..ark_video_safety import ARK_VIDEO_MODELS, validate_identifier
 from ..errors import ApiError
 from ..security import ModelPrincipalDependency, acquire_model_quota
 from ..toc_requests import failed_request_outcome, reserve_toc_request
@@ -25,6 +26,7 @@ ARK_VIDEO_FIELDS = {
     "return_last_frame",
     "service_tier",
     "execution_expires_after",
+    "safety_identifier",
     "task_type",
     "output_format",
     "vega",
@@ -81,6 +83,8 @@ async def create_video_task(
     payload = _video_payload(raw)
     normalized_key = _idempotency_key(idempotency_key)
     alias = str(payload["model"]).strip()
+    # Reject bad identifiers before wallet reservations, rate limits and task creation.
+    validate_identifier(payload, required=principal.ark_video_safety_required and alias in ARK_VIDEO_MODELS)
     reservation = await reserve_toc_request(
         request, principal, alias=alias, operation="video", payload=payload,
         idempotency_key=normalized_key,

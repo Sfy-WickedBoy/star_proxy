@@ -41,7 +41,9 @@ type CallLog = {
   routeTemplate: string;
   action: string;
   modelAlias?: string | null;
-  requestParams: Record<string, unknown>;
+  requestParams: Record<string, unknown> & {
+    arkVideoSource?: { kind: "end_user" | "account" | "customer" | "key"; fingerprint: string };
+  };
   statusCode: number;
   success: boolean;
   responseSummary: Record<string, unknown>;
@@ -56,6 +58,7 @@ type CallLog = {
 };
 
 const PAGE_SIZE = 50;
+const videoSourceLabels = { end_user: "终端用户", account: "个人账号", customer: "客户业务组", key: "单把 Key" };
 const defaultFilters = { search: "", model: "", success: "", hours: "" };
 
 function RequestId({ value }: { value: string }) {
@@ -274,7 +277,7 @@ export default function ApiCallLogsPanel({
           </button>}
           {apiKeyId && <div id="log-filters" className={`callLogFilters callLogSearch${showFilters ? " open" : ""}`} role="group" aria-label="筛选调用日志">
             <label>接口路径
-              <input type="search" maxLength={128} placeholder="路径、请求 ID 或 IP" value={filters.search}
+              <input type="search" maxLength={128} placeholder="路径、请求 ID、IP 或来源摘要" value={filters.search}
                 onChange={(event) => updateFilters({ search: event.target.value })} />
             </label>
             <label>模型 ID
@@ -354,6 +357,14 @@ export default function ApiCallLogsPanel({
               {expanded === item.id && (
                 <div className="callLogDetail">
                   {item.requestId && <RequestId value={item.requestId} />}
+                  {item.requestParams.arkVideoSource && <div className="callLogId">
+                    <b>视频来源 · {videoSourceLabels[item.requestParams.arkVideoSource.kind]}</b>
+                    <code>{item.requestParams.arkVideoSource.fingerprint}</code>
+                    <button type="button" className="consoleDrillLink" onClick={() => {
+                      setShowFilters(true);
+                      updateFilters({ search: item.requestParams.arkVideoSource?.fingerprint ?? "" });
+                    }}>筛选同一来源</button>
+                  </div>}
                   <div className="callLogMeta">
                     <span><b>来源 IP</b>{item.sourceIp || "未记录"}</span>
                     <span><b>操作</b>{item.action}</span>

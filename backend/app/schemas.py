@@ -323,6 +323,13 @@ class ProjectMigrate(ProjectDelete):
     current_password: SecretStr = Field(min_length=1, max_length=128)
 
 
+class ProjectArkVideoSafetyUpdate(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
+    required: bool = Field(strict=True)
+
+
 CustomerRef = Annotated[str, Field(pattern=r"^C-[A-Z0-9]{2,24}$")]
 
 

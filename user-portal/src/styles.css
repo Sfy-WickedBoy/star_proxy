@@ -560,6 +560,9 @@ button:enabled:active { transform: scale(.98); }
 .modelLabVideoFields label { display: grid; gap: 8px; min-width: 0; }
 .modelLabVideoFields label:only-child { grid-column: 1 / -1; }
 .modelLabVideoFields :is(input, select) { font-weight: 400; }
+.videoSafetyHint, .videoSafetyError { font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
+.modelLabVideoFields .videoSafetyError { color: #b42318; font-weight: 600; }
+.modelLabVideoFields input[aria-invalid="true"] { border-color: #b42318; }
 .modelLabSubmitRow { display: flex; justify-content: space-between; gap: 14px; align-items: center; flex-wrap: wrap; }
 .modelLabSubmitRow > span, .modelLabSubmitRow em, .modelLabActions, .modelLabResult > header :is(span, small) {
   display: flex;

@@ -12,7 +12,7 @@ from app.billing import BillingManager
 from app.database import BUILTIN_MODEL_CATALOG
 from app.errors import ApiError
 from app.provider_relay import ProviderRelay
-from conftest import create_key
+from conftest import ADMIN_HEADERS, create_key
 from test_provider_relay import provision, relay_client
 
 PATH = "/api/v3/contents/generations/tasks"
@@ -98,6 +98,7 @@ def test_draft_to_final_customer_flow_persists_billing_and_logs(harness, has_vid
     assert "provider-task-" not in json.dumps(final)
     forwarded = h.submitted["provider-task-2"]["body"]
     assert forwarded == {"model": CATALOG[5], "content": [{"type": "draft_task", "draft_task": {"id": "provider-task-1"}}],
+                         "safety_identifier": h.submitted["provider-task-1"]["body"]["safety_identifier"],
                          "resolution": "1080p", "draft": False, "watermark": True, "return_last_frame": True, "output_format": "mov"}
     for _ in range(2):
         assert create(h, payload, "final-create").json()["id"] == child
@@ -119,6 +120,23 @@ def test_draft_to_final_customer_flow_persists_billing_and_logs(harness, has_vid
         body = c.execute("SELECT request_params_json FROM request_logs WHERE api_key_id=? AND method='POST' ORDER BY id DESC LIMIT 1", (h.key_id,)).fetchone()[0]
         assert parent in body and 'draft_task' in body
         assert 'provider-task-' not in body
+
+
+def test_required_identifier_is_supplied_on_both_draft_and_final(harness):
+    h = harness
+    response = h.client.put("/api/internal/project/ark-video-safety", headers=ADMIN_HEADERS,
+                            json={"projectName": "relay_project", "required": True})
+    assert response.status_code == 200, response.text
+    identity = {"safety_identifier": "user_ArK-45157"}
+    draft = {"model": MODEL, "content": [{"type": "text", "text": "a boat"}], "resolution": "480p", "draft": True}
+    assert create(h, draft).json()["error"]["code"] == "safety_identifier_required"
+    parent = create(h, {**draft, **identity}).json()["id"]
+    assert h.client.get(PATH + "/" + parent, headers=h.headers).json()["status"] == "succeeded"
+    final = final_payload(parent)
+    assert create(h, final, "final").json()["error"]["code"] == "safety_identifier_required"
+    assert create(h, {**final, **identity}, "final").status_code == 200
+    values = [item["body"]["safety_identifier"] for item in h.submitted.values()]
+    assert len(values) == 2 and values[0] == values[1] and len(values[0]) == 64
 
 
 def test_draft_idempotency_survives_restart_expiration_and_rotation(harness, monkeypatch):

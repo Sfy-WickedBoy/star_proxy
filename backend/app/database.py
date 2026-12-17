@@ -300,6 +300,7 @@ CREATE TABLE IF NOT EXISTS projects (
     name TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    ark_video_safety_required INTEGER NOT NULL DEFAULT 0 CHECK(ark_video_safety_required IN (0,1)),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS api_keys (
@@ -1638,6 +1639,11 @@ class Database:
                 connection.execute("ALTER TABLE asset_records ADD COLUMN media_metadata_json TEXT")
             if "closed_reason" not in {row[1] for row in connection.execute("PRAGMA table_info(key_risk_incidents)")}:
                 connection.execute("ALTER TABLE key_risk_incidents ADD COLUMN closed_reason TEXT")
+            if "ark_video_safety_required" not in {row["name"] for row in connection.execute("PRAGMA table_info(projects)")}:
+                connection.execute(
+                    "ALTER TABLE projects ADD COLUMN ark_video_safety_required INTEGER NOT NULL DEFAULT 0 "
+                    "CHECK(ark_video_safety_required IN (0,1))"
+                )
             api_key_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(api_keys)").fetchall()
             }
@@ -2225,6 +2231,7 @@ class Database:
                 SELECT p.name, p.display_name AS displayName, p.description, p.created_at AS createdAt,
                     v.upstream_name AS volcProjectName, substr(v.account_id,-4) AS volcAccountSuffix,
                     v.user_name AS volcUserName, v.enabled AS volcEnabled,
+                    p.ark_video_safety_required AS arkVideoSafetyRequired,
                     COUNT(k.id) AS keyCount,
                     SUM(CASE WHEN k.status = 'active' THEN 1 ELSE 0 END) AS activeKeyCount,
                     (SELECT COUNT(*) FROM asset_records a
@@ -2234,7 +2241,10 @@ class Database:
                     ON k.project_name = p.name AND k.status != 'deleted'
                 GROUP BY p.name ORDER BY p.created_at DESC
             """).fetchall()
-        return [{k: row[k] for k in row.keys() if not k.startswith("volc") or row[k] is not None} for row in rows]
+        projects = [{k: row[k] for k in row.keys() if not k.startswith("volc") or row[k] is not None} for row in rows]
+        for project in projects:
+            project["arkVideoSafetyRequired"] = bool(project["arkVideoSafetyRequired"])
+        return projects
 
     def upstream_project_name(self, name: str) -> str:
         with self.connect() as connection:
@@ -2630,8 +2640,10 @@ class Database:
         with self.connect() as connection:
             row = connection.execute(
                 "SELECT k.id,k.project_name AS projectName,k.key_prefix,k.generation,k.customer_ref,k.toc_account_id,"
+                "project.ark_video_safety_required,"
                 "policy.operator_networks,policy.operator_expiry,"
                 "policy.owner_networks,policy.owner_expiry FROM api_keys k "
+                "LEFT JOIN projects project ON project.name=k.project_name COLLATE NOCASE "
                 "LEFT JOIN api_key_access policy ON policy.key_id=k.id "
                 "LEFT JOIN toc_account_profiles a ON a.id=k.toc_account_id "
                 "WHERE k.key_hash=? AND k.status='active' AND "
@@ -2925,6 +2937,10 @@ class Database:
             # scanning every log for a high-volume key to match a substring.
             clauses.append("r.request_id=?")
             parameters.append(search)
+        elif search and re.fullmatch(r"av_[0-9a-f]{16}", search):
+            clauses.append("r.key_generation IS NOT NULL AND r.action='create_video_task' "
+                           "AND instr(r.request_params_json, ?) > 0")
+            parameters.append('"fingerprint":"' + search + '"')
         elif search:
             clauses.append("(r.route_template LIKE ? OR r.action LIKE ? OR r.request_id=? OR r.source_ip=?)")
             pattern = f"%{search}%"

@@ -60,6 +60,7 @@ from .provider_capacity import ChannelCapacityCoordinator, ChannelCapacityLease,
 from . import vega
 from . import vega_image
 from . import seedance_draft
+from .ark_video_safety import echoes_identifier, resolve_source
 from .maxmodel_catalog import (
     MAXMODEL_MANUFACTURERS,
     MAXMODEL_MODELS,
@@ -1680,8 +1681,18 @@ class ProviderRelay:
                 raise ApiError("模型供应商返回了无效响应", 502, "provider_response_invalid")
         if response.status_code >= 400:
             message = "模型供应商拒绝了请求"
+            error_data = data.get("error") if isinstance(data, dict) else None
+            if (route.provider == "volcengine_ark" and method == "POST" and path == "/contents/generations/tasks"
+                    and response.status_code == 429 and isinstance(error_data, dict)
+                    and error_data.get("param") == "safety_identifier"):
+                # A rejection explicitly scoped to one user must not open the
+                # shared channel's circuit or trigger a retry on another account.
+                raise ApiError(
+                    "当前用户的视频生成请求已被限流。请暂停提交，保留原脱敏 ID，稍后再试。"
+                    "若持续受限，请联系平台管理员排查。", 429, "safety_identifier_rate_limited",
+                    details={"param": "safety_identifier"},
+                )
             if isinstance(data, dict):
-                error_data = data.get("error")
                 if isinstance(error_data, dict) and isinstance(error_data.get("message"), str):
                     message = error_data["message"][:500]
                 elif isinstance(data.get("message"), str):
@@ -1692,6 +1703,8 @@ class ProviderRelay:
                 message = message.replace(vega.tokenhub_api_key(route.secret), "[REDACTED]")
             elif route.provider == "maxmodel":
                 message = message.replace(route.secret, "[REDACTED]")
+            elif route.provider == "volcengine_ark" and route.modality == "video" and echoes_identifier(message):
+                message = "视频服务拒绝了该请求"
             raise ApiError(
                 message,
                 response.status_code if 400 <= response.status_code < 600 else 502,
@@ -4175,14 +4188,31 @@ class ProviderRelay:
             result["platform_media_status"] = "unavailable"
         return result
 
-    def _video_submit_payload(self, route: ModelRoute, payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    def _video_submit_payload(
+        self, route: ModelRoute, payload: dict[str, Any], principal: ApiPrincipal,
+        *, request_state: dict[str, Any] | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+        if route.provider != "volcengine_ark" and "safety_identifier" in metadata:
+            raise ApiError(
+                "当前视频模型不支持 safety_identifier。请从请求体移除该字段后重新提交，仅国内方舟视频需要用户标识。",
+                422, "video_parameter_unsupported",
+                details={"fields": ["safety_identifier"]},
+            )
         if route.provider == "vega":
             if not vega.is_tokenhub_secret(route.secret):
                 raise ApiError("腾讯云点播渠道已退役；请为新请求配置 TokenHub API Key",
                                410, "legacy_vod_retired")
             return "/v1/wand/vega-videos/tasks", vega.tokenhub_video_payload(route, payload)
         if route.provider in ARK_PROVIDERS:
-            return self._volcengine_video_submit_payload(route, payload)
+            path, body = self._volcengine_video_submit_payload(route, payload)
+            if route.provider == "volcengine_ark":
+                # Keep generated identifiers out of the client's idempotency hash.
+                source = resolve_source(principal, metadata)
+                body["safety_identifier"] = source.identifier
+                if request_state is not None:
+                    request_state["ark_video_source"] = source.log_metadata()
+            return path, body
         if route.provider == "aliyun_bailian":
             return self._aliyun_video_submit_payload(route, payload)
         if route.provider == "maxmodel":
@@ -4270,6 +4300,8 @@ class ProviderRelay:
             "execution_expires_after", "task_type",
             "output_format",
         }
+        if route.provider == "volcengine_ark":
+            allowed_metadata.add("safety_identifier")
         forbidden = sorted(set(metadata) - allowed_metadata)
         if forbidden:
             raise ApiError(
@@ -4641,7 +4673,7 @@ class ProviderRelay:
         def video_compatible(candidate: ModelRoute) -> bool:
             if parent is not None and candidate.channel_id != parent["channel_id"]:
                 return False
-            self._video_submit_payload(candidate, payload)
+            self._video_submit_payload(candidate, payload, principal)
             return True
         try:
             route = self.resolve(
@@ -4668,9 +4700,6 @@ class ProviderRelay:
         elif seedance_draft.supported(route):
             metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
             billing_context = {"draft": metadata.get("draft", False)}
-        path, upstream_payload = self._video_submit_payload(route, payload)
-        if parent is not None:
-            upstream_payload["content"][0]["draft_task"]["id"] = parent["upstream_task_id"]
         inherited_video_input = bool((billing_context or {}).get("containsVideoInput"))
         try:
             platform_input_metrics, has_video_input = await asyncio.to_thread(
@@ -4693,7 +4722,9 @@ class ProviderRelay:
             )
         try:
             def prepare_video(candidate: ModelRoute) -> tuple[str, dict[str, Any]]:
-                candidate_path, candidate_payload = self._video_submit_payload(candidate, payload)
+                candidate_path, candidate_payload = self._video_submit_payload(
+                    candidate, payload, principal, request_state=request_state,
+                )
                 if parent is not None:
                     candidate_payload["content"][0]["draft_task"]["id"] = parent["upstream_task_id"]
                 return candidate_path, candidate_payload
@@ -4975,6 +5006,13 @@ class ProviderRelay:
             error_data = data.get("error") if isinstance(data.get("error"), dict) else {}
             error = error_data.get("message")
             error_code_value = str(error_data.get("code") or "provider_task_failed")
+            if route.provider == "volcengine_ark":
+                if echoes_identifier(error):
+                    error = "视频生成失败"
+                if echoes_identifier(error_code_value):
+                    error_code_value = "provider_task_failed"
+                if "safety_identifier" in usage:
+                    usage = {key: value for key, value in usage.items() if key != "safety_identifier"}
             if raw_status == "expired" and not error:
                 error = "火山视频任务已过期"
             metadata = {

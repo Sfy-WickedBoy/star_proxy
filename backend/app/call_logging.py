@@ -158,6 +158,10 @@ class ApiCallLoggingMiddleware:
             request["singleTurn"] = state["single_turn"]
         if re.fullmatch(r"vid_[a-f0-9]{32}", str(state.get("draft_task_id", ""))):
             request["draft_task_id"] = state["draft_task_id"]
+        source = state.get("ark_video_source")
+        if (isinstance(source, dict) and source.get("kind") in {"end_user", "account", "customer", "key"}
+                and re.fullmatch(r"av_[a-f0-9]{16}", str(source.get("fingerprint", "")))):
+            request["arkVideoSource"] = {"kind": source["kind"], "fingerprint": source["fingerprint"]}
         response = {"contentType": media_type, "bodyBytes": sent}
         if media_type == "text/event-stream":
             response.update(stream=True, streamCompleted=bool(state.get("stream_completed")) and not failure)

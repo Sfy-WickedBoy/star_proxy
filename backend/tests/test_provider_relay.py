@@ -1494,6 +1494,7 @@ def test_all_volcengine_video_models_submit_and_refresh(
         if request.method == "POST":
             payload = json.loads(request.content)
             assert payload["model"] == upstream_model
+            assert len(payload["safety_identifier"]) == 64
             assert payload["content"][0] == {"type": "text", "text": "sunrise over the sea"}
             if image:
                 assert payload["content"][1] == {
@@ -1580,6 +1581,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
             json={
                 "model": "doubao-seedance-2.5",
                 "duration": 6,
+                "safety_identifier": "userid-7f2a94bc51e8",
                 "seed": 42,
                 "content": [
                     {"type": "text", "text": "cinematic sunrise"},
@@ -1609,6 +1611,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
             headers=headers,
             json={
                 "model": "doubao-seedance-1.0-pro",
+                "safety_identifier": "userid-7f2a94bc51e8",
                 "content": [{"type": "text", "text": "fixed camera"}],
                 "frames": 29,
                 "resolution": "720p",
@@ -1619,9 +1622,12 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
         )
 
     assert pro_25.status_code == pro_10.status_code == 200
+    mapped_user = submitted[0]["safety_identifier"]
+    assert len(mapped_user) == 64
     assert submitted == [
         {
             "model": "doubao-seedance-2-5-260628",
+            "safety_identifier": mapped_user,
             "content": [
                 {"type": "text", "text": "cinematic sunrise"},
                 {
@@ -1642,6 +1648,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
         },
         {
             "model": "doubao-seedance-1-0-pro-250528",
+            "safety_identifier": mapped_user,
             "content": [{"type": "text", "text": "fixed camera"}],
             "frames": 29,
             "resolution": "720p",

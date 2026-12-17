@@ -35,11 +35,15 @@ import {
   testRelayTextStream,
   testRelayText,
   testRelayVideo,
+  requiresVideoIdentifier,
+  VideoIdentifierInputError,
+  VideoIdentifierRateLimitError,
   type RelayApiResult,
   type RelayModel,
   type RelayPlatformUsage,
 } from "./api";
 import ModelPricing from "./ModelPricing";
+import VideoSafetyField, { type VideoSafetyInput } from "./VideoSafetyField";
 
 type PlaygroundResult = RelayApiResult & {
   elapsedMs: number;
@@ -193,9 +197,11 @@ function CopyId({ value, label }: { value: string; label: string }) {
 export default function ModelPlayground({
   apiKey,
   apiKeyValid,
+  videoSafety,
 }: {
   apiKey: string;
   apiKeyValid: boolean;
+  videoSafety: VideoSafetyInput;
 }) {
   const [models, setModels] = useState<RelayModel[]>([]);
   const [modelId, setModelId] = useState("");
@@ -216,6 +222,10 @@ export default function ModelPlayground({
   const [running, setRunning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const errorBanner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorBanner.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   const [result, setResult] = useState<PlaygroundResult | null>(null);
   const [streamingText, setStreamingText] = useState("");
   const streamController = useRef<AbortController | null>(null);
@@ -235,6 +245,9 @@ export default function ModelPlayground({
     () => models.find((item) => item.id === modelId) ?? models[0],
     [modelId, models],
   );
+  const needsIdentifier = requiresVideoIdentifier(selectedModel?.id, videoSafety.required);
+  const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
+  const submitLabel = LOCAL_LAB ? "发送模拟测试" : "发送真实测试";
   const filteredModels = useMemo(() => {
     const terms = query.trim().toLocaleLowerCase().split(/\s+/);
     return models.filter((model) => {
@@ -289,6 +302,10 @@ export default function ModelPlayground({
   async function runTest() {
     if (requestInFlight.current || loadingModels || refreshing || selectionChanged || !selectionVisible || unsupported) return;
     if (!selectedModel) return setError("当前项目没有已启用的可用模型");
+    if (correctionLabel) {
+      setError("");
+      return videoSafety.onIssue();
+    }
     const isTranscription = selectedModel.capabilities.transcriptions === true;
     if (!isTranscription && prompt.trim().length < 2)
       return setError("请输入至少两个字的测试提示词");
@@ -385,10 +402,12 @@ export default function ModelPlayground({
         }
       } else {
         const parsedDuration = Number(duration);
+        const identifier = needsIdentifier ? videoSafety.value : undefined;
         response = await testRelayVideo(
           apiKey,
           {
             model: model.id,
+            safety_identifier: identifier,
             prompt: prompt.trim(),
             image:
               model.capabilities.image === true
@@ -398,7 +417,7 @@ export default function ModelPlayground({
               ? parsedDuration
               : undefined,
           },
-          attemptKey("video", [model.id, prompt.trim(), referenceImage.trim(), parsedDuration]),
+          attemptKey("video", [model.id, prompt.trim(), referenceImage.trim(), parsedDuration, identifier]),
         );
         delete otherAttempts.current.video;
       }
@@ -410,7 +429,13 @@ export default function ModelPlayground({
         mode: mode || modelFeatures(model),
       });
     } catch (caught) {
-      if (caught instanceof DOMException && caught.name === "AbortError") {
+      if (caught instanceof VideoIdentifierInputError) {
+        videoSafety.onIssue(caught);
+      } else if (caught instanceof VideoIdentifierRateLimitError) {
+        // The provider explicitly rejected this request. A later manual submission is a new attempt.
+        delete otherAttempts.current.video;
+        setError(caught.message);
+      } else if (caught instanceof DOMException && caught.name === "AbortError") {
         setError("已停止本次流式生成");
       } else {
         setError(caught instanceof Error ? caught.message : "模型测试失败");
@@ -553,7 +578,7 @@ export default function ModelPlayground({
       </div>
 
       {error ? (
-        <div className="modelLabError" role="alert">
+        <div ref={errorBanner} className="modelLabError" role="alert">
           {error}
         </div>
       ) : null}
@@ -761,6 +786,7 @@ export default function ModelPlayground({
                 </div>
               ) : null}
 
+              {needsIdentifier && <VideoSafetyField input={videoSafety} disabled={running} submitLabel={submitLabel} />}
               <ModelPricing key={revision} apiKey={apiKey} modelId={selectedModel.id} />
               <div className="modelLabSubmitRow">
                 <span>
@@ -791,11 +817,12 @@ export default function ModelPlayground({
                     className="modelLabRunButton"
                     disabled={
                       running || refreshing || loadingModels || !selectionVisible || unsupported ||
-                      !selectedModel ||
-                      (!isTranscription && prompt.trim().length < 2) ||
-                      (isTranscription && !audioUrl.trim()) ||
-                      (isSpeech && !voice.trim()) ||
-                      Boolean(videoRequiresImage && !referenceImage.trim())
+                      !selectedModel || (!correctionLabel && (
+                        (!isTranscription && prompt.trim().length < 2) ||
+                        (isTranscription && !audioUrl.trim()) ||
+                        (isSpeech && !voice.trim()) ||
+                        Boolean(videoRequiresImage && !referenceImage.trim())
+                      ))
                     }
                     onClick={() => void runTest()}
                   >
@@ -808,7 +835,7 @@ export default function ModelPlayground({
                       ? supportsTextStream
                         ? "正在流式生成"
                         : "正在调用模型"
-                      : LOCAL_LAB ? "发送模拟测试" : "发送真实测试"}
+                      : correctionLabel || submitLabel}
                   </button>
                 </div>
               </div>

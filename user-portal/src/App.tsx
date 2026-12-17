@@ -34,6 +34,7 @@ import {
 import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AssetLibrary from "./AssetLibrary";
 import ModelPlayground from "./ModelPlayground";
+import VideoSafetyField from "./VideoSafetyField";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
 import {
   DEFAULT_MODEL,
@@ -49,6 +50,11 @@ import {
   getVideoTask,
   getVideoUrl,
   isAssetActive,
+  requiresVideoIdentifier,
+  videoIdentifierError,
+  VideoIdentifierInputError,
+  VideoIdentifierRateLimitError,
+  videoTaskErrorMessage,
   type Asset,
   type VideoTask,
 } from "./api";
@@ -307,7 +313,7 @@ function ResultPanel({ task, busy, onRefresh, onCancel }: {
         <div className="resultMeta">
           <div className="progressHeader"><span>{taskLabel(task.status)}</span><b>{Math.round(progress)}%</b></div>
           <div className={`progressTrack ${active ? "isMoving" : ""}`}><span style={{ width: `${progress}%` }} /></div>
-          {task.error ? <div className="taskError"><CircleAlert size={16} /><span><b>{task.error.code || "生成失败"}</b>{task.error.message || "请检查输入内容后重试。"}</span></div> : null}
+          {task.error ? <div className="taskError" role="alert"><CircleAlert size={16} /><span><b>视频生成失败</b>{videoTaskErrorMessage(task.error)}</span></div> : null}
           <div className="taskActions">
             <button type="button" className="secondaryButton" disabled={busy === "query"} onClick={() => onRefresh(task.id)}>{busy === "query" ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新</button>
             {active ? <button type="button" className="dangerButton" disabled={busy === "cancel"} onClick={onCancel}>{busy === "cancel" ? <LoaderCircle size={15} className="spin" /> : <PauseCircle size={15} />}取消任务</button> : null}
@@ -417,7 +423,7 @@ function ConversationTaskCard({ record, task, busy, onOpen, onRefresh, onCancel 
           <div className="stageStatus">
             {failed ? <CircleAlert size={30} /> : <LoaderCircle size={32} className="spin" />}
             <b>{taskLabel(status)}</b>
-            <small>{failed ? task?.error?.message || "请修改描述后重新生成" : "正在生成视频，完成后会自动显示"}</small>
+            <small>{failed ? videoTaskErrorMessage(task?.error) : "正在生成视频，完成后会自动显示"}</small>
           </div>
           {!failed ? <div className="stageProgressTrack"><span style={{ width: `${progress}%` }} /></div> : null}
         </div>
@@ -486,6 +492,9 @@ function App() {
   const [selectedAssets, setSelectedAssets] = useState<Asset[]>([]);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [model, setModel] = useState(VIDEO_MODELS[0]?.id || DEFAULT_MODEL);
+  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(false);
+  const [safetyIdentifier, setSafetyIdentifier] = useState("");
+  const [identifierIssue, setIdentifierIssue] = useState<VideoIdentifierInputError | null>(null);
   const [ratio, setRatio] = useState("16:9");
   const [resolution, setResolution] = useState("720p");
   const [duration, setDuration] = useState("5");
@@ -504,10 +513,32 @@ function App() {
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const errorBanner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorBanner.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
 
   const normalizedKey = apiKey.trim();
   const keyValid = authStatus === "signed-in" && Boolean(normalizedKey);
   const hasPrompt = prompt.trim().length >= 2;
+  const identifierProblem = identifierIssue?.message || videoIdentifierError(safetyIdentifier);
+  const videoSafety = {
+    required: arkVideoSafetyRequired,
+    value: safetyIdentifier,
+    issue: identifierIssue,
+    problem: identifierProblem,
+    correctionLabel: identifierProblem ? (safetyIdentifier.trim() ? "核对脱敏 ID" : "补填脱敏 ID") : "",
+    onChange: (value: string) => {
+      setSafetyIdentifier(value);
+      setIdentifierIssue(null);
+    },
+    onIssue: (issue = new VideoIdentifierInputError(identifierProblem)) => {
+      setArkVideoSafetyRequired(true);
+      setIdentifierIssue(issue);
+    },
+  };
+  const needsIdentifier = requiresVideoIdentifier(model, arkVideoSafetyRequired);
+  const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const promptEditorRef = useRef<AssetPromptEditorHandle>(null);
   const selectedAssetsReady = selectedAssets.every(isAssetActive);
   const unusedAssetCount = selectedAssets.filter((asset) => !mentionedAssetIds.includes(asset.id)).length;
@@ -582,9 +613,10 @@ function App() {
     if (!storedKey) return undefined;
     let disposed = false;
     Promise.all([authenticateApiKey(storedKey), loadPersistentTaskHistory(storedKey)])
-      .then(([, history]) => {
+      .then(([session, history]) => {
         if (disposed) return;
         setApiKey(storedKey);
+        setArkVideoSafetyRequired(session.arkVideoSafetyRequired === true);
         setLoginDraft(storedKey);
         setTaskHistory(history);
         setAuthStatus("signed-in");
@@ -684,11 +716,14 @@ function App() {
     setLoginBusy(true);
     setLoginError("");
     try {
-      const [, history] = await Promise.all([
+      const [session, history] = await Promise.all([
         authenticateApiKey(candidate),
         loadPersistentTaskHistory(candidate),
       ]);
       setApiKey(candidate);
+      setArkVideoSafetyRequired(session.arkVideoSafetyRequired === true);
+      setSafetyIdentifier("");
+      setIdentifierIssue(null);
       setTaskHistory(history);
       setSelectedAssets([]);
       setTaskSnapshots({});
@@ -705,6 +740,9 @@ function App() {
 
   function logout() {
     sessionStorage.removeItem(SESSION_KEY);
+    setArkVideoSafetyRequired(false);
+    setSafetyIdentifier("");
+    setIdentifierIssue(null);
     setApiKey("");
     setLoginDraft("");
     setRememberKey(false);
@@ -771,10 +809,14 @@ function App() {
   }
 
   async function submitVideoTask(metadata: Partial<TaskRecord>, sourceAssets: TaskAsset[]) {
+    const modelId = metadata.model || DEFAULT_MODEL;
+    const identifier = requiresVideoIdentifier(modelId, arkVideoSafetyRequired) ? safetyIdentifier : undefined;
+    if (identifier !== undefined && identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
     const content: Array<Record<string, unknown>> = [{ type: "text", text: metadata.prompt?.trim() || "" }];
     for (const asset of sourceAssets) content.push(assetContentItem(asset));
     const task = await generateVideo({
-      model: metadata.model || DEFAULT_MODEL,
+      model: modelId,
+      safety_identifier: identifier,
       content,
       ratio: metadata.ratio === "adaptive" ? undefined : metadata.ratio || "16:9",
       duration: metadata.durationMode === "smart" ? undefined : metadata.duration || 5,
@@ -796,8 +838,10 @@ function App() {
   }
 
   async function createTask() {
-    setError(""); setNotice("");
+    setError("");
     if (!keyValid) return setError("请先填写有效的业务 API Key");
+    if (correctionLabel) return videoSafety.onIssue();
+    setNotice("");
     if (!hasPrompt) return setError("请至少输入两个字描述要生成的视频");
     if (!selectedAssetsReady) return setError("所选素材中有暂不可用的内容，请重新选择");
     if (selectedAssets.some((asset) => assetTypeOf(asset) !== "Image") && !model.startsWith("doubao-seedance-2.")) {
@@ -814,11 +858,17 @@ function App() {
       setSettingsOpen(false);
       setNotice(`${createdCount} 个视频任务已加入当前对话，生成状态会自动更新`);
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "创建视频任务失败";
       if (createdCount) {
-        setNotice(`已成功创建 ${createdCount} 个任务，其余任务未能创建`);
-        setError(message);
-      } else setError(message);
+        if (caught instanceof VideoIdentifierInputError || caught instanceof VideoIdentifierRateLimitError) {
+          const remaining = generationCount - createdCount;
+          setGenerationCount(remaining);
+          setNotice(`已成功创建 ${createdCount} 个任务，下次仅提交剩余 ${remaining} 个任务`);
+        } else setNotice(`已成功创建 ${createdCount} 个任务，请先核对其余任务的状态`);
+      }
+      if (caught instanceof VideoIdentifierInputError) {
+        setSettingsOpen(false);
+        videoSafety.onIssue(caught);
+      } else setError(caught instanceof Error ? caught.message : "创建视频任务失败");
     } finally {
       setBusy(null);
     }
@@ -845,6 +895,10 @@ function App() {
       setWorkspace("create");
       setNotice("已按原参数创建新的生成任务");
     } catch (caught) {
+      if (caught instanceof VideoIdentifierInputError) {
+        editTask(record);
+        return videoSafety.onIssue(caught);
+      }
       setError(caught instanceof Error ? caught.message : "重新生成失败");
     } finally {
       setBusy(null);
@@ -961,7 +1015,7 @@ function App() {
   }
 
   const messages = <>
-    {error ? <div className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
+    {error ? <div ref={errorBanner} className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
     {notice ? <div className="officialMessage success" role="status"><CircleCheck size={19} /><span>{notice}</span><button type="button" aria-label="关闭通知" onClick={() => setNotice("")}><X size={18} /></button></div> : null}
   </>;
 
@@ -1023,6 +1077,7 @@ function App() {
                   <AssetPromptEditor key={conversationVersion} ref={promptEditorRef} selectedAssets={selectedAssets} initialState={promptDocument} initialText={promptDocument ? undefined : prompt} onChange={handlePromptChange} placeholder="例如，让 @图片1 中的人物沿海岸漫步，镜头跟随 @音频1 的节奏缓慢推进。" />
                 </Suspense>
                 <span className="promptCount">{prompt.length}/2000</span>
+                {needsIdentifier && <VideoSafetyField input={videoSafety} disabled={busy === "generate"} submitLabel="生成视频" />}
               </div>
               <div className="generatorToolbar">
                 <label className="modelPicker">
@@ -1045,7 +1100,11 @@ function App() {
                   <ChevronDown size={13} className="settingsChevron" />
                 </button>
                 {selectedAssets.length && unusedAssetCount ? <span className="unusedAssetNotice">{unusedAssetCount} 个未在描述中点名</span> : null}
-                <button type="button" className="generateButton" onClick={() => void createTask()} disabled={busy === "generate" || !keyValid || !hasPrompt || !selectedAssetsReady || prompt.length > 2000} aria-label="生成视频">{busy === "generate" ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={20} />}生成视频</button>
+                <button type="button" className="generateButton" onClick={() => void createTask()}
+                  disabled={busy === "generate" || !keyValid || (!correctionLabel && (!hasPrompt || !selectedAssetsReady || prompt.length > 2000))}>
+                  {busy === "generate" ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={20} />}
+                  {correctionLabel || "生成视频"}
+                </button>
               </div>
               {settingsOpen ? <VideoSettingsPanel
                 ratio={ratio}
@@ -1075,7 +1134,7 @@ function App() {
 
         {workspace === "library" ? <section className="officialSection" aria-labelledby="library-title"><div className="sectionTitleRow"><div><h1 id="library-title">项目素材库</h1><p>按照方舟素材规范上传并管理图片、视频和音频，处理状态以方舟返回结果为准。</p></div></div><AssetLibrary apiKey={normalizedKey} apiKeyValid={keyValid} mode="manage" selectedAssets={selectedAssets} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
 
-        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid={keyValid} /> : null}
+        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid={keyValid} videoSafety={videoSafety} /> : null}
 
         {workspace === "tasks" && !detailRecord ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
           <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={!keyValid || historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>

@@ -1683,7 +1683,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
 }
 
 .projectTable .tableRow {
-  grid-template-columns: minmax(190px, 1.35fr) minmax(160px, 1.6fr) 0.65fr 0.65fr 0.6fr 55px;
+  grid-template-columns: minmax(170px, 1.35fr) minmax(120px, 1.6fr) minmax(76px, .65fr) minmax(76px, .65fr) minmax(44px, .5fr) 112px 55px;
 }
 
 .projectIdentity {
@@ -2011,7 +2011,7 @@ label > small { color: var(--console-ink); font-size: 1rem; font-weight: 400; li
   }
 
   .projectTable .tableRow {
-    grid-template-columns: minmax(170px, 1.25fr) minmax(130px, 1.4fr) 0.6fr 0.6fr 0.6fr 48px;
+    grid-template-columns: minmax(150px, 1.25fr) minmax(100px, 1.4fr) minmax(74px, .6fr) minmax(74px, .6fr) minmax(42px, .5fr) 108px 48px;
   }
 
   .consoleRoot .adminTable .tableHead,

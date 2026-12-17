@@ -61,6 +61,25 @@ it("查看调用详情时暂停刷新并在收起后立即更新", async () => {
   expect(screen.getByText("实时更新")).toBeInTheDocument();
 });
 
+it("视频来源摘要可以在当前业务 Key 下直接筛选同一用户", async () => {
+  const fingerprint = "av_1234567890abcdef";
+  const api = vi.fn<AdminApi>(async () => ({ items: [{
+    id: 12, method: "POST", routeTemplate: "/api/v3/contents/generations/tasks", statusCode: 200, success: true,
+    durationMs: 9, responseBytes: 60, createdAt: "2026-12-16 08:00:00", isModelCall: true,
+    requestParams: { arkVideoSource: { kind: "end_user", fingerprint } }, responseSummary: {},
+  }], total: 1 }));
+  const key = { id: "key-a", name: "生产", keyPrefix: "demo", projectName: "customer_a" };
+  const user = userEvent.setup();
+  render(<ApiCallLogsPanel projects={[{ name: "customer_a", displayName: "客户 A" }]} apiKeys={[key]}
+    adminApi={api} initialScope={{ projectName: "customer_a", apiKeyId: key.id }} />);
+  await user.click(await screen.findByRole("button", { name: "展开详情" }));
+  expect(screen.getByText("视频来源 · 终端用户")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "筛选同一来源" }));
+  expect(screen.getByLabelText("接口路径")).toHaveValue(fingerprint);
+  await waitFor(() => expect(api.mock.calls.at(-1)![0]).toContain("search=" + fingerprint));
+  expect(api.mock.calls.at(-1)![0]).toContain("apiKeyId=key-a");
+});
+
 it("快速切换范围时不会用旧的调用日志覆盖当前 Key", async () => {
   const projects = [{ name: "customer_a", displayName: "客户 A" }];
   const apiKeys = ["key-a", "key-b"].map((id) => ({ id, name: id, keyPrefix: id, projectName: "customer_a" }));

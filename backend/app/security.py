@@ -22,6 +22,9 @@ bearer = HTTPBearer(auto_error=False)
 class ApiPrincipal:
     id: str
     project_name: str
+    customer_ref: str | None = None
+    toc_account_id: str | None = None
+    ark_video_safety_required: bool = False
 
 
 def hash_api_key(value: str) -> str:
@@ -103,7 +106,10 @@ def _authenticate_key(
             raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
     if not project_name or not database.project_exists(project_name):
         raise ApiError("API Key 未绑定有效项目", 403, "invalid_project_binding")
-    return ApiPrincipal(id=row["id"], project_name=project_name)
+    return ApiPrincipal(
+        id=row["id"], project_name=project_name, customer_ref=row["customer_ref"],
+        toc_account_id=row["toc_account_id"], ark_video_safety_required=bool(row["ark_video_safety_required"]),
+    )
 
 
 async def require_api_key(

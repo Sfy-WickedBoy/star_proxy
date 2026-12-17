@@ -151,7 +151,11 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     billing = _text(ADMIN_BILLING_DOC)
     relay = _text(MODEL_RELAY_DOC)
     richidrama = _text(RICHIDRAMA_DOC)
-    assert "版本：6.7.1" in client
+    assert "版本：6.8.0" in client
+    assert "safety_identifier" in ARK_VIDEO_FIELDS
+    assert "arkVideoSafetyRequired" in client
+    for code in ("safety_identifier_required", "safety_identifier_invalid", "safety_identifier_rate_limited"):
+        assert code in _text(REFERENCE_ROOT / "errors.md")
     assert "volc_project_credentials_unavailable" in client
     assert "volc_response_rejected" in client
     assert "/api/public/models" in client

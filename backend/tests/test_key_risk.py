@@ -809,9 +809,12 @@ async def test_failed_scan_is_retried_and_worker_drains_on_cancel(tmp_path, sett
         async with asyncio.timeout(8):
             while not monitor.failed:
                 await asyncio.sleep(.03)
-            while not monitor.summary()["lastScanAt"]:
+            # The SQLite worker commits lastScanAt before the event loop can
+            # mark the retry successful. Wait for both sides of that handoff.
+            while monitor.failed or not monitor.summary()["lastScanAt"]:
                 await asyncio.sleep(.05)
         assert not monitor.failed
+        assert monitor.summary()["lastScanAt"]
     finally:
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):

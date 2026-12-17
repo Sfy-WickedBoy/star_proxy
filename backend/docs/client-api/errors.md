@@ -28,6 +28,7 @@
 | `403` | `model_not_allowed` | 项目未开通模型、未绑定渠道或渠道已禁用 |
 | `409` | `idempotency_key_conflict` | 幂等键被用于不同请求体 |
 | `429` | `model_rate_limited` | Key 的该模型/操作已达到本地 QPS，稍后按 `Retry-After` 重试 |
+| `429` | `safety_identifier_rate_limited` | 国内视频上游明确对用户标识限流，请暂停该用户的提交并排查异常，保持原标识 |
 | `429` | `provider_channel_capacity_limited` | 所有兼容且健康的渠道达到渠道级 QPS 或并发上限；未调用上游，按 `Retry-After` 等待后重试 |
 | `422` | `model_modality_mismatch` | 模型与文本、图片或视频接口不匹配 |
 | `422` | `model_image_input_unsupported` | 当前文本或生图模型不接受参考图片 |
@@ -40,6 +41,8 @@
 | `422` | `stream_parameter_invalid` | `stream` 不是布尔值 |
 | `422` | `idempotency_key_invalid` | 幂等键为空或超过 128 个字符 |
 | `422` | `video_input_required` / `video_content_invalid` | 视频请求缺少 `content` 或条目格式无效 |
+| `422` | `safety_identifier_required` | 在请求体顶层补充 `safety_identifier`。请[提示用户补填](videos.md#客户端如何提醒用户补填)当前账号的固定脱敏 ID，未获得时联系平台管理员 |
+| `422` | `safety_identifier_invalid` | 请按照 `error.message` 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务 |
 | `422` | `video_parameter_unsupported` / `video_duration_invalid` / `video_resolution_invalid` | 当前视频模型不支持请求参数 |
 | `422` | `video_cancel_unsupported` | 当前视频供应商未开放经过验证的任务取消适配 |
 | `422` | `route_override_forbidden` | 请求试图覆盖内部路由字段 |
@@ -143,7 +146,7 @@
 
 渠道连续发生可归因于上游的故障时会暂时退出选路；默认连续 3 次后冷却 60 秒，这两项可由服务方配置。冷却到期后，至多一个正常业务请求会试探该渠道，成功后恢复参与加权选路。客户参数、权限和业务校验错误不会计入渠道故障。
 
-服务端仅在连接阶段且能确认上游尚未受理时，才会在同一逻辑请求内选择另一个同项目、能力兼容且健康的渠道；一次最多尝试 3 个不同渠道。供应商返回的 HTTP 401、429、5xx 会计入渠道故障，但不会据此重发；客户业务 Key 鉴权失败不计入渠道故障。读取或写入超时、供应商已可能处理、结果未知、流式响应已向客户端输出内容时均不会切换，避免重复创建任务或计费。已绑定样片、渠道专属资源和历史任务仍使用其原渠道及凭证版本。
+服务端仅在连接阶段且能确认上游尚未受理时，才会在同一逻辑请求内选择另一个同项目、能力兼容且健康的渠道，一次最多尝试 3 个不同渠道。供应商返回的 HTTP 401、429、5xx 通常计入渠道故障，但不会据此重发。明确针对视频用户标识的 `429 safety_identifier_rate_limited` 及客户业务 Key 鉴权失败不计入渠道故障。读取或写入超时、供应商已可能处理、结果未知、流式响应已向客户端输出内容时均不会切换，避免重复创建任务或计费。已绑定样片、渠道专属资源和历史任务仍使用其原渠道及凭证版本。
 
 ### 等待时间
 

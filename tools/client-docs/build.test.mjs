@@ -8,6 +8,22 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { build, pages, root, escapeHtml, modelCatalog, assetOperations, vegaMaterialOperations, supplierCatalog } from './build.mjs';
 import { supplierPageId, supplierGroups } from './supplier-guides.mjs';
 import { modelGuide } from './model-guides.mjs';
+import { curlSamples } from './code-samples.mjs';
+
+test('video JavaScript clients guide users on missing and invalid IDs without retrying', async () => {
+  const shell = 'curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" -d \'{"safety_identifier":"user-test"}\'';
+  const script = curlSamples(shell).find(sample => sample.language === 'javascript').text;
+  for (const [code, help] of [['safety_identifier_required', /补充 safety_identifier/],
+    ['safety_identifier_invalid', /核对 safety_identifier/], ['safety_identifier_rate_limited', /保留原脱敏 ID/]]) {
+    let calls = 0;
+    const context = vm.createContext({
+      process: { env: { API_KEY: 'mock' } },
+      fetch: async () => { calls++; return { ok: false, json: async () => ({ error: { code } }) }; },
+    });
+    await assert.rejects(new vm.Script('(async () => {\n' + script + '\n})()').runInContext(context), help);
+    assert.equal(calls, 1);
+  }
+});
 
 test('domestic Seedance Draft has distinct idempotency keys and no repeated inherited fields', () => {
   const model = modelCatalog.find(item => item.id === 'doubao-seedance-2.5');
@@ -23,9 +39,23 @@ test('domestic Seedance Draft has distinct idempotency keys and no repeated inhe
   const final = requests.find(body => body.content?.[0]?.type === 'draft_task');
   assert.equal(draft.resolution, '480p');
   assert.equal(final.resolution, '1080p');
-  assert.deepEqual(Object.keys(final).sort(), ['content', 'model', 'resolution']);
+  assert.deepEqual(Object.keys(final).sort(), ['content', 'model', 'resolution', 'safety_identifier']);
+  assert.equal(draft.safety_identifier, 'userid-7f2a94bc51e8');
+  assert.equal(final.safety_identifier, draft.safety_identifier);
   for (const item of modelCatalog.filter(item => item.id.startsWith('dreamina-seedance'))) {
     assert.notEqual(item.capabilities.draft, true);
+  }
+});
+
+test('only domestic Ark video guides include a per-user identifier', () => {
+  for (const model of supplierCatalog.filter(item => item.modality === 'video')) {
+    const guide = modelGuide(model, {});
+    if (model.provider === 'volcengine_ark') {
+      assert.match(guide, /"safety_identifier": "userid-7f2a94bc51e8"/, model.id);
+      assert.match(guide, /videos\.md#视频用户标识/, model.id);
+    } else {
+      assert.doesNotMatch(guide, /safety_identifier/, model.id);
+    }
   }
 });
 

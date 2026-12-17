@@ -11,4 +11,5 @@ def current_session(principal: PrincipalDependency) -> dict[str, str | bool]:
     return {
         "authenticated": True,
         "apiKeyId": principal.id,
+        **({"arkVideoSafetyRequired": True} if principal.ark_video_safety_required else {}),
     }

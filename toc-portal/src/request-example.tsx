@@ -1,15 +1,17 @@
 import { useState } from "react";
 import type { TocModel } from "./api";
 import { CopyButton } from "./copy-button";
-import { endpoints, exampleEndpoints, requestExample, type Endpoint, type Language } from "./model-examples";
+import { endpoints, exampleEndpoints, requestExample, supportsVideoIdentifier, type Endpoint, type Language } from "./model-examples";
 
 export function RequestExample({ model }: { model?: TocModel }) {
   const [preferred, setPreferred] = useState<Endpoint | null>(null);
   const [language, setLanguage] = useState<Language>("Python");
+  const [includeIdentifier, setIncludeIdentifier] = useState(false);
   const modes = exampleEndpoints(model);
   const mode = preferred && modes.includes(preferred) ? preferred : modes[0];
   const { path } = endpoints[mode];
-  const sample = requestExample(window.location.origin, model, mode, language);
+  const videoIdentity = mode === "video" && supportsVideoIdentifier(model);
+  const sample = requestExample(window.location.origin, model, mode, language, includeIdentifier);
   const media = mode === "image" || mode === "video";
   return (
     <section className="codeSample" aria-label="接入示例">
@@ -24,7 +26,17 @@ export function RequestExample({ model }: { model?: TocModel }) {
             <button key={item} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item}</button>
           ))}
         </div>
+        {videoIdentity && <div className="segmentGroup" role="group" aria-label="示例中的视频用户标识">
+          <button type="button" aria-pressed={!includeIdentifier} onClick={() => setIncludeIdentifier(false)}>自动补齐</button>
+          <button type="button" aria-pressed={includeIdentifier} onClick={() => setIncludeIdentifier(true)}>按用户传入</button>
+        </div>}
       </div>
+      {videoIdentity && <div className="exampleNotes" role="status">
+        {includeIdentifier
+          ? <p>请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。同一人每次使用相同值，不同人分别分配。请勿使用姓名、手机号、邮箱或密钥。</p>
+          : <p>默认按个人账号或业务组自动补齐。项目要求必填或需区分多位抽卡师时，切换到“按用户传入”。</p>}
+        <p><a href="/workspace/docs/#video-safety">查看标识要求与补填方法</a></p>
+      </div>}
       <div className="exampleHeader">
         <code>{mode === "models" ? "GET" : "POST"} {path}</code>
         <CopyButton value={sample} label="复制接入示例" className="codeCopy" />

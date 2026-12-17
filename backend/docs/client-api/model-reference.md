@@ -11812,6 +11812,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.5`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～30 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -11829,6 +11830,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-2.5",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -11858,6 +11860,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: seedance-draft-001" \
   -d '{
   "model": "doubao-seedance-2.5",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -11881,6 +11884,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: seedance-final-001" \
   -d "{
   \"model\": \"doubao-seedance-2.5\",
+  \"safety_identifier\": \"userid-7f2a94bc51e8\",
   \"content\": [
     {
       \"type\": \"draft_task\",
@@ -11895,7 +11899,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 两步必须使用不同Idempotency-Key；同一步请求重放保持相同键和完全相同的请求体。成片返回新的任务ID，查询返回draft=false及draft_task_id，后者仍是本站样片ID，不是上游ID。
 
-成片content只能包含一个draft_task；禁止重复提供文本、图片/视频/音频、duration、ratio、seed、generate_audio、frames、camera_fixed或task_type；draft须省略或为false。可重新指定watermark、return_last_frame、output_format（mp4/mov）、service_tier和execution_expires_after，不能假定它们继承样片。本站不开放callback_url、priority或safety_identifier。
+样片和成片均须按项目要求传入同一抽卡师的 safety_identifier。成片 content 只能包含一个 draft_task。禁止重复提供文本、图片/视频/音频、duration、ratio、seed、generate_audio、frames、camera_fixed 或 task_type。draft 须省略或为 false。可重新指定 watermark、return_last_frame、output_format（mp4/mov）、service_tier 和 execution_expires_after，不能假定它们继承样片。本站不开放 callback_url 和 priority。
 
 仅能引用当前项目和业务Key下成功且未过期的样片。更换渠道或真实模型后须恢复原绑定或重做样片，渠道禁用时不能新建成片；沿用样片原凭证版本，原凭证已失效时需核对供应商，不自动换渠道重提。
 
@@ -11986,6 +11990,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.5" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -12001,6 +12006,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-2.0",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -12104,6 +12110,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0-fast`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -12119,6 +12126,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-2.0-fast",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -12222,6 +12230,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-fast" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0-mini`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -12237,6 +12246,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-2.0-mini",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -12340,6 +12350,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-mini" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-1.0-pro`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 2～12 秒 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -12355,6 +12366,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-1.0-pro",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",
@@ -12458,6 +12470,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-1.0-pro" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-1.0-pro-fast`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 按项目要求 | 替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 2～12 秒 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -12473,6 +12486,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
   "model": "doubao-seedance-1.0-pro-fast",
+  "safety_identifier": "userid-7f2a94bc51e8",
   "content": [
     {
       "type": "text",

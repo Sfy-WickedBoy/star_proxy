@@ -18,6 +18,7 @@ from ..schemas import (
     ApiKeyDisable,
     ApiKeyEnable,
     ApiKeyQuotaUpdate,
+    ProjectArkVideoSafetyUpdate,
     ProjectCreate,
     ProjectDelete,
     ProjectMigrate,
@@ -48,6 +49,7 @@ def audit_action(
     *,
     before: dict | None = None,
     after: dict | None = None,
+    connection: sqlite3.Connection | None = None,
 ) -> None:
     database(request).write_admin_audit(
         **actor_info(request, admin),
@@ -56,6 +58,7 @@ def audit_action(
         target_id=target_id,
         before=before,
         after=after,
+        connection=connection,
     )
 
 
@@ -124,6 +127,32 @@ async def create_project(payload: ProjectCreate, request: Request, admin: AdminD
         raise ApiError("项目标识已存在", 409, "project_exists") from error
     audit_action(request, admin, "project.create", "project", payload.name, after=project)
     return {"project": project}
+
+
+@router.put("/project/ark-video-safety")
+def update_ark_video_safety(
+    payload: ProjectArkVideoSafetyUpdate, request: Request, admin: AdminDependency,
+) -> dict:
+    with database(request).connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        project = connection.execute(
+            "SELECT name,ark_video_safety_required FROM projects WHERE name=? COLLATE NOCASE",
+            (payload.project_name,),
+        ).fetchone()
+        if project is None:
+            raise ApiError("项目不存在", 404, "project_not_found")
+        name = project["name"]
+        previous = bool(project["ark_video_safety_required"])
+        if previous != payload.required:
+            connection.execute(
+                "UPDATE projects SET ark_video_safety_required=? WHERE name=?", (payload.required, name),
+            )
+            audit_action(
+                request, admin, "project.ark_video_safety", "project", name,
+                before={"arkVideoSafetyRequired": previous}, after={"arkVideoSafetyRequired": payload.required},
+                connection=connection,
+            )
+    return {"projectName": name, "arkVideoSafetyRequired": payload.required}
 
 
 @router.delete("/project/delete")

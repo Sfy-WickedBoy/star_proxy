@@ -236,10 +236,12 @@ function videoGuide(model) {
     '### 取消限制', 'MaxModel 文档未定义视频取消接口；平台不会尝试未确认的上游路径。',
   ].join('\n\n');
   const seedance = id.includes('seedance');
+  const domesticArk = (model.provider ?? model.defaultProvider) === 'volcengine_ark';
+  const identity = domesticArk ? { safety_identifier: 'userid-7f2a94bc51e8' } : {};
   const overseas = id.startsWith('dreamina');
   const cancellable = caps.cancelSupported !== false && seedance;
   const path = '/api/v3/contents/generations/tasks';
-  const body = { model: id, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }],
+  const body = { model: id, ...identity, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }],
     duration: seedance ? 4 : id.startsWith('wan') ? 8 : 6,
     resolution: seedance ? '480p' : id.startsWith('wan') ? '1080P' : '768P', ratio: '16:9' };
   const parts = ['### 接口', [inline('POST ' + path), inline('GET ' + path + '/{taskId}'), ...(cancellable ? [inline('DELETE ' + path + '/{taskId}')] : [])].join('\n\n'),
@@ -247,6 +249,7 @@ function videoGuide(model) {
     '### 创建示例', curl(path, body, { idempotency: true }),
     '### 请求参数', table([modelField(id),
       [inline('content'), '是', '内容数组，包含文本及模型支持的参考素材'],
+      ...(domesticArk ? [[inline('safety_identifier'), '按项目要求', '替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识)']] : []),
       [inline('duration'), '否', seedance ? caps.durationMin + '～' + caps.durationMax + ' 秒' + (caps.smartDuration ? '；支持 -1 智能时长' : '') : '模型支持的时长，按当前能力和返回校验结果设置'],
       [inline('resolution'), '否', seedance ? caps.resolutions.join('、') : id.startsWith('wan') ? '当前默认 1080P' : '当前默认 768P'],
       [inline('ratio'), '否', '画幅比例，例如 16:9；不使用 aspect_ratio'],
@@ -269,12 +272,12 @@ function videoGuide(model) {
   if (caps.draft) parts.push(
     '### Draft 样片与高清成片',
     '仅当前国内火山渠道的本型号支持。普通480p生成不等于样片：必须设置draft=true。先创建样片，使用同一枚业务Key查询至succeeded，再引用本站vid_任务ID生成1080p成片。',
-    curl(path, {model:id, content:[{type:'text',text:'一只纸船缓缓漂过池塘，镜头平稳推进'}], draft:true, resolution:'480p', duration:4}, {idempotency:'seedance-draft-001'}),
+    curl(path, {model:id, ...identity, content:[{type:'text',text:'一只纸船缓缓漂过池塘，镜头平稳推进'}], draft:true, resolution:'480p', duration:4}, {idempotency:'seedance-draft-001'}),
     '保存上述返回的id作为样片ID；查询接口与普通视频相同。成功样片查询返回draft=true、draft_expires_at（Unix秒）。7天有效期从created_at开始，包含排队和生成耗时；供应商未确认样片模式时不能升格。',
     '把第一步返回的本站样片ID保存为DRAFT_TASK_ID环境变量（Shell中执行export DRAFT_TASK_ID="vid_实际样片ID"），再创建成片：',
-    curl(path, {model:id, content:[{type:'draft_task',draft_task:{id:'$DRAFT_TASK_ID'}}], resolution:'1080p'}, {idempotency:'seedance-final-001'}),
+    curl(path, {model:id, ...identity, content:[{type:'draft_task',draft_task:{id:'$DRAFT_TASK_ID'}}], resolution:'1080p'}, {idempotency:'seedance-final-001'}),
     '两步必须使用不同Idempotency-Key；同一步请求重放保持相同键和完全相同的请求体。成片返回新的任务ID，查询返回draft=false及draft_task_id，后者仍是本站样片ID，不是上游ID。',
-    '成片content只能包含一个draft_task；禁止重复提供文本、图片/视频/音频、duration、ratio、seed、generate_audio、frames、camera_fixed或task_type；draft须省略或为false。可重新指定watermark、return_last_frame、output_format（mp4/mov）、service_tier和execution_expires_after，不能假定它们继承样片。本站不开放callback_url、priority或safety_identifier。',
+    '样片和成片均须按项目要求传入同一抽卡师的 safety_identifier。成片 content 只能包含一个 draft_task。禁止重复提供文本、图片/视频/音频、duration、ratio、seed、generate_audio、frames、camera_fixed 或 task_type。draft 须省略或为 false。可重新指定 watermark、return_last_frame、output_format（mp4/mov）、service_tier 和 execution_expires_after，不能假定它们继承样片。本站不开放 callback_url 和 priority。',
     '仅能引用当前项目和业务Key下成功且未过期的样片。更换渠道或真实模型后须恢复原绑定或重做样片，渠道禁用时不能新建成片；沿用样片原凭证版本，原凭证已失效时需核对供应商，不自动换渠道重提。',
     '样片与成片分别按平台本地测得的实际输出视频秒数计入客户用量，并按对应分辨率价目结算；成片是否包含输入视频沿用样片最初的参考素材，Draft 本身不另算参考视频。供应商 Token 与费用仅作诊断，不影响客户账单。完整可复制的分步curl见[样片流程](videos.md#seedance-25-draft样片转成片)。');
   parts.push('### 创建响应', json({ id: 'vid_example' }),

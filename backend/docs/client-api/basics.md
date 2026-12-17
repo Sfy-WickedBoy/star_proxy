@@ -47,6 +47,8 @@ curl "$BASE_URL/api/auth/me" \
 
 该接口不会返回客户项目名、供应商凭证或模型渠道信息。
 
+项目要求提交终端用户标识时，响应还会包含 `"arkVideoSafetyRequired": true`。该项目的每枚业务 Key 创建国内 Seedance 视频时都要传入 [`safety_identifier`](videos.md#视频用户标识)。该开关缺省时允许省略，平台会自动补齐标识。
+
 ## 地址与示例约定
 
 正式 API 根地址为 `https://api.richbest.cn`。本文的 curl 示例使用 Bash 语法，并复用以下环境变量：

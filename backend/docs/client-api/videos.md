@@ -16,6 +16,45 @@ DELETE /api/v3/contents/generations/tasks/{taskId}
 - **选择模型**　`model` 必须填写 `/v1/models` 返回的稳定别名，例如 `doubao-seedance-2.0`、`wan3.0-video` 或 `minimax-h3`。
 - **渠道选择**　服务端把别名转换为固定的上游模型 ID，并使用项目绑定渠道的加密凭证请求供应商。客户端不能覆盖真实模型 ID、供应商、渠道、项目或 Base URL。
 
+## 视频用户标识
+
+调用国内 Seedance 的 `POST /api/v3/contents/generations/tasks` 时，在 JSON 请求体顶层填写 `safety_identifier`。业务 Key 用于鉴权，该字段用来区分共用账号的不同抽卡师。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
+
+| 使用场景 | 接入方式 |
+| --- | --- |
+| `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true` | 项目下所有业务 Key 每次创建任务都必填，包括普通视频、样片和成片。漏传会返回 `422 safety_identifier_required`，不会提交上游。 |
+| 其他项目或个人账号 | 传入时使用该用户的脱敏 ID。省略时，平台优先按个人账号自动生成固定标识，其次按已登记的客户业务组生成。两者均未知时，按业务 Key 的内部编号区分。共用一枚 Key 的多人仍需各自传入 ID 才能区分。 |
+
+### 取值与重试
+
+1. 在接入方服务端根据已登录用户的稳定账号 ID 生成脱敏值。可为每个账号分配并保存一个无业务含义的随机编码，也可用固定的服务端专用密钥对内部账号 ID 计算 HMAC-SHA256，取 64 位十六进制字符串。请勿把密钥交给浏览器。
+2. 使用 1～64 个英文字母、数字、下划线或连字符，至少包含一个字母或数字，区分大小写。禁止提交姓名、手机号、邮箱或 API Key 等敏感信息。空串、`null`、非字符串或格式错误会返回 `422 safety_identifier_invalid`。
+3. 每个抽卡师使用独立的值，同一人跨会话、跨任务、切换同一客户的业务 Key 及重试时保持不变。下方 `userid-7f2a94bc51e8` 仅作示例，请替换成当前用户的值。不要用请求 ID、任务 ID、每次新生成的随机数或全平台共用的常量。
+4. 每个新任务使用新的 `Idempotency-Key`。同一请求重试时，保留原幂等键和完整请求体，包括用户标识。已受理的幂等键改用其他标识会返回 `409 idempotency_key_conflict`。
+
+平台结合已认证的账号、客户或项目归属再次计算固定摘要后上送。同一脱敏 ID 在不同客户归属下会生成不同的上送值。客户无需自行拼接项目名或业务 Key。
+
+### 客户端如何提醒用户补填
+
+创建任务时若收到 `422`，请根据 `error.code` 和 `error.param` 定位输入项，在当前表单内显示可执行的中文提示。保留提示词、素材和视频参数，待用户确认后再提交。不要只显示 HTTP 状态或错误码。
+
+| 返回的错误码 | 客户端处理 |
+| --- | --- |
+| `safety_identifier_required` | 显示并聚焦“抽卡师脱敏 ID”。提示“请填写当前账号的固定脱敏 ID。如未获得，请联系平台管理员。” |
+| `safety_identifier_invalid` | 在输入框旁显示 `error.message` 中的格式说明，引导用户核对原编码。不要截断、随机生成新值或回显错误输入。 |
+
+以上两种校验错误均不会创建视频任务。若平台已登录并能识别用户，请由接入方服务端从当前账号取得固定脱敏 ID。不要要求用户提供明文账号或自行编造标识。批量提交时只补交未创建的任务。
+
+### 蒸馏流量的限流范围
+
+| 上游识别情况 | 可能影响 |
+| --- | --- |
+| 异常流量集中于少数稳定标识 | 优先限制对应来源，其他正常来源可以继续使用。 |
+| 标识缺失、传递异常，或多人共用一个标识 | 上游无法有效区分来源，可能限制整个一级账号或影响同组其他用户。 |
+| 异常流量分散在多个标识 | 即使已传入标识，上游仍可能限制整个一级账号。 |
+
+实际处置由上游决定。收到 `429 safety_identifier_rate_limited` 时，暂停该用户的提交并排查异常。请勿更换用户标识绕过限制。其他 `429` 请按[错误码和重试规则](errors.md#模型-qps-限流)处理。
+
 ## 创建任务
 
 `POST /api/v3/contents/generations/tasks`
@@ -27,6 +66,7 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: video-order-20260903-001" \
   -d '{
     "model": "doubao-seedance-2.0",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "content": [
       {"type": "text", "text": "海边日出，镜头缓慢向前推进"},
       {
@@ -90,6 +130,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: seedance-draft-001" \
   -d '{
     "model": "doubao-seedance-2.5",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "content": [{"type":"text","text":"一只纸船缓缓漂过池塘，镜头平稳推进"}],
     "duration": 4,
     "resolution": "480p",
@@ -120,6 +161,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
   -H "Idempotency-Key: seedance-final-001" \
   -d "{
     \"model\": \"doubao-seedance-2.5\",
+    \"safety_identifier\": \"userid-7f2a94bc51e8\",
     \"content\": [{\"type\":\"draft_task\",\"draft_task\":{\"id\":\"$DRAFT_TASK_ID\"}}],
     \"resolution\": \"1080p\"
   }"
@@ -131,7 +173,8 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 - `content` 只能包含一个 `draft_task`，`resolution` 必须明确为 `1080p`，`draft` 须省略或为 `false`。
 - 文本提示词和图片/视频/音频参考、时长、比例、种子、音频开关由上游复用，不得再次传入 `duration`、`ratio`、`seed`、`generate_audio`、`frames`、`camera_fixed`、`task_type`，即使值相同也不允许。
-- 可以重新指定 `watermark`、`return_last_frame`、`output_format`（`mp4`/`mov`）、`service_tier` 和 `execution_expires_after`，未指定时使用本次调用的上游默认值，不承诺继承样片。本站仍不开放 `callback_url`、`priority`、`safety_identifier`。
+- 样片和成片是两次创建请求，分别传入同一抽卡师的 `safety_identifier`，并使用不同的幂等键。成片不会自动继承样片的标识。
+- 可以重新指定 `watermark`、`return_last_frame`、`output_format`（`mp4`/`mov`）、`service_tier` 和 `execution_expires_after`，未指定时使用本次调用的上游默认值，不承诺继承样片。本站仍不开放 `callback_url` 和 `priority`。
 
 **重试与渠道**
 
@@ -158,7 +201,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 | 模型 | `content` | 支持的创建参数 | 当前默认值 |
 |---|---|---|---|
-| `doubao-seedance-*` | 文本；能力允许的图片、视频、音频 | `duration`、`frames`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`；具体以模型能力为准 | 由对应 Seedance 模型决定 |
+| 国内 `doubao-seedance-*` | 文本及能力允许的图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`、`frames`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`，具体以模型能力为准 | 由对应 Seedance 模型决定 |
 | `dreamina-seedance-2.5` | 文本、图片、视频、音频 | `duration`（4～30 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`service_tier=default`、`execution_expires_after`、`output_format`（mp4/mov） | 默认由上游决定；可省略时长 |
 | `dreamina-seedance-2.0` | 文本、图片、视频；参考音频需搭配参考图或视频 | `duration`（4～15 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`output_format=mp4`、`service_tier=default`、`execution_expires_after` | 默认由上游决定 |
 | `dreamina-seedance-2.0-fast`、`dreamina-seedance-2.0-mini` | 同海外 2.0 | 同海外 2.0，但分辨率仅 480p/720p，输出格式为 mp4 | 默认由上游决定 |

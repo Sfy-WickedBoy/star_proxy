@@ -46,6 +46,37 @@ function readVideoModels(): VideoModelOption[] {
 
 export const VIDEO_MODELS = readVideoModels();
 
+export function requiresVideoIdentifier(modelId: string | undefined, required: boolean) {
+  return required && DEFAULT_VIDEO_MODELS.some(({ id }) => id === modelId);
+}
+
+const missingIdentifier = "请补填当前抽卡师的固定脱敏 ID。";
+const identifierFormat = "请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字。";
+
+export function videoIdentifierError(value: string) {
+  if (!value.trim()) return missingIdentifier;
+  if (value.length > 64) return "脱敏 ID 超过 64 个字符，请核对平台分配的编码，不要自行截短。";
+  if (/(?:^|[_-])(?:86[_-]?)?1[3-9][0-9][_-]?[0-9]{4}[_-]?[0-9]{4}(?:$|[_-])/.test(value) || /@|vap_live_|^sk[-_]/i.test(value))
+    return "请改用平台分配的脱敏 ID，不能填写手机号、邮箱或密钥。";
+  if (/[^A-Za-z0-9_-]/.test(value) || !/[A-Za-z0-9]/.test(value))
+    return identifierFormat + "请检查空格和特殊字符。";
+  return "";
+}
+
+export class VideoIdentifierInputError extends Error {}
+export class VideoIdentifierRateLimitError extends Error {}
+
+function identifierHelp(code: unknown) {
+  switch (code) {
+    case "safety_identifier_required":
+      return missingIdentifier;
+    case "safety_identifier_invalid":
+      return "脱敏 ID 未通过校验，请核对平台分配的编码。" + identifierFormat;
+    case "safety_identifier_rate_limited":
+      return "当前用户的视频生成已被限流。请保留原脱敏 ID，暂停提交，稍后再试。如持续受限，请联系平台管理员。";
+  }
+}
+
 export type VideoTask = {
   id: string;
   status: string;
@@ -60,9 +91,14 @@ export type VideoTask = {
   last_frame_url?: string;
 };
 
+export function videoTaskErrorMessage(error: VideoTask["error"]) {
+  return identifierHelp(error?.code) || error?.message || "请检查输入内容后重新生成。";
+}
+
 export type ApiSession = {
   authenticated: true;
   apiKeyId: string;
+  arkVideoSafetyRequired?: boolean;
 };
 
 export type RelayModel = {
@@ -110,6 +146,7 @@ export type RelayTextStreamOptions = {
 export type VideoGeneratePayload = {
   model: string;
   content: Array<Record<string, unknown>>;
+  safety_identifier?: string;
   ratio?: string;
   duration?: number;
   resolution?: string;
@@ -313,6 +350,24 @@ function errorMessage(value: unknown, status: number) {
   return data.message || `请求失败（HTTP ${status}）`;
 }
 
+function requestError(data: unknown, message: string, status: number, requestId?: string | null) {
+  const suffix = requestId ? `（请求 ID：${requestId}）` : "";
+  if (isRecord(data) && isRecord(data.error)) {
+    const { code, fields } = data.error;
+    const help = identifierHelp(code);
+    if (help) {
+      if (code === "safety_identifier_rate_limited" && status === 429)
+        return new VideoIdentifierRateLimitError(help + suffix);
+      if (code !== "safety_identifier_rate_limited" && status === 422)
+        return new VideoIdentifierInputError(help + suffix);
+      return new Error("任务状态尚未确认，请先核对任务记录，避免重复提交。" + suffix);
+    }
+    if (code === "video_parameter_unsupported" && Array.isArray(fields) && fields.includes("safety_identifier"))
+      return new Error("当前模型不支持抽卡师脱敏 ID，请移除该字段或选择国内方舟视频模型。" + suffix);
+  }
+  return new Error(message + suffix);
+}
+
 async function apiRequest<T>(
   path: string,
   apiKey: string,
@@ -336,7 +391,7 @@ async function apiRequest<T>(
       data = { message: text };
     }
   }
-  if (!response.ok) throw new Error(errorMessage(data, response.status));
+  if (!response.ok) throw requestError(data, errorMessage(data, response.status), response.status);
   return data as T;
 }
 
@@ -378,8 +433,7 @@ async function relayRequest(
     const message = !jsonError && [502, 504].includes(response.status)
       ? "网关或供应商响应中断，上游结果尚未确认，请勿更换幂等键重复提交。"
       : errorMessage(data, response.status);
-    const id = response.headers.get("x-request-id");
-    throw new Error(message + (id ? `（请求 ID：${id}）` : ""));
+    throw requestError(data, message, response.status, response.headers.get("x-request-id"));
   }
   return {
     body: isRecord(data) ? data : {},
@@ -759,7 +813,7 @@ export function testRelayAudioGeneration(
 
 export function testRelayVideo(
   apiKey: string,
-  payload: { model: string; prompt: string; image?: string; duration?: number },
+  payload: { model: string; prompt: string; image?: string; duration?: number; safety_identifier?: string },
   idempotencyKey: string,
 ) {
   const content: Array<Record<string, unknown>> = [
@@ -778,6 +832,7 @@ export function testRelayVideo(
     body: JSON.stringify({
       model: payload.model,
       content,
+      safety_identifier: payload.safety_identifier,
       ...(payload.duration != null ? { duration: payload.duration } : {}),
     }),
   });
