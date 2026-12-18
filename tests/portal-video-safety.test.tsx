@@ -154,12 +154,24 @@ it("网关状态和标识错误码矛盾时先核对任务，不引导换 ID 或
   expect(keys[1]).toBe(keys[0]);
 });
 
+it("视频创建遇到网关错误时复用幂等键，改提示词后使用新键", async () => {
+  const { user, keys, prompt } = await openPortal(false, rejected("gateway", 502), rejected("gateway", 502), accepted("vid_new"));
+  await user.click(button("生成视频"));
+  await user.click(button("生成视频"));
+  set(prompt, "另一只纸船");
+  await user.click(button("生成视频"));
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 it("批量创建中途需要补填时只保留剩余数量，核对后不重复创建已成功的视频", async () => {
   // jsdom does not implement the native dialog lifecycle.
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   try {
-    const { user, sends } = await openPortal(false, accepted("vid_1"),
+    const { user, sends, keys } = await openPortal(false, accepted("vid_1"),
       rejected("safety_identifier_required"), accepted("vid_2"), accepted("vid_3"));
     await user.click(button(/720P.*1条/));
     await user.click(button("3"));
@@ -174,6 +186,7 @@ it("批量创建中途需要补填时只保留剩余数量，核对后不重复�
     await user.click(button("生成视频"));
     await screen.findByText(/2 个视频任务已加入当前对话/);
     expect(sends).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
     for (const body of sends.slice(2)) {
       expect(body).toEqual({ ...sends[0], safety_identifier: "artist_test_e" });
       expect(body.ratio).toBe("9:16");

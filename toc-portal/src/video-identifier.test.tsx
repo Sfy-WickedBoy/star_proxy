@@ -35,6 +35,10 @@ it("视频接入示例默认按账号补齐，支持查看并复制按用户传�
   expect(sample()).toContain('"safety_identifier": "<MASKED_USER_ID>"');
   await user.click(screen.getByRole("button", { name: "cURL" }));
   expect(sample()).toContain('"safety_identifier": "<MASKED_USER_ID>"');
+  await user.click(screen.getByRole("button", { name: "PowerShell" }));
+  expect(sample()).toContain('"safety_identifier": "<MASKED_USER_ID>"');
+  expect(sample()).toContain("Invoke-RestMethod");
+  expect(screen.getByText(/在原窗口只执行最后一行/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "复制接入示例" }));
   expect(copy).toHaveBeenCalledWith(sample());
   await user.click(screen.getByRole("button", { name: "查询可用模型" }));
@@ -51,7 +55,8 @@ it("仅国内方舟视频示例支持标识，标识占位符与幂等键独立"
   for (const version of ["2.5", "2.0", "2.0-fast", "2.0-mini", "1.0-pro", "1.0-pro-fast"]) {
     const model = { ...video, id: "doubao-seedance-" + version };
     const code = requestExample("https://example.test", model, "video", "cURL", true);
-    expect(code).toContain("Idempotency-Key: <UNIQUE_REQUEST_ID>");
+    expect(code).toContain("REQUEST_ID=$(openssl rand -hex 16)");
+    expect(code).toContain('Idempotency-Key: ${REQUEST_ID:?}');
     expect(code).toContain('"safety_identifier": "<MASKED_USER_ID>"');
   }
   for (const id of ["dreamina-seedance-2.0", "minimax-h3", "doubao-seedance-2-0", "unknown"]) {

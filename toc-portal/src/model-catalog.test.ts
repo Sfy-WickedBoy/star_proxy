@@ -75,7 +75,7 @@ describe("模型计价与示例", () => {
 
   it("翻译模型示例提供 Responses 所需的目标语种", () => {
     const translation = { ...model, id: "doubao-seed-translation", capabilities: { responses: true } };
-    for (const language of ["Python", "cURL"] as const) {
+    for (const language of ["Python", "cURL", "PowerShell"] as const) {
       const example = requestExample(origin, translation, "responses", language);
       expect(example).toContain("translation_options");
       expect(example).toContain("target_language");
@@ -93,7 +93,7 @@ describe("模型计价与示例", () => {
       requestLimits: { maxRequestBytes: 65536, maxReservationYuan: "10", minDurationSeconds: 4, maxDurationSeconds: 8, supportedResolutions: ["480p"] },
     };
     expect(exampleEndpoints(video)).toEqual(["video", "models"]);
-    for (const language of ["cURL", "Python"] as const) {
+    for (const language of ["cURL", "Python", "PowerShell"] as const) {
       const snippet = requestExample(origin, video, "video", language);
       expect(snippet).toContain("/api/v3/contents/generations/tasks");
       expect(snippet).toContain('"resolution": "480p"');
@@ -101,6 +101,17 @@ describe("模型计价与示例", () => {
       expect(snippet).toContain("Idempotency-Key");
     }
     expect(exampleEndpoints({ ...video, requestLimits: undefined })).toEqual(["models"]);
+  });
+
+  it("PowerShell 只为生成任务添加幂等键，中文请求体使用 UTF-8", () => {
+    for (const mode of ["models", "chat", "responses", "image", "video"] as const) {
+      const code = requestExample(origin, model, mode, "PowerShell");
+      expect(code).toContain("Invoke-RestMethod");
+      expect(code.includes("UTF8.GetBytes")).toBe(mode !== "models");
+      const media = mode === "image" || mode === "video";
+      expect(code.includes("[guid]::NewGuid()")).toBe(media);
+      expect(code.includes("$headers['Idempotency-Key'] = $requestId")).toBe(media);
+    }
   });
 
   it("模型 ID 中的引号和换行按语言转义，返回链接只包含目录筛选", () => {
