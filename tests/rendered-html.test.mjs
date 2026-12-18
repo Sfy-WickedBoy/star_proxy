@@ -15,9 +15,10 @@ test("server-renders the internal Star Proxy console", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
   const html = await response.text();
-  assert.match(html, /<title>Star Proxy · 内部控制台<\/title>/i);
+  assert.match(html, /<title>星辰平台 - 瑞池传媒<\/title>/i);
   assert.match(html, /正在验证会话/);
   assert.match(html, /<link\b(?=[^>]*rel="icon")[^>]*href="\/star-proxy\.svg"/i);
+  assert.doesNotMatch(html, /<link\b[^>]*href="\/ruichi-[^"]+"/i);
   assert.doesNotMatch(html, /CONSOLE_ADMIN_TOKEN|X-Admin-Token/i);
   assert.match(html, /class="consoleRoot/);
   assert.doesNotMatch(

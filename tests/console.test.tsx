@@ -268,7 +268,9 @@ describe("内部控制台", () => {
     const { calls } = installFetch();
     await login();
     expect(screen.getByText("控制台 / 业务管理")).toBeInTheDocument();
-    expect(screen.getByText("瑞池广告")).toBeInTheDocument();
+    expect(document.querySelector(".consoleBrand strong")).toHaveTextContent("星辰平台");
+    expect(document.querySelector(".consoleBrand .consoleByline")).toHaveTextContent("瑞池传媒 · RICH MEDIA");
+    expect(document.querySelector(".consoleRailFooter")).toBeNull();
     expect(screen.queryByText("业务 API")).not.toBeInTheDocument();
     expect(calls.some((call) => call.path === "/api/internal/auth/me")).toBe(true);
     expect(calls.some((call) => call.path === "/api/internal/auth/login")).toBe(true);
@@ -283,10 +285,10 @@ describe("内部控制台", () => {
     const user = userEvent.setup();
     render(<ConsolePage />);
     const dialog = await screen.findByRole("dialog", { name: "登录内部控制台" });
-    const brand = dialog.querySelector(".platformBrand");
-    expect(brand).toHaveTextContent(/星辰平台\s*star-proxy/);
-    expect(brand?.querySelector("svg")).toHaveAttribute("fill", "#155eef");
-    expect(document.querySelector(".consoleBrand .platformBrand")).toEqual(brand);
+    const brand = dialog.querySelector(".consoleWordmark");
+    expect(brand).toHaveTextContent(/星辰平台\s*瑞池传媒 · RICH MEDIA/);
+    expect(brand).not.toHaveTextContent(/star-proxy/i);
+    expect(document.querySelector(".consoleBrand .consoleWordmark")).toEqual(brand);
     expect(within(dialog).getByLabelText("用户名")).toHaveFocus();
     await user.tab({ shift: true });
     expect(dialog).toContainElement(document.activeElement as HTMLElement);

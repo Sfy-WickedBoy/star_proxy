@@ -152,10 +152,6 @@ export default function ConsoleShell({
             </section>
           ))}
         </nav>
-        <div className="consoleRailFooter">
-          <span className="consoleCompanyMark" aria-hidden="true" />
-          <span>瑞池广告</span>
-        </div>
       </aside>
 
       <section className="consoleWorkspace">

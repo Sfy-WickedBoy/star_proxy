@@ -1,7 +1,17 @@
 import type { ReactNode } from "react";
 import { Inbox } from "lucide-react";
 
-export { Brand as ConsoleBrand } from "../toc-portal/src/portal-brand";
+export function ConsoleBrand() {
+  return (
+    <span className="consoleWordmark">
+      <span className="consoleBrandMark" aria-hidden="true" />
+      <span>
+        <strong>星辰平台</strong>
+        <span className="consoleByline"><span>瑞池传媒</span> · <span lang="en">RICH MEDIA</span></span>
+      </span>
+    </span>
+  );
+}
 
 type ActionSlot = ReactNode;
 

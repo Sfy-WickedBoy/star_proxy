@@ -82,23 +82,23 @@ label, input, textarea, select { min-width: 0; }
 }
 .consoleNavItem:hover { border-color: var(--console-line-strong); }
 .consoleNavItem.is-active { background: var(--console-action); color: white; font-weight: 600; }
-.consoleRailFooter {
-  display: flex;
+.consoleWordmark {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  border-top: 1px solid var(--console-line);
-  padding: 14px 16px 0;
-  color: #344054;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-align: left;
+  vertical-align: middle;
 }
-.consoleCompanyMark {
-  width: 44px;
-  height: 27px;
-  border-radius: 6px;
-  background: #081b30 url("/ruichi-logo.jpg") 50% 30% / 160% auto no-repeat;
+.consoleBrandMark {
+  flex: none;
+  width: 36px;
+  aspect-ratio: 1;
+  background: url("/star-proxy.svg") center / contain no-repeat;
 }
+.consoleWordmark strong { display: block; color: #101828; font-size: 1.1875rem; line-height: 1.25; letter-spacing: .04em; }
+.consoleByline { display: block; color: #526078; font-size: .75rem; line-height: 1.4; margin-top: 2px; }
+.consoleByline [lang="en"] { font-size: .9167em; font-weight: 600; letter-spacing: .06em; }
 .consoleMenuButton, .consoleNavClose, .consoleScrim { display: none; }
 @media (max-height: 875px) {
   .consoleNavGroup { margin-top: 12px; }
@@ -143,7 +143,7 @@ label, input, textarea, select { min-width: 0; }
 @keyframes sectionEnter { from { opacity: .55; transform: translateY(4px); } }
 @media (max-width: 1150px) {
   .consoleRoot { --rail-width: 220px; }
-  .consoleBrand .platformBrand { font-size: 1rem; }
+  .consoleBrand { padding-inline: 4px; }
   .consoleSecureLabel { display: none; }
 }
 @media (max-width: 940px) {
@@ -2297,6 +2297,9 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 }
 
 .consoleRootAuth .loginCard { text-align: left; }
+.loginCard .consoleBrandMark { width: 44px; }
+.loginCard .consoleWordmark strong { font-size: 1.375rem; }
+.loginCard .consoleByline { font-size: .8125rem; }
 .consoleRootAuth .loginCard h2 { margin-top: 26px; font-size: 26px; }
 .consoleRootAuth .loginCard .primary { margin-top: 6px; min-height: 48px; }
 .consoleRootAuth .loginCard label { margin-bottom: 20px; }
