@@ -39,7 +39,6 @@ def generate_environment(home: Path, allowlist: str, project: str):
         "TOC_SMS_ENABLED": "false", "TOC_SMS_HMAC_KEY": secrets.token_urlsafe(36),
         "TOC_WECHAT_ENABLED": "false", "TOC_WECHAT_HMAC_KEY": secrets.token_urlsafe(36),
         "PROVIDER_CREDENTIAL_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
-        "VOLCENGINE_PROJECT_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         "ADMIN_TOTP_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
     }
     result = []
@@ -61,7 +60,7 @@ def generate_environment(home: Path, allowlist: str, project: str):
 
 def main():
     parser = argparse.ArgumentParser(description="火山引擎单实例部署工具，每次只执行指定步骤")
-    parser.add_argument("command", choices=["init", "config", "build", "prepare", "check", "start", "owner", "status", "project-key"])
+    parser.add_argument("command", choices=["init", "config", "build", "prepare", "check", "start", "owner", "status"])
     parser.add_argument("--admin-ips", default="", help="仅首次 init 使用，英文逗号分隔的 IPv4、IPv6 或 CIDR")
     parser.add_argument("--project", default="", help="仅首次 init 使用，已核实的个人工作台专用火山项目名")
     parser.add_argument("--username", default="owner")
@@ -125,10 +124,6 @@ def main():
         compose("run", "--rm", "--no-deps", "-T", "api", *check)
         compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "180")
         compose("exec", "-T", "api-gateway", "nginx", "-t")
-    elif args.command == "project-key":
-        if not sys.stdin.isatty() or not sys.stdout.isatty():
-            raise ValueError("仅允许在交互终端登记火山项目凭证")
-        compose("exec", "api", "python", "-m", "app.volcengine_cli")
     elif args.command == "owner":
         if not sys.stdout.isatty():
             raise ValueError("初始密码仅允许在交互终端领取")

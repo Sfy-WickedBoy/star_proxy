@@ -12,7 +12,6 @@ from ..admin_auth import AdminPrincipal
 from ..ark_video_safety import source_hash
 from ..database import Database
 from ..errors import ApiError
-from ..project_credentials import ProjectCredentials
 from ..schemas import (
     ApiKeyBindProject,
     ApiKeyCreate,
@@ -23,7 +22,6 @@ from ..schemas import (
     ProjectArkVideoSafetyUpdate,
     ProjectCreate,
     ProjectDelete,
-    ProjectMigrate,
     ProjectQuotaUpdate,
     QuotaEventAck,
     VideoSourceLookup,
@@ -38,11 +36,6 @@ def database(request: Request) -> Database:
     return request.app.state.database
 
 
-def actor_info(request: Request, admin: AdminPrincipal) -> dict:
-    return dict(actor=admin.username, actor_id=admin.id, source_ip=request.client.host if request.client else None,
-                user_agent=request.headers.get("user-agent"))
-
-
 def audit_action(
     request: Request,
     admin: AdminPrincipal,
@@ -55,7 +48,10 @@ def audit_action(
     connection: sqlite3.Connection | None = None,
 ) -> None:
     database(request).write_admin_audit(
-        **actor_info(request, admin),
+        actor=admin.username,
+        actor_id=admin.id,
+        source_ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
         action=action,
         target_type=target_type,
         target_id=target_id,
@@ -72,39 +68,12 @@ def list_projects(request: Request, _: AdminDependency) -> dict:
     for project in projects:
         if shared and project["name"].casefold() == shared:
             project["isPersonalWorkspace"] = True
-    return {"projects": projects, "dedicatedCredentials": bool(request.app.state.settings.volcengine_project_encryption_key)}
-
-
-@router.get("/project/sources")
-def project_sources(request: Request, _: AdminDependency) -> dict:
-    credentials = ProjectCredentials(request.app.state.volcengine)
-    return {"required": credentials.required(), "sources": credentials.list_credentials(admin=False)}
-
-
-@router.post("/project/migrate")
-async def migrate_project(payload: ProjectMigrate, request: Request, admin: AdminDependency) -> dict:
-    actor = actor_info(request, admin)
-    request.app.state.admin_auth.verify_current_password(
-        admin, payload.current_password.get_secret_value(), actor["source_ip"], actor["user_agent"], "project.migrate"
-    )
-    project = await ProjectCredentials(request.app.state.volcengine).bind(
-        payload.credential_id, payload.revision, actor, migrate=payload.name,
-    )
-    return {"project": project}
+    return {"projects": projects}
 
 
 @router.post("/project/create", status_code=status.HTTP_201_CREATED)
 async def create_project(payload: ProjectCreate, request: Request, admin: AdminDependency) -> dict:
     db = database(request)
-    credentials = ProjectCredentials(request.app.state.volcengine)
-    if payload.credential_id and payload.revision:
-        project = await credentials.bind(
-            payload.credential_id, payload.revision, actor_info(request, admin),
-            display=payload.display_name, description=payload.description.strip(),
-        )
-        return {"project": project}
-    if not payload.name or credentials.required():
-        raise ApiError("请选择已核验的火山项目专属凭证", 422, "volc_credential_required")
     if db.resolve_project_name(payload.name) is not None:
         raise ApiError("项目标识已存在", 409, "project_exists")
 
@@ -160,7 +129,7 @@ def update_ark_video_safety(
 
 @router.delete("/project/delete")
 def delete_project(payload: ProjectDelete, request: Request, admin: AdminDependency) -> dict:
-    result = database(request).delete_project(payload.name, actor=actor_info(request, admin))
+    result = database(request).delete_project(payload.name)
     if result is None:
         raise ApiError("项目不存在", 404, "project_not_found")
     if result["keyCount"]:
@@ -325,8 +294,10 @@ _CALL_LOG_EXPORT_COLUMNS = (
     ("操作", "action"),
     ("模型", "modelAlias"),
     ("模型调用", "isModelCall"),
-    ("文本输入 Token", "inputTokens"),
-    ("文本输出 Token", "outputTokens"),
+    ("输入 Token", "inputTokens"),
+    ("输出 Token", "outputTokens"),
+    ("总 Token", "totalTokens"),
+    ("视频秒数", "videoSeconds"),
     ("状态码", "statusCode"),
     ("成功", "success"),
     ("耗时（毫秒）", "durationMs"),

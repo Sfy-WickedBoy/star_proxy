@@ -2,9 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.errors import ApiError
 from app.toc_model_catalog import TocModelCatalog
+from app.toc_wallet import prepare_toc_request
+from test_billing import SUPER_ACTOR
 from test_toc_api_keys import customer_headers, ready_client, seed_customer_session
 
 
@@ -52,7 +56,8 @@ class FakeBilling:
         self.projects: list[str] = []
         self.available: list[list[dict[str, Any]]] = []
 
-    def public_rates(self, project_name: str, available: list[dict[str, Any]]) -> dict[str, Any]:
+    def public_rates(self, project_name: str, available: list[dict[str, Any]], *, include_references=False) -> dict[str, Any]:
+        assert include_references
         self.projects.append(project_name)
         self.available.append(available)
         return {
@@ -122,6 +127,66 @@ def test_model_catalog_shows_global_models_without_project_channels_or_prices() 
     assert billing.available == [[relay.models[0]]]
 
 
+def test_catalog_references_do_not_enable_billing_or_change_project_pricing(tmp_path, client_factory, monkeypatch):
+    monkeypatch.setattr("app.billing.current_month", lambda: "2026-12")
+    with client_factory(tmp_path / "reference.db") as client:
+        state = client.app.state
+        alias = "coze-2.2-turbo"
+        state.database.create_project("shared", "Shared", "")
+        response = client.get("/api/public/models")
+        models = {row["id"]: row for row in response.json()["data"]}
+        coze = models[alias]
+        assert coze["prices"] == [] and "requestLimits" not in coze
+        assert {p["metric"]: p["unitPriceYuan"] for p in coze["referencePrices"]} == {
+            "input_tokens": "3.000000", "output_tokens": "15.000000", "cached_input_tokens": "0.150000",
+        }
+        assert "system:" not in response.text and "modeltop:" not in response.text
+        assert models["doubao-seedance-2.5"]["specifications"]["durationMax"] == 30
+        assert models["doubao-embedding-vision"]["specifications"]["dimensions"] == [1024, 2048]
+        with pytest.raises(ApiError) as error:
+            prepare_toc_request(coze, "chat", {"messages": [{}]}, request_bytes=20)
+        assert error.value.code == "toc_model_not_billable"
+        project_price = state.billing.public_rates("shared", [{"id": alias}])["data"][0]
+        assert project_price["prices"] == [] and not project_price["configured"]
+        assert not any("reference" in key for key in project_price)
+
+        # Partial and explicitly free sales prices both outrank the reference card.
+        for prices in ({"inputPerMillionYuan": "0"}, {"inputPerMillionYuan": "0", "outputPerMillionYuan": "0"}):
+            state.billing.set_rate(alias, "2026-12", prices, SUPER_ACTOR)
+            model = state.toc_model_catalog.get_model("shared", alias)
+            assert "referencePrices" not in model
+            assert model["specifications"]["vision"] is True
+            if len(prices) == 1:
+                assert model["prices"] == [] and "requestLimits" not in model
+                assert model["catalogSalesPrices"][0]["effectivePriceYuan"] == "0.000000"
+            else:
+                assert len(model["prices"]) == 2 and "catalogSalesPrices" not in model
+                assert all(p["effectivePriceYuan"] == "0.000000" for p in model["prices"])
+
+
+def test_catalog_limits_reference_sources_dimensions_and_specifications():
+    model = active_text_model(capabilities={
+        "vision": True, "sizes": ["1K", "private"], "dimensions": [False, -1, 2048],
+        "maxN": True, "inputTypes": ["image", "private"], "secret": "private",
+    })
+    row = {
+        "metric": "input_tokens", "unitSize": 1000000, "dimension": "modeltop:text",
+        "source": "system:modeltop:2026-10-15", "sourceMonth": "2026-10", "unitPriceYuan": "3.000000",
+    }
+    billing = FakeBilling([{"id": model["id"], "configured": False, "reference_rates": [
+        row, {**row, "sourceMonth": "2026-09"}, {**row, "source": "private"},
+        {**row, "metric": "private"}, {**row, "dimension": "private"},
+    ]}])
+    result = TocModelCatalog(FakeProviderRelay([model]), billing).list_models(None)["data"][0]
+    assert result["referencePrices"] == [{
+        "metric": "input_tokens", "unitSize": 1000000, "unit": "Token", "dimension": "text",
+        "sourceMonth": "2026-10", "unitPriceYuan": "3.000000",
+    }]
+    assert result["specifications"] == {
+        "vision": True, "sizes": ["1K"], "dimensions": [2048], "inputTypes": ["image"],
+    }
+
+
 def test_model_catalog_keeps_models_without_safe_capabilities_or_prices() -> None:
     relay = FakeProviderRelay([
         active_text_model(
@@ -183,6 +248,7 @@ def test_model_catalog_keeps_partial_prices_and_unmetered_modalities_visible() -
     assert models["partial-text-model"]["prices"] == []
     assert models["embedding-model"]["capabilities"]["embeddings"] is True
     assert models["embedding-model"]["prices"] == []
+    assert models["embedding-model"]["catalogSalesPrices"][0]["unit"] == "Token"
     assert "requestLimits" not in models["embedding-model"]
 
 

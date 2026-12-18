@@ -9,7 +9,6 @@ from pydantic import SecretStr
 
 from .config import Settings
 from .onboarding_archive import TXT_PREFIX
-from .project_secrets import verify_project_files
 
 
 def open_bound_record(cipher: Fernet, context: str, token: str) -> bytes:
@@ -87,10 +86,6 @@ def verify_deployment_keys(settings: Settings, connection: sqlite3.Connection | 
     provider = _key(settings.provider_credential_encryption_key, directory / "provider_credentials.key", "供应商")
     if admin and admin == provider:
         raise ValueError("TOTP 与供应商凭据须使用独立加密密钥")
-    project = settings.volcengine_project_encryption_key
-    if project and project.get_secret_value().encode() in (admin, provider):
-        raise ValueError("火山项目加密密钥必须独立")
     if connection is not None:
-        verify_project_files(connection, settings)
         _verify(connection, "admin_users", "totp_secret_encrypted", admin, "TOTP")
         _verify_provider_records(connection, provider)

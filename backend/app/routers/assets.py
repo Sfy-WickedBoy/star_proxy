@@ -8,7 +8,6 @@ from fastapi.responses import Response
 from ..errors import ApiError
 from ..schemas import AssetCreate, AssetGroupCreate, AssetGroupUpdate, AssetUpdate
 from ..security import PrincipalDependency
-from ..volcengine import RejectedAssetResponse
 
 
 router = APIRouter(prefix="/api", tags=["素材库"])
@@ -147,10 +146,8 @@ async def create_asset(payload: AssetCreate, request: Request, principal: Princi
             )
         response = await upstream(request, "CreateAsset", {k: v for k, v in body.items() if v is not None}, principal)
     except Exception as error:
-        # A successful upstream write with a blocked response still owns its TOS object.
-        accepted = isinstance(error, RejectedAssetResponse) and error.accepted
-        request.app.state.quota.finish_reservation(reservation_id, commit=accepted)
-        database.update_asset_record(record_id, "active" if accepted else "registration_failed", last_error=str(error))
+        request.app.state.quota.finish_reservation(reservation_id, commit=False)
+        database.update_asset_record(record_id, "registration_failed", last_error=str(error))
         raise
     if 200 <= response.status_code < 300:
         asset_id = find_asset_id(response_json(response))
@@ -209,12 +206,7 @@ async def delete_asset(
     asset_id: str = Query(min_length=1, alias="assetId"),
 ) -> Response:
     record = request.app.state.database.find_asset_by_asset_id(principal.project_name, asset_id)
-    try:
-        response = await upstream(request, "DeleteAsset", {"Id": asset_id}, principal)
-    except RejectedAssetResponse as error:
-        if record and error.accepted:
-            await request.app.state.storage.delete_record_object(record)
-        raise
+    response = await upstream(request, "DeleteAsset", {"Id": asset_id}, principal)
     if record and 200 <= response.status_code < 300:
         await request.app.state.storage.delete_record_object(record)
     return response

@@ -6,21 +6,24 @@ import io
 import json
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from .admin_auth import AdminPrincipal
 from .database import Database, _legacy_price_origin
 from .errors import ApiError
-from . import vega
+from . import ark_coze, vega
 from . import vega_image, vega_vl
 from .modeltop import (MODELTOP_FX, MODELTOP_FX_SOURCE_URL, MODELTOP_FX_TIMESTAMP,
                       MODELTOP_RATE_VERSION, MODELTOP_RATE_SOURCE_URL, MODELTOP_MODELS, image_token_measurements)
 from .platform_billing import platform_sales_measurements
+from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL, token_summary
 from .official_rates import (
     BYTEPLUS_RATE_SOURCE_URL,
     BYTEPLUS_RATE_VERSION,
+    COZE_RATE_SOURCE_URL,
+    COZE_RATE_VERSION,
     OFFICIAL_RATES,
     OFFICIAL_VOLCENGINE_RATES,
     USD_CNY_FX,
@@ -64,6 +67,8 @@ def validate_month(value: str) -> str:
 
 def month_bounds_utc(month: str) -> tuple[str, str]:
     validate_month(month)
+    if month < "0002-01" or month > "9999-11":
+        raise ApiError("账期超出有效范围", 422, "billing_month_invalid")
     start = datetime.strptime(month + "-01", "%Y-%m-%d").replace(tzinfo=SHANGHAI)
     end_month = next_month(month)
     end = datetime.strptime(end_month + "-01", "%Y-%m-%d").replace(tzinfo=SHANGHAI)
@@ -133,6 +138,13 @@ def signed_yuan_to_micros(value: str) -> int:
 
 def micros_to_yuan(value: int | None) -> str:
     return f"{(Decimal(int(value or 0)) / MICROS):.6f}"
+
+
+def _csv_field(value: str | None) -> str:
+    text = value or ""
+    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
+        return "'" + text
+    return text
 
 
 def _loaded(value: Any, fallback: Any) -> Any:
@@ -642,6 +654,8 @@ class BillingManager:
                         "currency": "USD", "fxRateToCny": str(USD_CNY_FX)}
         elif provider == "volcengine_speech":
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
+        elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
+            official = {"version": COZE_RATE_VERSION, "url": COZE_RATE_SOURCE_URL}
         elif provider == "volcengine_ark":
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_RATE_SOURCE_URL}
         else:
@@ -735,6 +749,8 @@ class BillingManager:
         project_name: str | None,
         available_models: list[dict[str, Any]],
         model_filter: str | None = None,
+        *,
+        include_references: bool = False,
     ) -> dict[str, Any]:
         """Project requests use their own terms. The public catalog passes None
         to obtain list prices without reading any customer or project terms.
@@ -775,6 +791,10 @@ class BillingManager:
                 "configured": bool(rules),
                 "prices": rules,
             })
+            # Only the catalog consumes these snapshots. /v1/pricing and the
+            # discount calculation above must remain sales-only.
+            if include_references and not rules:
+                data[-1]["reference_rates"] = rate["referenceRates"]
         return {
             "object": "list",
             "month": month,
@@ -1415,6 +1435,143 @@ class BillingManager:
             "paymentReference": row["payment_reference"], "paymentNote": row["payment_note"],
         }
 
+    def usage_trend(self, project_name: str, month: str) -> dict[str, Any]:
+        """Group the full successful ledger, independently of the paginated call details."""
+        self._project_exists(project_name)
+        start, end = month_bounds_utc(month)
+        with self.database.connect() as db:
+            rows = db.execute(f"""
+                SELECT date(created_at,'+8 hours') AS day,COUNT(*) AS calls,
+                    SUM({KNOWN_TOKENS_SQL}) AS tokens,
+                    SUM(CASE WHEN {COMPLETE_TOKENS_SQL} THEN 0 ELSE 1 END) AS incomplete,
+                    SUM(video_seconds) AS seconds
+                FROM inference_usage WHERE project_name=? AND status='succeeded'
+                    AND created_at>=? AND created_at<? GROUP BY day ORDER BY day
+            """, (project_name, start, end)).fetchall()
+        return {"month": month, "days": [
+            {"day": row["day"], "calls": row["calls"], "knownTokens": row["tokens"],
+             "incompleteCalls": row["incomplete"], "videoSeconds": row["seconds"]}
+            for row in rows
+        ]}
+
+    def usage_csv(self, project_name: str, month: str) -> bytes:
+        self._project_exists(project_name)
+        start, end = month_bounds_utc(month)
+        enabled = self.project_terms(project_name, month)["enabled"]
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["北京时间", "项目", "业务 Key 名称", "Key ID", "模型", "任务或请求 ID",
+                         "输入 Token", "输出 Token", "供应商总 Token", "已知 Token", "Token 完整",
+                         "视频秒数", "图片张数", "音频秒数", "输入字符", "月结状态", "归属账期", "折后金额（元）"])
+        with self.database.connect() as db:
+            rows = db.execute("""
+                SELECT datetime(u.created_at,'+8 hours') AS local_time,u.*,k.name AS key_name,
+                       i.status AS billing_status,i.billing_month,i.net_amount_micros
+                FROM inference_usage u LEFT JOIN api_keys k ON k.id=u.api_key_id AND k.project_name=u.project_name
+                LEFT JOIN billing_usage_items i ON i.source_type='relay' AND i.source_id=u.id
+                    AND i.project_name=u.project_name AND i.api_key_id=u.api_key_id
+                WHERE u.project_name=? AND u.status='succeeded' AND u.created_at>=? AND u.created_at<?
+                ORDER BY u.created_at,u.request_id
+            """, (project_name, start, end))
+            for row in rows:
+                known, complete = token_summary(row["input_tokens"], row["output_tokens"], row["total_tokens"])
+                state = {"pending": "待核算", "rated": "已计价", "excluded": "不计费"}.get(row["billing_status"], "待归集")
+                charged = enabled and row["billing_status"] == "rated" and row["net_amount_micros"] is not None
+                writer.writerow([
+                    row["local_time"], _csv_field(project_name), _csv_field(row["key_name"]),
+                    _csv_field(row["api_key_id"]), _csv_field(row["model_alias"]),
+                    _csv_field(row["task_id"] or row["request_id"]), row["input_tokens"], row["output_tokens"],
+                    row["total_tokens"], known, "是" if complete else "否", row["video_seconds"],
+                    row["generated_images"], row["audio_seconds"], row["input_characters"],
+                    state if enabled else "未启用月结", row["billing_month"] if enabled else None,
+                    micros_to_yuan(row["net_amount_micros"]) if charged else None,
+                ])
+        return ("\ufeff" + output.getvalue()).encode("utf-8")
+
+    def calls(self, project_name: str, month: str | None, limit: int, offset: int,
+              day: date | None = None) -> dict[str, Any]:
+        """Read the project ledger independently of billing activation and statement creation."""
+        self._project_exists(project_name)
+        params = [project_name, project_name]
+        date_filter = ""
+        if day:
+            if day.year < 2 or day.year >= 9999 or month and month != day.isoformat()[:7]:
+                raise ApiError("调用日期无效或不在该账期内", 422, "billing_day_invalid")
+            start = datetime.combine(day, datetime.min.time(), tzinfo=SHANGHAI).astimezone(timezone.utc)
+            date_filter = "WHERE occurred_at>=? AND occurred_at<?"
+            params.extend(value.strftime("%Y-%m-%d %H:%M:%S") for value in (start, start + timedelta(days=1)))
+        elif month:
+            date_filter = "WHERE occurred_at>=? AND occurred_at<?"
+            params.extend(month_bounds_utc(month))
+        with self.database.connect() as connection:
+            # Use completion time for measured usage, just like reconciliation. An async
+            # task is visible from submission and drops out of the second branch on settlement.
+            rows = connection.execute(f"""
+                WITH calls AS (
+                    SELECT u.id AS usage_id,u.request_id,u.task_id,u.api_key_id,u.model_alias,
+                        u.status,u.created_at AS occurred_at
+                    FROM inference_usage u WHERE u.project_name=?
+                    UNION ALL
+                    SELECT NULL,t.id,t.id,t.api_key_id,t.model_alias,t.status,
+                        COALESCE(t.completed_at,datetime(CASE WHEN t.created_at > 10000000000
+                            THEN t.created_at / 1000 ELSE t.created_at END,'unixepoch'))
+                    FROM inference_tasks t WHERE t.project_name=? AND NOT EXISTS (
+                        SELECT 1 FROM inference_usage u WHERE u.task_id=t.id
+                          AND u.project_name=t.project_name AND u.api_key_id=t.api_key_id
+                    )
+                ), page AS (
+                    SELECT * FROM calls {date_filter}
+                    ORDER BY occurred_at DESC,request_id DESC LIMIT ? OFFSET ?
+                )
+                SELECT c.*,k.name AS key_name,u.input_tokens,u.output_tokens,u.total_tokens,
+                    u.video_seconds,u.generated_images,u.audio_seconds,u.input_characters,
+                    p.status AS platform_status,p.metrics_json,p.measurement_method,p.pending_reason AS meter_reason,
+                    i.status AS billing_status,i.net_amount_micros,i.billing_month,i.pending_reason
+                FROM page c
+                LEFT JOIN api_keys k ON k.id=c.api_key_id AND k.project_name=?
+                LEFT JOIN inference_usage u ON u.id=c.usage_id
+                LEFT JOIN platform_usage_measurements p ON p.usage_id=c.usage_id
+                LEFT JOIN billing_usage_items i ON i.source_type='relay' AND i.source_id=c.usage_id
+                    AND i.project_name=? AND i.api_key_id=c.api_key_id
+                ORDER BY c.occurred_at DESC,c.request_id DESC
+            """, (*params, limit + 1, offset, project_name, project_name)).fetchall()
+            terms = connection.execute(
+                "SELECT effective_month,enabled FROM project_billing_terms "
+                "WHERE project_name=? ORDER BY effective_month DESC", (project_name,),
+            ).fetchall()
+        items = []
+        for row in rows[:limit]:
+            usage_month = timestamp_month(row["occurred_at"])
+            enabled = next((t["enabled"] for t in terms if t["effective_month"] <= usage_month), False)
+            if row["status"] != "succeeded":
+                billing_status = "excluded"
+            elif not row["usage_id"]:
+                billing_status = "missing"
+            elif not enabled:
+                billing_status = "disabled"
+            else:
+                billing_status = row["billing_status"] or "unrated"
+            known, complete = token_summary(row["input_tokens"], row["output_tokens"], row["total_tokens"])
+            items.append({
+                "requestId": row["request_id"], "taskId": row["task_id"], "model": row["model_alias"],
+                "apiKeyId": row["api_key_id"], "keyName": row["key_name"], "status": row["status"],
+                "occurredAt": row["occurred_at"], "inputTokens": row["input_tokens"],
+                "outputTokens": row["output_tokens"], "totalTokens": row["total_tokens"],
+                "knownTokens": known, "tokenUsageComplete": complete,
+                "videoSeconds": row["video_seconds"], "generatedImages": row["generated_images"],
+                "audioSeconds": row["audio_seconds"], "inputCharacters": row["input_characters"],
+                "platformMeasurement": {
+                    "status": row["platform_status"], "metrics": _loaded(row["metrics_json"], {}),
+                    "method": row["measurement_method"], "pendingReason": row["meter_reason"],
+                } if row["platform_status"] else None,
+                "billingStatus": billing_status,
+                "billingMonth": row["billing_month"] if billing_status in {"rated", "pending"} else None,
+                "pendingReason": row["pending_reason"] if billing_status == "pending" else None,
+                "netAmountYuan": micros_to_yuan(row["net_amount_micros"])
+                    if billing_status == "rated" and row["net_amount_micros"] is not None else None,
+            })
+        return {"items": items, "hasMore": len(rows) > limit}
+
     async def preview(self, project_name: str, month: str) -> dict[str, Any]:
         validate_month(month)
         self._project_exists(project_name)
@@ -1609,19 +1766,16 @@ class BillingManager:
         statement = self.statement(statement_id)
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(["账单号", statement["number"], "客户项目", statement["projectName"], "账期", statement["month"], "状态", statement["status"]])
+        writer.writerow(["账单号", _csv_field(statement["number"]), "客户项目", _csv_field(statement["projectName"]), "账期", statement["month"], "状态", statement["status"]])
         writer.writerow(["模型", "指标", "分辨率", "数量", "计价单位", "单价（元）", "原价金额（元）", "折后金额（元）"])
         labels = {"input_tokens": "输入Token", "output_tokens": "输出Token", "image": "图片", "video_second": "视频秒数"}
         for line in statement["lines"]:
-            model = str(line["model"])
-            if model[:1] in {"=", "+", "-", "@"}:
-                model = "'" + model
-            unit = "100万Token" if "tokens" in line["metric"] else ("张" if line["metric"] == "image" else "秒")
-            writer.writerow([model, labels.get(line["metric"], line["metric"]), line["resolution"] or "", line["quantity"], unit, line["unitPriceYuan"], line["listAmountYuan"], line["netAmountYuan"]])
+            model = _csv_field(line["model"])
+            unit = "Token" if "tokens" in line["metric"] else {"image": "张", "characters": "字符"}.get(line["metric"], "秒")
+            unit = f'{line["unitSize"]}{unit}'
+            writer.writerow([model, labels.get(line["metric"], line["metric"]), _csv_field(line["resolution"]), line["quantity"], unit, line["unitPriceYuan"], line["listAmountYuan"], line["netAmountYuan"]])
         for adjustment in statement["adjustments"]:
-            reason = str(adjustment["reason"])
-            if reason[:1] in {"=", "+", "-", "@"}:
-                reason = "'" + reason
+            reason = _csv_field(adjustment["reason"])
             writer.writerow(["调整项", reason, "", "", "", "", "", adjustment["amountYuan"]])
         writer.writerow([])
         writer.writerow(["原价合计", statement["subtotalYuan"], "折扣优惠", statement["discountYuan"], "调整合计", statement["adjustmentYuan"], "应付合计", statement["totalYuan"]])

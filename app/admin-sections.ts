@@ -63,7 +63,6 @@ export const adminSections = [
   { id: "admin-login-wechat", label: "第三方登录", title: "第三方登录", description: "配置个人工作台的微信扫码和微信内授权。" },
   { id: "admin-login-phone", label: "短信设置", title: "短信设置", description: "管理中国大陆手机号注册和验证码登录。" },
   { id: "admin-login-email", label: "邮箱注册", title: "邮箱注册", description: "设置个人和企业工作台的注册验证码与密码找回邮件。" },
-  { id: "admin-volc", label: "火山项目凭证", title: "火山项目凭证管理", description: "核验项目所属的火山用户，管理素材访问权限和凭证版本。" },
   { id: "admin-channels", label: "供应商渠道", title: "供应商渠道管理", description: "管理客户项目的上游凭证与路由渠道。" },
   { id: "admin-rates", label: "全局模型价目", title: "全局模型价格管理", description: "维护全局模型价格及其生效月份。" },
   { id: "admin-monitor", label: "磁盘与邮件", title: "磁盘监控与邮件通知", description: "查看后台采集状态并配置容量告警。" },
@@ -74,7 +73,7 @@ export const adminSections = [
 export const superAdminNavGroups: readonly ConsoleNavGroup[] = [
   { id: "identity", label: "身份与安全", items: adminSections.slice(0, 2) },
   { id: "login", label: "登录与注册", items: adminSections.filter((item) => item.id.startsWith("admin-login-")) },
-  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
+  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
   { id: "records", label: "审计记录", items: adminSections.filter((item) => item.id === "admin-audits") },
 ];
 

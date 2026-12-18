@@ -24,7 +24,6 @@ import {
 import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import AdminPanel from "./admin-panel";
-import ProjectBindingDialog from "./project-binding";
 import OnboardingPanel from "./onboarding-panel";
 import EnterprisePanel from "./enterprise-panel";
 import KeyAccessDialog from "./key-access-dialog";
@@ -44,10 +43,6 @@ import DialogBackdrop from "./dialog-backdrop";
 import { CLIENT_DOCS_URL } from "./client-docs-manifest";
 
 type Project = {
-  volcAccountSuffix?: string;
-  volcUserName?: string;
-  volcProjectName?: string;
-  volcEnabled?: number;
   isPersonalWorkspace?: boolean;
   arkVideoSafetyRequired: boolean;
   name: string;
@@ -171,9 +166,11 @@ export default function ConsolePage() {
   const [secret, setSecret] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
   const [accessKey, setAccessKey] = useState<ApiKey | null>(null);
-  const [dedicatedCredentials, setDedicatedCredentials] = useState(false);
+  const [projectForm, setProjectForm] = useState({ name: "", displayName: "", description: "" });
   const [keyForm, setKeyForm] = useState({ name: "", projectName: "", customerRef: "" });
-  const [projectDialog, setProjectDialog] = useState<{ migrate?: string } | null>(null);
+  const [showProjectForm, setShowProjectForm] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectCreateError, setProjectCreateError] = useState("");
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [creatingKey, setCreatingKey] = useState(false);
   const [keyCreateError, setKeyCreateError] = useState("");
@@ -200,8 +197,10 @@ export default function ConsolePage() {
     setSecret("");
     setCopyNotice("");
     setAccessKey(null);
-    setProjectDialog(null);
-    setDedicatedCredentials(false);
+    setShowProjectForm(false);
+    setCreatingProject(false);
+    setProjectForm({ name: "", displayName: "", description: "" });
+    setProjectCreateError("");
     setProjectToDelete(null);
     setShowKeyForm(false);
     setCreatingKey(false);
@@ -262,7 +261,7 @@ export default function ConsolePage() {
       }
     };
     await Promise.all([
-      load("/api/internal/project/list", (data) => { setProjects(data.projects as Project[]); setDedicatedCredentials(Boolean(data.dedicatedCredentials)); setLoadedLists((value) => ({ ...value, projects: true })); }),
+      load("/api/internal/project/list", (data) => { setProjects(data.projects as Project[]); setLoadedLists((value) => ({ ...value, projects: true })); }),
       load("/api/internal/apikey/list", (data) => { setApiKeys(data.apiKeys as ApiKey[]); setLoadedLists((value) => ({ ...value, keys: true })); }),
       load("/api/internal/overview", (data) => setOverview(data as unknown as Overview)),
       load("/api/internal/quota/events?limit=100", (data) => setQuotaEvents(data.events as QuotaEvent[])),
@@ -338,8 +337,7 @@ export default function ConsolePage() {
       setCsrfToken(String(data.csrfToken ?? ""));
       setMfaInput("");
       setLoginForm((current) => ({ username: current.username, password: "" }));
-      const session = data.session as { mfaVerified?: boolean } | undefined;
-      applyAuthenticatedUser({ ...user, mfaVerified: session?.mfaVerified ?? user.mfaVerified });
+      applyAuthenticatedUser(user);
     } catch (caught) {
       if (caught instanceof AdminApiError && caught.code === "admin_totp_required") {
         setAuthStatus("totp_required");
@@ -404,6 +402,24 @@ export default function ConsolePage() {
       // 本地状态必须立即失效；服务端会话仍受自身过期和撤销规则约束。
     } finally {
       clearSession("");
+    }
+  }
+
+  async function createProject(event: FormEvent) {
+    event.preventDefault();
+    if (creatingProject) return;
+    setCreatingProject(true);
+    setProjectCreateError("");
+    setError("");
+    try {
+      await adminApi("/api/internal/project/create", { method: "POST", body: JSON.stringify(projectForm) });
+      setProjectForm({ name: "", displayName: "", description: "" });
+      setShowProjectForm(false);
+      await loadAll();
+    } catch (caught) {
+      setProjectCreateError(caught instanceof Error ? caught.message : "创建项目失败");
+    } finally {
+      setCreatingProject(false);
     }
   }
 
@@ -546,8 +562,7 @@ export default function ConsolePage() {
         {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel
           projects={projects} adminApi={adminApi} refreshing={loading}
           onKeys={(projectName) => { setKeyProject(projectName); navigateTab("keys"); }}
-          onCreate={() => { setError(""); setProjectDialog({}); }}
-          onMigrate={dedicatedCredentials ? (migrate) => setProjectDialog({ migrate }) : undefined}
+          onCreate={() => { setProjectCreateError(""); setError(""); setShowProjectForm(true); }}
           onDelete={setProjectToDelete}
           onSafetyChange={(name, required) => setProjects((items) => items.map((item) =>
             item.name === name ? { ...item, arkVideoSafetyRequired: required } : item))}
@@ -571,6 +586,7 @@ export default function ConsolePage() {
         <label>密码<input type="password" autoComplete="current-password" required value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} placeholder="请输入密码" /></label>
         {authMessage && <div className="formError" role="alert">{authMessage}</div>}
         <button className="primary wide" disabled={!loginForm.username.trim() || !loginForm.password || loading}>{loading ? <><LoaderCircle size={17} className="spin" />登录中</> : "登录控制台"}</button>
+        <a className="loginSwitch" href={process.env.NODE_ENV === "development" ? "http://127.0.0.1:3003/workspace/app/" : "/workspace/app/"}>返回工作台登录</a>
       </form></DialogBackdrop>}
 
       {authStatus === "totp_required" && <DialogBackdrop><form className="unlockCard" role="dialog" aria-modal="true" aria-label="超级管理员二次验证" onSubmit={login}>
@@ -610,8 +626,14 @@ export default function ConsolePage() {
         <div className="passwordActions">{authStatus !== "password_change_required" && <button type="button" className="secondary" onClick={() => { setShowPasswordForm(false); setAuthMessage(""); setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); }}>取消</button>}<button className="primary" disabled={loading}>{loading ? <><LoaderCircle size={17} className="spin" />保存中</> : "保存新密码"}</button></div>
       </form></DialogBackdrop>}
 
-      {projectDialog && <ProjectBindingDialog adminApi={adminApi} migrate={projectDialog.migrate}
-        onClose={() => setProjectDialog(null)} onSaved={() => { setProjectDialog(null); void loadAll(); }} />}
+      {showProjectForm && <Modal title="新建项目" onClose={() => { if (!creatingProject) setShowProjectForm(false); }}><form onSubmit={createProject} className="stackForm">
+        <label>显示名称<input maxLength={64} value={projectForm.displayName} onChange={(event) => setProjectForm({ ...projectForm, displayName: event.target.value })} placeholder="短剧生产（选填，最多 64 个字符）" /></label>
+        <label>火山 ProjectName<input required minLength={1} maxLength={64} pattern="[A-Za-z0-9._-]+" title="1～64 个字符，仅允许英文字母、数字、英文句点、下划线和连字符" value={projectForm.name} onChange={(event) => setProjectForm({ ...projectForm, name: event.target.value })} placeholder="例如 xinchuang8.0" /></label>
+        <label>描述<textarea maxLength={128} value={projectForm.description} onChange={(event) => setProjectForm({ ...projectForm, description: event.target.value })} placeholder="选填，最多 128 个字符" /></label>
+        <div className="note">创建前会由后端使用火山 AK/SK 校验资源项目；ProjectName 必须真实存在且大小写完全一致。</div>
+        {projectCreateError && <div className="formError" role="alert">{projectCreateError}</div>}
+        <button className="primary wide" disabled={creatingProject || !projectForm.name.trim()}>{creatingProject ? <><LoaderCircle size={17} className="spin" />正在校验火山项目</> : "创建项目"}</button>
+      </form></Modal>}
 
       {projectToDelete && <Modal title="删除项目" onClose={() => { if (!deletingProject) setProjectToDelete(null); }}>
         <div className="deleteProjectConfirm">
@@ -725,12 +747,11 @@ function OverviewPanel({ overview, onNavigate, projects, apiKeys, onLogs }: {
   </div>;
 }
 
-function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminApi, refreshing, onSafetyChange }: {
+function ProjectsPanel({ projects, onCreate, onDelete, onKeys, adminApi, refreshing, onSafetyChange }: {
   projects: Project[];
   onKeys: (projectName: string) => void;
   onCreate: () => void;
   onDelete: (project: Project) => void;
-  onMigrate?: (name: string) => void;
   adminApi: AdminApi;
   refreshing: boolean;
   onSafetyChange: (name: string, required: boolean) => void;
@@ -761,16 +782,13 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
   }
 
   return <div className="content consolePage">
-    <ConsolePageHeading title="项目空间" description="管理火山资源项目与业务 Key 的对应关系。" actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />新建项目</button>} />
+    <ConsolePageHeading title="项目空间" description="项目名必须与火山方舟控制台中的真实 ProjectName 一致。" actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />新建项目</button>} />
     <section className="consoleDataSurface">
       <ConsoleSectionHeading title="项目目录" description={"已配置 " + projects.length + " 个项目空间"} />
       <div className="dataTable consoleTable projectTable"><div className="tableRow tableHead"><span>项目</span><span>说明</span><span>有效 Key</span><span>全部 Key</span><span>素材</span><span>视频用户标识</span><span>操作</span></div>
         {projects.map((project) => <div className="tableRow" key={project.name}>
           <div className="projectIdentity" data-label="项目"><span className="projectIcon">{project.displayName.slice(0, 1).toUpperCase()}</span><span><b>{project.displayName}</b><code>{project.name}</code></span></div>
-          <span data-label="说明" className="projectVolcInfo">{project.description || "暂无描述"}
-            {project.volcProjectName ? <small>火山 {project.volcProjectName} · 主账号尾号 {project.volcAccountSuffix} · {project.volcUserName}{!project.volcEnabled && "（已停用）"}</small>
-              : onMigrate && <button className="consoleDrillLink" onClick={() => onMigrate(project.name)} aria-label={"为 " + project.name + " 绑定专属凭证"}>绑定专属凭证</button>}
-          </span>
+          <span data-label="说明">{project.description || "暂无描述"}</span>
           <span data-label="有效 Key">{project.activeKeyCount || 0}</span>
           <span data-label="全部 Key">
             <button className="consoleDrillLink" onClick={() => onKeys(project.name)} aria-label={`查看 ${project.displayName} 的 API Keys`}>
@@ -787,7 +805,7 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
           </span>
           <span data-label="操作"><button className="consoleIconButton consoleDangerIcon" type="button" onClick={() => onDelete(project)} aria-label={"删除项目 " + project.displayName}><Trash2 size={15} /></button></span>
         </div>)}
-        {!projects.length && <ConsoleEmptyState title="还没有项目空间" description="新建项目并关联火山资源项目。" />}
+        {!projects.length && <ConsoleEmptyState title="还没有项目空间" description="创建项目并填写火山方舟控制台中存在的 ProjectName。" action={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />新建项目</button>} />}
       </div>
     </section>
     {selected && <Modal title="国内方舟视频用户标识" onClose={() => { if (!saving) setSelected(null); }}>

@@ -1,6 +1,22 @@
 import { AudioLines, FileCode2, ImageIcon, Layers3, MessageSquareTextRegular, type MingCuteIcon } from "./icons";
 
-import type { ModelPrice, TocModel } from "./api";
+import type { ModelPrice, ReferencePrice, TocModel } from "./api";
+
+type DisplayPrice = ModelPrice | ReferencePrice;
+
+// Presentation only. Generation examples and wallet eligibility use model.prices.
+export function catalogPricing(model: TocModel) {
+  const sales = model.prices.length ? model.prices : model.catalogSalesPrices;
+  if (sales?.length) return { kind: "sale", prices: sales } as const;
+  if (model.referencePrices?.length) {
+    return { kind: "reference", prices: model.referencePrices, month: model.referencePrices[0].sourceMonth } as const;
+  }
+  return { kind: "unavailable", prices: [] } as const;
+}
+
+export function displayAmount(price: DisplayPrice) {
+  return priceAmount("unitPriceYuan" in price ? price.unitPriceYuan : price.effectivePriceYuan);
+}
 
 export const modalityLabels: Record<TocModel["modality"], string> = {
   text: "文本",
@@ -36,6 +52,8 @@ export function capabilityLabels(model: TocModel) {
       ...(caps.chat ? ["Chat"] : []),
       ...(caps.responses ? ["Responses"] : []),
       ...(caps.stream ? ["流式"] : []),
+      ...(caps.vision || model.specifications?.vision ? ["图片理解"] : []),
+      ...(caps.reasoning || model.specifications?.reasoning ? ["推理"] : []),
     ];
   }
   if (model.modality === "image") {
@@ -48,23 +66,27 @@ export function capabilityLabels(model: TocModel) {
     ];
   }
   if (model.modality === "video") {
+    const inputs = model.specifications?.inputTypes;
     return [
       ...(caps.videoGeneration ? ["视频生成"] : []),
+      ...(!caps.videoGeneration && inputs?.includes("text") ? ["文生视频"] : []),
+      ...(!caps.videoGeneration && inputs?.includes("image") ? ["图生视频"] : []),
       ...(caps.asyncTasks ? ["异步任务"] : []),
       ...(caps.cancelSupported ? ["支持取消"] : []),
     ];
   }
   if (model.modality === "embedding") return caps.embeddings ? ["向量化"] : [];
-  return [...(caps.speech ? ["语音合成"] : []), ...(caps.transcriptions ? ["语音识别"] : [])];
+  return [...(caps.speech ? ["语音合成"] : []), ...(caps.transcriptions ? ["语音识别"] : []),
+    ...(model.specifications?.audioGenerations ? ["音频生成"] : [])];
 }
 
 export function priceAmount(value: string) {
   return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 }
 
-export function requestLimitLabel(model: TocModel) {
+export function requestLimitItems(model: TocModel) {
   const limits = model.requestLimits;
-  if (!limits) return "暂未公布";
+  if (!limits) return [];
   const parts = [];
   if (limits.maxRequestBytes) parts.push(`请求体 ≤ ${limits.maxRequestBytes / 1024} KiB`);
   if (limits.maxMessages) parts.push(`最多 ${limits.maxMessages} 条消息`);
@@ -75,6 +97,7 @@ export function requestLimitLabel(model: TocModel) {
     parts.push("生成图与参考图合计 ≤ 4 张");
   }
   if (limits.maxOutputPixels) parts.push(`输出 ≤ ${limits.maxOutputPixels.toLocaleString("zh-CN")} 像素`);
+  if (limits.defaultImageSize) parts.push(`默认尺寸 ${limits.defaultImageSize}`);
   if (limits.maxDurationSeconds) {
     const min = limits.minDurationSeconds;
     parts.push(min ? `时长 ${min}–${limits.maxDurationSeconds} 秒` : `时长 ≤ ${limits.maxDurationSeconds} 秒`);
@@ -82,31 +105,53 @@ export function requestLimitLabel(model: TocModel) {
   if (limits.supportedResolutions?.length) parts.push(limits.supportedResolutions.join(" / "));
   else if (limits.maxResolution) parts.push(`分辨率 ≤ ${limits.maxResolution}`);
   if (limits.maxReservationYuan) parts.push(`单次预占 ≤ ¥${priceAmount(limits.maxReservationYuan)}`);
-  return parts.join(" · ") || "暂未公布";
+  return parts;
+}
+
+export function requestLimitLabel(model: TocModel) {
+  return requestLimitItems(model).join(" · ") || "暂未公布";
 }
 
 const dimensionLabels: Record<string, string> = {
-  "tokens:0-32000": "输入 0–32,000 Token",
-  "tokens:32001-128000": "输入 32,001–128,000 Token",
-  "output:le2610000": "输出 ≤ 2,610,000 像素",
-  "output:gt2610000": "输出 > 2,610,000 像素",
+  domestic: "国内站", international: "国际站", text: "文本", image: "图片",
+  input: "输入", output: "输出", no_video: "无视频输入", video: "含视频输入",
 };
 
-export function priceLabel(price: ModelPrice) {
-  if (price.dimension === "input:after_first") return "第 2 张起的参考图";
+const referenceImageLabels: Record<string, string> = {
+  "input:after_first": "第 2 张起的参考图",
+  "input:after_three": "第 4 张起的参考图",
+  "input:after_five": "第 6 张起的参考图",
+};
+
+export function priceLabel(price: DisplayPrice) {
+  const dimension = price.dimension?.replace(/^(domestic|international):/, "");
+  if (dimension && referenceImageLabels[dimension]) return referenceImageLabels[dimension];
+  if (price.metric === "image" && dimension === "input") return "输入图片";
   return metricLabels[price.metric] ?? price.metric;
 }
 
-export function unitLabel(price: ModelPrice) {
-  const count = price.unitSize.toLocaleString("zh-CN");
-  const dimension = price.dimension && price.dimension !== "input:after_first"
-    ? ` · ${dimensionLabels[price.dimension] ?? price.dimension}` : "";
-  return `每 ${count} ${price.unit}${dimension}`;
+export function dimensionLabel(price: DisplayPrice) {
+  const raw = price.dimension ?? "";
+  const tokens = /^tokens:(\d+)-(\d+)$/.exec(raw);
+  if (tokens) return `输入 ${Number(tokens[1]).toLocaleString("zh-CN")}–${Number(tokens[2]).toLocaleString("zh-CN")} Token`;
+  const pixels = /^output:(le|gt)(\d+)$/.exec(raw);
+  if (pixels) return `输出 ${pixels[1] === "le" ? "≤" : ">"} ${Number(pixels[2]).toLocaleString("zh-CN")} 像素`;
+  return raw.replace(/(^|:)input:after_(first|three|five)$/, "").split(":").filter(Boolean)
+    .map(part => dimensionLabels[part] ?? part).join(" · ");
+}
+
+export function priceUnit(price: DisplayPrice) {
+  return price.unitSize === 1 ? price.unit : price.unitSize === 1_000_000
+    ? "100 万 " + price.unit : `${price.unitSize.toLocaleString("zh-CN")} ${price.unit}`;
+}
+
+export function unitLabel(price: DisplayPrice) {
+  return ["每 " + (price.unitSize === 1 ? "1 " : "") + priceUnit(price), dimensionLabel(price)].filter(Boolean).join(" · ");
 }
 
 // Keep the original decimal strings. Only group tariffs with matching units.
-export function pricePreview(prices: ModelPrice[]) {
-  const groups = new Map<string, ModelPrice[]>();
+export function pricePreview(prices: readonly DisplayPrice[]) {
+  const groups = new Map<string, DisplayPrice[]>();
   for (const price of prices) {
     const key = JSON.stringify([priceLabel(price), price.unitSize, price.unit]);
     const group = groups.get(key) ?? [];
@@ -114,19 +159,19 @@ export function pricePreview(prices: ModelPrice[]) {
     groups.set(key, group);
   }
   const order = ["输入 Token", "输出 Token", "生成图片", "视频时长"];
-  const rank = (price: ModelPrice) => {
+  const rank = (price: DisplayPrice) => {
     const index = order.indexOf(priceLabel(price));
     return index < 0 ? order.length : index;
   };
   return Array.from(groups.values()).sort(([a], [b]) => rank(a) - rank(b)).slice(0, 2).map((group) => {
     const [first] = group;
-    const values = [...new Set(group.map((price) => priceAmount(price.effectivePriceYuan)))]
+    const values = [...new Set(group.map(displayAmount))]
       .sort((a, b) => Number(a) - Number(b));
     const range = values.length > 1 ? `–${values.at(-1)}` : "";
     return {
       label: priceLabel(first),
       amount: `¥${values[0]}${range}`,
-      unit: first.unitSize === 1 ? first.unit : first.unitSize === 1_000_000 ? "100 万 " + first.unit : `${first.unitSize.toLocaleString("zh-CN")} ${first.unit}`,
+      unit: priceUnit(first),
     };
   });
 }

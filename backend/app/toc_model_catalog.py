@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from threading import Lock
 from time import monotonic
 from typing import Any
@@ -40,6 +41,93 @@ _IMAGE_DIMENSIONED_USAGE_MODELS = frozenset({
     "dola-seedream-5.0-pro",
     "doubao-seedream-5.0-pro",
 })
+_PUBLIC_DIMENSION = re.compile(
+    r"(?:(?:domestic|international):)?(?:text|image|input|output|input:after_(?:first|three|five)"
+    r"|output:(?:le|gt)\d+|tokens:\d+-\d+|(?:output:)?\d+[pk](?::(?:no_video|video))?)"
+    r"|domestic|international"
+)
+_REFERENCE_SOURCE = re.compile(
+    r"system:(?:volcengine|byteplus|modeltop|vega|vega-image-vl):\d{4}-\d{2}-\d{2}"
+)
+
+
+def _reference_prices(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Show a single dated snapshot. Never combine different source cards or expose their IDs."""
+    snapshots = [
+        row for row in rows
+        if _REFERENCE_SOURCE.fullmatch(row["source"])
+        and re.fullmatch(r"\d{4}-\d{2}", row["sourceMonth"])
+    ]
+    if not snapshots:
+        return []
+    month, source = max((row["sourceMonth"], row["source"]) for row in snapshots)
+    result = []
+    for row in snapshots:
+        if (row["sourceMonth"], row["source"]) != (month, source):
+            continue
+        dimension = row["dimension"].removeprefix("modeltop:")
+        metric = row["metric"]
+        if (
+            metric not in _PUBLIC_PRICE_METRICS
+            or (dimension and not _PUBLIC_DIMENSION.fullmatch(dimension))
+            or row["unitSize"] <= 0
+            or not re.fullmatch(r"\d+(?:\.\d+)?", row["unitPriceYuan"])
+        ):
+            continue
+        result.append({
+            "metric": metric,
+            "dimension": dimension or None,
+            "unitSize": row["unitSize"],
+            "unit": _PUBLIC_PRICE_METRICS[metric],
+            "unitPriceYuan": row["unitPriceYuan"],
+            "sourceMonth": month,
+        })
+    return result
+
+
+def _specifications(model: dict[str, Any]) -> dict[str, Any]:
+    """Catalog specifications are separate from ToC request limits and callable modes."""
+    caps = model.get("capabilities")
+    if not isinstance(caps, dict):
+        return {}
+    specs: dict[str, Any] = {}
+    for key in ("vision", "reasoning", "audioGenerations", "generateAudio", "draftToFinal",
+                "smartDuration", "asyncTasks", "sequentialImages"):
+        if caps.get(key) is True:
+            specs[key] = True
+    for key in ("durationMin", "durationMax", "maxDuration", "maxContent", "maxPromptCharacters",
+                "maxImages", "maxVideos", "maxAudios", "maxN", "maxInputImageBytes"):
+        value = caps.get(key)
+        if type(value) is int and value > 0:
+            specs[key] = value
+    if caps.get("imageInput") is True:
+        specs["imageInput"] = True
+        count = caps.get("maxInputImages")
+        if type(count) is int and count > 0:
+            specs["maxInputImages"] = count
+    if model.get("modality") == "video":
+        inputs = [key for key in ("text", "image", "video", "audio") if caps.get(key) is True]
+        if inputs:
+            specs["inputTypes"] = inputs
+    for key, pattern in (
+        ("resolutions", r"\d{1,4}[pPkK]"),
+        ("sizes", r"\d(?:\.\d)?K|\d{2,5}x\d{2,5}"),
+        ("formats", r"mp3|pcm|ogg_opus|wav|opus|flac|aac"),
+        ("outputFormats", r"mp4|mov|png|jpeg|webp"),
+        ("qualityLevels", r"auto|low|medium|high"),
+        ("inputTypes", r"text|image|video|audio"),
+    ):
+        values = caps.get(key)
+        if isinstance(values, list):
+            safe = [v for v in values if isinstance(v, str) and re.fullmatch(pattern, v)]
+            if safe:
+                specs[key] = safe
+    dimensions = caps.get("dimensions")
+    if isinstance(dimensions, list):
+        valid = [value for value in dimensions if type(value) is int and value > 0]
+        if valid:
+            specs["dimensions"] = valid
+    return specs
 
 
 def public_capabilities(model: dict[str, Any]) -> dict[str, Any]:
@@ -278,7 +366,7 @@ class TocModelCatalog:
 
     def list_models(self, project_name: str | None) -> dict[str, Any]:
         catalog = self.provider_relay.catalog()
-        price_book = self.billing.public_rates(project_name, catalog)
+        price_book = self.billing.public_rates(project_name, catalog, include_references=True)
         rates_by_model = {
             str(rate.get("id")): rate
             for rate in price_book.get("data", [])
@@ -292,7 +380,8 @@ class TocModelCatalog:
             capabilities = public_capabilities(model)
             if not model_id:
                 continue
-            prices = _public_prices(rate) if rate and rate.get("configured") else []
+            sales = _public_prices(rate) if rate and rate.get("configured") else []
+            prices = sales
             if model.get("modality") == "image":
                 prices = [
                     price for price in prices
@@ -330,6 +419,22 @@ class TocModelCatalog:
             }
             if has_safe_price_profile:
                 item["requestLimits"] = _request_limits(request_model, prices)
+            # The wallet reads only prices. Neither a partial sales card nor
+            # a reference snapshot may enable reservations or POST examples.
+            elif sales:
+                display_sales = [
+                    rule for rule in sales
+                    if not rule["dimension"] or _PUBLIC_DIMENSION.fullmatch(rule["dimension"])
+                ]
+                if display_sales:
+                    item["catalogSalesPrices"] = display_sales
+            elif rate and not rate.get("configured"):
+                references = _reference_prices(rate.get("reference_rates", []))
+                if references:
+                    item["referencePrices"] = references
+            specs = _specifications(model)
+            if specs:
+                item["specifications"] = specs
             models.append(item)
 
         return {
@@ -339,7 +444,7 @@ class TocModelCatalog:
             "data": models,
         }
 
-    def get_model(self, project_name: str, model_id: str) -> dict[str, Any] | None:
+    def get_model(self, project_name: str | None, model_id: str) -> dict[str, Any] | None:
         normalized_id = str(model_id or "").strip()
         return next(
             (model for model in self.list_models(project_name)["data"] if model["id"] == normalized_id),

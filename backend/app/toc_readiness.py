@@ -14,6 +14,11 @@ class TocReadiness:
     project_name: str | None
 
 
+def account_only(settings: Settings) -> bool:
+    return (settings.toc_account_only_enabled and settings.toc_username_configured
+            and not settings.toc_shared_project_name.strip())
+
+
 def evaluate_toc_readiness(settings: Settings, database: Database) -> TocReadiness:
     configured_name = settings.toc_shared_project_name.strip()
     if not configured_name:

@@ -19,8 +19,8 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
       <main>
         <section className="landingHero">
           <div className="landingHeroCopy">
-            <h1>一个入口，<br />管理模型调用。</h1>
-            <p>用一套 API 接入文本、图片、视频和音频模型。先比较能力和价格，再把选好的模型接入应用。</p>
+            <h1>用一套 API<br />接入多种 AI 模型</h1>
+            <p>浏览文本、图片、视频和音频模型，比较价格与调用限制。选好模型后，登录工作台创建 API Key、查看用量。</p>
             <div className="landingActions">
               <a className="publicButton publicButtonPrimary" href="/workspace/models/">浏览模型 <ArrowRight size={19} /></a>
               <a className="publicButton publicButtonQuiet" href="/workspace/docs/">阅读 API 文档</a>
@@ -56,8 +56,13 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
         <section className="landingSteps" aria-labelledby="landing-faq">
           <div className="stepsIntro"><h2 id="landing-faq">接入前常见问题</h2></div>
           <div className="landingAnswers">
-            <details><summary>可以先看价格再注册吗？</summary>
-              <p>可以。模型广场公开展示已发布的价格和计费单位。创建 API Key 后，使用 <code>GET /v1/pricing</code> 查询实际项目价格。</p></details>
+            <details>
+              <summary>可以先看价格再注册吗？</summary>
+              <p>可以。创建 API Key 后，可使用 <code>GET /v1/pricing</code> 查询实际项目价格。</p>
+              <a className="textButton" href="/workspace/models/?priced=1&layout=list">
+                在模型广场查看公开价格 <ArrowRight size={18} />
+              </a>
+            </details>
             <details><summary>模型广场里的模型都能直接调用吗？</summary>
               <p>实际可用范围取决于项目配置。请先查询 <code>GET /v1/models</code>，再使用返回的模型 ID 和对应接口。</p></details>
             <details><summary>怎样保护应用的 API Key？</summary>

@@ -1,6 +1,7 @@
 import alibabaCloud from "./assets/model-icons/alibaba-cloud.svg?url";
 import anthropic from "./assets/model-icons/anthropic.svg?url";
 import baidu from "./assets/model-icons/baidu.svg?url";
+import coze from "./assets/model-icons/coze.svg?url";
 import deepseek from "./assets/model-icons/deepseek.svg?url";
 import doubao from "./assets/model-icons/doubao.svg?url";
 import gemini from "./assets/model-icons/gemini.svg?url";
@@ -16,6 +17,7 @@ type BrandKey =
   | "alibabaCloud"
   | "anthropic"
   | "baidu"
+  | "coze"
   | "deepseek"
   | "doubao"
   | "gemini"
@@ -31,6 +33,7 @@ const brandAssets: Record<BrandKey, ModelBranding> = {
   alibabaCloud: { label: "阿里巴巴", src: alibabaCloud },
   anthropic: { label: "Anthropic", src: anthropic },
   baidu: { label: "百度", src: baidu },
+  coze: { label: "字节跳动", src: coze },
   deepseek: { label: "DeepSeek", src: deepseek },
   doubao: { label: "字节跳动", src: doubao },
   gemini: { label: "Google", src: gemini },
@@ -85,9 +88,10 @@ const modelPrefixes: Array<[string, BrandKey]> = [
 export function modelBranding(model: Pick<TocModel, "id" | "manufacturer">): ModelBranding | undefined {
   const manufacturer = model.manufacturer?.trim().toLocaleLowerCase();
   const manufacturerKey = manufacturer ? manufacturerAliases[manufacturer] : undefined;
+  const modelId = model.id.trim().toLocaleLowerCase();
+  if (modelId.startsWith("coze-") && (!manufacturerKey || manufacturerKey === "doubao")) return brandAssets.coze;
   if (manufacturerKey) return brandAssets[manufacturerKey];
 
-  const modelId = model.id.trim().toLocaleLowerCase();
   const prefix = modelPrefixes.find(([value]) => modelId.startsWith(value));
   return prefix ? brandAssets[prefix[1]] : undefined;
 }

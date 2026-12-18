@@ -14,7 +14,7 @@ const navigationIcons: Record<string, keyof typeof icons> = {
   overview: "dashboard", "key-risks": "shield", projects: "folder", keys: "key-1", logs: "file-check",
   models: "ai", "rate-limits": "chart-bar", prices: "coin", billing: "bill",
   quotas: "settings-1", integration: "book", admins: "shield", "admin-users": "user-1",
-  "admin-volc": "key-1", "admin-channels": "server", "admin-rates": "coin", "admin-monitor": "drive",
+  "admin-channels": "server", "admin-rates": "coin", "admin-monitor": "drive",
   "admin-backups": "database-backup", "admin-audits": "file-check",
 };
 

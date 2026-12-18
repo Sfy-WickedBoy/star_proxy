@@ -7,7 +7,7 @@ from ..errors import ApiError
 from ..toc_auth import EmailAction, TocEmailSender
 from ..toc_login_settings import configured
 from ..toc_phone import RESEND_INTERVAL, PhoneLogin, VolcSmsSender
-from ..toc_readiness import evaluate_toc_readiness
+from ..toc_readiness import account_only, evaluate_toc_readiness
 from ..toc_wechat import STATE_TTL, WechatLogin
 
 
@@ -81,10 +81,17 @@ def _source(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+def _available_methods(request: Request, settings: Settings) -> dict[str, bool]:
+    ready = evaluate_toc_readiness(settings, request.app.state.database).ready
+    return {
+        name: enabled and (ready or (name == "username" and account_only(settings)))
+        for name, enabled in configured(settings).items()
+    }
+
+
 def _require_ready(request: Request, method: str = "email") -> Settings:
     settings = request.app.state.toc_login.effective()
-    readiness = evaluate_toc_readiness(settings, request.app.state.database)
-    if not readiness.ready or not configured(settings)[method]:
+    if not _available_methods(request, settings)[method]:
         raise ApiError("ToC 工作台暂不可用", 503, "toc_workbench_unavailable")
     return settings
 
@@ -155,9 +162,8 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
 @router.get("/methods")
 def methods(request: Request) -> dict[str, bool]:
     settings = request.app.state.toc_login.effective()
-    ready = evaluate_toc_readiness(settings, request.app.state.database).ready
-    result = {name: ready and enabled for name, enabled in configured(settings).items()}
-    if not ready and settings.toc_email_delivery_configured and has_invitations(request.app.state.database):
+    result = _available_methods(request, settings)
+    if not result["email"] and settings.toc_email_delivery_configured and has_invitations(request.app.state.database):
         result.update(email=True, enterpriseOnly=True)
     return result
 

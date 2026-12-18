@@ -16,9 +16,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
                                       hide_input_in_errors=True)
 
-    volcengine_access_key: str = Field(default="", repr=False)
-    volcengine_secret_key: str = Field(default="", repr=False)
-    volcengine_project_encryption_key: SecretStr | None = None
+    volcengine_access_key: str = ""
+    volcengine_secret_key: str = ""
+    volcengine_asset_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     volcengine_onboarding_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     # Accepted only to warn existing deployments; it never controls routing.
     multi_provider_enabled: bool | str = False
@@ -60,23 +60,10 @@ class Settings(BaseSettings):
                 or target.port not in (None, 443) or "\\" in url or any(c.isspace() for c in url)):
             raise ValueError("风险通知需使用不含凭证、查询参数或片段的 HTTPS 地址")
         if not secret or len(secret.get_secret_value().strip()) < 32 or secret in (
-            self.provider_credential_encryption_key, self.admin_totp_encryption_key, self.volcengine_project_encryption_key,
+            self.provider_credential_encryption_key, self.admin_totp_encryption_key,
             self.toc_sms_hmac_key, self.toc_sms_secret_key, self.smtp_password, self.toc_email_smtp_password,
         ):
             raise ValueError("风险通知需配置独立且至少 32 位的签名密钥")
-        return self
-
-    @model_validator(mode="after")
-    def validate_project_key(self):
-        key = self.volcengine_project_encryption_key
-        if key:
-            from cryptography.fernet import Fernet
-            try:
-                Fernet(key.get_secret_value())
-            except (TypeError, ValueError):
-                raise ValueError("火山项目加密密钥须为有效的 Fernet 密钥") from None
-            if key in (self.admin_totp_encryption_key, self.provider_credential_encryption_key):
-                raise ValueError("火山项目加密密钥必须独立于 TOTP 和供应商密钥")
         return self
 
     @field_validator("admin_ip_allowlist", "trusted_proxy_cidrs")
@@ -117,6 +104,7 @@ class Settings(BaseSettings):
     toc_public_base_url: str = ""
     toc_cookie_secure: bool = True
     toc_username_enabled: bool = False
+    toc_account_only_enabled: bool = False
     toc_wechat_enabled: bool = False
     toc_wechat_site_key: str = ""
     toc_wechat_site_secret: SecretStr | None = None
@@ -170,14 +158,12 @@ class Settings(BaseSettings):
             accounts = json.loads(value.get_secret_value())
         except ValueError:
             raise ValueError("客户开通凭证配置必须是 JSON 对象") from None
-        direct = {"project_name", "access_key_id", "secret_access_key"}
-        registered = {"project_name", "credential_id"}
+        fields = {"project_name", "access_key_id", "secret_access_key"}
         if not isinstance(accounts, dict) or any(
             not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", ref)
-            or not isinstance(account, dict) or account.keys() - {"ark_api_key"} not in (direct, registered)
+            or not isinstance(account, dict) or not fields <= account.keys() <= fields | {"ark_api_key"}
             or any(not isinstance(item, str) or not item or item != item.strip() for item in account.values())
             or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", account["project_name"])
-            or ("credential_id" in account and not re.fullmatch(r"[a-f0-9]{32}", account["credential_id"]))
             or ("ark_api_key" in account and not 8 <= len(account["ark_api_key"]) <= 4096)
             or any(account.get(key) in (ref, account["project_name"])
                    for key in ("access_key_id", "secret_access_key", "ark_api_key"))
@@ -198,7 +184,34 @@ class Settings(BaseSettings):
         configured = self.volcengine_onboarding_accounts_json
         accounts = json.loads(configured.get_secret_value()) if configured else {}
         return [{"ref": ref, "projectName": item["project_name"]}
-                for ref, item in accounts.items() if "ark_api_key" in item and bool(self.volcengine_project_encryption_key) == ("credential_id" in item)]
+                for ref, item in accounts.items() if "ark_api_key" in item]
+
+    @field_validator("volcengine_asset_accounts_json")
+    @classmethod
+    def validate_asset_accounts(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        required = {"project_name", "access_key_id", "secret_access_key"}
+        try:
+            accounts = json.loads(value.get_secret_value())
+        except ValueError:
+            raise ValueError("火山素材账号配置不是有效 JSON") from None
+        if not isinstance(accounts, dict) or any(
+            not key_id.strip() or key_id.strip() != key_id
+            or not isinstance(account, dict)
+            or not required <= account.keys() <= required | {"inference_channel_id"}
+            or not all(isinstance(field, str) and field.strip() for field in account.values())
+            for key_id, account in accounts.items()
+        ):
+            raise ValueError("火山素材账号配置字段无效")
+        return value
+
+    def asset_account_for(self, key_id: str, project_name: str) -> dict[str, str] | None:
+        configured = self.volcengine_asset_accounts_json
+        account = json.loads(configured.get_secret_value()).get(key_id) if configured else None
+        if account is not None and account["project_name"] != project_name:
+            raise ApiError("素材账号与当前项目不匹配", 503, "asset_account_scope_mismatch")
+        return account
 
     @field_validator("system_monitor_path", mode="before")
     @classmethod

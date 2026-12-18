@@ -62,6 +62,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | GPT Image | [gpt-image-2](docs/client-api/model-reference.md#gpt-image-2) · [2.5 Flare](docs/client-api/model-reference.md#gpt-image-25-flare) · [2.5 Sunburst](docs/client-api/model-reference.md#gpt-image-25-sunburst) |
 | DeepSeek | [V4.1 Flash](docs/client-api/model-reference.md#deepseek-v41-flash) · [V4 Pro](docs/client-api/model-reference.md#deepseek-v4-pro) |
 | GLM | [GLM 5.2](docs/client-api/model-reference.md#glm-52) |
+| Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |
 | Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [5.0 Lite](docs/client-api/model-reference.md#doubao-seedream-50-lite) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
 | Seedance 视频 | [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
@@ -90,9 +91,9 @@ curl "$BASE_URL/v1/chat/completions" \
 | TokenHub 视频及图片任务 | [Vega Video Lite](docs/client-api/vega.md) · [Vega-Image](docs/client-api/vega-image-vl.md) |
 | 流程与媒体限制 | [素材规格及处理流程](docs/client-api/assets.md#素材接口概览) |
 
-## 接口总览
-素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
+使用专用素材账号的业务 Key 仍须获得项目的模型授权。收到 `503 asset_account_scope_mismatch` 或 `503 account_channel_unavailable` 时，请联系管理员核对账号和渠道配置。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
 
+## 接口总览
 下表路径相对正式 API 根地址。除 `GET /health` 外，均需携带 `Authorization: Bearer <业务 Key>`。JSON 请求还需携带 `Content-Type: application/json`。使用独立会话的[个人与企业工作台接口](docs/client-api/toc-workspace.md)单独列出。
 
 | 方法 | 路径 | 用途 |
@@ -172,7 +173,8 @@ curl "$BASE_URL/v1/chat/completions" \
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
 ## ToC 自助工作台账户与会话
-- **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 展示公开目录和已发布的标价。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
+- **仅账户模式**　当 `GET /api/customer/models` 返回 `accountOnly: true` 时，用户可以用用户名和密码注册、登录并查看公开目录。此时创建 Key 返回 HTTP 503 `toc_workbench_unavailable`，个人会话不能用来调用模型。
+- **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
 - **登录与绑定**　在 `/workspace/app/` 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。
 - **管理 Key**　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。
 - **共享余额**　一个账户可创建多把业务 Key，共享平台专用火山项目及账户余额。免费额度由管理员手动发放，暂不开放在线充值。ToC 项目不能关联 ToB Key 或启用 B2B 月结。

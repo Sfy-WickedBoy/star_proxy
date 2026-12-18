@@ -48,6 +48,7 @@ type ApiOptions = {
   wallet?: unknown;
   usage?: unknown[];
   keys?: CustomerApiKey[];
+  accountOnly?: boolean;
 };
 
 let apiHandler: (url: string, init?: RequestInit) => Promise<Response>;
@@ -103,7 +104,7 @@ function configureApi(options: ApiOptions = {}) {
     if (path === "/api/customer/models") {
       return jsonResponse(options.modelStatus && options.modelStatus !== 200
         ? { error: { code: "catalog_unavailable", message: "模型目录暂不可用" } }
-        : { month: "2026-12", currency: "CNY", data: models }, options.modelStatus ?? 200);
+        : { month: "2026-12", currency: "CNY", data: models, accountOnly: options.accountOnly }, options.modelStatus ?? 200);
     }
     if (path === "/api/customer/keys" && init?.method === "POST") {
       return jsonResponse({
@@ -150,6 +151,30 @@ afterEach(() => {
 });
 
 describe("ToC 工作台", () => {
+  it("仅账户模式的详情使用公开价并保留工作台返回路径", async () => {
+    const user = userEvent.setup();
+    configureApi({ accountOnly: true });
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "示例文本模型 模型详情" }));
+    expect(await screen.findByRole("heading", { name: "公开标价" })).toBeInTheDocument();
+    expect(screen.getByText(/当前仅开放目录浏览/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "管理 API Key" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "查看用量" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "返回模型目录" }));
+    expect(window.location.pathname).toBe("/workspace/app/");
+  });
+
+  it("个人账号可以浏览公开目录，未开放模型调用时不显示创建表单", async () => {
+    const user = userEvent.setup();
+    configureApi({ accountOnly: true });
+    render(<App />);
+    expect(await screen.findByText(/个人 API Key 创建与模型调用暂未开放/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    expect(await screen.findByText(/个人 API Key 暂未开放创建/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /新建 API Key/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /查看 API 文档/ })).toHaveAttribute("href", "/workspace/docs/");
+  });
+
   it("公开首页和文档可直接打开且不请求账户会话，模型详情深链仍要求工作台会话", async () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {
@@ -159,11 +184,17 @@ describe("ToC 工作台", () => {
     configureApi();
     window.history.replaceState({}, "", "/workspace/");
     const home = render(<App />);
-    expect(await screen.findByRole("heading", { name: "一个入口，管理模型调用。" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /用一套 API\s*接入多种 AI 模型/ })).toBeInTheDocument();
     const homeBrand = home.container.querySelector(".publicNav .platformBrand");
     expect(homeBrand).toHaveTextContent(/星辰平台\s*star-proxy/);
     expect(homeBrand?.querySelector("svg")).toHaveAttribute("fill", "#155eef");
-    expect(screen.getAllByRole("link", { name: "打开工作台" })[0]).toHaveAttribute("href", "/workspace/app/");
+    const nav = within(screen.getByRole("navigation", { name: "主导航" }));
+    expect(nav.getByRole("link", { name: "登录" })).toHaveAttribute("href", "/workspace/app/");
+    expect(nav.getByRole("link", { name: "模型广场" })).toHaveAttribute("href", "/workspace/models/");
+    await user.click(screen.getByText("可以先看价格再注册吗？"));
+    expect(screen.getByRole("link", { name: "在模型广场查看公开价格" })).toHaveAttribute("href", "/workspace/models/?priced=1&layout=list");
+    expect(screen.getByRole("link", { name: /创建 API Key/ })).toHaveAttribute("href", "/workspace/app/?view=keys");
+    expect(screen.getByRole("link", { name: /核对用量/ })).toHaveAttribute("href", "/workspace/app/?view=usage");
     expect(screen.getByRole("link", { name: "阅读 API 文档" })).toHaveAttribute("href", "/workspace/docs/");
     expect(fetchMock).not.toHaveBeenCalled();
     home.unmount();
@@ -215,6 +246,25 @@ describe("ToC 工作台", () => {
       expect(panel?.firstElementChild).toHaveStyle("background-color: #20314c");
       expect(panel?.querySelector(".codeCopy")).toBeEnabled();
     }
+  });
+
+  it("模型详情提示和动画箭头不拦截卡片链接，对比和复制仍可独立点击", async () => {
+    const user = userEvent.setup();
+    configureApi();
+    render(<><style>{portalStyles}</style><App /></>);
+    const link = await screen.findByRole("link", { name: "示例文本模型 模型详情" });
+    const card = within(link.closest("article")!);
+    const hint = card.getByText("模型详情");
+    expect(getComputedStyle(hint).pointerEvents).toBe("none");
+    expect(getComputedStyle(hint.querySelector("svg")!).pointerEvents).toBe("none");
+
+    const compare = card.getByRole("checkbox");
+    await user.click(compare);
+    expect(compare).toBeChecked();
+    await user.click(card.getByRole("button", { name: "复制模型 ID text-example" }));
+    expect(await card.findByText("已复制")).toBeVisible();
+    await user.click(link);
+    expect(window.location.pathname).toBe("/workspace/app/models/text-example");
   });
 
   it("模型详情直接打开并保留目录搜索和类型筛选的返回路径", async () => {
@@ -308,7 +358,7 @@ describe("ToC 工作台", () => {
     checkIcon('[data-model="doubao-seedream-4.0"] .providerLogo', doubaoIcon);
     checkIcon('[data-model="glm-5.2"] .providerLogo', zhipuIcon);
     await user.click(detail);
-    await screen.findByRole("heading", { name: "当前价格" });
+    await screen.findByRole("heading", { name: "项目销售价" });
     checkIcon(".detailProviderLogo", zhipuIcon);
   });
 
@@ -335,6 +385,60 @@ describe("ToC 工作台", () => {
 
     expect(await screen.findByText("价格暂未公布")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "暂未定价模型 模型详情" })).toHaveTextContent("目录");
+  });
+
+  it("游客能筛选和比较官方参考价，视频详情显示规格与分档，仍只提供查询示例", async () => {
+    const user = userEvent.setup();
+    const video: TocModel = {
+      id: "video-preview", displayName: "样片模型", manufacturer: null, modality: "video",
+      capabilities: { asyncTasks: true }, prices: [],
+      specifications: { durationMin: 4, durationMax: 30, resolutions: ["480p", "1080p"],
+        inputTypes: ["text", "image", "video"], draftToFinal: true, outputFormats: ["mp4", "mov"] },
+      referencePrices: ["480p:no_video", "1080p:video"].map((dimension, index) => ({
+        metric: "output_tokens", dimension, unit: "Token", unitSize: 1000000,
+        unitPriceYuan: index ? "32.500000" : "40.000000", sourceMonth: "2026-09",
+      })),
+    };
+    configureApi({ sessionStatus: 401, models: [video, sampleModels[0], { ...sampleModels[1], prices: [] }] });
+    window.history.replaceState({}, "", "/workspace/models/?priced=1");
+    render(<App />);
+    expect(await screen.findByText("官方参考价 · 2026-09")).toBeVisible();
+    expect(screen.getByText("¥32.5–40")).toBeVisible();
+    expect(screen.queryByText("示例图像模型")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("对比 样片模型"));
+    await user.click(screen.getByLabelText("对比 示例文本模型"));
+    await user.click(screen.getByRole("button", { name: /对比模型（2/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("table")).toHaveTextContent("官方参考价 · 2026-09");
+    expect(dialog.getByRole("table")).toHaveTextContent("销售价");
+    await user.click(dialog.getByRole("button", { name: "关闭对比" }));
+    await user.click(screen.getByRole("link", { name: "样片模型 模型详情" }));
+    expect(screen.getByText("4–30 秒")).toBeVisible();
+    expect(screen.getByText("文本、图片、视频")).toBeVisible();
+    expect(screen.getByText("/api/v3/contents/generations/tasks/{taskId}")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "查看价格" }));
+    expect(screen.getByRole("region", { name: "当前计价" })).toHaveFocus();
+    expect(screen.getByRole("table")).toHaveTextContent("480p · 无视频输入");
+    expect(screen.getByRole("table")).toHaveTextContent("1080p · 含视频输入");
+    expect(screen.getByText(/仅供比较，不参与结算/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "查询可用模型" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "视频任务" })).not.toBeInTheDocument();
+  });
+
+  it("可查阅的销售价优先于参考价，零元如实显示且不能开启调用示例", async () => {
+    const user = userEvent.setup();
+    const item = sampleModels[0];
+    await openWorkspace({ models: [{
+      ...item, prices: [], catalogSalesPrices: [{ ...item.prices[0], effectivePriceYuan: "0.000000" }],
+      referencePrices: [{ metric: "input_tokens", dimension: null, unit: "Token", unitSize: 1000,
+        unitPriceYuan: "12", sourceMonth: "2026-10" }],
+    }] });
+    expect(await screen.findByText("销售价 · 仅供查阅")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "示例文本模型 模型详情" }));
+    expect(screen.getByRole("table")).toHaveTextContent("¥0");
+    expect(screen.getByRole("table")).toHaveTextContent("标价 ¥0.3");
+    expect(screen.queryByText("¥12")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chat" })).not.toBeInTheDocument();
   });
 
   it("注册发送验证码，验证成功后自动登录，验证码重发有冷却反馈", async () => {
@@ -580,7 +684,7 @@ describe("工作台模型发现与用量联动", () => {
     await user.selectOptions(screen.getByLabelText("模型厂商"), "示例供应商");
     await user.selectOptions(screen.getByLabelText("模型能力"), "流式");
     await user.type(screen.getByLabelText("搜索模型"), "示例 chat");
-    await user.click(screen.getByLabelText("仅看已定价"));
+    await user.click(screen.getByLabelText("仅看有价格（含参考价）"));
     expect(screen.getByText("找到 1 个模型")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "复制模型 ID text-example" }));
     expect(await navigator.clipboard.readText()).toBe("text-example");
@@ -593,73 +697,6 @@ describe("工作台模型发现与用量联动", () => {
     await user.click(screen.getByRole("button", { name: "清除筛选" }));
     expect(screen.getByText("共 2 个模型")).toBeInTheDocument();
     expect(window.location.search).toBe("?layout=list");
-  });
-
-  it.each(["公开", "登录后"])("%s模型广场先展示 20 个，展开、切换视图和从详情返回时保持顺序与对比项", async (entry) => {
-    const user = userEvent.setup();
-    const models = Array.from({ length: 25 }, (_, index) => ({
-      ...sampleModels[0], id: `model-${index + 1}`, displayName: `目录模型 ${index + 1}`,
-    }));
-    if (entry === "公开") {
-      window.history.replaceState({}, "", "/workspace/models/");
-      configureApi({ models });
-      render(<App />);
-    } else {
-      await openWorkspace({ models });
-    }
-    const ids = () => Array.from(document.querySelectorAll(".modelCard"), (card) => card.getAttribute("data-model"));
-    const expand = await screen.findByRole("button", { name: "展开全部", expanded: false });
-    window.dispatchEvent(new Event("scroll"));
-    expect(screen.getByText("已显示 20 / 25 个模型")).toBeInTheDocument();
-    expect(ids()).toEqual(models.slice(0, 20).map(({ id }) => id));
-    expect(screen.getByText("还有 5 个模型未显示")).toBeInTheDocument();
-    expect(expand).toHaveAttribute("aria-controls", document.querySelector(".modelGrid")?.id);
-    await user.click(expand);
-    expect(ids()).toEqual(models.map(({ id }) => id));
-    expect(screen.getByLabelText("目录模型 21 模型详情")).toHaveFocus();
-    await user.click(screen.getByLabelText("对比 目录模型 25"));
-    await user.click(screen.getByRole("button", { name: "列表" }));
-    expect(ids()).toHaveLength(25);
-    await user.click(screen.getByLabelText("目录模型 25 模型详情"));
-    await user.click(screen.getByRole("link", { name: "返回模型目录" }));
-    expect(await screen.findByText("已显示全部 25 个模型")).toBeInTheDocument();
-    expect(window.location.search).toBe("?layout=list");
-    expect(screen.getByLabelText("对比 目录模型 25")).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "收起至前 20 个", expanded: true }));
-    expect(ids()).toHaveLength(20);
-    expect(screen.getByLabelText("目录模型 1 模型详情")).toHaveFocus();
-    expect(screen.getByLabelText("移除 目录模型 25")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/models"))).toHaveLength(1);
-  });
-
-  it("模型广场搜索和筛选使用完整目录，条件变化收起，恰好 20 个及空结果不显示展开按钮", async () => {
-    const user = userEvent.setup();
-    const models = Array.from({ length: 41 }, (_, index) => ({
-      ...sampleModels[index < 20 ? 1 : 0], id: `catalog-${index + 1}`, displayName: `目录模型 ${index + 1}`,
-    }));
-    await openWorkspace({ models });
-    const search = await screen.findByLabelText("搜索模型");
-    const expand = () => screen.queryByRole("button", { name: "展开全部" });
-    await screen.findByText("还有 21 个模型未显示");
-    await pasteInto(user, search, "catalog-41");
-    expect(screen.getByText("目录模型 41")).toBeInTheDocument();
-    expect(expand()).toBeNull();
-    await user.clear(search);
-    await user.click(screen.getByRole("button", { name: "展开全部" }));
-    await user.click(screen.getByRole("button", { name: "文本" }));
-    expect(screen.getByText("还有 1 个模型未显示")).toBeInTheDocument();
-    expect(screen.queryByText("目录模型 41")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "展开全部" }));
-    expect(screen.getByText("目录模型 41")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "图像" }));
-    expect(document.querySelectorAll(".modelCard")).toHaveLength(20);
-    expect(expand()).toBeNull();
-    expect(screen.queryByRole("button", { name: /收起至前/ })).toBeNull();
-    await pasteInto(user, search, "no-result");
-    expect(screen.getByText("没有符合条件的模型")).toBeInTheDocument();
-    expect(expand()).toBeNull();
-    await user.click(screen.getByRole("button", { name: "清除筛选" }));
-    expect(screen.getByText("还有 21 个模型未显示")).toBeInTheDocument();
   });
 
   it("对比跨筛选保留，最多三个模型，可清空；未公布价格不会显示为零元", async () => {

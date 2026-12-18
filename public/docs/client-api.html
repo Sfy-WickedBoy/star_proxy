@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="530430080aad49bfa7de0e46e74fdcb2dbea9cfa1104082b56f7e9aef365e4fd"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="8898643c5086c255caf251478d67638b31ea61d1e19cec11822f2c29c10903a4"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -462,12 +462,13 @@ tbody tr:last-child td { border: none; }
 <a class="page-link" href="#model-grok-4.7" data-page="model-grok-4.7" title="grok-4.7"><span>grok-4.7 · MaxModel 中转</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-grok-code-fast-1" data-page="model-grok-code-fast-1" title="grok-code-fast-1"><span>grok-code-fast-1 · MaxModel 中转</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-grok-imagine-image" data-page="model-grok-imagine-image" title="grok-imagine-image"><span>grok-imagine-image · MaxModel 中转</span><small class="method method-post">POST</small></a></div></details>
-<details class="nav-folder supplier-folder" data-supplier="bytedance"><summary>字节跳动<span>42 模型 / 11 素材</span></summary><div><p class="nav-label">模型接口</p><a class="page-link" href="#model-doubao-seedream-5.0-pro" data-page="model-doubao-seedream-5.0-pro" title="doubao-seedream-5.0-pro"><span>doubao-seedream-5.0-pro · 火山引擎</span><small class="method method-post">POST</small></a>
+<details class="nav-folder supplier-folder" data-supplier="bytedance"><summary>字节跳动<span>43 模型 / 11 素材</span></summary><div><p class="nav-label">模型接口</p><a class="page-link" href="#model-doubao-seedream-5.0-pro" data-page="model-doubao-seedream-5.0-pro" title="doubao-seedream-5.0-pro"><span>doubao-seedream-5.0-pro · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seedream-5.0-pro-vega" data-page="model-doubao-seedream-5.0-pro-vega" title="doubao-seedream-5.0-pro"><span>doubao-seedream-5.0-pro · 腾讯云 TokenHub</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seedream-5.0-lite" data-page="model-doubao-seedream-5.0-lite" title="doubao-seedream-5.0-lite"><span>doubao-seedream-5.0-lite · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seedream-5.0" data-page="model-doubao-seedream-5.0" title="doubao-seedream-5.0"><span>doubao-seedream-5.0 · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seedream-4.5" data-page="model-doubao-seedream-4.5" title="doubao-seedream-4.5"><span>doubao-seedream-4.5 · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seedream-4.0" data-page="model-doubao-seedream-4.0" title="doubao-seedream-4.0"><span>doubao-seedream-4.0 · 火山引擎</span><small class="method method-post">POST</small></a>
+<a class="page-link" href="#model-coze-2.2-turbo" data-page="model-coze-2.2-turbo" title="coze-2.2-turbo"><span>coze-2.2-turbo · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seed-2.1-pro" data-page="model-doubao-seed-2.1-pro" title="doubao-seed-2.1-pro"><span>doubao-seed-2.1-pro · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seed-2.1-turbo" data-page="model-doubao-seed-2.1-turbo" title="doubao-seed-2.1-turbo"><span>doubao-seed-2.1-turbo · 火山引擎</span><small class="method method-post">POST</small></a>
 <a class="page-link" href="#model-doubao-seed-2.0-pro" data-page="model-doubao-seed-2.0-pro" title="doubao-seed-2.0-pro"><span>doubao-seed-2.0-pro · 火山引擎</span><small class="method method-post">POST</small></a>
@@ -663,6 +664,10 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><a href="#model-glm-5.2-vega--glm-52">GLM 5.2</a></td>
 </tr>
 <tr>
+<td>Coze</td>
+<td><a href="#model-coze-2.2-turbo--coze-22-turbo">Coze-2.2-Turbo</a></td>
+</tr>
+<tr>
 <td>Doubao Seed</td>
 <td><a href="#model-doubao-seed-2.1-pro--doubao-seed-21-pro">2.1 Pro</a> · <a href="#model-doubao-seed-2.1-turbo--doubao-seed-21-turbo">2.1 Turbo</a> · <a href="#models--模型与接口对照表">完整模型目录</a></td>
 </tr>
@@ -736,8 +741,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><a href="#assets--素材接口概览">素材规格及处理流程</a></td>
 </tr>
 </tbody></table></div>
+<p>使用专用素材账号的业务 Key 仍须获得项目的模型授权。收到 <code>503 asset_account_scope_mismatch</code> 或 <code>503 account_channel_unavailable</code> 时，请联系管理员核对账号和渠道配置。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。</p>
 <h2 id="start--接口总览">接口总览</h2>
-<p>素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 <code>503 volc_project_credentials_unavailable</code> 时，请联系管理员核查当前项目的素材访问凭证。收到 <code>502 volc_response_rejected</code> 时，请先核对写入结果，避免重复创建。</p>
 <p>下表路径相对正式 API 根地址。除 <code>GET /health</code> 外，均需携带 <code>Authorization: Bearer &lt;业务 Key&gt;</code>。JSON 请求还需携带 <code>Content-Type: application/json</code>。使用独立会话的<a href="#toc-workspace">个人与企业工作台接口</a>单独列出。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
@@ -987,7 +992,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </ul>
 <h2 id="start--toc-自助工作台账户与会话">ToC 自助工作台账户与会话</h2>
 <ul>
-<li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 展示公开目录和已发布的标价。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
+<li><strong>仅账户模式</strong>　当 <code>GET /api/customer/models</code> 返回 <code>accountOnly: true</code> 时，用户可以用用户名和密码注册、登录并查看公开目录。此时创建 Key 返回 HTTP 503 <code>toc_workbench_unavailable</code>，个人会话不能用来调用模型。</li>
+<li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
 <li><strong>登录与绑定</strong>　在 <code>/workspace/app/</code> 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。</li>
 <li><strong>管理 Key</strong>　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。</li>
 <li><strong>共享余额</strong>　一个账户可创建多把业务 Key，共享平台专用火山项目及账户余额。免费额度由管理员手动发放，暂不开放在线充值。ToC 项目不能关联 ToB Key 或启用 B2B 月结。</li>
@@ -1223,6 +1229,13 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><code>POST /v1/images/generations</code></td>
 <td>同步 JSON；结果为供应商 URL</td>
 <td><a href="#model-doubao-seedream-4.0--doubao-seedream-40">查看接口</a></td>
+</tr>
+<tr>
+<td><code>coze-2.2-turbo</code></td>
+<td>文本对话、图片输入</td>
+<td><code>POST /v1/chat/completions</code><br><code>POST /v1/responses</code></td>
+<td>JSON 或 SSE 流式响应</td>
+<td><a href="#model-coze-2.2-turbo--coze-22-turbo">查看接口</a></td>
 </tr>
 <tr>
 <td><code>doubao-seed-2.1-pro</code></td>
@@ -2750,11 +2763,14 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>返回 <code>{&quot;model&quot;:{...}}</code>；模型不在平台启用目录中时返回 HTTP 404 <code>toc_model_not_found</code>。</td>
 </tr>
 </tbody></table></div>
-<p>模型项包含：</p>
+<p>公开目录和登录后的工作台共用以下模型字段。游客看到公开标价，登录后按所属项目条款展示销售价。</p>
 <ul>
 <li><code>id</code>：客户在模型请求中使用的公开模型 ID；<code>displayName</code>、<code>manufacturer</code> 和 <code>modality</code> 用于展示和筛选。</li>
 <li><code>capabilities</code>：平台模型目录公开的能力信息；模型被列入目录不代表当前项目已配置可调用渠道。实际调用仍会检查项目渠道和请求能力。</li>
-<li><code>prices</code>：当前模型已发布且可安全计量的销售价规则；没有可公开价格时返回空数组。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、<code>listPriceYuan</code> 和 <code>effectivePriceYuan</code>。价格是人民币税前十进制字符串，按 <code>unitSize</code> 个 <code>unit</code> 计价；例如 <code>input_tokens</code> 且 <code>unitSize=1000000</code> 表示每百万输入 Token。<code>dimension</code> 用于区分模型的计价维度，例如视频分辨率。显式配置的 <code>0.000000</code> 与缺少价目不同。</li>
+<li><code>specifications</code> 可选，提供模型自身的公开规格，如 <code>inputTypes</code>、<code>resolutions</code>、<code>durationMin</code>、<code>durationMax</code>、<code>formats</code>、<code>maxInputImages</code> 或向量维度 <code>dimensions</code>。仅返回目录中已知的字段，个人调用还受 <code>requestLimits</code> 限制。</li>
+<li><code>prices</code> 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、<code>listPriceYuan</code> 和 <code>effectivePriceYuan</code>。价格是人民币税前十进制字符串，按 <code>unitSize</code> 个 <code>unit</code> 计价。例如 <code>input_tokens</code> 且 <code>unitSize=1000000</code> 表示每百万输入 Token。<code>dimension</code> 用于区分模型的计价维度，例如视频分辨率。显式配置的 <code>0.000000</code> 与缺少价目不同。</li>
+<li><code>catalogSalesPrices</code> 可选。当 <code>prices</code> 为空但已有可展示的销售价时返回，与 <code>prices</code> 的单项结构相同。仅供查阅，可能只有部分计价项。</li>
+<li><code>referencePrices</code> 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、人民币十进制字符串 <code>unitPriceYuan</code> 和参考价月份 <code>sourceMonth</code>。外币价格按当时汇率折算。参考价不套用项目折扣，不补齐部分售价，也不进入 <code>/v1/pricing</code>、钱包预占或结算。两种展示字段都不会开放调用权限。</li>
 <li><code>requestLimits</code>：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）；视频请求体最多 64 KiB、时长不超过 10 秒且不超过模型自身上限、分辨率不超过 720p。视频 <code>supportedResolutions</code> 列出同时受模型支持且已配置售价的具体档位；请求只能使用其中一项。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。</li>
 <li><code>month</code>：价目适用的当前自然月。目录不返回渠道、供应商凭证、上游模型 ID、Base URL、权重或内部路由信息。</li>
 </ul>
@@ -3854,6 +3870,12 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><code>text-v2</code></td>
 </tr>
 <tr>
+<td><code>coze-2.2-turbo</code></td>
+<td>Chat JSON / SSE；Responses JSON / SSE</td>
+<td>文本输入/输出 Token、输入图片数</td>
+<td><code>text-v2</code></td>
+</tr>
+<tr>
 <td><code>doubao-seed-2.1-pro</code></td>
 <td>Chat JSON / SSE；Responses JSON / SSE</td>
 <td>文本输入/输出 Token；多模态输入另按图片数/媒体时长配置</td>
@@ -4727,6 +4749,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <div class="code-block"><div class="code-head"><span>text</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>POST /v1/chat/completions
 POST /v1/responses</code></pre></div>
 <p><strong>模型名称</strong>　<code>model</code> 必须填写 <code>/v1/models</code> 返回的别名。服务端将别名映射到固定的上游模型 ID，并在响应中还原为别名。请求不能覆盖上游 ID。</p>
+<p><strong>Coze-2.2-Turbo</strong>　项目开通后，使用 <code>coze-2.2-turbo</code> 调用 Chat 或 Responses，两者都支持 JSON、SSE 和图片理解。Chat 使用 <code>image_url</code>，Responses 使用 <code>input_image</code>。当前开放文本和图片输入，音视频输入会返回 <code>422 model_operation_unsupported</code>。如需关闭思考，Chat 传 <code>&quot;reasoning_effort&quot;:&quot;minimal&quot;</code>，Responses 传 <code>&quot;reasoning&quot;:{&quot;effort&quot;:&quot;minimal&quot;}</code>。详见<a href="#model-coze-2.2-turbo--coze-22-turbo">调用示例</a>。</p>
 <p><strong>腾讯模型</strong>　Vega-VL 已停止接收新请求，历史调用记录保留。腾讯视觉和生图目前仅开放 <a href="#vega-image-vl">TokenHub Vega图片</a>。</p>
 <h2 id="text--chat-completions">Chat Completions</h2>
 <p><code>POST /v1/chat/completions</code></p>
@@ -6620,7 +6643,6 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <article class="docs-page" id="assets" data-kind="reference" data-label="素材上传与素材库" data-provider="volcengine_ark"><h1 id="assets--素材接口">素材接口</h1>
 <p><a href="#start">文档首页</a> · <a href="#basics">鉴权与通用约定</a> · <a href="#errors">错误与安全重试</a></p>
 <h2 id="assets--素材接口概览">素材接口概览</h2>
-<p>服务端按业务 Key 选择项目的专属凭证和真实项目名，即使两个账号下存在同名项目也不会互相切换。收到 <code>503 volc_project_credentials_unavailable</code> 时联系管理员检查当前项目的素材凭证。收到 <code>502 volc_response_rejected</code> 表示上游响应无法安全返回，写入可能已完成，先查询结果再决定是否重试。</p>
 <p>素材接口归属火山引擎，在目录的“火山引擎 → 素材接口”下查阅。原有接口全部保留：上传 1 项、素材组管理 5 项、素材管理 5 项。接口使用星辰平台业务 Key，素材范围由 Key 所属项目确定，不随项目的模型供应商渠道切换。</p>
 <p>素材登记进入火山引擎素材库，<code>asset://</code> ID 不能默认跨供应商复用。给 BytePlus、ModelTop 等其他供应商的模型传入参考素材时，应使用目标供应商可访问的媒体 URL 或该模型明确支持的输入格式；不能把火山素材 ID 当作通用文件地址。</p>
 <p>素材组和素材管理响应保留 <code>ResponseMetadata</code> 和返回结果结构，字段区分大小写。HTTP <code>2xx</code> 表示请求已接收；登记素材还需查询状态。保留 <code>ResponseMetadata.RequestId</code> 用于排查。上传接口使用下文单独列出的 JSON 结构。</p>
@@ -7376,6 +7398,11 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>项目未开通模型、未绑定渠道或渠道已禁用</td>
 </tr>
 <tr>
+<td align="right"><code>503</code></td>
+<td><code>asset_account_scope_mismatch</code> / <code>account_channel_unavailable</code></td>
+<td>专用素材账号与项目不匹配或指定渠道不可用，请联系管理员核对配置</td>
+</tr>
+<tr>
 <td align="right"><code>409</code></td>
 <td><code>idempotency_key_conflict</code></td>
 <td>幂等键被用于不同请求体</td>
@@ -7436,6 +7463,11 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>请求包含当前接口未开放的字段</td>
 </tr>
 <tr>
+<td align="right"><code>409</code></td>
+<td><code>video_source_changed</code></td>
+<td>视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求</td>
+</tr>
+<tr>
 <td align="right"><code>422</code></td>
 <td><code>stream_parameter_invalid</code></td>
 <td><code>stream</code> 不是布尔值</td>
@@ -7459,11 +7491,6 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td align="right"><code>422</code></td>
 <td><code>safety_identifier_invalid</code></td>
 <td>请按照 <code>error.message</code> 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务</td>
-</tr>
-<tr>
-<td align="right"><code>409</code></td>
-<td><code>video_source_changed</code></td>
-<td>视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求</td>
 </tr>
 <tr>
 <td align="right"><code>422</code></td>
@@ -11491,6 +11518,410 @@ request = urllib.request.Request(
 with urllib.request.urlopen(request, timeout=1900) as response:
     print(json.loads(response.read()))</code></pre></div>
 <p>价格查询按名称包含匹配，请从 data 中选择 id 完全等于 <code>doubao-seedream-4.0</code> 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。</p>
+</article>
+<article class="docs-page" id="model-coze-2.2-turbo" data-kind="model" data-label="coze-2.2-turbo" data-provider="volcengine_ark"><h1 id="model-coze-2.2-turbo--coze-22-turbo"><code>coze-2.2-turbo</code></h1><div class="endpoint-bar"><span class="method method-post">POST</span><code>/v1/chat/completions</code><button type="button" class="copy-path" data-path="/v1/chat/completions">复制路径</button></div>
+<div class="api-note">生产环境 <code>https://api.richbest.cn</code> · Bearer API Key</div>
+<p>文本对话、图片理解。仅开放文本和图片输入。</p>
+<p><a href="#basics">鉴权</a> · <a href="#basics--地址与示例约定">示例约定</a> · <a href="#errors">错误与安全重试</a></p>
+<ul>
+<li><strong>确认权限</strong>　用 <a href="#models--查询可用模型"><code>/v1/models</code></a> 核对模型和可用能力。未开通时请联系管理员。</li>
+<li><strong>准备示例</strong>　先设置 <code>BASE_URL</code> 和 <code>API_KEY</code>。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。</li>
+</ul>
+<h2 id="model-coze-2.2-turbo--请求头" class="request-headers">请求头</h2>
+<div class="field-row"><div><code>Authorization</code><span class="field-type">string</span><b>必需</b></div><p>Bearer YOUR_API_KEY · 使用星辰平台业务 Key</p></div>
+<div class="field-row"><div><code>Content-Type</code><span class="field-type">string</span><b>必需</b></div><p>application/json</p></div><h2 id="model-coze-2.2-turbo--接口">接口</h2>
+<p><code>POST /v1/chat/completions</code> · <code>POST /v1/responses</code></p>
+<p>Chat 只传 <code>messages</code>，Responses 只传 <code>input</code>。如需关闭思考，Chat 使用 <code>{&quot;reasoning_effort&quot;:&quot;minimal&quot;}</code>，Responses 使用 <code>{&quot;reasoning&quot;:{&quot;effort&quot;:&quot;minimal&quot;}}</code>。</p>
+<h2 id="model-coze-2.2-turbo--请求参数">请求参数</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>参数</th>
+<th>必填</th>
+<th>类型与说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>model</code></td>
+<td>是</td>
+<td>固定填写 <code>coze-2.2-turbo</code>，最长 128 个字符</td>
+</tr>
+<tr>
+<td><code>messages</code></td>
+<td>是</td>
+<td>消息数组，包含 role 和 content</td>
+</tr>
+<tr>
+<td><code>input</code></td>
+<td>是</td>
+<td>文本或结构化输入；不要同时套用 Chat 消息体</td>
+</tr>
+<tr>
+<td><code>stream</code></td>
+<td>否</td>
+<td>布尔值；true 为 SSE，false 为同步 JSON</td>
+</tr>
+<tr>
+<td><code>stream_options</code></td>
+<td>否</td>
+<td>Chat 流式用量可使用 <code>{&quot;include_usage&quot;:true}</code></td>
+</tr>
+<tr>
+<td><code>max_completion_tokens</code> / <code>max_tokens</code></td>
+<td>否</td>
+<td>Chat 输出上限，具体支持情况由模型决定</td>
+</tr>
+<tr>
+<td><code>max_output_tokens</code></td>
+<td>否</td>
+<td>Responses 输出上限，具体支持情况由模型决定</td>
+</tr>
+<tr>
+<td><code>temperature</code> / <code>top_p</code></td>
+<td>否</td>
+<td>采样参数，模型支持范围以实际能力为准</td>
+</tr>
+</tbody></table></div>
+<p>顶层可接收字段完整列表见<a href="#text--chat-completions">文本通用参数</a>。未列入白名单的字段返回 422。</p>
+<h2 id="model-coze-2.2-turbo--chat-示例">Chat 示例</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl &quot;$BASE_URL/v1/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: &quot;用一句话介绍你自己&quot;
+    }
+  ],
+  &quot;stream&quot;: false
+}&#39;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;,
+  &quot;Content-Type&quot;: &quot;application/json&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const body = {
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: &quot;用一句话介绍你自己&quot;
+    }
+  ],
+  &quot;stream&quot;: false
+};
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;POST&quot;, headers,
+  body: JSON.stringify(body),
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+console.log(await response.json());</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;,\&quot;Content-Type\&quot;:\&quot;application/json\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+payload = json.loads(&quot;{\&quot;model\&quot;:\&quot;coze-2.2-turbo\&quot;,\&quot;messages\&quot;:[{\&quot;role\&quot;:\&quot;user\&quot;,\&quot;content\&quot;:\&quot;用一句话介绍你自己\&quot;}],\&quot;stream\&quot;:false}&quot;)
+data = json.dumps(payload, ensure_ascii=False).encode(&quot;utf-8&quot;)
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;POST&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    print(json.loads(response.read()))</code></pre></div>
+<h2 id="model-coze-2.2-turbo--responses-示例">Responses 示例</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl &quot;$BASE_URL/v1/responses&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;input&quot;: &quot;列出三条产品发布检查项&quot;,
+  &quot;stream&quot;: false
+}&#39;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/responses&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;,
+  &quot;Content-Type&quot;: &quot;application/json&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const body = {
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;input&quot;: &quot;列出三条产品发布检查项&quot;,
+  &quot;stream&quot;: false
+};
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;POST&quot;, headers,
+  body: JSON.stringify(body),
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+console.log(await response.json());</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/responses&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;,\&quot;Content-Type\&quot;:\&quot;application/json\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+payload = json.loads(&quot;{\&quot;model\&quot;:\&quot;coze-2.2-turbo\&quot;,\&quot;input\&quot;:\&quot;列出三条产品发布检查项\&quot;,\&quot;stream\&quot;:false}&quot;)
+data = json.dumps(payload, ensure_ascii=False).encode(&quot;utf-8&quot;)
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;POST&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    print(json.loads(response.read()))</code></pre></div>
+<h2 id="model-coze-2.2-turbo--流式调用">流式调用</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl -N &quot;$BASE_URL/v1/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: &quot;用一句话描述春天&quot;
+    }
+  ],
+  &quot;stream&quot;: true,
+  &quot;stream_options&quot;: {
+    &quot;include_usage&quot;: true
+  }
+}&#39;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;,
+  &quot;Content-Type&quot;: &quot;application/json&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const body = {
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: &quot;用一句话描述春天&quot;
+    }
+  ],
+  &quot;stream&quot;: true,
+  &quot;stream_options&quot;: {
+    &quot;include_usage&quot;: true
+  }
+};
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;POST&quot;, headers,
+  body: JSON.stringify(body),
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+// 原始 SSE 数据；生产代码须解析事件并处理正常结束/错误。
+for await (const chunk of response.body) process.stdout.write(chunk);</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;,\&quot;Content-Type\&quot;:\&quot;application/json\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+payload = json.loads(&quot;{\&quot;model\&quot;:\&quot;coze-2.2-turbo\&quot;,\&quot;messages\&quot;:[{\&quot;role\&quot;:\&quot;user\&quot;,\&quot;content\&quot;:\&quot;用一句话描述春天\&quot;}],\&quot;stream\&quot;:true,\&quot;stream_options\&quot;:{\&quot;include_usage\&quot;:true}}&quot;)
+data = json.dumps(payload, ensure_ascii=False).encode(&quot;utf-8&quot;)
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;POST&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    # 原始 SSE；生产代码须处理事件与终态，不自动重发。
+    for line in response:
+        print(line.decode(&quot;utf-8&quot;), end=&quot;&quot;, flush=True)</code></pre></div>
+<p>逐段消费 <code>choices[].delta</code>。不能等待整个响应完成后才解析，也不能将中断当作完整成功。</p>
+<h2 id="model-coze-2.2-turbo--图片理解">图片理解</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl &quot;$BASE_URL/v1/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: [
+        {
+          &quot;type&quot;: &quot;text&quot;,
+          &quot;text&quot;: &quot;描述图片中的商品&quot;
+        },
+        {
+          &quot;type&quot;: &quot;image_url&quot;,
+          &quot;image_url&quot;: {
+            &quot;url&quot;: &quot;https://customer.example.com/product.jpg&quot;
+          }
+        }
+      ]
+    }
+  ],
+  &quot;stream&quot;: false
+}&#39;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;,
+  &quot;Content-Type&quot;: &quot;application/json&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const body = {
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;messages&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: [
+        {
+          &quot;type&quot;: &quot;text&quot;,
+          &quot;text&quot;: &quot;描述图片中的商品&quot;
+        },
+        {
+          &quot;type&quot;: &quot;image_url&quot;,
+          &quot;image_url&quot;: {
+            &quot;url&quot;: &quot;https://customer.example.com/product.jpg&quot;
+          }
+        }
+      ]
+    }
+  ],
+  &quot;stream&quot;: false
+};
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;POST&quot;, headers,
+  body: JSON.stringify(body),
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+console.log(await response.json());</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/chat/completions&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;,\&quot;Content-Type\&quot;:\&quot;application/json\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+payload = json.loads(&quot;{\&quot;model\&quot;:\&quot;coze-2.2-turbo\&quot;,\&quot;messages\&quot;:[{\&quot;role\&quot;:\&quot;user\&quot;,\&quot;content\&quot;:[{\&quot;type\&quot;:\&quot;text\&quot;,\&quot;text\&quot;:\&quot;描述图片中的商品\&quot;},{\&quot;type\&quot;:\&quot;image_url\&quot;,\&quot;image_url\&quot;:{\&quot;url\&quot;:\&quot;https://customer.example.com/product.jpg\&quot;}}]}],\&quot;stream\&quot;:false}&quot;)
+data = json.dumps(payload, ensure_ascii=False).encode(&quot;utf-8&quot;)
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;POST&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    print(json.loads(response.read()))</code></pre></div>
+<h2 id="model-coze-2.2-turbo--responses-流式识图">Responses 流式识图</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl -N &quot;$BASE_URL/v1/responses&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;input&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: [
+        {
+          &quot;type&quot;: &quot;input_text&quot;,
+          &quot;text&quot;: &quot;用一句话描述图片中的商品&quot;
+        },
+        {
+          &quot;type&quot;: &quot;input_image&quot;,
+          &quot;image_url&quot;: &quot;https://customer.example.com/product.jpg&quot;
+        }
+      ]
+    }
+  ],
+  &quot;stream&quot;: true,
+  &quot;reasoning&quot;: {
+    &quot;effort&quot;: &quot;minimal&quot;
+  },
+  &quot;store&quot;: false
+}&#39;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/responses&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;,
+  &quot;Content-Type&quot;: &quot;application/json&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const body = {
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;input&quot;: [
+    {
+      &quot;role&quot;: &quot;user&quot;,
+      &quot;content&quot;: [
+        {
+          &quot;type&quot;: &quot;input_text&quot;,
+          &quot;text&quot;: &quot;用一句话描述图片中的商品&quot;
+        },
+        {
+          &quot;type&quot;: &quot;input_image&quot;,
+          &quot;image_url&quot;: &quot;https://customer.example.com/product.jpg&quot;
+        }
+      ]
+    }
+  ],
+  &quot;stream&quot;: true,
+  &quot;reasoning&quot;: {
+    &quot;effort&quot;: &quot;minimal&quot;
+  },
+  &quot;store&quot;: false
+};
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;POST&quot;, headers,
+  body: JSON.stringify(body),
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+// 原始 SSE 数据；生产代码须解析事件并处理正常结束/错误。
+for await (const chunk of response.body) process.stdout.write(chunk);</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/responses&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;,\&quot;Content-Type\&quot;:\&quot;application/json\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+payload = json.loads(&quot;{\&quot;model\&quot;:\&quot;coze-2.2-turbo\&quot;,\&quot;input\&quot;:[{\&quot;role\&quot;:\&quot;user\&quot;,\&quot;content\&quot;:[{\&quot;type\&quot;:\&quot;input_text\&quot;,\&quot;text\&quot;:\&quot;用一句话描述图片中的商品\&quot;},{\&quot;type\&quot;:\&quot;input_image\&quot;,\&quot;image_url\&quot;:\&quot;https://customer.example.com/product.jpg\&quot;}]}],\&quot;stream\&quot;:true,\&quot;reasoning\&quot;:{\&quot;effort\&quot;:\&quot;minimal\&quot;},\&quot;store\&quot;:false}&quot;)
+data = json.dumps(payload, ensure_ascii=False).encode(&quot;utf-8&quot;)
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;POST&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    # 原始 SSE；生产代码须处理事件与终态，不自动重发。
+    for line in response:
+        print(line.decode(&quot;utf-8&quot;), end=&quot;&quot;, flush=True)</code></pre></div>
+<p>从 <code>response.output_text.delta</code> 读取文本增量，收到 <code>response.completed</code> 后读取最终用量。</p>
+<h2 id="model-coze-2.2-turbo--返回结果">返回结果</h2>
+<div class="code-block"><div class="code-head"><span>json</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>{
+  &quot;id&quot;: &quot;chatcmpl_example&quot;,
+  &quot;object&quot;: &quot;chat.completion&quot;,
+  &quot;model&quot;: &quot;coze-2.2-turbo&quot;,
+  &quot;choices&quot;: [
+    {
+      &quot;index&quot;: 0,
+      &quot;message&quot;: {
+        &quot;role&quot;: &quot;assistant&quot;,
+        &quot;content&quot;: &quot;你好。&quot;
+      },
+      &quot;finish_reason&quot;: &quot;stop&quot;
+    }
+  ],
+  &quot;usage&quot;: {
+    &quot;prompt_tokens&quot;: 8,
+    &quot;completion_tokens&quot;: 3,
+    &quot;total_tokens&quot;: 11
+  }
+}</code></pre></div>
+<p>以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见<a href="#text--读取结果">读取结果</a>。</p>
+<h2 id="model-coze-2.2-turbo--查询模型价格">查询模型价格</h2>
+<div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl &quot;$BASE_URL/v1/pricing?model=coze-2.2-turbo&quot; \
+  -H &quot;Authorization: Bearer $API_KEY&quot;</code></pre><pre tabindex="0" data-language="javascript" hidden><code>const apiKey = process.env.API_KEY; // 仅在服务器保存
+const endpoint = &quot;/v1/pricing?model=coze-2.2-turbo&quot;.replace(&quot;$TASK_ID&quot;, process.env.TASK_ID ?? &quot;task_id&quot;);
+const headers = {
+  &quot;Authorization&quot;: &quot;Bearer REPLACE_API_KEY&quot;
+};
+headers.Authorization = &quot;Bearer &quot; + apiKey;
+const response = await fetch(&quot;https://api.richbest.cn&quot; + endpoint, {
+  method: &quot;GET&quot;, headers,
+});
+if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`);
+console.log(await response.json());</code></pre><pre tabindex="0" data-language="python" hidden><code>import json
+import os
+import urllib.request
+endpoint = &quot;/v1/pricing?model=coze-2.2-turbo&quot;.replace(&quot;$TASK_ID&quot;, os.environ.get(&quot;TASK_ID&quot;, &quot;task_id&quot;))
+headers = json.loads(&quot;{\&quot;Authorization\&quot;:\&quot;Bearer REPLACE_API_KEY\&quot;}&quot;)
+headers[&quot;Authorization&quot;] = &quot;Bearer &quot; + os.environ[&quot;API_KEY&quot;]
+data = None
+request = urllib.request.Request(
+    &quot;https://api.richbest.cn&quot; + endpoint, data=data, headers=headers, method=&quot;GET&quot;
+)
+with urllib.request.urlopen(request, timeout=1900) as response:
+    print(json.loads(response.read()))</code></pre></div>
+<p>价格查询按名称包含匹配，请从 data 中选择 id 完全等于 <code>coze-2.2-turbo</code> 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。</p>
 </article>
 <article class="docs-page" id="model-doubao-seed-2.1-pro" data-kind="model" data-label="doubao-seed-2.1-pro" data-provider="volcengine_ark"><h1 id="model-doubao-seed-2.1-pro--doubao-seed-21-pro"><code>doubao-seed-2.1-pro</code></h1><div class="endpoint-bar"><span class="method method-post">POST</span><code>/v1/chat/completions</code><button type="button" class="copy-path" data-path="/v1/chat/completions">复制路径</button></div>
 <div class="api-note">生产环境 <code>https://api.richbest.cn</code> · Bearer API Key</div>

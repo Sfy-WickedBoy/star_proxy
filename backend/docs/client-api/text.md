@@ -13,6 +13,8 @@ POST /v1/responses
 
 **模型名称**　`model` 必须填写 `/v1/models` 返回的别名。服务端将别名映射到固定的上游模型 ID，并在响应中还原为别名。请求不能覆盖上游 ID。
 
+**Coze-2.2-Turbo**　项目开通后，使用 `coze-2.2-turbo` 调用 Chat 或 Responses，两者都支持 JSON、SSE 和图片理解。Chat 使用 `image_url`，Responses 使用 `input_image`。当前开放文本和图片输入，音视频输入会返回 `422 model_operation_unsupported`。如需关闭思考，Chat 传 `"reasoning_effort":"minimal"`，Responses 传 `"reasoning":{"effort":"minimal"}`。详见[调用示例](model-reference.md#coze-22-turbo)。
+
 **腾讯模型**　Vega-VL 已停止接收新请求，历史调用记录保留。腾讯视觉和生图目前仅开放 [TokenHub Vega图片](vega-image-vl.md)。
 
 ## Chat Completions

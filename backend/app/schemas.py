@@ -283,18 +283,9 @@ class BillingPaymentCreate(BillingSensitiveAction):
 
 
 class ProjectCreate(ApiModel):
-    model_config = ConfigDict(extra="forbid")
-    name: str | None = Field(default=None, min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
-    credential_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
-    revision: int | None = Field(default=None, gt=0, strict=True)
+    name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
     display_name: str | None = Field(default=None, min_length=1, max_length=64)
     description: str = Field(default="", max_length=128)
-
-    @model_validator(mode="after")
-    def validate_source(self):
-        if bool(self.name) == bool(self.credential_id) or bool(self.credential_id) != bool(self.revision):
-            raise ValueError("请选择唯一的火山项目来源")
-        return self
 
     @field_validator("display_name", mode="before")
     @classmethod
@@ -307,20 +298,6 @@ class ProjectCreate(ApiModel):
 
 class ProjectDelete(ApiModel):
     name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
-
-
-class ProjectCredentialAction(ApiModel):
-    model_config = ConfigDict(extra="forbid")
-    revision: int = Field(gt=0, strict=True)
-    current_password: SecretStr = Field(min_length=1, max_length=128)
-    totp_code: SecretStr = Field(min_length=6, max_length=6)
-
-
-class ProjectMigrate(ProjectDelete):
-    model_config = ConfigDict(extra="forbid")
-    credential_id: str = Field(pattern="^[0-9a-f]{32}$")
-    revision: int = Field(gt=0, strict=True)
-    current_password: SecretStr = Field(min_length=1, max_length=128)
 
 
 class VideoSourceLookup(BaseModel):

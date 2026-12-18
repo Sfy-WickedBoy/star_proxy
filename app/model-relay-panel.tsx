@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AdminApi } from "./admin-api";
 import DialogBackdrop from "./dialog-backdrop";
 import ModelCatalogFilters from "./model-catalog-filters";
-import { getProviderIconPath, MODEL_ICON_ASSETS } from "./model-icon-library";
+import { getModelIconPath, getProviderIconPath, MODEL_ICON_ASSETS } from "./model-icon-library";
 import { manufacturerLabels as manufacturerLabel } from "./model-manufacturer";
 import { CustomerModelPreview, ModelDetails, ChannelGuidance } from "./project-model-dialogs";
 import {
@@ -182,9 +182,11 @@ function ModelGlyph({
   return <MessageSquareText size={size} />;
 }
 
-function ProjectModelIcon({ provider, size = 28 }: { provider: string; size?: number }) {
+function ProjectModelIcon({ model, provider, size = 28 }: { model: string; provider: string; size?: number }) {
   const normalizedProvider = provider.trim().toLowerCase();
-  const icon = PROJECT_PROVIDER_ICON_OVERRIDES[normalizedProvider] ?? getProviderIconPath(provider);
+  const icon = normalizedProvider === "bytedance"
+    ? getModelIconPath(model, provider)
+    : PROJECT_PROVIDER_ICON_OVERRIDES[normalizedProvider] ?? getProviderIconPath(provider);
   if (!icon) return <CloudCog aria-hidden="true" size={size} />;
   // Provider marks are small, fixed-size local assets.
   // eslint-disable-next-line @next/next/no-img-element
@@ -678,7 +680,7 @@ function ProjectModels({
                     className={`relayModelIcon brand ${model.modality}`}
                     data-model={model.model}
                   >
-                    <ProjectModelIcon provider={model.manufacturer || model.provider} size={30} />
+                    <ProjectModelIcon model={model.model} provider={model.manufacturer || model.provider} size={30} />
                   </span>
                   <div className="relayModelIdentity">
                     <button type="button" className="projectModelName" aria-label={`查看 ${model.model} 模型详情`}

@@ -16,10 +16,8 @@ from ..onboarding import (
 )
 from ..onboarding_archive import TXT_PREFIX, archive_txt, txt_account
 from ..onboarding_txt import MAX_TXT_BYTES, parse_txt
-from ..project_credentials import ProjectCredentials, conflict
-from ..project_secrets import ProjectKeys
 from ..security import AdminDependency, BusinessAdminDependency
-from .internal import actor_info, audit_action
+from .internal import audit_action
 from .providers import _verify_sensitive
 
 router = APIRouter(prefix="/api/internal/onboarding", tags=["客户开通中心"])
@@ -42,46 +40,15 @@ def _check_project_name(request: Request, project: str) -> None:
 
 
 def _account(
-    request: Request, connection: sqlite3.Connection, ref: str, project: str,
-    *, require_ark: bool = True, credential_id: str | None = None,
+    request: Request, connection: sqlite3.Connection, ref: str, project: str, *, require_ark: bool = True,
 ) -> dict[str, str]:
     _check_project_name(request, project)
     if ref.startswith(TXT_PREFIX):
-        return txt_account(connection, request.app.state.provider_relay.vault, ref, project,
-                           require_ark=require_ark, credential_id=credential_id)
+        return txt_account(connection, request.app.state.provider_relay.vault, ref, project, require_ark=require_ark)
     return request.app.state.settings.onboarding_account(ref, project, require_ark=require_ark)
 
 
-def _registered_account(
-    request: Request, connection: sqlite3.Connection, row: sqlite3.Row, *, require_ark: bool,
-) -> dict[str, str]:
-    cid = row["iam_credential_id"]
-    account = _account(request, connection, row["credential_ref"], row["project_name"],
-                       require_ark=require_ark, credential_id=cid)
-    if cid != account.get("credential_id"):
-        raise conflict()
-    if cid and not connection.execute(
-        "SELECT 1 FROM projects p JOIN volcengine_credentials v ON v.id=p.volc_credential_id "
-        "WHERE p.name=? AND v.id=? AND v.enabled=1 AND v.upstream_name=p.name", (row["project_name"], cid)
-    ).fetchone():
-        raise conflict()
-    return account
-
-
-async def _verify_project(
-    request: Request, project: str, account: dict[str, str], admin: AdminPrincipal, *, upload: bool = False,
-) -> sqlite3.Row | None:
-    store = ProjectCredentials(request.app.state.volcengine)
-    if cid := account.get("credential_id"):
-        return await store.verify_for_order(cid, project, actor_info(request, admin))
-    if store.required():
-        if not upload:
-            raise ApiError("已启用专属用户，请使用已核验的凭证编号配置开通引用", 422, "volc_credential_required")
-        matched = store.match_for_order(project, ProjectKeys(account["access_key_id"], account["secret_access_key"]))
-        verified = await store.verify_for_order(matched["id"], project, actor_info(request, admin))
-        if verified["revision"] != matched["revision"]:
-            raise conflict()
-        return verified
+async def _verify_project(request: Request, project: str, account: dict[str, str]) -> None:
     try:
         result = await request.app.state.volcengine.get_project(
             project, credentials=(account["access_key_id"], account["secret_access_key"])
@@ -93,7 +60,6 @@ async def _verify_project(
         raise ApiError("未找到对应的火山项目，请先在火山控制台创建", 422, "volcengine_project_not_found")
     if result["ProjectName"] != project:
         raise ApiError("火山项目名不一致，请检查大小写", 422, "volcengine_project_name_mismatch")
-    return None
 
 
 def _check_new(connection: sqlite3.Connection, spec: OnboardingSpec) -> None:
@@ -126,7 +92,7 @@ async def preview(payload: Application, request: Request, admin: AdminDependency
     with request.app.state.database.connect() as connection:
         _check_new(connection, payload)
         account = _account(request, connection, payload.credentialRef, payload.projectName)
-    await _verify_project(request, payload.projectName, account, admin)
+    await _verify_project(request, payload.projectName, account)
     return {"spec": payload.model_dump(mode="json")}
 
 
@@ -136,12 +102,12 @@ async def submit(payload: Application, request: Request, admin: AdminDependency)
     with request.app.state.database.connect() as connection:
         _check_new(connection, payload)
         account = _account(request, connection, payload.credentialRef, payload.projectName)
-    verified = await _verify_project(request, payload.projectName, account, admin)
-    return _save_order(request, admin, payload, verified)
+    await _verify_project(request, payload.projectName, account)
+    return _save_order(request, admin, payload)
 
 
 def _save_order(
-    request: Request, admin: AdminPrincipal, payload: OnboardingSpec, verified: sqlite3.Row | None,
+    request: Request, admin: AdminPrincipal, payload: OnboardingSpec,
     *, upload: tuple[bytes, dict[str, str]] | None = None,
 ) -> dict:
     order_id = uuid4().hex
@@ -149,18 +115,10 @@ def _save_order(
     with request.app.state.database.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         _check_new(connection, payload)
-        if verified:
-            if not connection.execute(
-                "SELECT 1 FROM volcengine_credentials WHERE id=? AND enabled=1 AND revision=?",
-                (verified["id"], verified["revision"]),
-            ).fetchone():
-                raise conflict()
-        elif connection.execute("SELECT 1 FROM volcengine_credentials LIMIT 1").fetchone():
-            raise conflict()
         connection.execute(
-            "INSERT INTO customer_onboardings(id,project_name,credential_ref,iam_credential_id,spec_json,stage) "
-            "VALUES (?,?,?,?,?,'project')",
-            (order_id, payload.projectName, ref, verified["id"] if verified else None,
+            "INSERT INTO customer_onboardings(id,project_name,credential_ref,spec_json,stage) "
+            "VALUES (?,?,?,?,'project')",
+            (order_id, payload.projectName, ref,
              payload.model_dump_json(exclude={"credentialRef"})),
         )
         if upload:
@@ -241,10 +199,8 @@ async def import_upload(request: Request, admin: AdminDependency) -> dict:
     _check_project_name(request, spec.projectName)
     with state.database.connect() as connection:
         _check_new(connection, spec)
-    verified = await _verify_project(request, spec.projectName, account, admin, upload=True)
-    if verified:
-        account = {"credential_id": verified["id"], "ark_api_key": account["ark_api_key"]}
-    return _save_order(request, admin, spec, verified, upload=(raw, account))
+    await _verify_project(request, spec.projectName, account)
+    return _save_order(request, admin, spec, upload=(raw, account))
 
 
 @router.post("/{order_id}/project")
@@ -252,26 +208,15 @@ async def confirm_project(order_id: str, request: Request, admin: BusinessAdminD
     db = request.app.state.database
     with db.connect() as connection:
         initial = read_order(connection, order_id, "project")
-        account = _account(request, connection, initial["credential_ref"], initial["project_name"],
-                           credential_id=initial["iam_credential_id"])
+        account = _account(request, connection, initial["credential_ref"], initial["project_name"])
     # Do not hold a write lock while waiting for IAM.
-    verified = await _verify_project(request, initial["project_name"], account, admin)
+    await _verify_project(request, initial["project_name"], account)
     with db.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, "project")
         spec = OnboardingSpec.model_validate_json(row["spec_json"])
         check_spec(connection, spec, phase="project")
-        if row["iam_credential_id"] != (verified["id"] if verified else None):
-            raise conflict()
-        if not verified and connection.execute("SELECT 1 FROM volcengine_credentials LIMIT 1").fetchone():
-            raise conflict()
         db.insert_project(connection, spec.projectName, spec.customerName, "")
-        if verified:
-            ProjectCredentials.attach_to_order(connection, spec.projectName, verified)
-            audit_action(
-                request, admin, "volc.bind", "volc_credential", verified["id"], connection=connection,
-                after={"localName": spec.projectName, "version": verified["version"]},
-            )
         connection.execute(
             "UPDATE customer_onboardings SET stage='channel',linked_project=?,updated_at=CURRENT_TIMESTAMP "
             "WHERE id=?", (spec.projectName, order_id)
@@ -294,7 +239,7 @@ def authorize_channel(order_id: str, payload: Authorization, request: Request, a
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, "channel")
         project = row["project_name"]
-        account = _registered_account(request, connection, row, require_ark=True)
+        account = _account(request, connection, row["credential_ref"], project)
         if row["linked_project"] != project:
             raise ApiError("项目已变更，请核对开通单", 409, "onboarding_project_changed")
         channel_id = request.app.state.provider_relay.insert_channel(
@@ -321,7 +266,7 @@ def issue(order_id: str, payload: Issue, request: Request, admin: BusinessAdminD
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, "issue")
         spec = OnboardingSpec.model_validate_json(row["spec_json"])
-        _registered_account(request, connection, row, require_ark=False)
+        _account(request, connection, row["credential_ref"], spec.projectName, require_ark=False)
         key_id, secret = issue_key(connection, request.app.state.provider_relay, row, spec, payload, admin.id)
         _audit(request, connection, admin, order_id, "issue", keyId=key_id, channelId=row["channel_id"],
                **spec.model_dump(mode="json", exclude={"volcengineUsername"}))

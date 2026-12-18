@@ -19,11 +19,13 @@ class MeterRule:
 
 
 _TEXT = (
+    "coze-2.2-turbo",
     "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo",
     "doubao-seed-2.0-pro", "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
     "doubao-seed-character", "doubao-seed-2.0-code",
 )
 _TEXT_WITH_IMAGES = frozenset({
+    "coze-2.2-turbo",
     "deepseek-v4.1-flash", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro",
     "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving", "doubao-seed-2.0-code",
 })

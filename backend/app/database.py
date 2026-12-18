@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import ark_coze
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
 
 from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERSION, MODELTOP_RATE_EFFECTIVE_MONTH, MODELTOP_RETIRED_VIDEO_ALIASES
@@ -20,6 +21,8 @@ from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 from .official_rates import (
     BYTEPLUS_RATE_EFFECTIVE_MONTH,
     BYTEPLUS_RATE_VERSION,
+    COZE_RATE_VERSION,
+    COZE_RATES,
     OFFICIAL_BYTEPLUS_RATES,
     OFFICIAL_VOLCENGINE_RATES,
     VOLCENGINE_RATE_EFFECTIVE_MONTH,
@@ -56,6 +59,7 @@ BUILTIN_MODEL_CATALOG = (
     ("doubao-seedream-5.0", "Doubao Seedream 5.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-260128", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1, "outputFormat": True, "webSearch": True}),
     ("doubao-seedream-4.5", "Doubao Seedream 4.5", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-5-251128", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
     ("doubao-seedream-4.0", "Doubao Seedream 4.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-0-250828", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
+    ark_coze.MODEL,
     ("doubao-seed-2.1-pro", "Doubao Seed 2.1 Pro", "volcengine_ark", "text", "openai_text", "doubao-seed-2-1-pro-260628", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-2.1-turbo", "Doubao Seed 2.1 Turbo", "volcengine_ark", "text", "openai_text", "doubao-seed-2-1-turbo-260628", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-2.0-pro", "Doubao Seed 2.0 Pro", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-pro-260215", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
@@ -277,25 +281,6 @@ CREATE TABLE IF NOT EXISTS toc_auth_login_limits (
     window_started_at INTEGER NOT NULL,
     locked_until INTEGER,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS volcengine_credentials (
-    id TEXT PRIMARY KEY,
-    account_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    user_name TEXT NOT NULL,
-    upstream_name TEXT NOT NULL,
-    active_ref TEXT,
-    pending_ref TEXT,
-    revision INTEGER NOT NULL DEFAULT 1,
-    version INTEGER NOT NULL DEFAULT 0,
-    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
-    checked_at TEXT,
-    check_error TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(account_id, user_id),
-    UNIQUE(account_id, upstream_name COLLATE NOCASE),
-    CHECK(enabled=0 OR active_ref IS NOT NULL),
-    CHECK(active_ref IS NOT NULL OR pending_ref IS NOT NULL)
 );
 CREATE TABLE IF NOT EXISTS projects (
     name TEXT PRIMARY KEY,
@@ -1326,8 +1311,14 @@ CREATE INDEX IF NOT EXISTS idx_inference_tasks_lookup
     ON inference_tasks(api_key_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_tasks_channel_status
     ON inference_tasks(channel_id, status);
+CREATE INDEX IF NOT EXISTS idx_inference_video_poll
+    ON inference_tasks(updated_at,id) WHERE operation='video' AND status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS idx_inference_tasks_project_created
+    ON inference_tasks(project_name, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_usage_project_created
     ON inference_usage(project_name, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inference_usage_task
+    ON inference_usage(task_id) WHERE task_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_billing_rates_lookup
     ON billing_model_rates(model_alias,metric,resolution,effective_month DESC);
 CREATE INDEX IF NOT EXISTS idx_billing_terms_lookup
@@ -1650,14 +1641,6 @@ class Database:
             connection.executescript(SCHEMA)
             if "iam_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(customer_onboardings)")}:
                 connection.execute("ALTER TABLE customer_onboardings ADD COLUMN iam_credential_id TEXT")
-            if "volc_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(projects)")}:
-                connection.execute(
-                    "ALTER TABLE projects ADD COLUMN volc_credential_id TEXT "
-                    "REFERENCES volcengine_credentials(id) ON DELETE RESTRICT"
-                )
-            connection.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_project_volc_credential ON projects(volc_credential_id)"
-            )
             email_token_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(toc_email_tokens)")
             }
@@ -1882,6 +1865,8 @@ class Database:
                 connection.execute(
                     "ALTER TABLE inference_tasks ADD COLUMN upstream_model TEXT NOT NULL DEFAULT ''"
                 )
+            if inference_task_columns and "upstream_task_id" not in inference_task_columns:
+                connection.execute("ALTER TABLE inference_tasks ADD COLUMN upstream_task_id TEXT")
             provider_channel_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(provider_channels)").fetchall()
             }
@@ -2010,6 +1995,70 @@ class Database:
                 f"WHERE alias IN ({disabled_placeholders})",
                 tuple(sorted(BUILTIN_DISABLED_MODEL_ALIASES)),
             )
+            # Convert the legacy NOT NULL channel_id/upstream_model columns first.
+            # Alias replacements insert group-only bindings, and retirement needs
+            # to see members even on the very first single-channel upgrade.
+            group_migration = "project-model-channel-groups-v1"
+            if not connection.execute("SELECT 1 FROM app_migrations WHERE id=?", (group_migration,)).fetchone():
+                if "channel_id" in binding_columns:
+                    connection.execute(
+                        "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) "
+                        "SELECT b.project_name,b.model_alias,b.channel_id,1 FROM project_model_bindings b "
+                        "WHERE NOT EXISTS (SELECT 1 FROM project_model_channels g "
+                        "WHERE g.project_name=b.project_name AND g.model_alias=b.model_alias)"
+                    )
+                connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (group_migration,))
+            routing_migration = "weighted-model-routing-remove-primary-v2"
+            if not connection.execute("SELECT 1 FROM app_migrations WHERE id=?", (routing_migration,)).fetchone():
+                connection.execute("DROP INDEX IF EXISTS idx_project_model_bindings_channel")
+                channel_members = connection.execute(
+                    "SELECT project_name,model_alias,channel_id,weight FROM project_model_channels"
+                ).fetchall()
+                connection.execute("DROP TABLE project_model_channels")
+                legacy_binding_columns = {
+                    row["name"] for row in connection.execute("PRAGMA table_info(project_model_bindings)")
+                }
+                if {"channel_id", "upstream_model", "group_managed"} & legacy_binding_columns:
+                    connection.execute(
+                        "CREATE TABLE project_model_bindings_new ("
+                        "project_name TEXT NOT NULL,model_alias TEXT NOT NULL,"
+                        "enabled INTEGER NOT NULL DEFAULT 1,updated_by TEXT,"
+                        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,version INTEGER NOT NULL DEFAULT 1,"
+                        "PRIMARY KEY(project_name,model_alias),"
+                        "FOREIGN KEY(project_name) REFERENCES projects(name) ON DELETE CASCADE,"
+                        "FOREIGN KEY(model_alias) REFERENCES model_catalog(alias) ON DELETE RESTRICT)"
+                    )
+                    connection.execute(
+                        "INSERT INTO project_model_bindings_new "
+                        "(project_name,model_alias,enabled,updated_by,updated_at,version) "
+                        "SELECT project_name,model_alias,enabled,updated_by,updated_at,version "
+                        "FROM project_model_bindings"
+                    )
+                    connection.execute("DROP TABLE project_model_bindings")
+                    connection.execute(
+                        "ALTER TABLE project_model_bindings_new RENAME TO project_model_bindings"
+                    )
+                connection.execute(
+                    "CREATE TABLE project_model_channels ("
+                    "project_name TEXT NOT NULL,model_alias TEXT NOT NULL,channel_id TEXT NOT NULL,"
+                    "weight INTEGER NOT NULL DEFAULT 1 CHECK(weight BETWEEN 1 AND 10000),"
+                    "PRIMARY KEY(project_name,model_alias,channel_id),"
+                    "FOREIGN KEY(project_name,model_alias) REFERENCES project_model_bindings(project_name,model_alias) ON UPDATE CASCADE ON DELETE CASCADE,"
+                    "FOREIGN KEY(channel_id) REFERENCES provider_channels(id) ON DELETE RESTRICT)"
+                )
+                connection.executemany(
+                    "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) "
+                    "VALUES (?,?,?,?)",
+                    [tuple(member) for member in channel_members],
+                )
+                connection.execute(
+                    "CREATE INDEX idx_project_model_channels_channel_id "
+                    "ON project_model_channels(channel_id)"
+                )
+                connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (routing_migration,))
+            binding_columns = {row["name"] for row in connection.execute("PRAGMA table_info(project_model_bindings)")}
+            if "routing_mode" not in binding_columns:
+                connection.execute("ALTER TABLE project_model_bindings ADD COLUMN routing_mode TEXT NOT NULL DEFAULT 'manual' CHECK(routing_mode IN ('manual','automatic'))")
             # ModelTop now serves only its three GPT Image models. Remove its
             # retired video channels from persisted project groups, while keeping
             # the shared Dreamina aliases available through BytePlus. Historical
@@ -2120,67 +2169,6 @@ class Database:
                     (alias, display_name, provider, modality, protocol, upstream_model,
                      json.dumps(capabilities, separators=(",", ":"))),
                 )
-            group_migration = "project-model-channel-groups-v1"
-            if not connection.execute("SELECT 1 FROM app_migrations WHERE id=?", (group_migration,)).fetchone():
-                if "channel_id" in binding_columns:
-                    connection.execute(
-                        "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) "
-                        "SELECT b.project_name,b.model_alias,b.channel_id,1 FROM project_model_bindings b "
-                        "WHERE NOT EXISTS (SELECT 1 FROM project_model_channels g "
-                        "WHERE g.project_name=b.project_name AND g.model_alias=b.model_alias)"
-                    )
-                connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (group_migration,))
-            routing_migration = "weighted-model-routing-remove-primary-v2"
-            if not connection.execute("SELECT 1 FROM app_migrations WHERE id=?", (routing_migration,)).fetchone():
-                connection.execute("DROP INDEX IF EXISTS idx_project_model_bindings_channel")
-                channel_members = connection.execute(
-                    "SELECT project_name,model_alias,channel_id,weight FROM project_model_channels"
-                ).fetchall()
-                connection.execute("DROP TABLE project_model_channels")
-                legacy_binding_columns = {
-                    row["name"] for row in connection.execute("PRAGMA table_info(project_model_bindings)")
-                }
-                if {"channel_id", "upstream_model", "group_managed"} & legacy_binding_columns:
-                    connection.execute(
-                        "CREATE TABLE project_model_bindings_new ("
-                        "project_name TEXT NOT NULL,model_alias TEXT NOT NULL,"
-                        "enabled INTEGER NOT NULL DEFAULT 1,updated_by TEXT,"
-                        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,version INTEGER NOT NULL DEFAULT 1,"
-                        "PRIMARY KEY(project_name,model_alias),"
-                        "FOREIGN KEY(project_name) REFERENCES projects(name) ON DELETE CASCADE,"
-                        "FOREIGN KEY(model_alias) REFERENCES model_catalog(alias) ON DELETE RESTRICT)"
-                    )
-                    connection.execute(
-                        "INSERT INTO project_model_bindings_new "
-                        "(project_name,model_alias,enabled,updated_by,updated_at,version) "
-                        "SELECT project_name,model_alias,enabled,updated_by,updated_at,version "
-                        "FROM project_model_bindings"
-                    )
-                    connection.execute("DROP TABLE project_model_bindings")
-                    connection.execute(
-                        "ALTER TABLE project_model_bindings_new RENAME TO project_model_bindings"
-                    )
-                connection.execute(
-                    "CREATE TABLE project_model_channels ("
-                    "project_name TEXT NOT NULL,model_alias TEXT NOT NULL,channel_id TEXT NOT NULL,"
-                    "weight INTEGER NOT NULL DEFAULT 1 CHECK(weight BETWEEN 1 AND 10000),"
-                    "PRIMARY KEY(project_name,model_alias,channel_id),"
-                    "FOREIGN KEY(project_name,model_alias) REFERENCES project_model_bindings(project_name,model_alias) ON UPDATE CASCADE ON DELETE CASCADE,"
-                    "FOREIGN KEY(channel_id) REFERENCES provider_channels(id) ON DELETE RESTRICT)"
-                )
-                connection.executemany(
-                    "INSERT INTO project_model_channels(project_name,model_alias,channel_id,weight) "
-                    "VALUES (?,?,?,?)",
-                    [tuple(member) for member in channel_members],
-                )
-                connection.execute(
-                    "CREATE INDEX idx_project_model_channels_channel_id "
-                    "ON project_model_channels(channel_id)"
-                )
-                connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (routing_migration,))
-            binding_columns = {row["name"] for row in connection.execute("PRAGMA table_info(project_model_bindings)")}
-            if "routing_mode" not in binding_columns:
-                connection.execute("ALTER TABLE project_model_bindings ADD COLUMN routing_mode TEXT NOT NULL DEFAULT 'manual' CHECK(routing_mode IN ('manual','automatic'))")
             official_rate_migration = f"official-volcengine-rates-{VOLCENGINE_RATE_VERSION}"
             if not connection.execute(
                 "SELECT 1 FROM app_migrations WHERE id=?", (official_rate_migration,)
@@ -2224,6 +2212,18 @@ class Database:
                 connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (image_vl_migration,))
             _migrate_sales_rate_snapshots(connection)
             _separate_system_reference_rates_from_sales(connection)
+            # New list prices are references only. Do not replay the legacy sales migration.
+            connection.executemany(
+                "INSERT INTO billing_reference_rates(legacy_rate_id,model_alias,metric,dimension,"
+                "effective_month,unit_size,unit_price_micros,source) VALUES(?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(legacy_rate_id) DO NOTHING",
+                [
+                    (f"ark:{ark_coze.ALIAS}:{COZE_RATE_VERSION}:{metric}", ark_coze.ALIAS,
+                     metric, dimension, COZE_RATE_VERSION[:7], unit, int(price * 1_000_000),
+                     f"system:volcengine:{COZE_RATE_VERSION}")
+                    for metric, dimension, unit, price in COZE_RATES
+                ],
+            )
             connection.execute("UPDATE api_keys SET status = 'disabled' WHERE status = 'revoked'")
             # A process can stop after reserving quota but before committing or rolling it
             # back. No requests are in flight during startup, so all persisted reservations
@@ -2242,25 +2242,34 @@ class Database:
                 )
             connection.execute("DELETE FROM quota_reservations")
             # Create after legacy channel-group rebuilds, which replace their parent table.
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS channel_health (
-                    project_name TEXT NOT NULL,
-                    model_alias TEXT NOT NULL,
-                    channel_id TEXT NOT NULL,
-                    state TEXT NOT NULL DEFAULT 'healthy' CHECK(state IN ('healthy','open','half_open')),
-                    failure_count INTEGER NOT NULL DEFAULT 0 CHECK(failure_count >= 0),
-                    last_error_class TEXT,
-                    last_failure_at REAL,
-                    cooldown_until REAL,
-                    probe_token TEXT,
-                    probe_expires_at REAL,
-                    generation INTEGER NOT NULL DEFAULT 0,
-                    PRIMARY KEY(project_name,model_alias,channel_id),
-                    FOREIGN KEY(project_name,model_alias,channel_id)
-                        REFERENCES project_model_channels(project_name,model_alias,channel_id)
-                        ON UPDATE CASCADE ON DELETE CASCADE
-                )
-            """)
+            # Dedicated Ark accounts are selected by server policy, never added
+            # to the shared member list. Keep their circuit breakers independent.
+            for table, constraints in (
+                ("channel_health", """FOREIGN KEY(project_name,model_alias,channel_id)
+                    REFERENCES project_model_channels(project_name,model_alias,channel_id)
+                    ON UPDATE CASCADE ON DELETE CASCADE"""),
+                ("asset_channel_health", """FOREIGN KEY(project_name,model_alias)
+                    REFERENCES project_model_bindings(project_name,model_alias)
+                    ON UPDATE CASCADE ON DELETE CASCADE,
+                    FOREIGN KEY(channel_id) REFERENCES provider_channels(id) ON DELETE CASCADE"""),
+            ):
+                connection.execute(f"""
+                    CREATE TABLE IF NOT EXISTS {table} (
+                        project_name TEXT NOT NULL,
+                        model_alias TEXT NOT NULL,
+                        channel_id TEXT NOT NULL,
+                        state TEXT NOT NULL DEFAULT 'healthy' CHECK(state IN ('healthy','open','half_open')),
+                        failure_count INTEGER NOT NULL DEFAULT 0 CHECK(failure_count >= 0),
+                        last_error_class TEXT,
+                        last_failure_at REAL,
+                        cooldown_until REAL,
+                        probe_token TEXT,
+                        probe_expires_at REAL,
+                        generation INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(project_name,model_alias,channel_id),
+                        {constraints}
+                    )
+                """)
             connection.execute("CREATE INDEX IF NOT EXISTS idx_channel_health_cooldown ON channel_health(state,cooldown_until)")
 
     @contextmanager
@@ -2324,30 +2333,16 @@ class Database:
         with self.connect() as connection:
             rows = connection.execute("""
                 SELECT p.name, p.display_name AS displayName, p.description, p.created_at AS createdAt,
-                    v.upstream_name AS volcProjectName, substr(v.account_id,-4) AS volcAccountSuffix,
-                    v.user_name AS volcUserName, v.enabled AS volcEnabled,
                     p.ark_video_safety_required AS arkVideoSafetyRequired,
                     COUNT(k.id) AS keyCount,
                     SUM(CASE WHEN k.status = 'active' THEN 1 ELSE 0 END) AS activeKeyCount,
                     (SELECT COUNT(*) FROM asset_records a
                      WHERE a.project_name = p.name AND a.status != 'deleted') AS activeAssetCount
-                FROM projects p LEFT JOIN volcengine_credentials v ON p.volc_credential_id=v.id
-                LEFT JOIN api_keys k
+                FROM projects p LEFT JOIN api_keys k
                     ON k.project_name = p.name AND k.status != 'deleted'
                 GROUP BY p.name ORDER BY p.created_at DESC
             """).fetchall()
-        projects = [{k: row[k] for k in row.keys() if not k.startswith("volc") or row[k] is not None} for row in rows]
-        for project in projects:
-            project["arkVideoSafetyRequired"] = bool(project["arkVideoSafetyRequired"])
-        return projects
-
-    def upstream_project_name(self, name: str) -> str:
-        with self.connect() as connection:
-            row = connection.execute(
-                "SELECT v.upstream_name FROM projects p JOIN volcengine_credentials v "
-                "ON p.volc_credential_id=v.id WHERE p.name=?", (name,)
-            ).fetchone()
-        return row[0] if row else name
+        return [dict(row, arkVideoSafetyRequired=bool(row["arkVideoSafetyRequired"])) for row in rows]
 
     def create_project(self, name: str, display_name: str, description: str) -> dict[str, Any]:
         with self.connect() as connection:
@@ -2376,12 +2371,11 @@ class Database:
             ).fetchone()
         return row["name"] if row else None
 
-    def delete_project(self, name: str, *, actor: dict | None = None) -> dict[str, Any] | None:
+    def delete_project(self, name: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT p.name,p.volc_credential_id,v.version FROM projects p "
-                "LEFT JOIN volcengine_credentials v ON v.id=p.volc_credential_id WHERE p.name=? COLLATE NOCASE",
+                "SELECT name FROM projects WHERE name = ? COLLATE NOCASE",
                 (name,),
             ).fetchone()
             if row is None:
@@ -2433,16 +2427,6 @@ class Database:
             connection.execute(
                 "DELETE FROM project_billing_terms WHERE project_name=?", (canonical_name,)
             )
-            if row["volc_credential_id"]:
-                connection.execute(
-                    "UPDATE volcengine_credentials SET revision=revision+1 WHERE id=?",
-                    (row["volc_credential_id"],),
-                )
-                if actor:
-                    self.write_admin_audit(
-                        **actor, connection=connection, action="volc.unbind", target_type="volc_credential",
-                        target_id=row["volc_credential_id"], after={"localName": canonical_name, "version": row["version"]},
-                    )
             connection.execute("DELETE FROM projects WHERE name = ?", (canonical_name,))
         return {
             "deleted": True,
@@ -3023,7 +3007,8 @@ class Database:
             COALESCE(k.name,'已删除 Key') AS apiKeyName,
             COALESCE(r.key_prefix,'') AS apiKeyPrefix,r.project_name AS projectName,
             r.subject,r.key_generation AS keyGeneration,r.method,
-            u.input_tokens AS inputTokens,u.output_tokens AS outputTokens,
+            u.input_tokens AS inputTokens,u.output_tokens AS outputTokens,u.total_tokens AS totalTokens,
+            u.video_seconds AS videoSeconds,
             CASE WHEN r.key_generation IS NULL THEN '[legacy]' ELSE r.path END AS path,
             CASE WHEN r.key_generation IS NULL THEN '[legacy]' ELSE r.route_template END AS routeTemplate,
             CASE WHEN r.key_generation IS NOT NULL THEN r.action END AS action,
@@ -3037,9 +3022,13 @@ class Database:
             CASE WHEN r.key_generation IS NOT NULL THEN r.user_agent END AS userAgent,
             r.is_model_call AS isModelCall,r.created_at AS createdAt
         FROM request_logs r LEFT JOIN api_keys k ON k.id=r.api_key_id
-        LEFT JOIN inference_usage u ON u.request_id=r.request_id AND u.api_key_id=r.api_key_id
+        LEFT JOIN inference_usage u ON u.request_id=CASE
+            WHEN r.route_template='/api/v3/contents/generations/tasks' AND r.method='POST'
+                AND r.key_generation IS NOT NULL AND json_valid(r.response_summary_json)
+                THEN json_extract(r.response_summary_json,'$.taskId')
+            WHEN r.route_template IN ('/v1/chat/completions','/v1/responses') THEN r.request_id
+            END AND u.api_key_id=r.api_key_id
             AND u.project_name=r.project_name AND u.status='succeeded' AND r.success=1
-            AND r.route_template IN ('/v1/chat/completions','/v1/responses')
             AND r.key_generation IS NOT NULL
     """
 

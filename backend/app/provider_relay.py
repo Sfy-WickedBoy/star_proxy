@@ -16,7 +16,7 @@ import ssl
 import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
+from . import ark_coze
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -301,7 +302,7 @@ def _model_manufacturer(alias: str) -> str | None:
     prefixes = (
         (("deepseek-",), "deepseek"),
         (("glm-",), "zhipu"),
-        (("doubao-", "dreamina-", "dola-"), "bytedance"),
+        (("doubao-", "dreamina-", "dola-", "coze-"), "bytedance"),
         (("gpt-",), "openai"),
         (("vega-", "wand-vega-"), "tencent"),
         (("wan", "qwen"), "alibaba"),
@@ -576,6 +577,7 @@ class ModelRoute:
     max_qps: int | None = None
     max_concurrency: int | None = None
     capacity_lease: ChannelCapacityLease | None = None
+    account_channel: bool = False
 
 
 class ProviderRelay:
@@ -903,9 +905,7 @@ class ProviderRelay:
         max_qps = validate_capacity_limit(max_qps, "最大 QPS")
         max_concurrency = validate_capacity_limit(max_concurrency, "最大并发数")
         project = connection.execute(
-            "SELECT p.name,COALESCE(v.upstream_name,p.name) AS upstream_name FROM projects p "
-            "LEFT JOIN volcengine_credentials v ON v.id=p.volc_credential_id WHERE p.name=? COLLATE NOCASE",
-            (project_name,),
+            "SELECT name FROM projects WHERE name=? COLLATE NOCASE", (project_name,)
         ).fetchone()
         if project is None:
             raise ApiError("项目不存在", 404, "project_not_found")
@@ -919,7 +919,7 @@ class ProviderRelay:
         # The customer project is already bound to the canonical Volcengine
         # ProjectName. Never trust or require a second client-supplied value.
         if provider in {"volcengine_ark", "volcengine_speech"}:
-            normalized_config["projectName"] = project["upstream_name"]
+            normalized_config["projectName"] = canonical_project
         channel_id = f"pch_{uuid.uuid4().hex}"
         credential_id = f"pcr_{uuid.uuid4().hex}"
         ciphertext = self.vault.encrypt(secret)
@@ -996,6 +996,7 @@ class ProviderRelay:
                 "state=CASE WHEN state='half_open' THEN 'open' ELSE state END,"
                 "probe_token=NULL,probe_expires_at=NULL WHERE channel_id=?", (channel_id,)
             )
+            connection.execute("DELETE FROM asset_channel_health WHERE channel_id=?", (channel_id,))
         return self.get_channel(channel_id) or {}
 
     def rename_channel(self, channel_id: str, name: str) -> dict[str, Any]:
@@ -1036,6 +1037,7 @@ class ProviderRelay:
                 "state=CASE WHEN state='half_open' THEN 'open' ELSE state END,"
                 "probe_token=NULL,probe_expires_at=NULL WHERE channel_id=?", (channel_id,)
             )
+            connection.execute("DELETE FROM asset_channel_health WHERE channel_id=?", (channel_id,))
         return self.get_channel(channel_id) or {}
 
     def delete_channel(self, channel_id: str) -> None:
@@ -1289,6 +1291,9 @@ class ProviderRelay:
                 "WHERE project_name=? AND model_alias=?",
                 (canonical, alias),
             )
+        connection.execute(
+            "DELETE FROM asset_channel_health WHERE project_name=? AND model_alias=?", (canonical, alias)
+        )
         existing = connection.execute(
             "SELECT channel_id FROM project_model_channels WHERE project_name=? AND model_alias=?", (canonical, alias)
         ).fetchall()
@@ -1302,6 +1307,56 @@ class ProviderRelay:
             [(canonical, alias, channel_id, weight) for channel_id, weight in normalized],
         )
         return mode
+
+    def _account_routes(
+        self, connection: sqlite3.Connection, principal: ApiPrincipal, rows: list[sqlite3.Row],
+        *, listing: bool = False,
+    ) -> list[sqlite3.Row | dict[str, Any]]:
+        """Substitute only authorized Ark members. Never grant a project a new model."""
+        if not self.settings.volcengine_asset_accounts_json or not any(r["provider"] == "volcengine_ark" for r in rows):
+            return rows
+        account = self.settings.asset_account_for(principal.id, principal.project_name)
+        channel = account.get("inference_channel_id") if account else None
+        if not channel:
+            return rows
+        target = connection.execute(
+            "SELECT c.id AS channel_id,c.name AS channel_name,c.config_json,c.max_qps,c.max_concurrency,"
+            "pc.id AS credential_id,pc.secret_ciphertext FROM provider_channels c "
+            "JOIN provider_credentials pc ON pc.channel_id=c.id AND pc.status='active' "
+            "WHERE c.id=? AND c.project_name=? AND c.provider='volcengine_ark' AND c.status='active' "
+            "AND c.deleted_at IS NULL AND c.legacy_retired_at IS NULL",
+            (channel, principal.project_name),
+        ).fetchone()
+        if target is None:
+            if listing:
+                return [row for row in rows if row["provider"] != "volcengine_ark"]
+            raise ApiError("当前 Key 的火山账号渠道不可用", 503, "account_channel_unavailable")
+        # Multiple source members resolve to one physical channel. Preserve their
+        # combined weight, and account for capacity and health only on the target.
+        routed: list[sqlite3.Row | dict[str, Any]] = []
+        replacements: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            if row["provider"] != "volcengine_ark":
+                routed.append(row)
+                continue
+            alias = row["alias"]
+            if alias in replacements:
+                if not listing:
+                    replacements[alias]["weight"] += row["weight"]
+                continue
+            replacement = {**dict(row), **dict(target), "account_channel": True}
+            if not listing:
+                health = connection.execute(
+                    "SELECT state,cooldown_until,probe_expires_at FROM asset_channel_health "
+                    "WHERE project_name=? AND model_alias=? AND channel_id=?",
+                    (principal.project_name, alias, channel),
+                ).fetchone()
+                replacement.update(health_state=health["state"] if health else None,
+                                   cooldown_until=health["cooldown_until"] if health else None,
+                                   probe_expires_at=health["probe_expires_at"] if health else None)
+            replacements[alias] = replacement
+            routed.append(replacement)
+        return routed
 
     def resolve(
         self, principal: ApiPrincipal, alias: str, *, operation: str | None = None,
@@ -1322,7 +1377,7 @@ class ProviderRelay:
                   SELECT m.alias,m.display_name,m.provider AS model_provider,m.modality,m.protocol,m.capabilities_json,
                        m.upstream_model,g.weight,b.routing_mode,c.provider,c.id AS channel_id,c.name AS channel_name,c.config_json,
                          pc.id AS credential_id,pc.secret_ciphertext,c.max_qps,c.max_concurrency,
-                         h.state AS health_state,
+                         0 AS account_channel,h.state AS health_state,
                          h.cooldown_until,h.probe_expires_at,
                          (SELECT COUNT(*) FROM project_model_channels members
                           WHERE members.project_name=b.project_name AND members.model_alias=b.model_alias) AS group_size
@@ -1344,6 +1399,7 @@ class ProviderRelay:
                     "asset://素材绑定原渠道，当前多渠道组无法确认资源归属；请改用HTTP(S)素材URL",
                     422, "provider_resource_route_ambiguous",
                 )
+            rows = self._account_routes(connection, principal, rows)
         if not rows:
             raise ApiError("当前项目未启用该模型或没有可用渠道", 403, "model_not_allowed")
         candidates: list[tuple[float, ModelRoute]] = []
@@ -1365,6 +1421,7 @@ class ProviderRelay:
                     upstream_model=upstream_model, channel_id=row["channel_id"],
                     channel_name=row["channel_name"], channel_config=config,
                     credential_id=row["credential_id"], secret=secret,
+                    account_channel=bool(row["account_channel"]),
                     max_qps=row["max_qps"], max_concurrency=row["max_concurrency"],
                 )
             except ApiError as error:
@@ -1442,6 +1499,7 @@ class ProviderRelay:
                 WHERE m.enabled=1 ORDER BY m.alias,c.id
                 """, (principal.project_name,),
             ).fetchall()
+            rows = self._account_routes(connection, principal, rows, listing=True)
         grouped: dict[str, list[tuple[Any, dict[str, Any]]]] = {}
         for row in rows:
             try:
@@ -1532,6 +1590,8 @@ class ProviderRelay:
         image_count = _text_image_count(request)
         image_data_sizes = _text_image_data_sizes(request)
         def compatible(route: ModelRoute) -> bool:
+            if route.alias == ark_coze.ALIAS:
+                ark_coze.validate_input(request.get("messages" if operation == "chat" else "input"))
             if has_image and not route.capabilities.get("imageInput"):
                 raise ApiError("模型不支持图片输入", 422, "model_image_input_unsupported")
             if image_count:
@@ -1908,6 +1968,7 @@ class ProviderRelay:
         shadow_measurement: dict[str, Any] | None = None,
         operation: str | None = None,
         meter_policy_started_at: int | None = None,
+        transaction=None,
     ) -> None:
         usage = usage or {}
         platform_policy_active = bool(
@@ -1930,7 +1991,7 @@ class ProviderRelay:
         cached_input_tokens = token_count(token_details.get(
             "cached_tokens", usage.get("cached_input_tokens", usage.get("prompt_cache_hit_tokens"))
         ))
-        with self.database.connect() as connection:
+        with (self.database.connect() if transaction is None else nullcontext(transaction)) as connection:
             connection.execute(
                 """
                 INSERT OR IGNORE INTO inference_usage
@@ -3016,7 +3077,9 @@ class ProviderRelay:
             if _contains_image_input(payload) and not candidate.capabilities.get("imageInput"):
                 self._release_capacity_reservation(candidate)
                 raise ApiError("该模型不支持图片理解", 422, "model_image_input_unsupported")
-            ticket = self.channel_health.acquire(principal.project_name, alias, candidate.channel_id)
+            ticket = self.channel_health.acquire(
+                principal.project_name, alias, candidate.channel_id, account_channel=candidate.account_channel,
+            )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
                 continue
@@ -3100,7 +3163,9 @@ class ProviderRelay:
                 raise
             route = None
             attempted.add(candidate.channel_id)
-            ticket = self.channel_health.acquire(principal.project_name, alias, candidate.channel_id)
+            ticket = self.channel_health.acquire(
+                principal.project_name, alias, candidate.channel_id, account_channel=candidate.account_channel,
+            )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
                 continue
@@ -3154,6 +3219,12 @@ class ProviderRelay:
         upstream_payload = dict(payload)
         upstream_payload["model"] = route.upstream_model
         upstream_payload["stream"] = True
+        if route.alias == ark_coze.ALIAS and operation == "chat":
+            # Ark omits final token counts by default. Only the upstream copy
+            # needs the option, since the public stream has its own usage event.
+            options = upstream_payload.get("stream_options")
+            if options is None or isinstance(options, dict):
+                upstream_payload["stream_options"] = {**(options or {}), "include_usage": True}
         try:
             client = httpx.AsyncClient(
                 timeout=self._model_timeout(stream=True, connect_budget=connect_budget),
@@ -3907,7 +3978,9 @@ class ProviderRelay:
             except BaseException:
                 self._release_capacity_reservation(candidate)
                 raise
-            ticket = self.channel_health.acquire(principal.project_name, initial.alias, candidate.channel_id)
+            ticket = self.channel_health.acquire(
+                principal.project_name, initial.alias, candidate.channel_id, account_channel=candidate.account_channel,
+            )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
                 candidate = None
@@ -3997,7 +4070,9 @@ class ProviderRelay:
                         raise last_error
                     raise
             attempted.add(candidate.channel_id)
-            ticket = self.channel_health.acquire(principal.project_name, initial.alias, candidate.channel_id)
+            ticket = self.channel_health.acquire(
+                principal.project_name, initial.alias, candidate.channel_id, account_channel=candidate.account_channel,
+            )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
                 candidate = None
@@ -4767,6 +4842,8 @@ class ProviderRelay:
         if not created:
             self._release_capacity_reservation(route)
             return self._video_public(task)
+        if request_state is not None:
+            request_state["created_video_task_id"] = task["id"]
         stored_input_metrics = {
             key: str(value) if isinstance(value, Decimal) else value
             for key, value in platform_input_metrics.items()
@@ -4928,7 +5005,7 @@ class ProviderRelay:
             connection.execute(
                 "UPDATE inference_tasks SET status='canceled',progress=100,"
                 "completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP "
-                "WHERE id=? AND api_key_id=? AND project_name=?",
+                "WHERE id=? AND api_key_id=? AND project_name=? AND status IN ('queued','running')",
                 (task_id, principal.id, principal.project_name),
             )
 
@@ -4974,6 +5051,40 @@ class ProviderRelay:
             max_qps=row["max_qps"],
             max_concurrency=row["max_concurrency"],
         )
+
+    async def refresh_pending_videos(self) -> None:
+        """Only poll accepted enterprise tasks. Personal reservations have their own worker."""
+        with self.database.connect() as connection:
+            rows = connection.execute("""
+                SELECT t.id,t.api_key_id,t.project_name,t.updated_at
+                FROM inference_tasks t JOIN api_keys k ON k.id=t.api_key_id
+                WHERE t.operation='video' AND t.status IN ('queued','running')
+                  AND k.toc_account_id IS NULL AND t.upstream_task_id IS NOT NULL
+                  AND t.updated_at <= datetime('now','-60 seconds')
+                ORDER BY t.updated_at,t.id LIMIT 20
+            """).fetchall()
+        for row in rows:
+            principal = ApiPrincipal(row["api_key_id"], row["project_name"])
+            try:
+                await self.refresh_video(principal, row["id"])
+            except Exception as error:
+                # Rotate unavailable tasks behind other work, without changing their outcome.
+                with self.database.connect() as connection:
+                    connection.execute(
+                        "UPDATE inference_tasks SET updated_at=CURRENT_TIMESTAMP WHERE id=? "
+                        "AND updated_at=? AND status IN ('queued','running')",
+                        (row["id"], row["updated_at"]),
+                    )
+                logger.warning("视频任务状态回查失败（%s）", type(error).__name__)
+
+    async def video_maintenance_loop(self, gate) -> None:
+        while True:
+            await asyncio.sleep(60)
+            try:
+                async with gate.background_activity():
+                    await self.refresh_pending_videos()
+            except Exception as error:
+                logger.warning("视频任务回查暂不可用（%s）", type(error).__name__)
 
     async def refresh_video(self, principal: ApiPrincipal, task_id: str) -> dict[str, Any]:
         task = self.get_local_task(principal, task_id)
@@ -5118,6 +5229,10 @@ class ProviderRelay:
         stored_metadata = _loaded(task.get("metadata_json"), {})
         platform_input_metrics = (stored_metadata.get("platformInputMetrics")
                                   if isinstance(stored_metadata, dict) else None)
+        # A running response does not repeat the input measurement made at submission.
+        if platform_input_metrics is not None:
+            metadata["platformInputMetrics"] = platform_input_metrics
+            metadata["meterVersion"] = "video-v1"
         platform_measurement: dict[str, Any] | None = None
         if status == "succeeded":
             metrics = dict(platform_input_metrics) if isinstance(platform_input_metrics, dict) else {}
@@ -5160,8 +5275,6 @@ class ProviderRelay:
             else:
                 metadata.pop("platformUsage", None)
                 metadata["platformUsageStatus"] = "pending"
-            metadata["platformInputMetrics"] = platform_input_metrics
-            metadata["meterVersion"] = "video-v1"
             platform_measurement = {
                 "metrics": metrics,
                 "meter_version": "video-v1", "tokenizer_version": TOKENIZER_VERSION,
@@ -5198,14 +5311,14 @@ class ProviderRelay:
                     metadata.pop("last_frame_url", None)
                     metadata["platformMediaStatus"] = "unavailable"
         with self.database.connect() as connection:
-            connection.execute(
+            updated = connection.execute(
                 """
                 UPDATE inference_tasks SET status=?,progress=?,result_url=?,result_format=?,
                     error_code=?,error_message=?,provider_request_id=?,metadata_json=?,
                     completed_at=CASE WHEN ? IN ('succeeded','failed','canceled')
                         THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE completed_at END,
                     updated_at=CURRENT_TIMESTAMP
-                WHERE id=?
+                WHERE id=? AND status IN ('queued','running')
                 """,
                 (
                     status, progress, result_url, (metadata.get("output_format") or "mp4") if result_url else None,
@@ -5213,19 +5326,15 @@ class ProviderRelay:
                     _json(metadata), status, task_id,
                 ),
             )
-        if status == "succeeded":
-            self._record_usage(
-                request_id=task_id,
-                task_id=task_id,
-                principal=principal,
-                route=route,
-                status="succeeded",
-                provider_request_id=provider_id,
-                usage=usage,
-                video_seconds=float(seconds) if isinstance(seconds, (int, float)) else None,
-                shadow_measurement=platform_measurement,
-                operation="video", meter_policy_started_at=task.get("created_at"),
-            )
+            if updated.rowcount and status == "succeeded":
+                # Commit the terminal status and its single usage row together.
+                self._record_usage(
+                    request_id=task_id, task_id=task_id, principal=principal, route=route,
+                    status="succeeded", provider_request_id=provider_id, usage=usage,
+                    video_seconds=seconds, shadow_measurement=platform_measurement,
+                    operation="video", meter_policy_started_at=task.get("created_at"),
+                    transaction=connection,
+                )
         return self._video_public(self.get_local_task(principal, task_id))
 
     def usage(

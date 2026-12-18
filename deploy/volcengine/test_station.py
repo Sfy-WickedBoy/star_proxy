@@ -50,16 +50,6 @@ class TestStation(unittest.TestCase):
             station.generate_environment(self.home / "other", "192.0.2.11/24", "")
         self.assertFalse((self.home / "other").exists())
 
-    def test_project_key_uses_interactive_api_only(self):
-        with mock.patch.object(sys.stdin, "isatty", return_value=False):
-            with self.assertRaisesRegex(ValueError, "交互终端"):
-                self.command("project-key")
-        with mock.patch.object(sys.stdin, "isatty", return_value=True), mock.patch.object(
-            sys.stdout, "isatty", return_value=True
-        ):
-            self.command("project-key")
-        self.assertEqual(self.calls()[-1], ["exec", "api", "python", "-m", "app.volcengine_cli"])
-
     def test_preflight_cannot_boot_or_change_services(self):
         self.command("config")
         self.assertEqual(self.calls(), [["config", "--quiet"]])

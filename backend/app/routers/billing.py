@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request
@@ -344,6 +345,42 @@ def update_project_billing(
     return {"billing": billing}
 
 
+@router.get("/usage-trend")
+def billing_usage_trend(
+    request: Request,
+    _: BusinessAdminDependency,
+    project_name: str = Query(alias="projectName", min_length=1, max_length=64),
+    month: str = Query(default_factory=current_month),
+) -> dict:
+    return request.app.state.billing.usage_trend(project_name, month)
+
+
+@router.get("/usage.csv")
+def billing_usage_export(
+    request: Request,
+    _: BusinessAdminDependency,
+    project_name: str = Query(alias="projectName", min_length=1, max_length=64),
+    month: str = Query(default_factory=current_month),
+) -> Response:
+    content = request.app.state.billing.usage_csv(project_name, month)
+    return Response(content=content, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="usage-{month}.csv"', "Cache-Control": "no-store",
+    })
+
+
+@router.get("/calls")
+def billing_calls(
+    request: Request,
+    _: BusinessAdminDependency,
+    project_name: str = Query(alias="projectName", min_length=1, max_length=64),
+    month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    day: date | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000000),
+) -> dict:
+    return request.app.state.billing.calls(project_name, month, limit, offset, day)
+
+
 @router.get("/preview")
 async def billing_preview(
     request: Request,
@@ -499,5 +536,5 @@ def export_statement(
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
     )

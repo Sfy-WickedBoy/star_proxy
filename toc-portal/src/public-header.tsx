@@ -7,7 +7,7 @@ export function PublicHeader({ current }: { current: "home" | "models" | "docs" 
       <nav aria-label="主导航">
         <a href="/workspace/models/" aria-current={current === "models" ? "page" : undefined}>模型广场</a>
         <a href="/workspace/docs/" aria-current={current === "docs" ? "page" : undefined}>接入文档</a>
-        <a className="publicButton publicButtonPrimary" href="/workspace/app/">打开工作台</a>
+        <a className="publicButton publicButtonPrimary" href="/workspace/app/">登录</a>
       </nav>
     </header>
   );

@@ -6,7 +6,6 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { AdminApi, AdminSession, AdminUser } from "./admin-api";
 import GlobalModelRatesPanel from "./global-model-rates-panel";
 import ProviderChannelsPanel from "./provider-channels-panel";
-import VolcCredentialsPanel, { volcAuditLabels } from "./volc-credentials-panel";
 import MonitorEmailSettingsForm, { type MonitorEmailSettings } from "./monitor-email-settings";
 import AdminLoginPolicy from "./admin-login-policy";
 import CustomerLoginPanel, { loginMethod } from "./customer-login-panel";
@@ -26,7 +25,6 @@ type AdminAudit = {
 };
 
 const auditLabels: Record<string, string> = {
-  ...volcAuditLabels,
   "onboarding.submit": "提交客户开通单", "onboarding.project": "确认客户项目",
   "onboarding.channel": "授权客户方舟渠道", "onboarding.issue": "完成客户开通",
   "onboarding.cancel": "撤销客户开通单",
@@ -567,12 +565,12 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     }
   }
 
-  const consoleOrigin = initialPassword && typeof window !== "undefined" ? window.location.origin : "";
+  const adminLoginUrl = initialPassword && typeof window !== "undefined" ? new URL("/admin", window.location.origin).href : "";
   const credentialDeliveryText = [
     `你好，${passwordOwner}：`,
     "",
     credentialAction === "created" ? "你的控制台管理员账号已创建，请使用以下信息登录：" : "你的控制台管理员密码已重置，请使用以下信息登录：",
-    `登录地址：${consoleOrigin || "当前控制台地址"}`,
+    `登录地址：${adminLoginUrl || "当前控制台地址"}`,
     `用户名：${credentialUsername}`,
     `一次性初始密码：${initialPassword}`,
     "",
@@ -615,7 +613,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
 
   const page = adminSections.find((item) => item.id === section)!;
   const method = loginMethod(section);
-  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || Boolean(method);
+  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || Boolean(method);
 
   return <div className="content adminConsole">
     <div className="pageIntro"><div><h2>{page.title}</h2><p>{page.description}</p></div>{!hasOwnRefresh && <button className="iconButton" onClick={() => void loadSecurityData()} disabled={loading || Boolean(busyId)} aria-label="刷新当前管理页面"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>}</div>
@@ -624,7 +622,6 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
 
     {method && <CustomerLoginPanel adminApi={adminApi} method={method} />}
     {section === "admin-channels" && <ProviderChannelsPanel adminApi={adminApi} />}
-    {section === "admin-volc" && <VolcCredentialsPanel adminApi={adminApi} />}
 
     {section === "admin-rates" && <GlobalModelRatesPanel adminApi={adminApi} />}
 

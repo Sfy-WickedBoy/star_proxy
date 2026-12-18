@@ -83,6 +83,7 @@ input::placeholder { color: #000; opacity: 1; }
   padding-block: clamp(64px, 9vw, 136px);
 }
 .landingHeroCopy h1, .authStory h1 { font-size: clamp(2.5rem, 4.6vw, 4rem); letter-spacing: -.035em; line-height: 1.22; }
+.landingHeroCopy h1 { line-height: 1.3; }
 .landingHeroCopy > p, .authStory p { margin-top: 20px; font-size: 1.125rem; line-height: 1.8; text-wrap: pretty; }
 .landingActions { gap: 12px; margin-top: 30px; flex-wrap: wrap; }
 .landingActions a { min-height: 48px; padding-inline: 22px; }
@@ -199,6 +200,8 @@ input::placeholder { color: #000; opacity: 1; }
 .passwordRuleIcon > span { width: 6px; height: 6px; border-radius: 50%; border: 1px solid #000; }
 .authLinks { margin-top: 14px; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .authLinks button:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+.authSwitch { display: flex; justify-content: center; margin-top: 14px; }
+.authSwitch a { min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 .authFoot { align-items: start; margin-top: 14px; padding-top: 18px; border-top: var(--line); }
 .authFoot svg { margin-top: 5px; }
 .authVerifyBlock { display: grid; gap: 6px; }
@@ -235,7 +238,7 @@ input::placeholder { color: #000; opacity: 1; }
 .workspaceContent { max-width: 1440px; margin-inline: auto; padding: clamp(28px, 4vw, 56px) var(--gutter) 72px; }
 .publicRoutePlaceholder { padding: var(--gutter); display: grid; justify-items: center; gap: 18px; }
 .publicRoutePlaceholder a { text-decoration: underline; }
-.pageTitleRow, .detailTitle, .usageStreamHead, .usageEntryTop, .usageEntryTitle, .modelCardFoot, .priceRow {
+.pageTitleRow, .detailTitle, .usageStreamHead, .usageEntryTop, .usageEntryTitle, .modelCardFoot {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -339,8 +342,12 @@ input::placeholder { color: #000; opacity: 1; }
 .modelRates { margin-top: auto; padding-bottom: 14px; font-variant-numeric: tabular-nums; display: grid; gap: 5px; }
 .modelRates > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
 .modelRates strong { font-size: 1.125rem; }
+.referenceMark { color: #884709; font-weight: 650; }
+.modelRates .referenceMark, .modelRates .catalogSaleMark, .compareScroll .referenceMark { font-size: .875rem; }
+.catalogSaleMark { color: #40526b; }
 .modelCardFoot { border-top: var(--line); padding-block: 6px; }
-.modelCardFoot b { gap: 4px; }
+/* The animated arrow must never take hover or clicks from the card link. */
+.modelCardFoot b { gap: 4px; pointer-events: none; user-select: none; }
 .modelCardFoot svg { transition: transform 150ms; }
 .modelCard:has(.modelLink:is(:hover,:focus-visible)) .modelCardFoot b { color: var(--blue); }
 .modelCard:has(.modelLink:hover) .modelCardFoot svg { transform: translateX(3px); }
@@ -404,19 +411,55 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .compareRate strong { display: block; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 .modelDetailPage { width: min(960px, 100% - 2 * var(--gutter)); margin-inline: auto; padding-block: 24px 72px; }
 .modelBackLink { margin-bottom: 20px; }
-.detailTitle { margin-bottom: 24px; }
-.detailName { gap: 16px; }
+.detailTitle { margin-bottom: 16px; }
+.detailName { gap: 16px; min-width: 0; flex-wrap: nowrap; }
+.detailName > div { min-width: 0; }
 .detailName h1 { margin-bottom: 6px; }
-.detailProviderLogo { width: 54px; height: 54px; }
+.detailProviderLogo { width: 54px; height: 54px; flex: none; }
 .detailBadges { align-self: start; }
-.priceNotice, .catalogCallNotice { padding-block: 14px; }
-.priceNotice { display: flex; align-items: start; gap: 12px; border-top: var(--line); }
-.priceNotice svg { vertical-align: middle; }
-.priceNotice small, .priceRow small { display: block; margin-top: 4px; }
-.priceList { margin: 18px 0 24px; border: var(--line); padding: 0 var(--inset); border-radius: var(--radius); }
-.sectionLabel, .priceRow, .noPrice, .priceFoot { padding-block: 16px; }
-.priceList > * + * { border-top: var(--line); }
-.priceRow strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.detailIntro { max-width: 46em; line-height: 1.8; font-size: 1.0625rem; }
+.modelSpecs {
+  margin-block: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  padding-block: 24px;
+  border-block: var(--line);
+  gap: 24px;
+}
+.modelSpecs section + section { border-left: var(--line); padding-left: var(--inset); }
+.modelSpecs h2, .modelRoutes h2 { margin-bottom: 14px; font-size: 1.1875rem; }
+.modelSpecs dl, .modelSpecs ul { display: grid; margin: 0; gap: 8px; }
+.modelSpecs .lookupRoutes { margin-top: 14px; }
+.modelSpecs .lookupRoutes > div { grid-template-columns: 5em 1fr; }
+.modelSpecs dl > div { display: grid; grid-template-columns: 7em 1fr; gap: 12px; }
+.modelSpecs dt, .modelSpecs p, .modelRoutes p, .modelRoutes div > span:last-child,
+.detailName p, .priceList .sectionLabel span, .tariffTable small { color: #47566c; }
+.modelSpecs dd { margin: 0; font-weight: 550; }
+.modelSpecs ul { padding-left: 1.125rem; }
+.modelSpecs li::marker { color: var(--blue); }
+.modelRoutes > div {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, max-content) auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+}
+.modelRoutes > div + div { border-top: var(--line); }
+.modelRoutes b { color: var(--blue-hover); font: 600 .9375rem Consolas, monospace; }
+.modelRoutes div > span:last-child { text-align: right; }
+.modelRoutes p { font-size: .9375rem; margin-top: 8px; }
+.catalogCallNotice { padding-block: 14px; }
+.priceList { margin: 28px 0 32px; border: var(--line); padding: 0 var(--inset); border-radius: var(--radius); scroll-margin-top: 20px; }
+.priceList:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.sectionLabel, .noPrice { padding-block: 16px; }
+.referenceNote { padding: 10px 14px; margin-bottom: 14px; color: #61420f; background: #fff7e8; border-radius: 6px; font-size: .9375rem; }
+.tariffTable { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.tariffTable :is(th,td) { padding: 12px 10px 12px 0; border-top: var(--line); }
+.tariffTable thead th { color: #47566c; font-size: .9375rem; font-weight: 500; }
+.tariffTable :is(th,td):last-child { text-align: right; padding-right: 0; }
+.tariffTable small { font-size: .9375rem; display: block; font-weight: 400; }
+.tariffTable strong { font-size: 1.125rem; }
+.tariffTable tbody tr:hover { background: #f5f8ff; }
 .detailActions { margin-top: 24px; gap: 12px 24px; }
 
 /* API keys, billing history and account settings */
@@ -502,8 +545,6 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .verifiedBadge { position: absolute; top: var(--inset); right: var(--inset); height: 44px; }
 .securityIdentity h2 { margin-top: 6px; }
 .securityBoundary { padding-top: 20px; border-top: var(--line); grid-template-columns: 1fr 1fr; }
-
-.priceNotice svg { margin-top: 4px; }
 
 /* Match the terminal palette in tools/client-docs/style.css. */
 .codeSample {
@@ -619,6 +660,22 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .marketTools .searchBox { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
+  .guestNotice { margin-top: 0; }
+  .modelSpecs { grid-template-columns: 1fr; padding-block: 18px; gap: 18px; }
+  .modelSpecs section + section { border: 0; padding: 0; }
+  .modelSpecs dl > div { grid-template-columns: 6em 1fr; }
+  .modelRoutes > div { grid-template-columns: 3em minmax(0, 1fr) auto; padding-block: 10px; gap: 2px 8px; }
+  .modelRoutes div > span:last-child { grid-column: 2 / -1; text-align: left; font-size: .9375rem; }
+  .modelRoutes code { font-size: .875rem; }
+  .detailName { gap: 10px; }
+  .detailProviderLogo { width: 38px; height: 38px; }
+  .tariffTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tariffTable tbody, .tariffTable { display: block; }
+  .tariffTable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; border-top: var(--line); padding-block: 12px; }
+  .tariffTable tbody :is(th,td) { padding: 0; border: 0; }
+  .tariffTable td:last-child { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .tariffTable td:first-of-type { color: #47566c; font-size: .9375rem; }
+  .tariffTable td:first-of-type::before { content: "每 "; }
   .catalogToolbar { gap: 14px; }
   .modelGrid { gap: 14px; }
   .marketplacePage .catalogMonth { order: 2; flex-basis: 100%; }
@@ -776,6 +833,7 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .publicNav nav { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 370px) {
+  .publicNav nav { font-size: .875rem; gap: 6px; }
   .marketplacePage .pageTitleRow .segmentGroup svg { display: none; }
   .landingActions a { flex: 1 1 100%; }
 }

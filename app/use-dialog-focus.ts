@@ -2,7 +2,7 @@
 
 import { useEffect, type RefObject } from "react";
 
-const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const focusableSelector = ':is(a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]))';
 
 /** Keeps keyboard focus inside an open dialog and restores its opener on close. */
 export function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {

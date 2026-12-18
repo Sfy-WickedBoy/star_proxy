@@ -992,14 +992,23 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .modelPriceIdentity b { overflow: hidden; color: var(--console-ink); font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .modelPriceIdentity small { color: var(--console-ink); font-size: 1rem; }
 .modelPriceIdentity em { color: var(--console-ink); font-size: 1rem; font-style: normal; }
-.modelPriceRules { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 9px; }
-.modelPriceRule { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 62px; padding: 10px 12px; border: 1px solid var(--console-line); border-radius: 14px; background: var(--console-surface); }
+.modelPriceRules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 9px; }
+.modelPriceRules, .modelPricePending { min-width: 0; align-self: center; }
+.modelPriceRule, .modelPricePending {
+  min-height: 5rem;
+  padding: 10px 14px;
+  border: 1px solid var(--console-line);
+  border-radius: var(--console-radius-large);
+  background: var(--console-surface);
+}
+.modelPriceRule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .modelPriceRule > div { display: grid; gap: 3px; min-width: 0; }
-.modelPriceRule > div:last-child { justify-items: end; text-align: right; }
+.modelPriceRule > div:first-child { flex: 1 1 5rem; }
+.modelPriceRule > div:last-child { max-width: 100%; margin-inline-start: auto; justify-items: end; text-align: right; }
 .modelPriceRule b { color: var(--console-ink); font-size: 1rem; }
-.modelPriceRule small { color: var(--console-ink); font-size: 1rem; line-height: 1.35; }
-.modelPriceRule strong { color: var(--console-ink); font-size: 1rem; white-space: nowrap; }
-.modelPricePending { display: grid; min-height: 62px; align-content: center; justify-items: start; padding: 10px 14px; border: 1px dashed var(--console-line); border-radius: 14px; color: var(--console-ink); background: var(--console-surface); font-size: 1rem; font-weight: 650; }
+.modelPriceRule small { color: var(--console-ink); font-size: 1rem; }
+.modelPriceRule strong { color: var(--console-ink); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.modelPricePending { display: grid; align-content: center; justify-items: start; border-style: dashed; color: var(--console-ink); font-size: 1rem; font-weight: 650; }
 .modelPricePending span { margin-top: 3px; font-size: 1rem; font-weight: 500; opacity: .78; }
 .modelPriceState { display: flex; min-height: 130px; align-items: center; justify-content: center; gap: 8px; color: var(--console-ink); font-size: 1rem; }
 
@@ -2300,6 +2309,17 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .consoleRootAuth .loginCard h2 { margin-top: 26px; font-size: 26px; }
 .consoleRootAuth .loginCard .primary { margin-top: 6px; min-height: 48px; }
 .consoleRootAuth .loginCard label { margin-bottom: 20px; }
+.consoleRootAuth .loginSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 12px;
+  color: var(--console-action);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .consoleRootAuth .unlockCard {
   width: min(100%, 460px);
   border-radius: 16px;
@@ -2572,6 +2592,106 @@ dialog.modal[open] { display: flex; flex-direction: column; }
   border-color: var(--console-line);
 }
 
+.consoleRoot .billingCalls {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.consoleRoot .billingCalls .panelHead select {
+  flex: none;
+  width: auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--console-line-strong);
+  border-radius: var(--console-radius-small);
+}
+
+.consoleRoot .billingHero { grid-template-columns: minmax(190px, 1fr) minmax(0, 2.5fr); }
+.consoleRoot .billingSelectors { justify-content: flex-end; flex-wrap: wrap; }
+.billingSelectors > label:first-child { flex: 1 1 170px; max-width: 360px; }
+.billingSelectors select { text-overflow: ellipsis; }
+.billingSelectors > a, .billActions a { white-space: nowrap; }
+.billingPage { --billing-note: #475467; --billing-tint: #f3f7ff; }
+.billingPage .billingHeroCopy p { font-size: 0.94rem; color: var(--billing-note); }
+.billingHeroCopy b { font-variant-numeric: tabular-nums; color: var(--console-ink); }
+.usageTrend { padding: 24px 26px 16px; border-bottom: 1px solid var(--console-line); }
+.usageTrendHead, .usageCaption, .usageCall summary, .billingDownload, .billActions, .billingCalls footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.usageTrendHead, .usageCaption, .billingDownload { justify-content: space-between; flex-wrap: wrap; }
+.usageTrendHead h3 { font-size: 0.95rem; font-weight: 500; color: var(--billing-note); }
+.usageTrendHead strong { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -0.035em; line-height: 1.3; }
+.billingCalls, .billingDownload { font-variant-numeric: tabular-nums; }
+.usageMetrics { display: flex; gap: 2px; padding: 3px; background: #f2f4f7; border-radius: 9px; }
+.usageMetrics button { font-size: 0.92rem; font-weight: 550; border-radius: 7px; padding: 7px 13px; color: var(--billing-note); }
+.usageMetrics [aria-pressed="true"] { color: var(--console-action); background: white; box-shadow: 0 1px 4px #10182820; }
+.usagePlot { display: flex; gap: 14px; margin: 28px 0 36px; height: 194px; }
+.usageAxis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 0; }
+.usageAxis, .usageDay { color: #58677c; font-size: 0.82rem; }
+.usageBars {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  background: linear-gradient(to bottom, #e6ebf2 1px, transparent 1px) 0 0 / 100% 25%;
+  box-shadow: 0 1px #d3dce9;
+}
+.usageBars button {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0;
+}
+.usageBars button:enabled:hover, .usageBars button:focus-visible { background: var(--billing-tint); }
+.usageBars button:disabled { opacity: 1; cursor: default; }
+.usageDay { position: absolute; top: calc(100% + 6px); white-space: nowrap; }
+.usageBar { width: 64%; max-width: 38px; border-radius: 4px 4px 0 0; background: #80aaff; min-height: 3px; }
+.usageBars button:is([data-active="true"], [aria-pressed="true"]) .usageBar { background: var(--console-action); }
+.usageMissing { color: #8c5500; font-weight: 700; }
+.usageCaption { color: var(--billing-note); font-size: 0.88rem; gap: 4px; }
+.usageCaption b { color: var(--console-ink); }
+.billingCalls small, .billingDownload small { display: block; margin-top: 3px; font-size: 0.89rem; color: var(--billing-note); }
+.usageCall { border-top: 1px solid var(--console-line); }
+.usageCall summary { padding: 14px 22px; cursor: pointer; list-style: none; }
+.usageCall summary::after {
+  content: "";
+  margin-left: 7px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #667085;
+  border-bottom: 2px solid #667085;
+  transform: rotate(45deg);
+  flex: none;
+}
+.usageCall[open] summary::after { transform: rotate(225deg); }
+.usageCall[open], .usageCall summary:hover { background: var(--billing-tint); }
+.usageCall summary > span:last-child { text-align: right; margin-left: auto; flex-shrink: 0; }
+.usageCall dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 20px; padding: 0 22px 20px; }
+.usageCall dt { color: var(--billing-note); }
+.usageCall code { font: 0.9rem/1.5 var(--console-mono); user-select: all; }
+.billingCalls footer { justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--console-line); }
+.billingDownload { padding: 24px; border-top: 1px solid var(--console-line); gap: 16px; }
+.billingDownload strong, .billingDownload h4 { font-size: 1.25rem; }
+.billingDownload h4 span { font-size: 0.88rem; color: var(--console-action); padding-left: 8px; }
+.billActions { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .billingSelectors > label:first-child { max-width: none; }
+  .usageTrend { padding: 18px 14px; }
+  .usagePlot { gap: 9px; height: 155px; }
+  .usageCall summary { padding: 12px; gap: 6px; }
+  .usageCall summary > span:last-child { flex-shrink: 1; min-width: 38%; }
+  .usageCall dl { padding: 0 12px 15px; gap: 6px 12px; font-size: 0.9rem; }
+  .usageCall small, .usageCall code { font-size: 0.8rem; }
+  .usageCall summary b { font-size: 0.9rem; }
+  .billingDownload { padding: 16px; }
+  .billActions { width: 100%; }
+  .billActions :is(a,button) { flex: 1; padding-inline: 10px; }
+}
+
 .consoleRoot .modelPriceHero {
   padding: 19px 20px;
   display: grid;
@@ -2634,15 +2754,6 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 
 .consoleRoot .modelPriceIdentity b {
   font-size: 1rem;
-}
-
-.consoleRoot .modelPriceRule {
-  padding: 8px 0;
-  border-bottom-color: var(--console-line);
-}
-
-.consoleRoot .modelPricePending {
-  align-self: start;
 }
 
 .consoleRoot .quotaSelector {
@@ -3559,42 +3670,4 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   .consoleRoot .riskRow, .consoleRoot .riskArrow, .consoleRoot .riskTabs button { transition: none; }
-}
-
-/* Project IAM identities. Always keep the account and user beside the real project name. */
-.consoleRoot .volcDialog { max-height: calc(100dvh - 48px); }
-.consoleRoot .volcDialog .stackForm { grid-template-columns: minmax(0,1fr); }
-.consoleRoot .volcDialog p, .consoleRoot .volcPanel p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
-.volcSelector { border: 0; min-width: 0; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
-.volcSelector legend { margin-bottom: 8px; font-weight: 650; padding: 0; }
-.volcOptions { display: grid; gap: 8px; max-height: min(36dvh, 286px); overflow: auto; }
-.consoleRoot .volcOption { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--console-line); border-radius: 9px; }
-.consoleRoot .volcOption:has(input:checked) { border-color: var(--console-action); background: #f1f6ff; }
-.consoleRoot .volcOption:focus-within { box-shadow: inset 0 0 0 2px var(--console-ring); }
-.consoleRoot .volcOption input { width: 16px; height: 16px; margin: 0; accent-color: var(--console-action); }
-.volcOption > span:last-child { font-size: 13px; }
-.volcIdentity, .volcState, .consoleRoot .projectVolcInfo { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
-.consoleRoot :is(.volcIdentity, .volcState, .projectVolcInfo) small { color: #525e70; line-height: 1.5; font-size: 13px; font-weight: 400; }
-.consoleRoot .volcOk { color: #066849; display: flex; align-items: center; gap: 6px; }
-.consoleRoot .volcWarning, .consoleRoot .volcState .volcWarning { color: #a13d13; }
-.consoleRoot .volcPanel { min-width: 0; padding: 20px; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
-.volcToolbar, .volcActions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.consoleRoot .volcToolbar input { min-width: 0; flex: 1 1 260px; max-width: 470px; }
-.volcToolbar { justify-content: space-between; }
-.volcEntry { display: grid; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--console-line); grid-template-columns: minmax(180px,1fr) minmax(160px,1fr) minmax(220px,1.45fr); }
-.volcActions { justify-content: flex-end; }
-.volcHelp summary { color: var(--console-action); cursor: pointer; }
-.consoleRoot .volcHelp p { margin: 10px 0; }
-.volcHelp code { overflow-wrap: anywhere; user-select: all; }
-.consoleRoot .projectVolcInfo .consoleDrillLink { justify-self: start; }
-@media (max-width: 1100px) {
-  .volcEntry { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .volcActions { grid-column: 1/-1; justify-content: flex-start; }
-}
-@media (max-width: 600px) {
-  .volcEntry { grid-template-columns: minmax(0,1fr); gap: 10px; }
-  .consoleRoot .volcPanel { padding: 14px; }
-  .consoleRoot .volcToolbar input { width: 100%; }
-  .consoleRoot .volcDialog { max-height: calc(100dvh - 24px); }
-  .consoleRoot .volcOption { padding: 8px; gap: 7px; }
 }

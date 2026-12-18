@@ -178,7 +178,7 @@ export function QuickstartPage({ enterprise, accountOnly, models, loading, error
             <select disabled={loading || !models.length} value={model?.id ?? ""} onChange={(event) => setSelection(event.target.value)}>
               {!models.length && <option value="">{loading ? "读取中…" : "暂无可选模型"}</option>}
               {choices.map((item) => <option key={item.id} value={item.id}>
-                {item.displayName} · {item.id}{enterprise ? (item.projectAccess ? "（项目可用）" : "（参考示例）") : !item.prices.length && "（暂未定价）"}
+                {item.displayName} · {item.id}{enterprise ? (item.projectAccess ? "（项目可用）" : "（参考示例）") : !item.prices.length && "（仅查询可用模型）"}
               </option>)}
             </select>
           </label>

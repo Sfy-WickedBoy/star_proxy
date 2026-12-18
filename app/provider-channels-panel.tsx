@@ -30,13 +30,7 @@ type Provider =
   | "volcengine_speech"
   | "aliyun_bailian"
   | "minimax";
-type ProjectOption = { name: string; displayName: string; volcProjectName?: string; volcAccountSuffix?: string; volcUserName?: string };
-
-function projectHint(project?: ProjectOption) {
-  return project?.volcProjectName
-    ? "火山 " + project.volcProjectName + " · 主账号尾号 " + project.volcAccountSuffix + " · " + project.volcUserName
-    : "";
-}
+type ProjectOption = { name: string; displayName: string };
 type ChannelModel = { id: string; displayName: string; manufacturer?: string | null; provider: string; providers?: string[] };
 type Channel = {
   id: string;
@@ -452,7 +446,7 @@ export default function ProviderChannelsPanel({
       {notice && <div className="note" role="status"><CheckCircle2 size={15} aria-hidden="true" /> {notice}</div>}
       {!projectFilter ? <div className="providerProjectOverview">
         <h4>选择客户项目</h4><p>选择项目后查看和管理该项目的渠道。</p>
-        <div className="providerProjectCards">{projects.map((project) => <button type="button" className="providerProjectCard" key={project.name} onClick={() => setProjectFilter(project.name)}><strong>{project.displayName}</strong><small>{project.name}</small>{project.volcProjectName && <small>{projectHint(project)}</small>}<span>{channels.filter((channel) => channel.projectName === project.name).length} 个渠道</span></button>)}</div>
+        <div className="providerProjectCards">{projects.map((project) => <button type="button" className="providerProjectCard" key={project.name} onClick={() => setProjectFilter(project.name)}><strong>{project.displayName}</strong><small>{project.name}</small><span>{channels.filter((channel) => channel.projectName === project.name).length} 个渠道</span></button>)}</div>
         {!loading && !projects.length && <div className="emptyRow">暂无客户项目，请先创建项目。</div>}
       </div> : <div className="providerProjectCurrent"><button type="button" className="secondary" onClick={() => setProjectFilter("")}>← 全部项目</button><strong>{projects.find((project) => project.name === projectFilter)?.displayName || projectFilter}</strong><span>{projectFilter}</span></div>}
       {projectFilter && <div className="providerChannelGrid">
@@ -616,8 +610,6 @@ export default function ProviderChannelsPanel({
             </header>
             <form className="stackForm" onSubmit={createChannel} noValidate aria-busy={busy === "create"}>
               <p className="muted">所属项目：{projects.find((project) => project.name === form.projectName)?.displayName || form.projectName}</p>
-              {form.provider === "volcengine_ark" && projects.find((project) => project.name === form.projectName)?.volcProjectName &&
-                <p className="note">请核对方舟 API Key 的所属项目。{projectHint(projects.find((project) => project.name === form.projectName))}</p>}
               <label>
                 渠道名称
                 <input

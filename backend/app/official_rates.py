@@ -17,6 +17,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 
+from . import ark_coze
 from .modeltop import MODELTOP_RATES
 
 
@@ -253,10 +254,20 @@ OFFICIAL_BYTEPLUS_RATES.update({
     for alias, prices in BYTEPLUS_USD_IMAGE_PRICES.items()
 })
 
+# Standard online inference, excluding audio and storage. Keep the 2026-09 snapshot intact.
+COZE_RATE_VERSION: Final = "2026-12-15"
+COZE_RATE_SOURCE_URL: Final = "https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-pricing"
+COZE_RATES: Final = (
+    _rule("input_tokens", "", 1_000_000, "3.00"),
+    _rule("cached_input_tokens", "", 1_000_000, "0.15"),
+    _rule("output_tokens", "", 1_000_000, "15.00"),
+)
+
 # Every model whose rate card is seeded from an official price list.
 OFFICIAL_RATES: Final[dict[str, tuple[tuple[str, str, int, Decimal], ...]]] = {
     **OFFICIAL_VOLCENGINE_RATES,
     **OFFICIAL_BYTEPLUS_RATES,
+    ark_coze.ALIAS: COZE_RATES,
 }
 for _alias, _rules in MODELTOP_RATES.items():
     OFFICIAL_RATES[_alias] = OFFICIAL_RATES.get(_alias, ()) + _rules

@@ -82,11 +82,14 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 | `GET` | `/api/customer/models` | 无 | 返回共享目录，字段为 `month`、`currency`、`taxInclusive` 和 `data`。 |
 | `GET` | `/api/customer/models/{modelId}` | 无 | 返回 `{"model":{...}}`；模型不在平台启用目录中时返回 HTTP 404 `toc_model_not_found`。 |
 
-模型项包含：
+公开目录和登录后的工作台共用以下模型字段。游客看到公开标价，登录后按所属项目条款展示销售价。
 
 - `id`：客户在模型请求中使用的公开模型 ID；`displayName`、`manufacturer` 和 `modality` 用于展示和筛选。
 - `capabilities`：平台模型目录公开的能力信息；模型被列入目录不代表当前项目已配置可调用渠道。实际调用仍会检查项目渠道和请求能力。
-- `prices`：当前模型已发布且可安全计量的销售价规则；没有可公开价格时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价；例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如视频分辨率。显式配置的 `0.000000` 与缺少价目不同。
+- `specifications` 可选，提供模型自身的公开规格，如 `inputTypes`、`resolutions`、`durationMin`、`durationMax`、`formats`、`maxInputImages` 或向量维度 `dimensions`。仅返回目录中已知的字段，个人调用还受 `requestLimits` 限制。
+- `prices` 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价。例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如视频分辨率。显式配置的 `0.000000` 与缺少价目不同。
+- `catalogSalesPrices` 可选。当 `prices` 为空但已有可展示的销售价时返回，与 `prices` 的单项结构相同。仅供查阅，可能只有部分计价项。
+- `referencePrices` 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 `metric`、`dimension`、`unitSize`、`unit`、人民币十进制字符串 `unitPriceYuan` 和参考价月份 `sourceMonth`。外币价格按当时汇率折算。参考价不套用项目折扣，不补齐部分售价，也不进入 `/v1/pricing`、钱包预占或结算。两种展示字段都不会开放调用权限。
 - `requestLimits`：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）；视频请求体最多 64 KiB、时长不超过 10 秒且不超过模型自身上限、分辨率不超过 720p。视频 `supportedResolutions` 列出同时受模型支持且已配置售价的具体档位；请求只能使用其中一项。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。
 - `month`：价目适用的当前自然月。目录不返回渠道、供应商凭证、上游模型 ID、Base URL、权重或内部路由信息。
 
