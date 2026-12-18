@@ -127,8 +127,8 @@ def bootstrap(origin, ca, mailbox):
 
     with httpx.Client(**settings) as owner, httpx.Client(**settings) as operator:
         check(send(owner, "/health")["status"] == "ok", "health")
-        home = owner.get("/")
-        check(home.status_code == 200 and "Star Proxy" in home.text and "noindex" in home.headers["X-Robots-Tag"],
+        home = owner.get("/admin")
+        check(home.status_code == 200 and "<title>星辰平台 - 瑞池传媒</title>" in home.text and "正在验证会话" in home.text and "noindex" in home.headers["X-Robots-Tag"],
               "built console")
         if not ca:
             lab = owner.get("/lab/")
