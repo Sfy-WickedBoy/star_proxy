@@ -3,6 +3,7 @@ import { CopyButton } from "./copy-button";
 import { ArrowRight, BarChart3, KeyRound, Layers3 } from "./icons";
 import { requestExample, type Language } from "./model-examples";
 import { PublicFooter, PublicHeader } from "./public-header";
+import site from "./site-brand.json";
 
 const links = [
   { icon: Layers3, title: "挑选模型", body: "按厂商和能力筛选，并排对比价格和调用限制。", href: "/workspace/models/" },
@@ -19,8 +20,8 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
       <main>
         <section className="landingHero">
           <div className="landingHeroCopy">
-            <h1>用一套 API<br />接入多种 AI 模型</h1>
-            <p>浏览文本、图片、视频和音频模型，比较价格与调用限制。选好模型后，登录工作台创建 API Key、查看用量。</p>
+            <h1>{site.name}</h1>
+            <p>用一套 API 接入文本、图片、视频和音频模型。先比较价格和调用限制，再到工作台创建 API Key、查看用量。</p>
             <div className="landingActions">
               <a className="publicButton publicButtonPrimary" href="/workspace/models/">浏览模型 <ArrowRight size={19} /></a>
               <a className="publicButton publicButtonQuiet" href="/workspace/docs/">阅读 API 文档</a>

@@ -184,9 +184,16 @@ describe("ToC 工作台", () => {
     configureApi();
     window.history.replaceState({}, "", "/workspace/");
     const home = render(<App />);
-    expect(await screen.findByRole("heading", { name: /用一套 API\s*接入多种 AI 模型/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "星辰模型开放平台" })).toBeInTheDocument();
+    expect(screen.getByText(/用一套 API 接入文本、图片、视频和音频模型/)).toBeInTheDocument();
+    const wordmarks = screen.getAllByRole("link", { name: "星辰模型开放平台 Star Proxy 首页" });
+    expect(wordmarks).toHaveLength(2);
+    for (const wordmark of wordmarks) {
+      expect(wordmark).toHaveAttribute("href", "/workspace/");
+      expect(wordmark).toHaveTextContent("星辰模型开放平台 Star Proxy");
+    }
     const homeBrand = home.container.querySelector(".publicNav .platformBrand");
-    expect(homeBrand).toHaveTextContent(/星辰平台\s*star-proxy/);
+    expect(homeBrand).toHaveTextContent(/星辰模型开放平台\s*Star Proxy/);
     expect(homeBrand?.querySelector("svg")).toHaveAttribute("fill", "#155eef");
     const nav = within(screen.getByRole("navigation", { name: "主导航" }));
     expect(nav.getByRole("link", { name: "登录" })).toHaveAttribute("href", "/workspace/app/");

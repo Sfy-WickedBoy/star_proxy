@@ -4,6 +4,7 @@ import { catalogSearch } from "./catalog-filters";
 import { MarketplacePage } from "./marketplace-page";
 import { ModelDetailPage } from "./model-detail-page";
 import { PublicHeader, PublicFooter } from "./public-header";
+import site from "./site-brand.json";
 import { useCustomerData } from "./use-customer-data";
 import { useWorkspaceNavigation } from "./workspace-navigation";
 
@@ -19,7 +20,7 @@ export function GuestCatalog() {
   };
 
   useEffect(() => {
-    document.title = (model ? model.displayName + " 的能力与价格" : "模型广场") + " | 星辰模型开放平台";
+    document.title = `${model ? model.displayName + " 的能力与价格" : "模型广场"} | ${site.name}`;
   }, [model]);
 
   return (

@@ -6,7 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY app ./app
-COPY toc-portal/src/portal-brand.tsx toc-portal/src/portal-brand.css ./toc-portal/src/
+COPY toc-portal/src/portal-brand.tsx toc-portal/src/portal-brand.css toc-portal/src/site-brand.json ./toc-portal/src/
 COPY build ./build
 COPY public ./public
 COPY worker ./worker

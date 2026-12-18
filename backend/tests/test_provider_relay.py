@@ -2374,6 +2374,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         permissions = connection.execute("SELECT COUNT(*) FROM api_key_model_permissions").fetchone()[0]
 
     expected_existing_aliases = [
+        "coze-2.2-turbo",
         "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2",
         "gpt-image-2", "minimax-h3", "doubao-seedream-5.0-pro",
         "doubao-seedream-5.0-lite", "doubao-seedream-5.0", "doubao-seedream-4.5", "doubao-seedream-4.0",
@@ -2406,6 +2407,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
             )
         }
     expected_upstream_models = {
+        "coze-2.2-turbo": "coze-2-2-turbo-261215",
         "deepseek-v4.1-flash": "deepseek-v4-1-flash-261017",
         "deepseek-v4-pro": "deepseek-v4-pro-ga-260813",
         "glm-5.2": "glm-5-2-260617",

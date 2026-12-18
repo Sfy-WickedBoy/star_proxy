@@ -12,12 +12,8 @@
   height: 1.78em;
 }
 
-.platformBrand [lang="en"] {
-  font-size: .875em;
-  font-weight: 600;
-  letter-spacing: -.02em;
-  color: #344054;
-}
+.brandName { display: grid; gap: 2px; line-height: 1.2; }
+.brandName [lang="en"] { color: #344054; font-size: 1rem; font-weight: 500; }
 
 @media (max-width: 600px) {
   .platformBrand { font-size: 1rem; }

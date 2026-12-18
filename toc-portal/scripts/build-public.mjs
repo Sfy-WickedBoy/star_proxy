@@ -3,31 +3,34 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { createServer } from "vite";
+import site from "../src/site-brand.json" with { type: "json" };
 
 const url = new URL(process.env.TOC_SITE_ORIGIN || "https://api.richbest.cn");
 assert.ok(url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)));
 assert.ok(!url.username && !url.password && url.pathname === "/" && !url.search && !url.hash, "TOC_SITE_ORIGIN 需要使用网站根地址");
 const origin = url.origin;
+const siteId = `${origin}/#website`;
 const pages = [
   {
     path: "/workspace/", file: "index.html", module: "landing-page", name: "LandingPage",
-    title: "星辰模型开放平台 | 多模型 API 接入与用量管理",
-    description: "在星辰模型开放平台筛选文本、图片、视频及音频模型，比较公开价格，获取 API 接入示例并管理密钥与调用记录。",
+    title: `${site.name} ${site.alternateName} | 多模型 API 接入与价格对比`,
+    description: `在${site.name}（${site.alternateName}）比较文本、图片、视频和音频模型的价格与调用限制。查看 API 接入示例，创建密钥，按模型和日期核对用量。`,
   },
   {
     path: "/workspace/docs/", file: "docs/index.html", module: "developer-docs-page", name: "DeveloperDocsPage",
-    title: "API 接入文档 | 星辰模型开放平台",
+    title: `API 接入文档 | ${site.name}`,
     description: "查询可用模型，使用 Bearer 业务密钥发送 Chat、Responses、图片和视频请求，了解幂等重试、白名单和密钥轮换。",
   },
   {
     path: "/workspace/models/", file: "models/index.html", module: "guest-catalog", name: "GuestCatalog",
-    title: "模型广场 | 星辰模型开放平台",
+    title: `模型广场 | ${site.name}`,
     description: "无需登录即可按厂商和能力查找模型，对比计费单位、阶梯价格和请求限制，查看 Python 和 cURL 示例。",
   },
 ];
 
 const template = await readFile("dist/index.html", "utf8");
 assert.ok(template.includes('<div id="root"></div>') && template.includes("noindex"));
+assert.ok(template.includes(`<title>${site.name}</title>`), "工作台标题与站名不一致");
 await mkdir("dist/app", { recursive: true });
 await writeFile("dist/app/index.html", template);
 const server = await createServer({
@@ -40,16 +43,21 @@ try {
   for (const page of pages) {
     const module = await server.ssrLoadModule(`/src/${page.module}.tsx`);
     const body = renderToString(createElement(module[page.name], { origin }));
-    assert.ok(body.includes('class="platformBrand"') && body.includes("星辰平台") && body.includes("star-proxy"), page.path);
+    assert.ok(body.includes('class="platformBrand"') && body.includes(site.name) && body.includes(site.alternateName), page.path);
     const canonical = origin + page.path;
+    const identity = page.name === "LandingPage"
+      ? { "@type": "WebSite", "@id": siteId, name: site.name, alternateName: site.alternateName }
+      : { "@type": "WebPage", name: page.title, isPartOf: { "@id": siteId } };
     const structured = {
-      "@context": "https://schema.org", "@type": page.name === "LandingPage" ? "WebSite" : "WebPage",
-      name: page.title, description: page.description, url: canonical, inLanguage: "zh-CN",
+      "@context": "https://schema.org", ...identity, url: canonical, description: page.description, inLanguage: "zh-CN",
     };
     const meta = [
       '<meta name="robots" content="index, follow" />',
       `<link rel="canonical" href="${canonical}" />`,
+      '<link rel="icon" type="image/svg+xml" href="/workspace/assets/star-proxy.svg" />',
       '<meta property="og:type" content="website" />',
+      '<meta property="og:locale" content="zh_CN" />',
+      `<meta property="og:site_name" content="${site.name}" />`,
       `<meta property="og:title" content="${page.title}" />`,
       `<meta property="og:description" content="${page.description}" />`,
       `<meta property="og:url" content="${canonical}" />`,
