@@ -54,7 +54,6 @@ try {
     const meta = [
       '<meta name="robots" content="index, follow" />',
       `<link rel="canonical" href="${canonical}" />`,
-      '<link rel="icon" type="image/svg+xml" href="/workspace/assets/star-proxy.svg" />',
       '<meta property="og:type" content="website" />',
       '<meta property="og:locale" content="zh_CN" />',
       `<meta property="og:site_name" content="${site.name}" />`,

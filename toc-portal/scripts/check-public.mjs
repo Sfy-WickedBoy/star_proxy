@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 
@@ -28,9 +28,6 @@ for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
       assert.ok(brand?.textContent.includes(name));
       assert.equal(brand.querySelector('[lang="en"]')?.textContent, alternateName);
     }
-    const icon = doc.querySelector('link[rel="icon"]')?.getAttribute("href");
-    assert.match(icon, /^\/workspace\/assets\/[\w.-]+$/);
-    assert.ok((await stat("dist/" + icon.slice("/workspace/".length))).isFile());
     const blocks = doc.querySelectorAll('script[type="application/ld+json"]');
     assert.equal(blocks.length, 1);
     const schema = JSON.parse(blocks[0].textContent);
@@ -50,6 +47,20 @@ for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
     }
   });
 }
+
+test("首页、文档、模型广场和登录工作台只使用同一个双星图标", async () => {
+  for (const file of ["index.html", "docs/index.html", "models/index.html", "app/index.html"]) {
+    const doc = await documentFor(file);
+    const icons = doc.head.querySelectorAll('link[rel~="icon"]');
+    assert.equal(icons.length, 1, file);
+    assert.equal(icons[0].type, "image/svg+xml", file);
+    assert.equal(icons[0].getAttribute("href"), "/workspace/assets/star-proxy.svg", file);
+  }
+  assert.deepEqual(
+    await readFile(new URL("../dist/assets/star-proxy.svg", import.meta.url)),
+    await readFile(new URL("../public/assets/star-proxy.svg", import.meta.url)),
+  );
+});
 
 test("登录和工作台的 HTML 不声明为公开页面", async () => {
   const doc = await documentFor("app/index.html");
