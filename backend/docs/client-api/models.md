@@ -9,7 +9,7 @@ curl "$BASE_URL/v1/models" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-只返回当前项目已启用且至少有一个可用兼容渠道的模型。`manufacturer` 表示模型品牌，`capabilities` 表示平台对外开放的能力；目录不返回渠道或供应商信息。同一项目的有效业务 Key 共享模型授权；任务访问仍按创建任务的 Key 隔离。请求中的 `model` 必须原样使用返回的 `id`，不能拼接版本号或真实上游模型 ID。
+只返回当前项目已启用且至少有一个可用兼容渠道的模型。`manufacturer` 表示模型品牌，`capabilities` 表示平台对外开放的能力；目录不返回渠道或供应商信息。同一项目的有效业务 Key 共享模型授权；任务访问仍按创建任务的 Key 隔离。请求中的 `model` 必须原样使用返回的 `id`，不能拼接版本号或真实上游模型 ID。目录查询不会发起付费推理。若首次推理返回 model_request_rejected，请保留 request_id，供管理员核对具体版本和渠道权限。
 
 ModelTop 渠道当前只接入 `gpt-image-2`、`gpt-image-2.5-flare` 和 `gpt-image-2.5-sunburst` 三款图片模型；Seedance 视频型号不再通过 ModelTop 路由。
 
@@ -53,9 +53,6 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `deepseek-v4-pro` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v4-pro) |
 | `glm-5.2` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#glm-52) |
 | `doubao-seedream-5.0-pro` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50-pro) |
-| `doubao-seedream-5.0-lite` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50-lite) |
-| `doubao-seedream-5.0` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50) |
-| `doubao-seedream-4.5` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-45) |
 | `doubao-seedream-4.0` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-40) |
 | `coze-2.2-turbo` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#coze-22-turbo) |
 | `doubao-seed-2.1-pro` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-21-pro) |
@@ -65,14 +62,11 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-seed-2.0-mini` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-20-mini) |
 | `doubao-seed-evolving` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-evolving) |
 | `doubao-seed-character` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-character) |
-| `doubao-seed-2.0-code` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-20-code) |
 | `doubao-seed-translation` | 文本对话 | `POST /v1/responses` | JSON | [查看接口](model-reference.md#doubao-seed-translation) |
 | `doubao-seedance-2.5` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-25) |
 | `doubao-seedance-2.0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20) |
 | `doubao-seedance-2.0-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20-fast) |
 | `doubao-seedance-2.0-mini` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20-mini) |
-| `doubao-seedance-1.0-pro` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-10-pro) |
-| `doubao-seedance-1.0-pro-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-10-pro-fast) |
 | `dreamina-seedance-2.5` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-25) |
 | `dreamina-seedance-2.0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-20) |
 | `dreamina-seedance-2.0-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-20-fast) |

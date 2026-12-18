@@ -161,7 +161,7 @@ POST /v1/images/generations
 
 ```json
 {
-  "model": "doubao-seedream-5.0",
+  "model": "doubao-seedream-5.0-pro",
   "prompt": "电影感室内场景，暖色灯光，不要拼贴画面",
   "image": ["https://example.com/reference.png"],
   "size": "2K",

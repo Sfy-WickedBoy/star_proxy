@@ -8,7 +8,7 @@ from app.model_rate_limit import canonical_model, rate_policy, effective_rate
     ("doubao-seed-2.0-lite", "text", "inference", (10, 50)),
     ("deepseek-v4.1-flash", "text", "inference", (10, 50)),
     ("model-fast", "embedding", "inference", (10, 50)),
-    ("doubao-seedream-5.0-lite", "image", "inference", (2, 20)),
+    ("doubao-seedream-4.0", "image", "inference", (2, 20)),
     ("doubao-seedance-2.0-fast", "video", "inference", (1, 10)),
     ("doubao-seed-tts-2.0", "audio", "inference", (2, 20)),
     ("anything", "video", "query", (5, 20)),

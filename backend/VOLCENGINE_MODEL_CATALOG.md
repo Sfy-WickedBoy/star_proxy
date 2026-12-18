@@ -2,9 +2,63 @@
 
 更新日期：2026-12-18
 
+## 2026-12-18 国内方舟版本核对
+
+本次核对覆盖原目录的 25 个国内方舟型号。按[第十批下线公告](https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh)和[当前模型列表](https://docs.volcengine.com/docs/ark/model-list?lang=zh)核对版本，并从同一生产容器通过一个已授权渠道按型号手动验证。验证直接请求方舟，不创建平台任务和本地计费记录。结果只说明当次账号、版本和请求模式的情况，不代表已发布或已为其他项目开通。
+
+### 同型号更新
+
+| 客户别名 | 已下线版本 | 本次固定上游 ID | 真实验证 |
+|---|---|---|---|
+| `doubao-seedream-4.0` | `doubao-seedream-4-0-250828` | `doubao-seedream-4-0-260415` | 单张文生图成功，返回图片地址及用量 |
+| `doubao-seed-2.0-mini` | `doubao-seed-2-0-mini-260215` | `doubao-seed-2-0-mini-260428` | Chat 返回文本和用量 |
+
+Seedream 4.0 的两个官方版本写法为 `260415` 和 `20260415`，代码固定使用实测请求中的短写。首次直连验证的响应模型字段未与请求值完全匹配，未留存原值。按[图片生成教程](https://console.volcengine.com/ark/region%3Acn-beijing/docs/image-generation-tutorial)校验 4.0 参考图最多 14 张，参考图与生成图总计最多 15 张。单张 Data URL 仍限 10 MiB。多图边界使用 MockTransport 覆盖。Seed 2.0 Mini 的新版属于[长期支持版本](https://docs.volcengine.com/docs/ark/lts-mechanism?lang=zh)。
+
+### 其余现行型号的实测结果
+
+| 客户别名 | 上游 ID | 实测模式与结果 |
+|---|---|---|
+| `doubao-seedream-5.0-pro` | `doubao-seedream-5-0-pro-260628` | 1K 单张文生图成功 |
+| `doubao-seedance-2.5` | `doubao-seedance-2-5-260628` | 480p、4 秒，成功 |
+| `doubao-seedance-2.0` | `doubao-seedance-2-0-260128` | 480p、4 秒，成功 |
+| `doubao-seedance-2.0-fast` | `doubao-seedance-2-0-fast-260128` | 480p、4 秒，成功 |
+| `doubao-seedance-2.0-mini` | `doubao-seedance-2-0-mini-260615` | 480p、4 秒，成功 |
+| `doubao-embedding-vision` | `doubao-embedding-vision-251215` | 文本向量成功，2048 维 |
+| `doubao-seed-translation` | `doubao-seed-translation-250915` | Responses 同步中译英成功 |
+| `doubao-seed-2.1-pro` | `doubao-seed-2-1-pro-260628` | Chat 成功 |
+| `doubao-seed-2.1-turbo` | `doubao-seed-2-1-turbo-260628` | Chat 成功 |
+| `doubao-seed-2.0-lite` | `doubao-seed-2-0-lite-260428` | Chat 成功 |
+| `doubao-seed-character` | `doubao-seed-character-260628` | Chat 成功 |
+| `coze-2.2-turbo` | `coze-2-2-turbo-261215` | Chat 成功 |
+| `deepseek-v4-pro` | `deepseek-v4-pro-ga-260813` | Chat 成功 |
+| `deepseek-v4.1-flash` | `deepseek-v4-1-flash-261017` | Chat 成功 |
+| `glm-5.2` | `glm-5-2-260617` | Chat 成功 |
+| `doubao-seed-2.0-pro` | `doubao-seed-2-0-pro-260215` | 404，InvalidEndpointOrModel.NotFound，当前渠道无法访问 |
+| `doubao-seed-evolving` | `doubao-seed-evolving` | 404，ModelNotOpen，当前账号未开通 |
+
+合计 17 个成功，2 个受限。四个视频均已查询到 `succeeded`，结果含 HTTPS 地址、时长和用量。媒体未下载或转存，供应商地址可能过期。除翻译外的文本请求只验证了非流式纯文本 Chat。没有据此推断 SSE、视觉输入、其他渠道或多个协议均可用。
+
+两个受限型号均有历史用量，未全局移除。当前渠道开通并重新验证前不要绑定它们。Seed 2.0 Pro 的服务下线时间单独延期至 2027-01-22 14:00（北京时间），届时需再次核对。Seed Evolving 需要在对应方舟账号开通模型并检查 Key 的资源授权。
+
+### 已关停且无同型号后继版本
+
+以下型号于 2026-11-24 14:00（北京时间）停止服务。旧 ID 即使还在供应商枚举列表里出现，也不再发起新推理。
+
+| 退出目录的别名 | 旧上游 ID | 官方建议评估的现有别名 |
+|---|---|---|
+| `doubao-seedream-4.5` | `doubao-seedream-4-5-251128` | `doubao-seedream-5.0-pro` |
+| `doubao-seedream-5.0` | `doubao-seedream-5-0-260128` | `doubao-seedream-5.0-pro` |
+| `doubao-seedream-5.0-lite` | `doubao-seedream-5-0-lite-260128` | `doubao-seedream-5.0-pro` |
+| `doubao-seedance-1.0-pro` | `doubao-seedance-1-0-pro-250528` | `doubao-seedance-2.0-mini` |
+| `doubao-seedance-1.0-pro-fast` | `doubao-seedance-1-0-pro-fast-251015` | `doubao-seedance-2.0-mini` |
+| `doubao-seed-2.0-code` | `doubao-seed-2-0-code-preview-260215` | `doubao-seed-evolving`（本次渠道未开通） |
+
+迁移时不自动新增模型权限、不复制销售价、不改写历史任务或账单。替代型号需要独立授权并核对销售价。5.0 Pro 每次只生成一张图，需要组图时可评估 4.0。视频替代型号使用时长参数，不能原样沿用旧版的帧数或固定镜头控制项。详见[升级与回滚](DEPLOYMENT.md#6-数据库升级和回滚准备)。
+
 ## Coze 2.2 Turbo
 
-从现有生产版本恢复的 `coze-2.2-turbo` 固定映射至方舟 `coze-2-2-turbo-261215`。支持 Chat、Responses、流式、文本和图片输入，拒绝音视频输入。使用已有方舟渠道权限，不自动开通项目。生产代码和费率来自恢复分支 `805ea59`，本次没有重新发起付费请求。仅在获得明确费用授权后，才可手动运行 `backend/scripts/verify_coze.py` 核验真实渠道。
+从现有生产版本恢复的 `coze-2.2-turbo` 固定映射至方舟 `coze-2-2-turbo-261215`。支持 Chat、Responses、流式、文本和图片输入，拒绝音视频输入。使用已有方舟渠道权限，不自动开通项目。生产代码和费率来自恢复分支 `805ea59`，本次只验证纯文本 Chat。如需进一步验证其余能力，须获明确费用授权后再手动运行 `backend/scripts/verify_coze.py` 核验真实渠道。
 
 本文档供项目维护人员使用，记录方舟模型进入 Star Proxy 内置目录的判定标准、固定映射和验收方法。模型厂商与渠道接入类型独立：例如方舟渠道可提供已验证的智谱和 DeepSeek 模型；项目模型可配置多个渠道，新请求先筛选可用且能力兼容的渠道，再按相对权重随机分配。客户可见的实时模型清单始终以业务 Key 请求 `GET /v1/models` 的结果为准，完整调用契约以 [CLIENT_API.md](CLIENT_API.md) 为准。
 
@@ -12,7 +66,7 @@
 
 `doubao-seedance-2.0-mini` 对应 `doubao-seedance-2-0-mini-260615`。按方舟[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，目录中的 `audio` 表示允许参考音频输入，`generateAudio` 表示可控制输出声音。创建任务时，`generate_audio` 传布尔值 `false` 生成无声视频，传 `true` 生成有声视频。省略时平台不补写该字段，沿用上游默认值。
 
-已有项目随目录初始化刷新能力，无需重建渠道或业务 Key。回归测试使用 MockTransport 核对请求体、重试幂等、用户标识及重复初始化后的模型列表。本次未发起真实付费推理。
+已有项目随目录初始化刷新能力，无需重建渠道或业务 Key。输出声音开关的专项测试使用 MockTransport 核对请求体、重试幂等、用户标识及重复初始化后的模型列表。12 月 18 日的单次视频验收未覆盖声音开关的所有组合。
 
 ## 国内视频用户标识
 
@@ -20,9 +74,9 @@
 
 按[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，`safety_identifier` 标记固定的终端用户，最多 64 个字符。本站所有 `volcengine_ark` 视频创建请求，包括普通视频、Draft 样片和成片，均在请求体顶层注入 64 位十六进制摘要。项目必填与自动补齐规则见[客户接入说明](docs/client-api/videos.md#视频用户标识)。不改变模型别名、真实模型、凭证选择或计量方式，海外 BytePlus 及其他渠道不携带此字段。
 
-本次仅通过本地 MockTransport 验证请求体、重试、错误处理及渠道隔离，未进行付费调用。上游实际限流范围由其风控决定。
+用户标识的请求体、重试、错误处理及渠道隔离使用本地 MockTransport 验证。上游实际限流范围由其风控决定。
 
-## 国内 Seedance 2.5 Draft本地适配
+## 国内 Seedance 2.5 Draft 本地适配
 
 2026-10-23 为现有 `doubao-seedance-2.5`（固定 `doubao-seedance-2-5-260628`）增加 `draft` / `draftToFinal` 能力，不新增模型或渠道。`draft=true` 必须明确480p，成片引用本站 `content.draft_task.id`、明确1080p，不能再次传提示词、参考素材、duration、ratio、seed等继承字段。源任务必须由同一Key在相同项目、渠道、真实模型下创建，成功且供应商确认样片，并在本站创建时间起7天内；凭证固定源版本，当前禁用/切换渠道不能绕过。
 
@@ -38,15 +92,14 @@
 
 截至 2026-10-14，7 个海外模型已用 `test_hb` 项目在本地完成真实付费验收：每个模型各 1 次成功调用，视频持续查询到 `succeeded`，结果链接范围读取返回 `206`；同时把官方美元公示价按冻结汇率折算为人民币写入全局价目（生效账期 `2026-10`），并于同日部署到生产环境，部署与核对明细见 [BYTEPLUS_MODELARK.md](BYTEPLUS_MODELARK.md) 的“生产部署记录”。未覆盖的验收项、价目来源和官方遗留档位见同一文档。生产环境仍需先录入 BytePlus 渠道凭证并为项目开通后才能调用；目录存在不代表账号授权，也不代表全部参考素材组合已验证。
 
-## 当前新增模型
+## 其他能力与接入约定
 
 | 对外别名 | 固定上游模型 ID | 支持接口 | 响应方式 |
 |---|---|---|---|
-| `deepseek-v4.1-flash` | `deepseek-v4-1-flash-261017` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE、图片输入（当前未进行真实供应商验收） |
+| `deepseek-v4.1-flash` | `deepseek-v4-1-flash-261017` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE、图片输入（仅实测方舟纯文本 Chat） |
 | `deepseek-v4-pro` | `deepseek-v4-pro-ga-260813` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
 | `doubao-seed-evolving` | `doubao-seed-evolving` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
 | `doubao-seed-character` | `doubao-seed-character-260628` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
-| `doubao-seed-2.0-code` | `doubao-seed-2-0-code-preview-260215` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
 | `doubao-seed-translation` | `doubao-seed-translation-250915` | `/v1/responses` | 同步 JSON |
 | `doubao-embedding-vision` | `doubao-embedding-vision-251215` | `/v1/embeddings`、`/v1/embeddings/multimodal` | 同步 JSON |
 | `doubao-seed-tts-2.0` | `seed-tts-2.0` | `/v1/audio/speech` | 音频二进制 |
@@ -55,7 +108,7 @@
 
 模型别名与上游 ID 在 `backend/app/database.py` 中一一固定。管理员只为项目选择供应商渠道并启用模型，客户和管理员都不能在请求中改写上游模型 ID。
 
-DeepSeek V4.1 Flash 官方依据：火山引擎文档当前推荐 `deepseek-v4-1-flash-261017`，并注明支持视觉理解；DeepSeek 官方模型价目把 `deepseek-flash` 映射到 V4.1 Flash-1017，支持 Vision 与 Responses API。详见[火山引擎模型说明](https://docs.volcengine.com/docs/ark/deepseek-v4-1-flash?lang=zh)及[DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)。**以上仅核实官方目录和能力文档；DeepSeek 与火山方舟的真实推理验收仍待完成，模型暂不应部署给客户使用。**
+DeepSeek V4.1 Flash 官方依据：火山引擎文档当前推荐 `deepseek-v4-1-flash-261017`，并注明支持视觉理解；DeepSeek 官方模型价目把 `deepseek-flash` 映射到 V4.1 Flash-1017，支持 Vision 与 Responses API。详见[火山引擎模型说明](https://docs.volcengine.com/docs/ark/deepseek-v4-1-flash?lang=zh)及[DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)。本次仅实测方舟非流式纯文本 Chat。DeepSeek 直连和其他能力仍待独立验收。
 
 向量模型复用项目的火山方舟渠道。后三个语音模型属于豆包语音产品线，必须创建独立的 `volcengine_speech` 渠道并填写语音技术控制台新建的 API Key；方舟 Key 与语音 Key 不可混用。语音渠道没有免费的鉴权探测接口，控制台“测试”只提示需要真实模型调用，不会为了探测凭证自动产生费用。
 
@@ -65,15 +118,13 @@ Star Proxy 对外模型别名是稳定的客户接口契约，不等同于火山
 
 | 旧别名（停止接受） | 标准别名 |
 |---|---|
-| `seedream-5.0` | `doubao-seedream-5.0` |
-| `seedream-5.0-lite` | `doubao-seedream-5.0-lite` |
 | `seedance-2.0` | `doubao-seedance-2.0` |
 | `seedance-2.0-fast` | `doubao-seedance-2.0-fast` |
 | `seedance-2.5` | `doubao-seedance-2.5` |
 
-其余 Seedream 4.x、Seedream 5.0 Pro、Seedance 1.0 Pro 与 Seedance 2.0 Mini 采用相同规则。公开别名统一采用产品品牌前缀，例如 `doubao-seed-audio-1.0`；真实供应商模型 ID 仍由目录固定映射。
+Seedream 4.0、Seedream 5.0 Pro 与 Seedance 2.0 Mini 采用相同规则。公开别名统一采用产品品牌前缀，例如 `doubao-seed-audio-1.0`；真实供应商模型 ID 仍由目录固定映射。
 
-本次变更不提供旧请求别名兼容层：客户端必须先通过 `GET /v1/models` 获取可用模型，并将静态配置更新为标准别名；继续传旧别名会返回 `model_not_allowed`。服务启动时只对已有数据库引用执行一次原子迁移，覆盖项目模型绑定、API Key 模型权限、推理任务、用量、费率与账单记录，避免历史数据和权限断裂。上游固定 ID 继续由中转站维护，客户不得直接传入或依赖它。
+以下规则只适用于仍在目录中的型号。已关停型号按上文下线规则处理。平台不提供旧请求别名兼容层：客户端必须先通过 `GET /v1/models` 获取可用模型，并将静态配置更新为标准别名；继续传旧别名会返回 `model_not_allowed`。服务启动时只对已有数据库引用执行一次原子迁移，覆盖项目模型绑定、API Key 模型权限、推理任务、用量、费率与账单记录，避免历史数据和权限断裂。上游固定 ID 继续由中转站维护，客户不得直接传入或依赖它。
 
 ## 2026-09-04 验收记录
 

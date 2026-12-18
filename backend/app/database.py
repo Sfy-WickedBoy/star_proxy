@@ -55,26 +55,20 @@ BUILTIN_MODEL_CATALOG = (
     ("deepseek-v4-pro", "DeepSeek V4 Pro", "volcengine_ark", "text", "openai_text", "deepseek-v4-pro-ga-260813", {"chat": True, "responses": True, "stream": True}),
     ("glm-5.2", "GLM 5.2", "volcengine_ark", "text", "openai_text", "glm-5-2-260617", {"chat": True, "responses": True, "stream": True}),
     ("doubao-seedream-5.0-pro", "Doubao Seedream 5.0 Pro", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-pro-260628", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1}),
-    ("doubao-seedream-5.0-lite", "Doubao Seedream 5.0 Lite", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-lite-260128", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15, "outputFormat": True, "webSearch": True}),
-    ("doubao-seedream-5.0", "Doubao Seedream 5.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-260128", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1, "outputFormat": True, "webSearch": True}),
-    ("doubao-seedream-4.5", "Doubao Seedream 4.5", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-5-251128", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
-    ("doubao-seedream-4.0", "Doubao Seedream 4.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-0-250828", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
+    ("doubao-seedream-4.0", "Doubao Seedream 4.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-0-260415", {"generations": True, "imageInput": True, "maxInputImages": 14, "maxTotalImages": 15, "sizes": ["1K", "2K", "4K"], "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
     ark_coze.MODEL,
     ("doubao-seed-2.1-pro", "Doubao Seed 2.1 Pro", "volcengine_ark", "text", "openai_text", "doubao-seed-2-1-pro-260628", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-2.1-turbo", "Doubao Seed 2.1 Turbo", "volcengine_ark", "text", "openai_text", "doubao-seed-2-1-turbo-260628", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-2.0-pro", "Doubao Seed 2.0 Pro", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-pro-260215", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-2.0-lite", "Doubao Seed 2.0 Lite", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-lite-260428", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
-    ("doubao-seed-2.0-mini", "Doubao Seed 2.0 Mini", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-mini-260215", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
+    ("doubao-seed-2.0-mini", "Doubao Seed 2.0 Mini", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-mini-260428", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-evolving", "Doubao Seed Evolving", "volcengine_ark", "text", "openai_text", "doubao-seed-evolving", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-character", "Doubao Seed Character", "volcengine_ark", "text", "openai_text", "doubao-seed-character-260628", {"chat": True, "responses": True, "stream": True}),
-    ("doubao-seed-2.0-code", "Doubao Seed 2.0 Code", "volcengine_ark", "text", "openai_text", "doubao-seed-2-0-code-preview-260215", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-translation", "Doubao Seed Translation", "volcengine_ark", "text", "openai_text", "doubao-seed-translation-250915", {"chat": False, "responses": True, "stream": False, "translation": True}),
     ("doubao-seedance-2.5", "Doubao Seedance 2.5", "volcengine_ark", "video", "async_video", "doubao-seedance-2-5-260628", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 30, "smartDuration": True, "resolutions": ["480p", "720p", "1080p"], "maxContent": 50, "maxN": 1, "draft": True, "draftToFinal": True, "draftResolution": "480p", "draftFinalResolution": "1080p", "draftTaskTtlSeconds": 604800, "outputFormats": ["mp4", "mov"]}),
     ("doubao-seedance-2.0", "Doubao Seedance 2.0", "volcengine_ark", "video", "async_video", "doubao-seedance-2-0-260128", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 15, "smartDuration": True, "resolutions": ["480p", "720p", "1080p"], "maxContent": 20, "maxN": 1}),
     ("doubao-seedance-2.0-fast", "Doubao Seedance 2.0 Fast", "volcengine_ark", "video", "async_video", "doubao-seedance-2-0-fast-260128", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 15, "smartDuration": True, "resolutions": ["480p", "720p"], "maxContent": 20, "maxN": 1}),
     ("doubao-seedance-2.0-mini", "Doubao Seedance 2.0 Mini", "volcengine_ark", "video", "async_video", "doubao-seedance-2-0-mini-260615", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 15, "smartDuration": True, "resolutions": ["480p", "720p"], "maxContent": 20, "maxN": 1}),
-    ("doubao-seedance-1.0-pro", "Doubao Seedance 1.0 Pro", "volcengine_ark", "video", "async_video", "doubao-seedance-1-0-pro-250528", {"text": True, "image": True, "durationMin": 2, "durationMax": 12, "frames": True, "resolutions": ["480p", "720p", "1080p"], "maxN": 1}),
-    ("doubao-seedance-1.0-pro-fast", "Doubao Seedance 1.0 Pro Fast", "volcengine_ark", "video", "async_video", "doubao-seedance-1-0-pro-fast-251015", {"text": True, "image": True, "durationMin": 2, "durationMax": 12, "frames": True, "resolutions": ["480p", "720p", "1080p"], "maxN": 1}),
     ("dreamina-seedance-2.5", "Dreamina Seedance 2.5", "byteplus_modelark", "video", "async_video", "dreamina-seedance-2-5-260628", {**BYTEPLUS_SEEDANCE_CAPABILITIES, "durationMax": 30, "resolutions": ["480p", "720p", "1080p", "4k"], "maxContent": 50, "maxImages": 30, "maxVideos": 10, "maxAudios": 10, "audioOnly": True, "returnLastFrame": True, "outputFormats": ["mp4", "mov"]}),
     ("dreamina-seedance-2.0", "Dreamina Seedance 2.0", "byteplus_modelark", "video", "async_video", "dreamina-seedance-2-0-260128", {**BYTEPLUS_SEEDANCE_CAPABILITIES, "resolutions": ["480p", "720p", "1080p", "4k"]}),
     ("dreamina-seedance-2.0-fast", "Dreamina Seedance 2.0 Fast", "byteplus_modelark", "video", "async_video", "dreamina-seedance-2-0-fast-260128", {**BYTEPLUS_SEEDANCE_CAPABILITIES}),
@@ -102,18 +96,23 @@ BUILTIN_MODEL_CATALOG += tuple(
     row for row in MAXMODEL_MODEL_CATALOG if row[0] not in _existing_model_aliases
 )
 
+# Ark batch 10. No equivalent version exists for these public models.
+# Keep any pre-prefix history under the actual alias that was billed.
+ARK_RETIRED_ALIASES = frozenset({
+    "doubao-seedream-5.0-lite", "doubao-seedream-5.0", "doubao-seedream-4.5",
+    "doubao-seedance-1.0-pro", "doubao-seedance-1.0-pro-fast", "doubao-seed-2.0-code",
+    "seedream-5.0-lite", "seedream-5.0", "seedream-4.5",
+    "seedance-1.0-pro", "seedance-1.0-pro-fast",
+})
+
+
 BUILTIN_MODEL_ALIAS_MIGRATIONS = (
     ("seedream-5.0-pro", "doubao-seedream-5.0-pro"),
-    ("seedream-5.0-lite", "doubao-seedream-5.0-lite"),
-    ("seedream-5.0", "doubao-seedream-5.0"),
-    ("seedream-4.5", "doubao-seedream-4.5"),
     ("seedream-4.0", "doubao-seedream-4.0"),
     ("seedance-2.5", "doubao-seedance-2.5"),
     ("seedance-2.0", "doubao-seedance-2.0"),
     ("seedance-2.0-fast", "doubao-seedance-2.0-fast"),
     ("seedance-2.0-mini", "doubao-seedance-2.0-mini"),
-    ("seedance-1.0-pro", "doubao-seedance-1.0-pro"),
-    ("seedance-1.0-pro-fast", "doubao-seedance-1.0-pro-fast"),
     ("glm-5.3", "glm-5.2"),
     ("wan3.0", "wan3.0-video"),
     ("seed-audio-1.0", "doubao-seed-audio-1.0"),
@@ -1471,6 +1470,40 @@ def _separate_system_reference_rates_from_sales(connection: sqlite3.Connection) 
     connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (migration,))
 
 
+def _retire_model(connection: sqlite3.Connection, alias: str) -> None:
+    """Stop new calls without rewriting the model, channel or rates of old calls."""
+    connection.execute("DELETE FROM project_model_bindings WHERE model_alias=?", (alias,))
+    connection.execute("DELETE FROM api_key_model_permissions WHERE model_alias=?", (alias,))
+    historical = any(connection.execute(sql, (alias,)).fetchone() for sql in (
+        "SELECT 1 FROM inference_tasks WHERE model_alias=? LIMIT 1",
+        "SELECT 1 FROM inference_usage WHERE model_alias=? LIMIT 1",
+        "SELECT 1 FROM billing_usage_items WHERE model_alias=? LIMIT 1",
+        "SELECT 1 FROM billing_statement_lines WHERE model_alias=? LIMIT 1",
+        "SELECT 1 FROM request_logs WHERE model_alias=? LIMIT 1",
+        # Legacy video records may identify a model by its upstream ID.
+        "SELECT 1 FROM model_catalog m JOIN video_usage u ON u.model IN (m.alias,m.upstream_model) "
+        "WHERE m.alias=? AND m.modality='video' LIMIT 1",
+        "SELECT 1 FROM model_catalog m JOIN video_tasks t "
+        "ON CASE WHEN json_valid(t.record_json) THEN json_extract(t.record_json,'$.model') END "
+        "IN (m.alias,m.upstream_model) WHERE m.alias=? AND m.modality='video' LIMIT 1",
+        "SELECT 1 FROM billing_usage_components c JOIN billing_model_rates r ON r.id=c.rate_id WHERE r.model_alias=? LIMIT 1",
+        "SELECT 1 FROM billing_usage_components c JOIN billing_sales_rates r ON r.id=c.sales_rate_id WHERE r.model_alias=? LIMIT 1",
+    ))
+    if historical:
+        connection.execute(
+            "UPDATE model_catalog SET enabled=0,updated_at=CURRENT_TIMESTAMP WHERE alias=? AND enabled<>0",
+            (alias,),
+        )
+    else:
+        for table in (
+            "model_rate_overrides", "platform_meter_operation_controls", "platform_sales_rate_drafts",
+            "billing_sales_migration_conflicts", "billing_sales_card_resets", "billing_reference_rates",
+            "billing_sales_rates", "billing_model_rates",
+        ):
+            connection.execute(f"DELETE FROM {table} WHERE model_alias=?", (alias,))
+        connection.execute("DELETE FROM model_catalog WHERE alias=?", (alias,))
+
+
 def _migrate_deepseek_flash(connection: sqlite3.Connection) -> None:
     """Replace old project bindings while retaining immutable historical references."""
     migration = "deepseek-v4-1-flash-replacement-v1"
@@ -1518,23 +1551,7 @@ def _migrate_deepseek_flash(connection: sqlite3.Connection) -> None:
     connection.execute(
         "INSERT OR IGNORE INTO api_key_model_permissions(api_key_id,model_alias,enabled,updated_by) SELECT api_key_id,?,enabled,updated_by FROM api_key_model_permissions WHERE model_alias=?", (new, old)
     )
-    connection.execute("DELETE FROM project_model_bindings WHERE model_alias=?", (old,))
-    connection.execute("DELETE FROM api_key_model_permissions WHERE model_alias=?", (old,))
-    historical = any(connection.execute(sql, (old,)).fetchone() for sql in (
-        "SELECT 1 FROM inference_tasks WHERE model_alias=? LIMIT 1",
-        "SELECT 1 FROM inference_usage WHERE model_alias=? LIMIT 1",
-        "SELECT 1 FROM billing_usage_items WHERE model_alias=? LIMIT 1",
-        "SELECT 1 FROM billing_statement_lines WHERE model_alias=? LIMIT 1",
-        "SELECT 1 FROM request_logs WHERE model_alias=? LIMIT 1",
-        "SELECT 1 FROM billing_usage_components c JOIN billing_model_rates r ON r.id=c.rate_id WHERE r.model_alias=? LIMIT 1",
-        "SELECT 1 FROM billing_usage_components c JOIN billing_sales_rates r ON r.id=c.sales_rate_id WHERE r.model_alias=? LIMIT 1",
-    ))
-    if historical:
-        connection.execute("UPDATE model_catalog SET enabled=0,updated_at=CURRENT_TIMESTAMP WHERE alias=?", (old,))
-    else:
-        for table in ("billing_sales_migration_conflicts", "billing_sales_card_resets", "billing_reference_rates", "billing_sales_rates", "billing_model_rates"):
-            connection.execute(f"DELETE FROM {table} WHERE model_alias=?", (old,))
-        connection.execute("DELETE FROM model_catalog WHERE alias=?", (old,))
+    _retire_model(connection, old)
     connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (migration,))
 
 
@@ -2113,6 +2130,20 @@ class Database:
                         (group["project_name"], group["model_alias"], group["project_name"], group["model_alias"]),
                     )
             _migrate_deepseek_flash(connection)
+            # Run after channel-group conversion so member/health rows cascade.
+            # A rollback may have restored old catalog rows, even after an earlier upgrade.
+            retirement = "ark-models-2026-11-24"
+            first_upgrade = not connection.execute(
+                "SELECT 1 FROM app_migrations WHERE id=?", (retirement,)
+            ).fetchone()
+            for alias in sorted(ARK_RETIRED_ALIASES):
+                if connection.execute(
+                    "SELECT 1 FROM model_catalog WHERE alias=? AND provider='volcengine_ark' AND (enabled=1 OR ?)",
+                    (alias, first_upgrade),
+                ).fetchone():
+                    _retire_model(connection, alias)
+            if first_upgrade:
+                connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (retirement,))
             removed_placeholders = ",".join("?" for _ in BUILTIN_REMOVED_MODEL_ALIASES)
             removed_aliases = tuple(sorted(BUILTIN_REMOVED_MODEL_ALIASES))
             for table in (

@@ -22,22 +22,22 @@ _TEXT = (
     "coze-2.2-turbo",
     "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo",
     "doubao-seed-2.0-pro", "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
-    "doubao-seed-character", "doubao-seed-2.0-code",
+    "doubao-seed-character",
 )
 _TEXT_WITH_IMAGES = frozenset({
     "coze-2.2-turbo",
     "deepseek-v4.1-flash", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro",
-    "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving", "doubao-seed-2.0-code",
+    "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
 })
 _IMAGE = (
-    "doubao-seedream-5.0-pro", "doubao-seedream-5.0-lite", "doubao-seedream-5.0", "doubao-seedream-4.5",
+    "doubao-seedream-5.0-pro",
     "doubao-seedream-4.0", "dola-seedream-5.0-pro", "dola-seedream-5.0-flash", "dola-seedream-5.0-lite",
     "gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
     "vega-image-1.0-lite", "vega-image-1.0-flash", "vega-image-1.0-pro",
 )
 _VIDEO = (
     "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
-    "doubao-seedance-1.0-pro", "doubao-seedance-1.0-pro-fast", "dreamina-seedance-2.5",
+    "dreamina-seedance-2.5",
     "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",
     "wan3.0-video", "minimax-h3", "vega-1.0-lite",
 )

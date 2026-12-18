@@ -2,7 +2,7 @@
 
 基于内置目录和停用/移除集合静态生成；数据库中的实际启用状态、项目权限、渠道能力及管理员价目需要运行时另行核对。代码已接入平台侧本地计量、用量记录、销售价草稿、目录就绪校验和按账期切换流程。平台计量按本地规则计算，不读取供应商 usage 作为客户计费来源。
 
-已对默认本地 SQLite 中 `model_catalog.enabled=1` 的别名执行只读核对：共 47 项，均在下表中。客户实际可用的集合还受项目权限和渠道能力约束；其他部署中的历史或新增目录项需在启用新计量前重新核对。
+下表与内置模型目录按别名逐项核对。客户实际可用的集合还受项目权限和渠道能力约束；其他部署中的历史或新增目录项需在启用新计量前重新核对。
 
 文本计量候选：平台统一使用 `tiktoken==0.14.0` 与 `o200k_base` 词表，词表 SHA-256 为 `446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d`，规范化规则 `text-v2`（每段最多 1024 个 Unicode 码点，独立计数求和）；词表须随部署提供且校验，实际字段序列化完成后方可启用。各别名使用同一平台计量定义，不宣称其为模型原生 tokenizer。词表及哈希来源：[tiktoken 官方实现](https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py)。
 
@@ -31,7 +31,6 @@
 | `dola-seedream-5.0-lite` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `dola-seedream-5.0-pro` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `doubao-embedding-vision` | Embeddings JSON / 多模态 Embeddings JSON | 文本输入 Token；图片数/视频输入秒数按平台价目配置 | `embedding-v1` |
-| `doubao-seed-2.0-code` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-2.0-lite` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-2.0-mini` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-2.0-pro` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
@@ -42,17 +41,12 @@
 | `doubao-seed-evolving` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-translation` | Responses JSON | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-tts-2.0` | 语音合成二进制 | 规范化输入字符数 | `tts-v1` |
-| `doubao-seedance-1.0-pro` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `doubao-seedance-1.0-pro-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.0` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.0-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.0-mini` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.5` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedasr-2.0` | 录音识别异步任务 JSON | 本地测量输入音频秒数 | `asr-v1` |
 | `doubao-seedream-4.0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `doubao-seedream-4.5` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `doubao-seedream-5.0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `doubao-seedream-5.0-lite` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `doubao-seedream-5.0-pro` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `dreamina-seedance-2.0` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `dreamina-seedance-2.0-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |

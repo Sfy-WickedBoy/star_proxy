@@ -25,6 +25,25 @@ test('video JavaScript clients guide users on missing and invalid IDs without re
   }
 });
 
+test('domestic image and video guides describe current Ark models and limits', () => {
+  const ark = modelCatalog.filter(item => item.defaultProvider === 'volcengine_ark');
+  const images = ark.filter(item => item.modality === 'image');
+  assert.deepEqual(images.map(item => item.id).sort(), ['doubao-seedream-4.0', 'doubao-seedream-5.0-pro']);
+  const seedream = images.find(item => item.id === 'doubao-seedream-4.0');
+  assert.equal(seedream.capabilities.maxInputImages, 14);
+  assert.equal(seedream.capabilities.maxTotalImages, 15);
+  const guide = modelGuide(seedream, {});
+  assert.match(guide, /最多 14 张参考图/);
+  assert.match(guide, /参考图和生成图合计不超过 15 张/);
+  assert.doesNotMatch(guide, /最多 10 张参考图/);
+  const videos = ark.filter(item => item.modality === 'video');
+  assert.ok(videos.length);
+  for (const model of videos) {
+    assert.doesNotMatch(model.id, /seedance-1\./);
+    assert.match(modelGuide(model, {}), /不支持 frames/);
+  }
+});
+
 test('domestic Seedance Draft has distinct idempotency keys and no repeated inherited fields', () => {
   const model = modelCatalog.find(item => item.id === 'doubao-seedance-2.5');
   assert.equal(model.capabilities.draft, true);

@@ -110,9 +110,9 @@ def test_video_task_uses_locally_measured_output_duration_and_ignores_supplier_u
 
     monkeypatch.setattr(provider_relay_module, "measure_remote_duration", measured)
     with relay_client(tmp_path) as client:
-        _, key, _ = provision(client, provider="volcengine_ark", alias="doubao-seedance-1.0-pro",
+        _, key, _ = provision(client, provider="volcengine_ark", alias="doubao-seedance-2.0-mini",
                               upstream_model="ignored")
-        _activate_platform_cutover(client, "doubao-seedance-1.0-pro")
+        _activate_platform_cutover(client, "doubao-seedance-2.0-mini")
         calls = []
 
         def handler(request):
@@ -127,7 +127,7 @@ def test_video_task_uses_locally_measured_output_duration_and_ignores_supplier_u
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": "Bearer " + key}
         created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={
-            "model": "doubao-seedance-1.0-pro", "content": [{"type": "text", "text": "ocean"}],
+            "model": "doubao-seedance-2.0-mini", "content": [{"type": "text", "text": "ocean"}],
             "duration": 5, "resolution": "720p",
         })
         finished = client.get(f"/api/v3/contents/generations/tasks/{created.json()['id']}", headers=headers)

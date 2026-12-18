@@ -61,7 +61,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | GLM | [GLM 5.2](docs/client-api/model-reference.md#glm-52) |
 | Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |
-| Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [5.0 Lite](docs/client-api/model-reference.md#doubao-seedream-50-lite) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
+| Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [4.0](docs/client-api/model-reference.md#doubao-seedream-40) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
 | Seedance 视频 | [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
 | Wan / MiniMax 视频 | [wan3.0-video](docs/client-api/model-reference.md#wan30-video) · [minimax-h3](docs/client-api/model-reference.md#minimax-h3) |
 | 向量 | [doubao-embedding-vision](docs/client-api/model-reference.md#doubao-embedding-vision) |
@@ -194,6 +194,6 @@ curl "$BASE_URL/v1/chat/completions" \
 | 同步模型目录 | `GET /v1/models` | 使用 `data[].id` 发起请求，使用 `display_name` 展示，不猜测或自行拼接模型名 |
 | 查询价格 | `GET /v1/pricing` | 金额按十进制字符串处理。`configured=false` 或价格为空不表示免费 |
 | 文本生成 | `POST /v1/chat/completions` 或 `/v1/responses` | 根据模型能力选择接口和流式模式，不把公开别名转换成供应商 Model ID |
-| 图片生成 | `POST /v1/images/generations` | Seedream 不发送 `negative_prompt`。只展示当前模型真正支持的参数 |
+| 图片生成 | `POST /v1/images/generations` | Seedream 不发送 `negative_prompt`。Seedream 4.0 的参考图与生成图合计最多 15 张，详见[图片生成](docs/client-api/images.md) |
 | 异步视频 | `/api/v3/contents/generations/tasks*` | 画面比例只发送 `ratio`，不发送 `aspect_ratio`。保存返回的 `vid_*`，并使用创建任务的同一枚业务 Key 查询或取消 |
 | 素材库 | `/api/asset*`、`/api/asset-group*` | 上传与登记分两步。素材变为 `Active` 后再用于生成任务 |

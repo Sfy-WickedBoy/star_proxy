@@ -3658,8 +3658,34 @@ class ProviderRelay:
         upstream["stream"] = False
         upstream["model"] = route.upstream_model
         if route.provider == "byteplus_modelark":
-            self._validate_byteplus_image_payload(route, payload, upstream, image, count)
+            self._validate_byteplus_image_payload(route, payload, upstream)
+        if route.capabilities.get("sequentialImages"):
+            total_limit = int(route.capabilities.get("maxTotalImages", maximum))
+            self._validate_image_sequence(payload, upstream, image, count, total_limit)
         return upstream
+
+    @staticmethod
+    def _validate_image_sequence(
+        payload: dict[str, Any], upstream: dict[str, Any], image: str | list[str] | None,
+        count: int, limit: int,
+    ) -> None:
+        mode = upstream.get("sequential_image_generation", "disabled")
+        if mode not in ("auto", "disabled"):
+            raise ApiError("组图模式无效", 422, "image_sequence_unsupported")
+        original_options = payload.get("sequential_image_generation_options", {})
+        if not isinstance(original_options, dict) or set(original_options) - {"max_images"}:
+            raise ApiError("组图参数无效", 422, "image_sequence_unsupported")
+        options = upstream.get("sequential_image_generation_options", {})
+        if not isinstance(options, dict) or set(options) - {"max_images"}:
+            raise ApiError("组图参数无效", 422, "image_sequence_unsupported")
+        input_count = len(image) if isinstance(image, list) else int(image is not None)
+        maximum = options.get("max_images", limit - input_count if mode == "auto" else count)
+        if isinstance(maximum, bool) or not isinstance(maximum, int) or not 1 <= maximum <= limit:
+            raise ApiError("组图数量无效", 422, "image_count_unsupported")
+        if input_count + maximum > limit:
+            raise ApiError(f"参考图片和生成图片合计不能超过{limit}张", 422, "image_input_count_invalid")
+        if mode == "auto":
+            upstream["sequential_image_generation_options"] = {"max_images": maximum}
 
     @staticmethod
     def _modeltop_image_payload(route: ModelRoute, payload: dict[str, Any]) -> dict[str, Any]:
@@ -3704,7 +3730,6 @@ class ProviderRelay:
     @staticmethod
     def _validate_byteplus_image_payload(
         route: ModelRoute, payload: dict[str, Any], upstream: dict[str, Any],
-        image: str | list[str] | None, count: int,
     ) -> None:
         unsupported = sorted(set(payload) - ARK_IMAGE_FIELDS - {"n", "model"})
         if unsupported:
@@ -3729,24 +3754,6 @@ class ProviderRelay:
             or options.get("mode", "standard") not in route.capabilities["optimizePromptModes"]
         ):
             raise ApiError("当前模型不支持该提示词优化模式", 422, "image_parameter_unsupported")
-        if route.capabilities.get("sequentialImages"):
-            mode = upstream.get("sequential_image_generation", "disabled")
-            if mode not in ("auto", "disabled"):
-                raise ApiError("组图模式无效", 422, "image_sequence_unsupported")
-            original_options = payload.get("sequential_image_generation_options", {})
-            if not isinstance(original_options, dict) or set(original_options) - {"max_images"}:
-                raise ApiError("组图参数无效", 422, "image_sequence_unsupported")
-            options = upstream.get("sequential_image_generation_options", {})
-            if not isinstance(options, dict) or set(options) - {"max_images"}:
-                raise ApiError("组图参数无效", 422, "image_sequence_unsupported")
-            input_count = len(image) if isinstance(image, list) else int(image is not None)
-            maximum = options.get("max_images", 15 - input_count if mode == "auto" else count)
-            if isinstance(maximum, bool) or not isinstance(maximum, int) or not 1 <= maximum <= 15:
-                raise ApiError("组图数量无效", 422, "image_count_unsupported")
-            if input_count + maximum > 15:
-                raise ApiError("参考图片和生成图片合计不能超过15张", 422, "image_input_count_invalid")
-            if mode == "auto":
-                upstream["sequential_image_generation_options"] = {"max_images": maximum}
 
     @staticmethod
     def _maxmodel_image_response(

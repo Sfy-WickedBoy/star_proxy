@@ -52,66 +52,24 @@
     "defaultProvider": "volcengine_ark"
   },
   {
-    "id": "doubao-seedream-5.0-lite",
-    "name": "Doubao Seedream 5.0 Lite",
-    "modality": "image",
-    "capabilities": {
-      "generations": true,
-      "imageInput": true,
-      "maxInputImages": 10,
-      "maxInputImageBytes": 10485760,
-      "sequentialImages": true,
-      "maxN": 15,
-      "outputFormat": true,
-      "webSearch": true
-    },
-    "summary": "生图、参考图改图、组图；最多 10 张参考图、15 张结果",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
-    "id": "doubao-seedream-5.0",
-    "name": "Doubao Seedream 5.0",
-    "modality": "image",
-    "capabilities": {
-      "generations": true,
-      "imageInput": true,
-      "maxInputImages": 10,
-      "maxInputImageBytes": 10485760,
-      "maxN": 1,
-      "outputFormat": true,
-      "webSearch": true
-    },
-    "summary": "生图、参考图改图；最多 10 张参考图，单次 1 张结果",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
-    "id": "doubao-seedream-4.5",
-    "name": "Doubao Seedream 4.5",
-    "modality": "image",
-    "capabilities": {
-      "generations": true,
-      "imageInput": true,
-      "maxInputImages": 10,
-      "maxInputImageBytes": 10485760,
-      "sequentialImages": true,
-      "maxN": 15
-    },
-    "summary": "生图、参考图改图、组图；最多 10 张参考图、15 张结果",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
     "id": "doubao-seedream-4.0",
     "name": "Doubao Seedream 4.0",
     "modality": "image",
     "capabilities": {
       "generations": true,
       "imageInput": true,
-      "maxInputImages": 10,
+      "maxInputImages": 14,
       "maxInputImageBytes": 10485760,
       "sequentialImages": true,
-      "maxN": 15
+      "maxN": 15,
+      "maxTotalImages": 15,
+      "sizes": [
+        "1K",
+        "2K",
+        "4K"
+      ]
     },
-    "summary": "生图、参考图改图、组图；最多 10 张参考图、15 张结果",
+    "summary": "支持文生图、参考图改图和组图。最多 14 张参考图，参考图和生成图合计不超过 15 张。",
     "defaultProvider": "volcengine_ark"
   },
   {
@@ -225,20 +183,6 @@
     "defaultProvider": "volcengine_ark"
   },
   {
-    "id": "doubao-seed-2.0-code",
-    "name": "Doubao Seed 2.0 Code",
-    "modality": "text",
-    "capabilities": {
-      "chat": true,
-      "responses": true,
-      "stream": true,
-      "imageInput": true,
-      "vision": true
-    },
-    "summary": "文本、识图、编程",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
     "id": "doubao-seed-translation",
     "name": "Doubao Seed Translation",
     "modality": "text",
@@ -349,46 +293,6 @@
         "720p"
       ],
       "maxContent": 20,
-      "maxN": 1
-    },
-    "summary": "异步视频",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
-    "id": "doubao-seedance-1.0-pro",
-    "name": "Doubao Seedance 1.0 Pro",
-    "modality": "video",
-    "capabilities": {
-      "text": true,
-      "image": true,
-      "durationMin": 2,
-      "durationMax": 12,
-      "frames": true,
-      "resolutions": [
-        "480p",
-        "720p",
-        "1080p"
-      ],
-      "maxN": 1
-    },
-    "summary": "异步视频",
-    "defaultProvider": "volcengine_ark"
-  },
-  {
-    "id": "doubao-seedance-1.0-pro-fast",
-    "name": "Doubao Seedance 1.0 Pro Fast",
-    "modality": "video",
-    "capabilities": {
-      "text": true,
-      "image": true,
-      "durationMin": 2,
-      "durationMax": 12,
-      "frames": true,
-      "resolutions": [
-        "480p",
-        "720p",
-        "1080p"
-      ],
       "maxN": 1
     },
     "summary": "异步视频",

@@ -106,7 +106,7 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 
 ### 可选字段
 
-- **画面与时长**　`duration`、`frames`、`resolution`、`ratio`。
+- **画面与时长**　`duration`、`resolution`、`ratio`。
 - **生成控制**　`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`。
 - **任务与输出**　`service_tier`、`execution_expires_after`、`task_type`、`output_format`。
 
@@ -210,7 +210,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 | 模型 | `content` | 支持的创建参数 | 当前默认值 |
 |---|---|---|---|
-| 国内 `doubao-seedance-*` | 文本及能力允许的图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`、`frames`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`，具体以模型能力为准 | 由对应 Seedance 模型决定 |
+| 国内 `doubao-seedance-*` | 文本及能力允许的图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`，具体以模型能力为准 | 由对应 Seedance 模型决定 |
 | `dreamina-seedance-2.5` | 文本、图片、视频、音频 | `duration`（4～30 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`service_tier=default`、`execution_expires_after`、`output_format`（mp4/mov） | 默认由上游决定；可省略时长 |
 | `dreamina-seedance-2.0` | 文本、图片、视频；参考音频需搭配参考图或视频 | `duration`（4～15 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`output_format=mp4`、`service_tier=default`、`execution_expires_after` | 默认由上游决定 |
 | `dreamina-seedance-2.0-fast`、`dreamina-seedance-2.0-mini` | 同海外 2.0 | 同海外 2.0，但分辨率仅 480p/720p，输出格式为 mp4 | 默认由上游决定 |
@@ -345,10 +345,10 @@ curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 - `model` 和 `content` 必填；`content` 是内容数组，至少包含模型允许的文本或参考素材。
 - 画幅只使用 `ratio`，不使用 `aspect_ratio`。首帧、末帧、全能参考的角色不能随意混用。
 - `duration=-1` 只适用于声明支持智能时长的模型；最终时长、Token 以任务结果为准。
-- Seedance 的 `duration` 为整数秒；`frames` 仅在能力允许时使用，取值为 29～289，且 `(frames-25)` 能被 4 整除；`duration` 和 `frames` 不能同时设置。
+- Seedance 使用整数 `duration` 指定时长，当前型号不支持 `frames`。国内 2.0 系列不支持 `camera_fixed`。
 - Seedance 的 `ratio` 仅允许 `16:9`、`4:3`、`1:1`、`3:4`、`9:16`、`21:9`、`adaptive`。`watermark`、`generate_audio`、`draft`、`camera_fixed`、`return_last_frame` 必须为布尔值，并且模型须支持相应能力；不能用字符串 `"false"` 代替 `false`。
 - `execution_expires_after` 为 3600～259200 的整数秒，`service_tier` 为 `default` 或模型支持的 `flex`，`task_type` 为 `t2v` 或 `i2v`。`output_format` 只在模型的 `outputFormats` 声明支持时使用。
-- 国内 1.0 Pro / Pro Fast 的时长能力为 2～12 秒；2.0 系列为 4～15 秒，2.5 为 4～30 秒。可选分辨率以 `/v1/models` 的 `resolutions` 为准。
+- 国内 Seedance 2.0 系列为 4～15 秒，2.5 为 4～30 秒。可选分辨率以 `/v1/models` 的 `resolutions` 为准。
 - 创建成功只表示收到任务 ID。保存 `vid_*`，使用创建任务的同一业务 Key，每 5～10 秒查询一次，直到终态。
 - 视频没有 `/v1/videos` 接口。查询与取消使用中转站 ID，不使用上游 ID。
 - 海外视频 URL 有效期通常为 24 小时，上游任务记录一般只能查询最近 7 天；请及时保存结果。
