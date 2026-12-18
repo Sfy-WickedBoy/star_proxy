@@ -123,6 +123,7 @@ export function AuthPanel({
   const methods = useCustomerData<LoginMethods>("/api/customer/auth/methods");
   const enterpriseOnly = methods.data?.enterpriseOnly;
   const choices = modes.filter((item) => methods.data?.[item.id]);
+  const showUserTypes = enterpriseOnly && choices.length === 2 && methods.data?.username && methods.data.email;
   const choosing = view === "login" || view === "register";
   const mode = choosing ? (selected && methods.data?.[selected] ? selected : choices[0]?.id) : "email";
   const useUsername = mode === "username";
@@ -303,7 +304,8 @@ export function AuthPanel({
             <div className="segmentGroup loginMethods" role="group" aria-label={view === "register" ? "注册方式" : "登录方式"}>
               {choices.map((item) => <button key={item.id} type="button" disabled={busy} aria-pressed={mode === item.id}
                 onClick={() => { if (mode !== item.id) choose(item.id); }}>
-                {enterpriseOnly && item.id === "email" ? (view === "login" ? "企业邮箱" : "企业邮箱注册") : item[view]}
+                {showUserTypes ? (item.id === "username" ? "个人用户" : "企业用户")
+                  : enterpriseOnly && item.id === "email" ? (view === "login" ? "企业邮箱" : "企业邮箱注册") : item[view]}
               </button>)}
             </div>}
           {locating ? null : unavailable ? <div className="phoneForm">

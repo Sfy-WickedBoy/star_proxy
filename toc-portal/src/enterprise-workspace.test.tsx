@@ -192,11 +192,12 @@ it("同时开放用户名和受邀邮箱时，两个入口分别显示登录和�
   api.mockResolvedValueOnce(json({}, 401)).mockResolvedValueOnce(json({ username: true, email: true, enterpriseOnly: true }));
   render(<App />);
   expect(await screen.findByText("使用用户名和密码登录。", {}, { timeout: 5000 })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "企业邮箱" }));
+  expect(screen.getByRole("button", { name: "个人用户" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: "企业用户" }));
   expect(screen.getByText(/请用已授权的企业邮箱登录/)).toBeVisible();
   expect(screen.getByLabelText("邮箱地址")).toBeVisible();
   await user.click(screen.getByText("立即注册"));
-  expect(screen.getByRole("button", { name: "企业邮箱注册" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "企业用户" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText(/请用管理员授权的企业邮箱注册/)).toBeVisible();
 });
 
