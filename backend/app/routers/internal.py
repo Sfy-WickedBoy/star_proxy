@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Iterator
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import StreamingResponse
 
 from ..admin_auth import AdminPrincipal
+from ..ark_video_safety import source_hash
 from ..database import Database
 from ..errors import ApiError
 from ..project_credentials import ProjectCredentials
@@ -24,6 +26,7 @@ from ..schemas import (
     ProjectMigrate,
     ProjectQuotaUpdate,
     QuotaEventAck,
+    VideoSourceLookup,
 )
 from ..security import BusinessAdminDependency as AdminDependency, generate_api_key, generate_key_id, hash_api_key
 
@@ -379,6 +382,39 @@ def export_call_logs(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.post("/video-attribution")
+def trace_video(request: Request, query: VideoSourceLookup, _: AdminDependency) -> dict:
+    # The full upstream identifier belongs in a POST body, never in the URL
+    # or stored task metadata. A retry must point to the original submission.
+    value = query.value.get_secret_value()
+    if re.fullmatch(r"vid_[a-f0-9]{32}", value):
+        clause, args = "t.id=?", (value,)
+    elif re.fullmatch(r"req_[a-f0-9]{32}", value):
+        clause = """t.id=(SELECT json_extract(request_params_json,'$.videoTaskId')
+                          FROM request_logs WHERE request_id=? AND action='create_video_task'
+                            AND log_type='http' AND created_at>=datetime('now','-30 days')
+                            AND json_valid(request_params_json))"""
+        args = (value,)
+    elif re.fullmatch(r"av_[a-f0-9]{16}", value):
+        prefix = value[3:]
+        clause, args = "a.source_hash BETWEEN ? AND ?", (prefix + "0" * 48, prefix + "f" * 48)
+    elif re.fullmatch(r"[0-9a-f]{64}", value):
+        clause, args = "a.source_hash=?", (source_hash(value),)
+    else:
+        raise ApiError("请输入视频任务 ID、请求 ID、来源指纹或上游的 64 位标识", 422, "invalid_video_lookup")
+    with database(request).connect() as db:
+        rows = db.execute(
+            f"""SELECT t.id AS taskId,t.created_at AS createdAt,t.project_name AS projectName,
+                       k.name AS keyName,t.api_key_id AS keyId,t.model_alias AS model,
+                       a.customer_ref AS customerRef,a.source_ip AS sourceIp,a.ip_label AS ipLabel,
+                       a.source_kind AS kind,'av_'||substr(a.source_hash,1,16) AS fingerprint
+                FROM inference_tasks t JOIN api_keys k ON k.id=t.api_key_id
+                LEFT JOIN ark_video_task_sources a ON a.task_id=t.id
+                WHERE t.operation='video' AND {clause} ORDER BY t.created_at DESC,t.id DESC LIMIT 21""", args,
+        ).fetchall()
+    return {"items": [dict(row) for row in rows[:20]], "hasMore": len(rows) > 20}
 
 
 @router.get("/call-logs")

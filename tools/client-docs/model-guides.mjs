@@ -255,7 +255,7 @@ function videoGuide(model) {
     '### 创建示例', curl(path, body, { idempotency: true }),
     '### 请求参数', table([modelField(id),
       [inline('content'), '是', '内容数组，包含文本及模型支持的参考素材'],
-      ...(domesticArk ? [[inline('safety_identifier'), '按项目要求', '替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见[视频用户标识](videos.md#视频用户标识)']] : []),
+      ...(domesticArk ? [[inline('safety_identifier'), '按项目和 Key 要求', '必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识)']] : []),
       [inline('duration'), '否', seedance ? caps.durationMin + '～' + caps.durationMax + ' 秒' + (caps.smartDuration ? '；支持 -1 智能时长' : '') : '模型支持的时长，按当前能力和返回校验结果设置'],
       [inline('resolution'), '否', seedance ? caps.resolutions.join('、') : id.startsWith('wan') ? '当前默认 1080P' : '当前默认 768P'],
       [inline('ratio'), '否', '画幅比例，例如 16:9；不使用 aspect_ratio'],

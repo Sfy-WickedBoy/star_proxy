@@ -13,6 +13,8 @@ type KeyPolicy = {
   canRotate: boolean;
   keyPrefix: string;
   customerRef?: string | null;
+  arkVideoSafetyRequired?: boolean;
+  videoIpLabels?: { ip: string; label: string }[];
 };
 
 type DialogProps = {
@@ -28,6 +30,10 @@ function localTime(value: string | null) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
+function formatLabels(policy: KeyPolicy) {
+  return (policy.videoIpLabels ?? []).map(({ ip, label }) => ip + " " + label).join("\n");
+}
+
 export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const path = `/api/internal/apikey/${encodeURIComponent(item.id)}`;
@@ -37,10 +43,12 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
   const [busy, setBusy] = useState(false);
   const [rotate, setRotate] = useState(false);
   const [ips, setIps] = useState("");
+  const [labels, setLabels] = useState("");
   const [expiry, setExpiry] = useState("");
   const [password, setPassword] = useState("");
   const [customerRef, setCustomerRef] = useState("");
-  const changed = policy && (ips !== policy.allowedIps.join("\n") || expiry !== localTime(policy.expiresAt) || Boolean(customerRef));
+  const labelsChanged = policy && labels !== formatLabels(policy);
+  const changed = policy && (ips !== policy.allowedIps.join("\n") || labelsChanged || expiry !== localTime(policy.expiresAt) || Boolean(customerRef));
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -55,6 +63,7 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
       if (controller.signal.aborted) return;
       const current = data as KeyPolicy;
       setIps(current.allowedIps.join("\n"));
+      setLabels(formatLabels(current));
       setExpiry(localTime(current.expiresAt));
       setPolicy(current);
     }).catch((error) => {
@@ -76,12 +85,28 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
       setProblem("请填写有效的 IP 或 CIDR 网段，最多 64 条。");
       return;
     }
+    // Clearing the allowlist also clears its labels on the server. Never
+    // submit or validate drafts from a section that is no longer shown.
+    const saveLabels = !rotate && !item.isPersonal && !!allowedIps.length && labelsChanged;
+    const videoIpLabels = [];
+    if (saveLabels) {
+      for (const line of labels.split("\n").filter((value) => value.trim())) {
+        const [ip, label, extra] = line.trim().split(/\s+/);
+        if (!label || extra || ip.includes("/") || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(label) ||
+          /^(vap_live_|sk[-_])/i.test(label) || /\d{11}/.test(label.replace(/[-_]/g, ""))) {
+          setProblem("每行填写单个 IP 和非敏感编号，用空格分隔。例如 192.0.2.10 ART-01。");
+          return;
+        }
+        videoIpLabels.push({ ip, label });
+      }
+    }
     const auth = { revision: policy.revision, currentPassword: password };
     setBusy(true); setPassword(""); setProblem("");
     try {
       const data = await adminApi(path + (rotate ? "/rotate" : "/access"), {
         method: rotate ? "POST" : "PUT",
         body: JSON.stringify(rotate ? auth : { ...auth, customerRef: customerRef || undefined,
+          videoIpLabels: saveLabels ? videoIpLabels : undefined,
           allowedIps, expiresAt: expiry ? new Date(expiry).toISOString() : null }),
       });
       if (ref.current?.isConnected) onSaved(rotate ? data.secret as string : undefined);
@@ -107,12 +132,26 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
               placeholder="C-1001" onChange={(event) => setCustomerRef(event.target.value.trim().toUpperCase())} />
             <small>使用 C- 加 2 至 24 位大写字母或数字。登记后固定，后续调用按此编号汇总。请勿填写手机号或密钥。</small>
             {customerRef && <small>补登编号会撤销这把 Key 的企业工作台授权，请在「企业客户」重新核对并授权。</small>}
+            {customerRef && Boolean(policy.videoIpLabels?.length) && <small>补登客户编号会清空旧出口编号，历史视频的归属保留。</small>}
           </label>)}
         <label>IP 白名单
           <textarea value={ips} spellCheck={false} disabled={busy} rows={3} maxLength={4096}
             placeholder={"203.0.113.10\n2001:db8::/48"} onChange={(event) => setIps(event.target.value)} />
           <small>服务器出口 IP 或 CIDR 网段，每行一条。留空表示管理端不限制来源。</small>
         </label>
+        {!item.isPersonal && ips.trim() && (policy.arkVideoSafetyRequired
+          ? <p>项目已设为必填脱敏 ID。若只需凭 Key 调用，请将项目的视频用户标识改为自动补齐。</p>
+          : <div className="videoIpSettings">
+            <p>国内视频自动按实际出口 IP 区分来源。不同地址分别绑定，共用出口的用户会共用标识。</p>
+            <details open={Boolean(policy.videoIpLabels?.length) || undefined}>
+              <summary>视频出口编号（可选）</summary>
+              <label>IP 与出口编号
+                <textarea rows={3} maxLength={20480} spellCheck={false} autoComplete="off" placeholder="192.0.2.10 ART-01"
+                  value={labels} disabled={busy} onChange={(event) => setLabels(event.target.value)} />
+                <small>每行一个白名单内的 IP，空格后填写内部编号（最多 32 位字母、数字、连字符或下划线）。编号只用于排查，请勿填个人信息。删除白名单地址会同步移除对应编号。</small>
+              </label>
+            </details>
+          </div>)}
         <label>到期时间（本地时区）
           <input type="datetime-local" step="1" disabled={busy} value={expiry} onChange={(event) => setExpiry(event.target.value)} />
         </label>

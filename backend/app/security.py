@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+import sqlite3
 import time
 import uuid
 from contextlib import AsyncExitStack
@@ -12,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .admin_auth import AdminPrincipal
 from .database import Database
 from .errors import ApiError
-from .network_policy import allowed
+from .network_policy import allowed, canonical_ip
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -26,6 +27,7 @@ class ApiPrincipal:
     toc_account_id: str | None = None
     ark_video_safety_required: bool = False
     onboarding_ref: str | None = None
+    ark_video_source_ip: str | None = None
 
 
 def hash_api_key(value: str) -> str:
@@ -78,6 +80,20 @@ def require_business_admin(
     return principal
 
 
+def check_key_access(row: dict | sqlite3.Row, host: str | None) -> None:
+    now = int(time.time())
+    for scope in ("operator", "owner"):
+        expiry = row[f"{scope}_expiry"]
+        if expiry is not None and expiry <= now:
+            raise ApiError("API Key 已到期", 401, "api_key_expired")
+        if not allowed(host, row[f"{scope}_networks"] or ""):
+            raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
+
+
+def video_ip_binding_enabled(row: dict | sqlite3.Row) -> bool:
+    return bool(row["operator_networks"] and row["toc_account_id"] is None and not row["ark_video_safety_required"])
+
+
 def _authenticate_key(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None,
@@ -98,19 +114,16 @@ def _authenticate_key(
     request.state.api_key_id = row["id"]
     request.state.api_project_name = project_name or "unbound"
     host = request.client.host if request.client else None
-    now = int(time.time())
-    for scope in ("operator", "owner"):
-        expiry = row.get(f"{scope}_expiry")
-        if expiry is not None and expiry <= now:
-            raise ApiError("API Key 已到期", 401, "api_key_expired")
-        if not allowed(host, row.get(f"{scope}_networks") or ""):
-            raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
+    check_key_access(row, host)
     if not project_name or not database.project_exists(project_name):
         raise ApiError("API Key 未绑定有效项目", 403, "invalid_project_binding")
     return ApiPrincipal(
         id=row["id"], project_name=project_name, customer_ref=row["customer_ref"],
         toc_account_id=row["toc_account_id"], ark_video_safety_required=bool(row["ark_video_safety_required"]),
         onboarding_ref=row["onboarding_ref"],
+        # Use only the address already checked by BOTH allowlists. Explicit
+        # per-user policy and personal accounts retain their existing identity.
+        ark_video_source_ip=canonical_ip(host) if host and video_ip_binding_enabled(row) else None,
     )
 
 

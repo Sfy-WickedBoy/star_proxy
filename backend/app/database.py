@@ -349,6 +349,12 @@ CREATE TABLE IF NOT EXISTS api_key_access (
     owner_expiry INTEGER,
     revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0)
 );
+CREATE TABLE IF NOT EXISTS ark_video_ip_labels (
+    key_id TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    source_ip TEXT NOT NULL,
+    label TEXT NOT NULL,
+    PRIMARY KEY(key_id,source_ip)
+);
 -- Email is an invitation. Access also requires a verified customer session.
 -- Never derive a grant from a customer reference or a matching project name.
 CREATE TABLE IF NOT EXISTS enterprise_workspaces (
@@ -964,6 +970,19 @@ CREATE TABLE IF NOT EXISTS inference_tasks (
     FOREIGN KEY(credential_id) REFERENCES provider_credentials(id) ON DELETE RESTRICT,
     UNIQUE(api_key_id, operation, idempotency_key)
 );
+-- Creation-time evidence must survive IP list edits, retries and log retention.
+-- Only the digest of the wire identifier is indexed.
+CREATE TABLE IF NOT EXISTS ark_video_task_sources (
+    task_id TEXT PRIMARY KEY REFERENCES inference_tasks(id) ON DELETE CASCADE,
+    source_kind TEXT NOT NULL CHECK(source_kind IN ('ip','end_user','account','customer','key')),
+    source_hash TEXT NOT NULL CHECK(length(source_hash)=64),
+    customer_ref TEXT,
+    source_ip TEXT,
+    ip_label TEXT,
+    CHECK((source_kind='ip')=(source_ip IS NOT NULL)),
+    CHECK(ip_label IS NULL OR source_ip IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_ark_video_task_source ON ark_video_task_sources(source_hash);
 CREATE TABLE IF NOT EXISTS vega_resources (
     api_key_id TEXT NOT NULL,
     project_name TEXT NOT NULL,
@@ -1721,6 +1740,17 @@ class Database:
                     UPDATE enterprise_projects SET full_project=0 WHERE project_name=OLD.project_name AND
                         enterprise_id=(SELECT enterprise_id FROM enterprise_key_grants WHERE key_id=OLD.id);
                     DELETE FROM enterprise_key_grants WHERE key_id=OLD.id;
+                END
+            """)
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS clear_reassigned_video_ip_labels
+                AFTER UPDATE OF project_name,customer_ref,toc_account_id,status ON api_keys
+                WHEN OLD.project_name IS NOT NEW.project_name OR OLD.customer_ref IS NOT NEW.customer_ref
+                  OR OLD.toc_account_id IS NOT NEW.toc_account_id OR NEW.status='deleted'
+                BEGIN
+                    DELETE FROM ark_video_ip_labels WHERE key_id=OLD.id;
+                    UPDATE api_key_access SET revision=revision+1
+                        WHERE key_id=OLD.id AND OLD.project_name IS NOT NEW.project_name;
                 END
             """)
             # A request may finish after a rotation, transfer or reactivation.
@@ -3043,6 +3073,10 @@ class Database:
             clauses.append("r.key_generation IS NOT NULL AND r.action='create_video_task' "
                            "AND instr(r.request_params_json, ?) > 0")
             parameters.append('"fingerprint":"' + search + '"')
+        elif search and re.fullmatch(r"vid_[0-9a-f]{32}", search):
+            clauses.append("r.key_generation IS NOT NULL AND r.action='create_video_task' "
+                           "AND instr(r.request_params_json, ?) > 0")
+            parameters.append('"videoTaskId":"' + search + '"')
         elif search:
             clauses.append("(r.route_template LIKE ? OR r.action LIKE ? OR r.request_id=? OR r.source_ip=?)")
             pattern = f"%{search}%"

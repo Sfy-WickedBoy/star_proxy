@@ -18,14 +18,21 @@ DELETE /api/v3/contents/generations/tasks/{taskId}
 
 ## 视频用户标识
 
-调用国内 Seedance 的 `POST /api/v3/contents/generations/tasks` 时，在 JSON 请求体顶层填写 `safety_identifier`。业务 Key 用于鉴权，该字段用来区分共用账号的不同抽卡师。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
+国内 Seedance 的 `POST /api/v3/contents/generations/tasks` 使用业务 Key 鉴权。是否需要在 JSON 顶层填写 `safety_identifier` 取决于项目设置。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
 
 | 使用场景 | 接入方式 |
 | --- | --- |
-| `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true` | 项目下所有业务 Key 每次创建任务都必填，包括普通视频、样片和成片。漏传会返回 `422 safety_identifier_required`，不会提交上游。 |
-| 其他项目或个人账号 | 传入时使用该用户的脱敏 ID。省略时，平台优先按个人账号自动生成固定标识，其次按已登记的客户业务组生成。两者均未知时，按业务 Key 的内部编号区分。共用一枚 Key 的多人仍需各自传入 ID 才能区分。 |
+| `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true` | 项目要求固定脱敏 ID，普通视频、样片和成片都必填。漏传会返回 `422 safety_identifier_required`，不会提交上游。 |
+| 自动补齐，且企业 Key 设置了 IP 白名单 | 可以省略 `safety_identifier`。同一把 Key 按请求的实际出口 IP 区分来源，允许网段内的每个地址分别绑定。 |
+| 其他项目或个人账号 | 传入时使用该用户的脱敏 ID。省略时，平台优先按个人账号自动生成固定标识，其次按已登记的客户业务组生成。两者均未知时，按业务 Key 的内部编号区分。 |
 
-### 取值与重试
+### 按出口 IP 自动补齐
+
+下游只需用原有业务 Key 鉴权并发送视频参数，可删除示例中的 `safety_identifier`。如果保留该字段，格式仍须有效，但它不能替换 IP 绑定。无需发送 IP、转发头或人员名单。平台使用通过白名单校验的实际地址，向上游传入固定摘要。更换出口会改变后续标识，轮换同一 Key 的密钥不会改变标识。请勿通过更换出口绕过限流。
+
+多人通过同一平台后台、办公室网络或代理调用时会共用出口。需要区分这些账号时，可由管理员将项目设为必填，接入方后台按已登录账号提供固定脱敏 ID。查询和取消仍按业务 Key 授权。同一 Key 的不同出口应各自使用全局唯一的 `Idempotency-Key`，同一请求重试沿用原值。请保留 `vid_` 任务 ID 和响应头 `X-Request-Id` 以便排查。
+
+### 普通脱敏 ID 的取值与重试
 
 1. 在接入方服务端根据已登录用户的稳定账号 ID 生成脱敏值。可为每个账号分配并保存一个无业务含义的随机编码，也可用固定的服务端专用密钥对内部账号 ID 计算 HMAC-SHA256，取 64 位十六进制字符串。请勿把密钥交给浏览器。
 2. 使用 1～64 个英文字母、数字、下划线或连字符，至少包含一个字母或数字，区分大小写。禁止提交姓名、手机号、邮箱或 API Key 等敏感信息。空串、`null`、非字符串或格式错误会返回 `422 safety_identifier_invalid`。
@@ -175,7 +182,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 - `content` 只能包含一个 `draft_task`，`resolution` 必须明确为 `1080p`，`draft` 须省略或为 `false`。
 - 文本提示词和图片/视频/音频参考、时长、比例、种子、音频开关由上游复用，不得再次传入 `duration`、`ratio`、`seed`、`generate_audio`、`frames`、`camera_fixed`、`task_type`，即使值相同也不允许。
-- 样片和成片是两次创建请求，分别传入同一抽卡师的 `safety_identifier`，并使用不同的幂等键。成片不会自动继承样片的标识。
+- 样片和成片是两次创建请求，使用不同的幂等键。项目必填时，两次均传入同一抽卡师的 `safety_identifier`。按 IP 自动补齐时，两次均按实际提交地址绑定。成片不会自动继承样片的标识。
 - 可以重新指定 `watermark`、`return_last_frame`、`output_format`（`mp4`/`mov`）、`service_tier` 和 `execution_expires_after`，未指定时使用本次调用的上游默认值，不承诺继承样片。本站仍不开放 `callback_url` 和 `priority`。
 
 **重试与渠道**

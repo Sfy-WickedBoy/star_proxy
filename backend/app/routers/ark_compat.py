@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from ..ark_video_safety import ARK_VIDEO_MODELS, validate_identifier
+from ..ark_video_safety import ARK_VIDEO_MODELS, resolve_source, validate_identifier
 from ..errors import ApiError
 from ..security import ModelPrincipalDependency, acquire_model_quota
 from ..toc_requests import failed_request_outcome, reserve_toc_request
@@ -84,7 +84,11 @@ async def create_video_task(
     normalized_key = _idempotency_key(idempotency_key)
     alias = str(payload["model"]).strip()
     # Reject bad identifiers before wallet reservations, rate limits and task creation.
-    validate_identifier(payload, required=principal.ark_video_safety_required and alias in ARK_VIDEO_MODELS)
+    domestic = alias in ARK_VIDEO_MODELS
+    validate_identifier(payload, required=domestic and principal.ark_video_safety_required)
+    if domestic and principal.ark_video_source_ip:
+        # Include rate-limit failures and idempotent replays in the source log.
+        request.state.ark_video_source = resolve_source(principal, payload).log_metadata()
     reservation = await reserve_toc_request(
         request, principal, alias=alias, operation="video", payload=payload,
         idempotency_key=normalized_key,
@@ -111,6 +115,7 @@ async def create_video_task(
         )
         raise
     request.app.state.toc_wallet.attach_task(reservation_id, str(data["id"]))
+    request.state.video_task_id = data["id"]
     metadata = data.get("metadata")
     if isinstance(metadata, dict) and metadata.get("draft_task_id"):
         # Verified local reference, including when replaying an idempotent task.

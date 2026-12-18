@@ -796,9 +796,10 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
         <div><strong>{selected.displayName}</strong> <code>{selected.name}</code></div>
         <p>此设置对项目下所有业务 Key 生效，适用于新建视频、样片和样片转成片。查询和取消不受影响。</p>
         {selected.arkVideoSafetyRequired
-          ? <p>改为自动补齐后，未传 <code>safety_identifier</code> 的请求会按个人账号、客户编号或内部 Key ID 生成标识。多人共用同一业务组或 Key 时，无法区分组内用户。</p>
+          ? <p>改为自动补齐后，调用方可省略 <code>safety_identifier</code>。没有 IP 白名单时，系统会按个人账号、客户编号或内部 Key ID 生成标识。</p>
           : <p>改为必填后，客户每次创建任务都要传入 <code>safety_identifier</code>。每位抽卡师使用固定且唯一的脱敏 ID。缺失或格式错误会返回 422，请先确认客户已完成接入。</p>}
-        {!selected.isPersonalWorkspace && <p>多个客户共用项目时，请分别登记客户编号。同一项目内，未登记客户编号的业务 Key 传入相同 ID 时会被视为同一来源。</p>}
+        {!selected.isPersonalWorkspace && <p>多个客户共用项目时，请分别登记客户编号。项目必填时，未登记客户编号的 Key 传入相同 ID 会被视为同一来源。</p>}
+        {!selected.isPersonalWorkspace && <p>选择自动补齐后，设有 IP 白名单的企业 Key 按实际出口 IP 区分视频来源。同一出口的用户会共用标识。</p>}
         {error && <div className="formError" role="alert">{error}</div>}
         <div className="modalActions">
           <button type="button" className="secondary" onClick={() => setSelected(null)} disabled={saving}>取消</button>

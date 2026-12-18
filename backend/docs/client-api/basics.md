@@ -47,7 +47,7 @@ curl "$BASE_URL/api/auth/me" \
 
 该接口不会返回客户项目名、供应商凭证或模型渠道信息。
 
-项目要求提交终端用户标识时，响应还会包含 `"arkVideoSafetyRequired": true`。该项目的每枚业务 Key 创建国内 Seedance 视频时都要传入 [`safety_identifier`](videos.md#视频用户标识)。该开关缺省时允许省略，平台会自动补齐标识。
+响应包含 `"arkVideoSafetyRequired": true` 时，使用这枚业务 Key 创建国内 Seedance 视频必须传入 [`safety_identifier`](videos.md#视频用户标识)。该字段缺省时可省略标识。设有 IP 白名单的企业 Key 在自动补齐时按实际出口 IP 区分来源，无需额外凭据。
 
 ## 地址与示例约定
 
