@@ -13,6 +13,12 @@
 - `ADMIN_COOKIE_SECURE=true`
 - `CORS_ORIGINS=https://你的用户门户域名`
 
+### 兼容已有账号映射
+
+`VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅用于保留旧部署中按业务 Key ID 指定的火山账号。受保护配置中的每项包含 `project_name`、`access_key_id` 和 `secret_access_key`，可选 `inference_channel_id` 只能指向同项目可用的方舟渠道。禁止将配置内容写入日志或仓库。项目不匹配或指定渠道不可用时拒绝请求。迁移项目前需核实所有映射对应的主账号、既有素材与任务归属；存在旧映射时迁移返回 409。不要为通过迁移而直接清空配置。
+
+`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。仅在未配置共享项目且已启用用户名登录时提供仅账户模式。此模式不开放个人 Key 和推理。网关首页重定向到 `/workspace/`，管理员从 `/admin` 进入。
+
 ### 火山项目专属凭证
 
 每个资源项目使用一个专属 IAM 子用户。本站按火山主账号 ID 和真实 `ProjectName` 区分资源，同时限制同一主账号下的用户 ID 只能对应一个项目。火山端仍要将用户的权限限制到对应资源。禁止使用主账号密钥。方舟模型调用继续使用「供应商渠道」里的项目 API Key，不能把 IAM 的 AK/SK 填进渠道。

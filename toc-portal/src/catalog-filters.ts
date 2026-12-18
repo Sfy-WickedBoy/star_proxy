@@ -1,6 +1,6 @@
 import type { TocModel } from "./api";
 import { modelBranding } from "./model-brand-icons";
-import { capabilityLabels, modalityLabels } from "./model-catalog";
+import { capabilityLabels, catalogPricing, modalityLabels } from "./model-catalog";
 
 export type CatalogFilters = {
   query: string;
@@ -56,6 +56,6 @@ export function filterCatalog(catalog: ReturnType<typeof catalogItem>[], filters
     (filters.modality === "all" || model.modality === filters.modality) &&
     (!filters.vendor || vendor === filters.vendor) &&
     (!filters.capability || features.includes(filters.capability)) &&
-    (!filters.priced || model.prices.length > 0) &&
+    (!filters.priced || catalogPricing(model).kind !== "unavailable") &&
     terms.every((term) => searchable.includes(term)));
 }

@@ -10,6 +10,7 @@ map $uri $star_service {
     ~^/api/             api;
     ~^/v1/              relay;
     ~^/workspace/       workspace;
+    /                   workspace;
     /health             health;
 }
 log_format star_request_safe
@@ -83,6 +84,10 @@ server {
 
     location = /sitemap.xml {
         proxy_pass http://toc-workspace:8080;
+    }
+
+    location = / {
+        return 308 /workspace/$is_args$args;
     }
 
     location = /workspace {

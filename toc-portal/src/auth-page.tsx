@@ -277,7 +277,7 @@ export function AuthPanel({
   return (
     <ConfigProvider locale={zhCN} theme={AUTH_THEME}>
       <main className="authScreen">
-        <header className="authBrand"><Brand /><a href="/workspace/docs/">API 文档</a></header>
+        <header className="authBrand"><a href="/workspace/" aria-label="返回首页"><Brand /></a><a href="/workspace/docs/">API 文档</a></header>
         <div className="authLayout">
           <section className="authStory" aria-label="工作台简介">
             <h1>管理模型调用，<br />从这里开始。</h1>
@@ -392,6 +392,11 @@ export function AuthPanel({
           </div>}
           {choosing && methods.data?.wechat && <WechatLogin key={view} register={view === "register"} disabled={busy} />}
           </>}
+          {view === "login" && (
+            <div className="authSwitch">
+              <a className="textButton" href={import.meta.env.MODE === "development" ? "http://127.0.0.1:3001/admin" : "/admin"}>切换为管理员登录</a>
+            </div>
+          )}
           <p className="authFoot"><ShieldCheck size={15} />工作台登录态与模型调用 Key 分开管理。</p>
           </section>
         </div>

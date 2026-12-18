@@ -123,7 +123,7 @@ class VolcengineClient:
                 return txt_account(db, self.vault, ref, name)
         return self.settings.onboarding_account(ref, name, require_ark=False)
 
-    def asset_binding(self, name: str) -> tuple[str, ProjectKeys, str | None]:
+    def asset_binding(self, name: str, key_id: str | None = None) -> tuple[str, ProjectKeys, str | None]:
         with self.database.connect() as db:
             row = db.execute(
                 "SELECT p.volc_credential_id,v.*,ob.credential_ref AS onboarding_ref "
@@ -132,6 +132,11 @@ class VolcengineClient:
             ).fetchone()
         if row is None:
             raise unavailable()
+        account = self.settings.asset_account_for(key_id, name) if key_id else None
+        if account:
+            if row["volc_credential_id"] is not None:
+                raise unavailable()
+            return name, ProjectKeys(account["access_key_id"].strip(), account["secret_access_key"].strip()), None
         if row["volc_credential_id"] is None:
             if row["onboarding_ref"]:
                 account = self.onboarding_identity(row["onboarding_ref"], name)
@@ -299,7 +304,7 @@ class VolcengineClient:
 
     async def call(self, action: str, payload: dict[str, Any], principal: ApiPrincipal) -> Response:
         started = time.monotonic()
-        name, keys, ref = self.asset_binding(principal.project_name)
+        name, keys, ref = self.asset_binding(principal.project_name, principal.id)
         url, body, headers = self._signed_request(action, payload, name, keys)
         try:
             upstream = await self._http_client().post(url, content=body, headers=headers)

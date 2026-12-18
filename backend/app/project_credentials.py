@@ -209,6 +209,8 @@ class ProjectCredentials:
         if not row["enabled"]:
             raise conflict()
         name = row["upstream_name"]
+        if migrate is not None and self.settings.has_asset_mapping(migrate):
+            raise ApiError("请先核对并移除该项目的旧 Key 账号映射", 409, "volc_legacy_mapping_active")
         if migrate is not None and migrate != name:
             raise ApiError("旧项目名必须与火山项目名完全一致", 409, "volc_migration_mismatch")
         with self.db.connect() as db:

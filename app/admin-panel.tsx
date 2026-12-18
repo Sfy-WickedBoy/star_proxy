@@ -567,12 +567,12 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     }
   }
 
-  const consoleOrigin = initialPassword && typeof window !== "undefined" ? window.location.origin : "";
+  const adminLoginUrl = initialPassword && typeof window !== "undefined" ? new URL("/admin", window.location.origin).href : "";
   const credentialDeliveryText = [
     `你好，${passwordOwner}：`,
     "",
     credentialAction === "created" ? "你的控制台管理员账号已创建，请使用以下信息登录：" : "你的控制台管理员密码已重置，请使用以下信息登录：",
-    `登录地址：${consoleOrigin || "当前控制台地址"}`,
+    `登录地址：${adminLoginUrl || "当前控制台地址"}`,
     `用户名：${credentialUsername}`,
     `一次性初始密码：${initialPassword}`,
     "",

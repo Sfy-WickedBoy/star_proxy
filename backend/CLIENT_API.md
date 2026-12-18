@@ -1,13 +1,12 @@
 # 星辰平台 API 文档
 
-版本：6.8.0 · 更新日期：2026-12-17　[HTML 阅读版](CLIENT_API.html)
+版本：6.8.0 · 更新日期：2026-12-18　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。
 
 [按模型查阅](#按模型查阅) · [接口总览](#接口总览) · [错误与安全重试](docs/client-api/errors.md)
 
 ## 快速开始
-
 ### 准备业务 Key
 - **企业项目（ToB）**　请联系管理员签发 Key 并开通模型。企业负责人可用授权邮箱登录[工作台](docs/client-api/toc-workspace.md#企业工作台)，浏览模型广场、查看快速接入示例并切换项目。登录后使用 `GET /api/customer/enterprise/usage` 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。
 - **个人用户（ToC）**　注册[自助工作台](#toc-自助工作台账户与会话)后创建 Key。工作台 Cookie 不能替代业务 Key。
@@ -17,7 +16,6 @@
 ```bash
 export BASE_URL="https://api.richbest.cn"
 export API_KEY="替换为你的业务 Key"
-
 curl "$BASE_URL/api/auth/me" \
   -H "Authorization: Bearer $API_KEY"
 ```
@@ -30,7 +28,6 @@ curl "$BASE_URL/api/auth/me" \
 ```bash
 curl "$BASE_URL/v1/models" \
   -H "Authorization: Bearer $API_KEY"
-
 curl "$BASE_URL/v1/pricing?model=glm-5.2" \
   -H "Authorization: Bearer $API_KEY"
 ```
@@ -62,6 +59,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | GPT Image | [gpt-image-2](docs/client-api/model-reference.md#gpt-image-2) · [2.5 Flare](docs/client-api/model-reference.md#gpt-image-25-flare) · [2.5 Sunburst](docs/client-api/model-reference.md#gpt-image-25-sunburst) |
 | DeepSeek | [V4.1 Flash](docs/client-api/model-reference.md#deepseek-v41-flash) · [V4 Pro](docs/client-api/model-reference.md#deepseek-v4-pro) |
 | GLM | [GLM 5.2](docs/client-api/model-reference.md#glm-52) |
+| Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |
 | Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [5.0 Lite](docs/client-api/model-reference.md#doubao-seedream-50-lite) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
 | Seedance 视频 | [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
@@ -89,6 +87,8 @@ curl "$BASE_URL/v1/chat/completions" \
 | 火山素材管理 | [登记](docs/client-api/assets.md#登记素材) · [列表](docs/client-api/assets.md#查询素材列表) · [状态](docs/client-api/assets.md#查询单个素材) · [修改名称](docs/client-api/assets.md#修改素材名称) · [删除](docs/client-api/assets.md#删除素材) |
 | TokenHub 视频及图片任务 | [Vega Video Lite](docs/client-api/vega.md) · [Vega-Image](docs/client-api/vega-image-vl.md) |
 | 流程与媒体限制 | [素材规格及处理流程](docs/client-api/assets.md#素材接口概览) |
+
+使用专用素材账号的业务 Key 仍须获得项目的模型授权。收到 `503 asset_account_scope_mismatch` 或 `503 account_channel_unavailable` 时，请联系管理员核对账号和渠道配置。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
 
 ## 接口总览
 素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
@@ -172,7 +172,8 @@ curl "$BASE_URL/v1/chat/completions" \
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
 ## ToC 自助工作台账户与会话
-- **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 展示公开目录和已发布的标价。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
+- **仅账户模式**　当 `GET /api/customer/models` 返回 `accountOnly: true` 时，用户可以用用户名和密码注册、登录并查看公开目录。此时创建 Key 返回 HTTP 503 `toc_workbench_unavailable`，个人会话不能用来调用模型。
+- **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
 - **登录与绑定**　在 `/workspace/app/` 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。
 - **管理 Key**　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。
 - **共享余额**　一个账户可创建多把业务 Key，共享平台专用火山项目及账户余额。免费额度由管理员手动发放，暂不开放在线充值。ToC 项目不能关联 ToB Key 或启用 B2B 月结。
@@ -188,7 +189,6 @@ curl "$BASE_URL/v1/chat/completions" \
 - **云点播（VOD）**　云点播渠道、TC3 适配和 `/v1/vega/{action}` 素材与活体接口已退役。旧路径经业务 Key 鉴权后返回 HTTP 410 `legacy_vod_retired`，不会调用云点播或 TokenHub。历史任务、资源与计量保留原归属，旧素材任务仅可按原任务凭证路径查询。
 
 ## 客户系统对接检查表
-
 | 用途 | 接口 | 客户端要求 |
 |---|---|---|
 | 同步模型目录 | `GET /v1/models` | 使用 `data[].id` 发起请求，使用 `display_name` 展示，不猜测或自行拼接模型名 |

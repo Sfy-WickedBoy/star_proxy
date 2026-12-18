@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import type { TocModel } from "./api";
 import { CopyableId } from "./copy-button";
 import { ArrowRight, X } from "./icons";
-import { capabilityLabels, modalityLabels, priceAmount, priceLabel, requestLimitLabel, unitLabel } from "./model-catalog";
+import { capabilityLabels, catalogPricing, displayAmount, modalityLabels, priceLabel, requestLimitLabel, unitLabel } from "./model-catalog";
 
 type Props = {
   models: TocModel[];
@@ -14,7 +14,8 @@ type Props = {
 
 function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Omit<Props, "onSelect"> & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const metrics = [...new Set(models.flatMap((model) => model.prices.map(priceLabel)))];
+  const pricing = models.map(catalogPricing);
+  const metrics = [...new Set(pricing.flatMap((item) => item.prices.map(priceLabel)))];
   useEffect(() => {
     const dialog = ref.current!;
     if (dialog.showModal) dialog.showModal();
@@ -26,7 +27,7 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
     <dialog ref={ref} aria-labelledby="compare-title" className="comparisonDialog"
       onCancel={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <header>
-        <div><h2 id="compare-title">模型对比</h2><p>人民币税前价，按每档标注的用量单位计费。</p></div>
+        <div><h2 id="compare-title">模型对比</h2><p>请按相同单位比较人民币单价。官方参考价不参与结算。</p></div>
         <button className="button" aria-label="关闭对比" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="compareScroll" role="region" aria-label="模型对比表" tabIndex={0}>
@@ -39,16 +40,22 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
             </th>)}
           </tr></thead>
           <tbody>
+            <tr><th scope="row">价格类型</th>{models.map((model, index) => {
+              const item = pricing[index];
+              return <td key={model.id} data-model={model.displayName}>
+                {item.kind === "reference" ? <span className="referenceMark">官方参考价 · {item.month}</span>
+                  : item.kind === "sale" ? (model.prices.length ? "销售价" : "销售价 · 仅供查阅") : "价格暂未公布"}
+              </td>;
+            })}</tr>
             {metrics.map((metric) => <tr key={metric}><th scope="row">{metric}</th>
-              {models.map((model) => {
-                const prices = model.prices.filter((price) => priceLabel(price) === metric);
-                return <td key={model.id} data-model={model.displayName}>{!model.prices.length ? "价格暂未公布" : !prices.length ? "—" :
+              {models.map((model, index) => {
+                const prices = pricing[index].prices.filter((price) => priceLabel(price) === metric);
+                return <td key={model.id} data-model={model.displayName}>{!prices.length ? "—" :
                   prices.map((price) => <div className="compareRate" key={unitLabel(price)}>
-                    <strong>¥{priceAmount(price.effectivePriceYuan)}</strong> {unitLabel(price)}
+                    <strong>¥{displayAmount(price)}</strong> {unitLabel(price)}
                   </div>)}</td>;
               })}
             </tr>)}
-            {!metrics.length && <tr><th scope="row">价格</th><td colSpan={models.length}>价格暂未公布</td></tr>}
             <tr><th scope="row">模型 ID</th>{models.map((model) =>
               <td key={model.id} data-model={model.displayName}><CopyableId value={model.id} /></td>)}</tr>
             <tr><th scope="row">类型</th>{models.map((model) =>

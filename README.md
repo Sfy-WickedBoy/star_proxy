@@ -454,3 +454,7 @@ uv run --extra test pytest --cov=app --cov-branch --cov-report=term-missing --co
 [额度与素材账本](backend/RISK_CONTROL_PLAN.md)和[多供应商设计](backend/MULTI_PROVIDER_RELAY_PLAN.md)保留了早期设计思路。当前行为以实现、测试和客户 API 契约为准。
 
 页面结构参考了 [New API](https://github.com/QuantumNous/new-api)、[One API](https://github.com/songquanpeng/one-api) 和 [Portkey Gateway](https://github.com/Portkey-AI/gateway) 的项目文档。
+
+## 生产兼容设置
+
+HTTPS 网关首页进入 `/workspace/`，管理控制台入口为 `/admin`。已有部署的 `VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅用于兼容旧业务 Key 映射，迁移前请核对账号归属。`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。详见[部署与迁移说明](backend/DEPLOYMENT.md#兼容已有账号映射)。

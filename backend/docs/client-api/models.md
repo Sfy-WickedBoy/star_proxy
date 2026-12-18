@@ -57,6 +57,7 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-seedream-5.0` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50) |
 | `doubao-seedream-4.5` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-45) |
 | `doubao-seedream-4.0` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-40) |
+| `coze-2.2-turbo` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#coze-22-turbo) |
 | `doubao-seed-2.1-pro` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-21-pro) |
 | `doubao-seed-2.1-turbo` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-21-turbo) |
 | `doubao-seed-2.0-pro` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-20-pro) |

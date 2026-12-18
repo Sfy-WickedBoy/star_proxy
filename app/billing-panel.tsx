@@ -3,7 +3,7 @@
 import {
   CalendarClock,
   CheckCircle2,
-  CircleDollarSign,
+  ChartColumn,
   Download,
   FileClock,
   LoaderCircle,
@@ -11,14 +11,14 @@ import {
   ReceiptText,
   RefreshCw,
   Save,
-  Settings2,
   Trash2,
   X,
   Wallet,
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
+import BillingCalls from "./billing-calls";
 import PlatformRateDrafts from "./platform-rate-drafts";
 import TocWalletAdmin from "./toc-wallet-admin";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -132,7 +132,7 @@ function money(value?: string | null) {
   const amount = Number(value || 0);
   const formatted = Math.abs(amount).toLocaleString("zh-CN", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 6,
   });
   return `${amount < 0 ? "-" : ""}¥${formatted}`;
 }
@@ -166,7 +166,9 @@ export default function BillingPanel({
   const [terms, setTerms] = useState<Terms | null>(null);
   const [statement, setStatement] = useState<StatementSummary | null>(null);
   const [statements, setStatements] = useState<StatementSummary[]>([]);
-  const [statementMonthFilter, setStatementMonthFilter] = useState("");
+  const [allStatements, setAllStatements] = useState(false);
+  const requestSequence = useRef(0);
+  const [usageRefresh, setUsageRefresh] = useState(0);
   const [statementStatusFilter, setStatementStatusFilter] = useState("");
   const [detail, setDetail] = useState<Statement | null>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -192,6 +194,7 @@ export default function BillingPanel({
   const activeProjectName = activeProject?.name || "";
 
   const load = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     if (!activeProjectName) {
       setLoading(false);
       return;
@@ -199,7 +202,7 @@ export default function BillingPanel({
     setLoading(true);
     setError("");
     try {
-      const [rateData, termData, previewData, statementData] =
+      const [rateData, termData, previewData] =
         await Promise.all([
           adminApi(`/api/internal/billing/rates?month=${month}`),
           adminApi(
@@ -208,10 +211,13 @@ export default function BillingPanel({
           adminApi(
             `/api/internal/billing/preview?projectName=${encodeURIComponent(activeProjectName)}&month=${month}`,
           ),
-          adminApi(
-            `/api/internal/billing/statements?projectName=${encodeURIComponent(activeProjectName)}${statementMonthFilter ? `&month=${statementMonthFilter}` : ""}${statementStatusFilter ? `&status=${statementStatusFilter}` : ""}`,
-          ),
         ]);
+      if (sequence !== requestSequence.current) return;
+      // Preview reconciles the selected month, including creation of the first draft.
+      const statementData = await adminApi(
+        `/api/internal/billing/statements?projectName=${encodeURIComponent(activeProjectName)}${allStatements ? "" : `&month=${month}`}${statementStatusFilter ? `&status=${statementStatusFilter}` : ""}`,
+      );
+      if (sequence !== requestSequence.current) return;
       const nextRates = (rateData.rates ?? []) as Rate[];
       const nextTerms = termData.billing as Terms;
       setRates(nextRates);
@@ -229,30 +235,34 @@ export default function BillingPanel({
       setStatement((previewData.statement as StatementSummary | null) ?? null);
       setStatements((statementData.statements ?? []) as StatementSummary[]);
     } catch (caught) {
+      if (sequence !== requestSequence.current) return;
+      setRates([]);
+      setTerms(null);
+      setStatement(null);
+      setStatements([]);
       setError(caught instanceof Error ? caught.message : "计费数据加载失败");
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) {
+        setLoading(false);
+        setUsageRefresh(sequence);
+      }
     }
   }, [
     activeProjectName,
     adminApi,
     month,
-    statementMonthFilter,
+    allStatements,
     statementStatusFilter,
   ]);
 
   useEffect(() => {
+    requestSequence.current++;
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const ratedModels = useMemo(
-    () =>
-      rates.filter((rate) => {
-        return rate.configured ?? Object.values(rate.prices).some((value) => value !== null);
-      }).length,
-    [rates],
-  );
+  const usageCsv = "/api/internal/billing/usage.csv?" + new URLSearchParams({ projectName: activeProjectName, month });
+  const statementCsv = (id: string) => "/api/internal/billing/statements/" + encodeURIComponent(id) + "/export.csv";
 
   async function saveProject(event: FormEvent) {
     event.preventDefault();
@@ -319,6 +329,7 @@ export default function BillingPanel({
       setPendingEdit(null);
       setStatementPassword("");
       setMessage("真实用量已记录并重新核算");
+      await load();
     } catch (caught) { setPendingError(caught instanceof Error ? caught.message : "用量补录失败"); }
     finally { setBusy(""); }
   }
@@ -429,8 +440,8 @@ export default function BillingPanel({
           aria-pressed={view === "overview"}
           onClick={() => setView("overview")}
         >
-          <CircleDollarSign size={16} />
-          计费概览
+          <ChartColumn size={16} />
+          用量概览
         </button>
         <button
           className={view === "statements" ? "active" : ""}
@@ -451,12 +462,12 @@ export default function BillingPanel({
       </div>
       {view !== "toc-wallet" && <section className="panel billingHero">
         <div className="billingHeroCopy">
-          <span>
-            <CircleDollarSign size={24} />
-          </span>
           <div>
             <h2>项目计费账单</h2>
-            <p>按真实模型用量生成税前月度账单，草稿确认后永久锁定。</p>
+            {!loading && terms && <p>{terms.enabled && statement
+              ? <>{month === monthNow() ? "本月预计应付" : "账期应付"} <b>{money(statement.totalYuan)}</b>
+                {statement.pendingCount > 0 && " · " + statement.pendingCount + " 次待核算"}</>
+              : "该账期未启用月结"}</p>}
           </div>
         </div>
         <div className="billingSelectors">
@@ -478,7 +489,10 @@ export default function BillingPanel({
             <input
               type="month"
               value={month}
-              onChange={(event) => setMonth(event.target.value)}
+              onChange={(event) => {
+                setMonth(event.target.value || monthNow());
+                setAllStatements(false);
+              }}
             />
           </label>
           <button
@@ -489,6 +503,9 @@ export default function BillingPanel({
             <RefreshCw size={16} className={loading ? "spin" : ""} />
             刷新
           </button>
+          {view === "overview" && <a className="primary" href={usageCsv} download>
+            <Download size={16} />用量 CSV
+          </a>}
         </div>
       </section>}
       {error && (
@@ -505,7 +522,6 @@ export default function BillingPanel({
           {message}
         </div>
       )}
-      {!loading && view === "overview" && <PlatformRateDrafts api={adminApi} models={rates} initialMonth={nextMonth(monthNow())} />}
       {view === "toc-wallet" && <TocWalletAdmin adminApi={adminApi} />}
       {view !== "toc-wallet" && loading ? (
         <section className="panel billingLoading">
@@ -514,15 +530,14 @@ export default function BillingPanel({
         </section>
       ) : null}
 
-      {!loading && view === "statements" && (
+      {!loading && terms && view === "statements" && (
         <div className="billingListFilters">
           <label>
-            账期筛选
-            <input
-              type="month"
-              value={statementMonthFilter}
-              onChange={(event) => setStatementMonthFilter(event.target.value)}
-            />
+            账单范围
+            <select value={allStatements ? "all" : "month"} onChange={(event) => setAllStatements(event.target.value === "all")}>
+              <option value="month">仅看 {month}</option>
+              <option value="all">全部账期</option>
+            </select>
           </label>
           <label>
             状态筛选
@@ -536,11 +551,11 @@ export default function BillingPanel({
               <option value="paid">已支付</option>
             </select>
           </label>
-          {(statementMonthFilter || statementStatusFilter) && (
+          {(allStatements || statementStatusFilter) && (
             <button
               className="secondary"
               onClick={() => {
-                setStatementMonthFilter("");
+                setAllStatements(false);
                 setStatementStatusFilter("");
               }}
             >
@@ -550,62 +565,51 @@ export default function BillingPanel({
         </div>
       )}
 
-      {!loading && view === "overview" && (
+      {!loading && terms && view === "statements" && (
+        <section className="panel billingStatementsPanel">
+          <div className="panelHead">
+            <div>
+              <h3>月度账单</h3>
+              <p>本月金额为预估，确认后的账单金额已锁定。</p>
+            </div>
+            <a className="secondary" href={usageCsv} download><Download size={16} />{month} 用量 CSV</a>
+          </div>
+          {statements.map((item) => (
+            <article key={item.id} className="billingDownload">
+              <div>
+                <h4>{item.month} <span>{item.status === "draft" ? (item.month === monthNow() ? "本月预估" : "草稿") :
+                  item.status === "confirmed" ? "已确认" : "已支付"}</span></h4>
+                <small>{item.number}</small>
+              </div>
+              <div>
+                <strong>{money(item.totalYuan)}</strong>
+                <small>{item.pendingCount ? item.pendingCount + " 次调用待核算" : "更新于 " + formatTime(item.updatedAt)}</small>
+              </div>
+              <div className="billActions">
+                <button className="secondary" onClick={() => void openStatement(item.id)} disabled={Boolean(busy)}>
+                  {busy === "detail:" + item.id ? <LoaderCircle size={14} className="spin" /> : "查看详情"}
+                </button>
+                <a className="primary" href={statementCsv(item.id)} download>
+                  <Download size={16} />下载账单 CSV
+                </a>
+              </div>
+            </article>
+          ))}
+          {!statements.length && <div className="emptyRow">
+            {allStatements || statementStatusFilter || terms.enabled
+              ? "没有符合当前筛选条件的账单。"
+              : "该账期未启用月结，可下载用量 CSV 核对每次调用。"}
+          </div>}
+        </section>
+      )}
+
+      {view === "overview" && (
+        <BillingCalls key={activeProjectName + "/" + month} projectName={activeProjectName} month={month}
+          adminApi={adminApi} refresh={usageRefresh} reasons={pendingReasons} />
+      )}
+
+      {!loading && terms && view === "overview" && (
         <>
-          <section className="billingStats">
-            <article>
-              <span className="coral">
-                <CircleDollarSign />
-              </span>
-              <div>
-                <small>
-                  {month === monthNow() ? "本月预计应付" : "账单应付"}
-                </small>
-                <b>{money(statement?.totalYuan)}</b>
-                <em>税前人民币</em>
-              </div>
-            </article>
-            <article>
-              <span className="cyan">
-                <ReceiptText />
-              </span>
-              <div>
-                <small>原价用量</small>
-                <b>{money(statement?.subtotalYuan)}</b>
-                <em>优惠 {money(statement?.discountYuan)}</em>
-              </div>
-            </article>
-            <article>
-              <span className="amber">
-                <FileClock />
-              </span>
-              <div>
-                <small>待计价调用</small>
-                <b>{statement?.pendingCount ?? 0}</b>
-                <em>
-                  {statement?.pendingCount
-                    ? "补齐价目或用量后可结算"
-                    : "计费数据完整"}
-                </em>
-              </div>
-            </article>
-            <article>
-              <span className="purple">
-                <Settings2 />
-              </span>
-              <div>
-                <small>已配置模型</small>
-                <b>
-                  {ratedModels}/{rates.length}
-                </b>
-                <em>
-                  {terms?.enabled
-                    ? `项目折扣 ${terms.discountBps / 100}%`
-                    : "项目尚未启用计费"}
-                </em>
-              </div>
-            </article>
-          </section>
           <section className="panel billingProjectCard">
             <div className="panelHead">
               <div>
@@ -696,68 +700,8 @@ export default function BillingPanel({
               </button>
             </form>
           </section>
+          <PlatformRateDrafts api={adminApi} models={rates} initialMonth={nextMonth(monthNow())} />
         </>
-      )}
-
-      {!loading && view === "statements" && (
-        <section className="panel billingStatementsPanel">
-          <div className="panelHead">
-            <div>
-              <span className="relaySectionLabel">
-                <ReceiptText size={14} />
-                账单清单
-              </span>
-              <h3>月度账单</h3>
-              <p>当前月为滚动预估，月结后的草稿可确认并登记支付。</p>
-            </div>
-          </div>
-          <div className="billingStatementTable">
-            <div className="billingStatementHead">
-              <span>账期 / 账单号</span>
-              <span>原价</span>
-              <span>优惠与调整</span>
-              <span>应付金额</span>
-              <span>状态</span>
-              <span />
-            </div>
-            {statements.map((item) => (
-              <div className="billingStatementRow" key={item.id}>
-                <div data-label="账期 / 账单号">
-                  <b>{item.month}</b>
-                  <code>{item.number}</code>
-                  <small>更新于 {formatTime(item.updatedAt)}</small>
-                </div>
-                <span data-label="原价">{money(item.subtotalYuan)}</span>
-                <span data-label="优惠与调整">
-                  -{money(item.discountYuan)} / {money(item.adjustmentYuan)}
-                </span>
-                <strong data-label="应付金额">{money(item.totalYuan)}</strong>
-                <i data-label="状态" className={`billingStatus ${item.status}`}>
-                  {item.status === "draft"
-                    ? "草稿"
-                    : item.status === "confirmed"
-                      ? "已确认"
-                      : "已支付"}
-                </i>
-                <button
-                  className="secondary"
-                  onClick={() => void openStatement(item.id)}
-                >
-                  {busy === `detail:${item.id}` ? (
-                    <LoaderCircle size={14} className="spin" />
-                  ) : (
-                    "查看详情"
-                  )}
-                </button>
-              </div>
-            ))}
-            {!statements.length && (
-              <div className="emptyRow">
-                该项目尚未生成账单。启用计费后系统会自动创建自然月草稿。
-              </div>
-            )}
-          </div>
-        </section>
       )}
 
       {detail && (
@@ -774,7 +718,7 @@ export default function BillingPanel({
               <div className="billingDetailActions">
                 <a
                   className="secondary"
-                  href={`/api/internal/billing/statements/${detail.id}/export.csv`}
+                  href={statementCsv(detail.id)}
                 >
                   <Download size={15} />
                   CSV

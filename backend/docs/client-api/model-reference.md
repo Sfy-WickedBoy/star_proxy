@@ -10560,6 +10560,189 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-4.0" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-4.0` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `coze-2.2-turbo`
+
+文本对话、图片理解。仅开放文本和图片输入。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions` · `POST /v1/responses`
+
+Chat 只传 `messages`，Responses 只传 `input`。如需关闭思考，Chat 使用 `{"reasoning_effort":"minimal"}`，Responses 使用 `{"reasoning":{"effort":"minimal"}}`。
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `coze-2.2-turbo`，最长 128 个字符 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "model": "coze-2.2-turbo",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### Responses 示例
+
+```bash
+curl "$BASE_URL/v1/responses" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "model": "coze-2.2-turbo",
+  "input": "列出三条产品发布检查项",
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "model": "coze-2.2-turbo",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 图片理解
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "model": "coze-2.2-turbo",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "描述图片中的商品"
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "https://customer.example.com/product.jpg"
+          }
+        }
+      ]
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### Responses 流式识图
+
+```bash
+curl -N "$BASE_URL/v1/responses" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "model": "coze-2.2-turbo",
+  "input": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "用一句话描述图片中的商品"
+        },
+        {
+          "type": "input_image",
+          "image_url": "https://customer.example.com/product.jpg"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "reasoning": {
+    "effort": "minimal"
+  },
+  "store": false
+}'
+```
+
+从 `response.output_text.delta` 读取文本增量，收到 `response.completed` 后读取最终用量。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "coze-2.2-turbo",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=coze-2.2-turbo" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `coze-2.2-turbo` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `doubao-seed-2.1-pro`
 
 文本、识图

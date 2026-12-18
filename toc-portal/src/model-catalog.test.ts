@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ModelPrice, TocModel } from "./api";
 import { catalogSearch, readCatalogFilters } from "./catalog-filters";
-import { priceAmount, pricePreview, requestLimitLabel, unitLabel } from "./model-catalog";
+import { catalogPricing, dimensionLabel, priceAmount, priceLabel, pricePreview, requestLimitLabel, unitLabel } from "./model-catalog";
 import { exampleEndpoints, requestExample } from "./model-examples";
+import { modelProfile } from "./model-profile";
 
 const price: ModelPrice = {
   metric: "input_tokens", unitSize: 1_000_000, unit: "Token", dimension: "tokens:0-32000",
@@ -38,6 +39,28 @@ describe("模型计价与示例", () => {
     expect(requestLimitLabel(model)).toBe("暂未公布");
     expect(requestLimitLabel({ ...model, requestLimits: { maxRequestBytes: 65536, maxReservationYuan: "10.000000" } }))
       .toBe("请求体 ≤ 64 KiB · 单次预占 ≤ ¥10");
+  });
+
+  it("保留折后销售价与参考价的边界，解释阶梯价和视频、图片维度", () => {
+    const reference = { ...price, sourceMonth: "2026-10", unitPriceYuan: "0.123456" };
+    expect(catalogPricing({ ...model, referencePrices: [reference] }).prices).toBe(model.prices);
+    expect(pricePreview([reference])[0].amount).toBe("¥0.123456");
+    expect(dimensionLabel({ ...price, dimension: "tokens:128001-256000" })).toBe("输入 128,001–256,000 Token");
+    expect(dimensionLabel({ ...price, dimension: "domestic:1080p:no_video" })).toBe("国内站 · 1080p · 无视频输入");
+    expect(priceLabel({ ...price, metric: "image", dimension: "domestic:input:after_three" })).toBe("第 4 张起的参考图");
+    expect(priceLabel({ ...price, metric: "image", dimension: "input" })).toBe("输入图片");
+  });
+
+  it("未定价时仍按目录能力描述专用接口，不为翻译、转写和向量模型添加 Chat", () => {
+    const translation = modelProfile({ ...model, id: "doubao-seed-translation", prices: [], capabilities: { responses: true, stream: false } });
+    expect(translation.routes.map(route => route[1])).toEqual(["/v1/responses"]);
+    expect(translation.description).toContain("target_language");
+    const audio = modelProfile({ ...model, modality: "audio", prices: [], capabilities: { transcriptions: true } });
+    expect(audio.routes[1].slice(0, 2)).toEqual(["GET", "/v1/audio/transcriptions/{taskId}"]);
+    const embedding = modelProfile({ ...model, modality: "embedding", capabilities: { embeddings: true, multimodal: true },
+      specifications: { dimensions: [1024, 2048] } });
+    expect(embedding.facts).toContainEqual(["向量维度", "1024 / 2048"]);
+    expect(embedding.routes.map(route => route[1])).toEqual(["/v1/embeddings", "/v1/embeddings/multimodal"]);
   });
 
   it("只生成当前模型支持的接口示例，未定价和未适配模型回退到可用目录", () => {

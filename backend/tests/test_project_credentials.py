@@ -9,7 +9,7 @@ import pyotp
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app import volcengine_cli
 from app.credential_checks import verify_deployment_keys
@@ -266,6 +266,13 @@ def test_legacy_migration_verifies_original_account_preserves_key_and_can_repeat
         for override, status in [({"credentialId": other}, 409), ({"name": "other"}, 409),
                                  ({"currentPassword": "wrong"}, 401)]:
             assert c.post(PROJECT + "/migrate", headers=ADMIN_HEADERS, json=request | override).status_code == status
+        volc.settings.volcengine_asset_accounts_json = SecretStr(json.dumps({
+            "mapped": {"project_name": "drama", "access_key_id": "mock", "secret_access_key": "mock"},
+        }))
+        blocked = c.post(PROJECT + "/migrate", headers=ADMIN_HEADERS, json=request)
+        assert blocked.status_code == 409
+        assert volc.asset_binding("drama", "mapped")[1].access == "mock"
+        volc.settings.volcengine_asset_accounts_json = None
         assert c.post(PROJECT + "/migrate", headers=ADMIN_HEADERS, json=request).status_code == 200
         db.initialize()
         assert db.list_projects()[0]["displayName"] == "原客户"

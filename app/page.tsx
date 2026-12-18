@@ -571,6 +571,7 @@ export default function ConsolePage() {
         <label>密码<input type="password" autoComplete="current-password" required value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} placeholder="请输入密码" /></label>
         {authMessage && <div className="formError" role="alert">{authMessage}</div>}
         <button className="primary wide" disabled={!loginForm.username.trim() || !loginForm.password || loading}>{loading ? <><LoaderCircle size={17} className="spin" />登录中</> : "登录控制台"}</button>
+        <a className="loginSwitch" href={process.env.NODE_ENV === "development" ? "http://127.0.0.1:3003/workspace/app/" : "/workspace/app/"}>返回工作台登录</a>
       </form></DialogBackdrop>}
 
       {authStatus === "totp_required" && <DialogBackdrop><form className="unlockCard" role="dialog" aria-modal="true" aria-label="超级管理员二次验证" onSubmit={login}>

@@ -12,6 +12,7 @@ export function modelFamily(model) {
   if (model.id.startsWith('doubao-seedance')) return 'Doubao Seedance';
   if (model.id.startsWith('dreamina-seedance')) return 'Dreamina Seedance';
   if (model.id.startsWith('deepseek')) return 'DeepSeek';
+  if (model.id.startsWith('coze-')) return 'Coze';
   if (model.id.startsWith('glm-')) return 'GLM';
   if (model.modality === 'text') return 'Doubao Seed';
   if (model.modality === 'audio') return '语音与音频模型';
@@ -85,6 +86,9 @@ function textGuide(model) {
   const hasResponses = caps.responses === true;
   const endpoints = [hasChat && inline('POST /v1/chat/completions'), hasResponses && inline('POST /v1/responses')].filter(Boolean);
   const parts = ['### 接口', endpoints.join(' · ')];
+  if (id === 'coze-2.2-turbo') {
+    parts.push('Chat 只传 `messages`，Responses 只传 `input`。如需关闭思考，Chat 使用 `{"reasoning_effort":"minimal"}`，Responses 使用 `{"reasoning":{"effort":"minimal"}}`。');
+  }
   if (hasChat) parts.push('### Chat 示例', curl('/v1/chat/completions', { model: id, messages: [{ role: 'user', content: '用一句话介绍你自己' }], stream: false }));
   if (hasResponses) parts.push('### Responses 示例', curl('/v1/responses', { model: id, input: '列出三条产品发布检查项', stream: false }));
   parts.push('### 请求参数', table([modelField(id),
@@ -115,6 +119,14 @@ function textGuide(model) {
     { type: 'input_image', image_url: 'https://customer.example.com/product.jpg' },
   ] }], stream: false }));
   else parts.push('### 输入限制', '该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。');
+  if (id === 'coze-2.2-turbo') {
+    parts.push('### Responses 流式识图', curl('/v1/responses', {
+      model: id, input: [{ role: 'user', content: [
+        { type: 'input_text', text: '用一句话描述图片中的商品' },
+        { type: 'input_image', image_url: 'https://customer.example.com/product.jpg' },
+      ] }], stream: true, reasoning: { effort: 'minimal' }, store: false,
+    }, { stream: true }), '从 `response.output_text.delta` 读取文本增量，收到 `response.completed` 后读取最终用量。');
+  }
   parts.push('### 返回结果', hasChat ? json({ id: 'chatcmpl_example', object: 'chat.completion', model: id, choices: [
     { index: 0, message: { role: 'assistant', content: '你好。' }, finish_reason: 'stop' },
   ], usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 } }) : json({

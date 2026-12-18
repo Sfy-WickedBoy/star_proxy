@@ -174,14 +174,16 @@ def verify(nginx, origin):
             finally:
                 conn.close()
 
-        for path in ["/", "/health", "/api/auth/me", "/api/internal/auth/me", "/api/customer/auth/methods",
+        redirect, _ = request("/?source=fixture", status=308)
+        check(redirect["Location"].endswith("/workspace/?source=fixture"), "workspace redirect")
+        for path in ["/admin", "/health", "/api/auth/me", "/api/internal/auth/me", "/api/customer/auth/methods",
                      "/api/public/models", "/v1/models"]:
             headers, body = request(path, headers={"X-Real-IP": "192.0.2.5"})
             check(calls[-1][0] == path and body == b"fixture-response", "proxy " + path)
             check(calls[-1][1]["X-Real-IP"] == HOST, "real IP overwrite")
             if path.startswith(("/api/internal/", "/api/customer/")):
                 check("no-store" in headers["Cache-Control"], "cached personal API")
-            if path == "/":
+            if path == "/admin":
                 check("noindex" in headers["X-Robots-Tag"], "console indexing")
         request("/health", compat=True)
         request("/v1/loopback-path-only?api_key=loopback-query-only",

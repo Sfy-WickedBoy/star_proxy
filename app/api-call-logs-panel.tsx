@@ -34,6 +34,8 @@ type CallLog = {
   keyGeneration?: number;
   inputTokens?: number | null;
   outputTokens?: number | null;
+  totalTokens?: number | null;
+  videoSeconds?: number | null;
   subject?: string;
   projectName: string;
   method: string;
@@ -465,9 +467,12 @@ export default function ApiCallLogsPanel({
                     <span><b>客户端类型</b>{item.userAgent || "未记录"}</span>
                     <span><b>调用归属</b>{item.subject?.replace(/^(customer|key|account):/, "") || "历史记录"}</span>
                     <span><b>Key 版本</b>{item.keyGeneration ?? "未记录"}</span>
-                    {item.isModelCall && ["/v1/chat/completions", "/v1/responses"].includes(item.routeTemplate) && <>
+                    {item.isModelCall && (["/v1/chat/completions", "/v1/responses"].includes(item.routeTemplate) ||
+                      typeof item.responseSummary?.taskId === "string") && <>
                       <span><b>输入 Token</b>{item.inputTokens?.toLocaleString() ?? "未知"}</span>
                       <span><b>输出 Token</b>{item.outputTokens?.toLocaleString() ?? "未知"}</span>
+                      <span><b>总 Token</b>{item.totalTokens?.toLocaleString() ?? "未知"}</span>
+                      {item.videoSeconds != null && <span><b>视频时长</b>{item.videoSeconds} 秒</span>}
                     </>}
                   </div>
                   {!item.success && (item.errorCode || item.errorMessage) && (

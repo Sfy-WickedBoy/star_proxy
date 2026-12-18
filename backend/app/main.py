@@ -143,6 +143,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         backup_maintenance = asyncio.create_task(app.state.backup.maintenance_loop())
         system_monitor_maintenance = asyncio.create_task(app.state.system_monitor.maintenance_loop())
         billing_maintenance = asyncio.create_task(app.state.billing.maintenance_loop())
+        video_maintenance = asyncio.create_task(
+            app.state.provider_relay.video_maintenance_loop(app.state.maintenance_gate)
+        )
         toc_wallet_maintenance = asyncio.create_task(
             app.state.toc_wallet.maintenance_loop(app.state.provider_relay)
         )
@@ -160,6 +163,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             backup_maintenance.cancel()
             system_monitor_maintenance.cancel()
             billing_maintenance.cancel()
+            video_maintenance.cancel()
             toc_wallet_maintenance.cancel()
             model_rate_maintenance_task.cancel()
             risk_checks.cancel()
@@ -175,6 +179,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await system_monitor_maintenance
             with suppress(asyncio.CancelledError):
                 await billing_maintenance
+            with suppress(asyncio.CancelledError):
+                await video_maintenance
             with suppress(asyncio.CancelledError):
                 await toc_wallet_maintenance
             with suppress(asyncio.CancelledError):

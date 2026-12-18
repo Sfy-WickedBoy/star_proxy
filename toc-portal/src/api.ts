@@ -83,13 +83,51 @@ export function accountName(account: CustomerAccount) {
   return account.username || account.email || account.phoneMasked || (account.wechatBound ? "微信用户" : account.id);
 }
 
-export type ModelPrice = {
+type PriceUnit = {
   metric: string;
   dimension: string | null;
   unitSize: number;
   unit: string;
+};
+
+export type ModelPrice = PriceUnit & {
   listPriceYuan: string;
   effectivePriceYuan: string;
+};
+
+export type ReferencePrice = PriceUnit & {
+  sourceMonth: string;
+  unitPriceYuan: string;
+};
+
+type ModelSpecifications = {
+  vision?: boolean;
+  reasoning?: boolean;
+  imageInput?: boolean;
+  audioGenerations?: boolean;
+  generateAudio?: boolean;
+  draftToFinal?: boolean;
+  smartDuration?: boolean;
+  asyncTasks?: boolean;
+  sequentialImages?: boolean;
+  durationMin?: number;
+  durationMax?: number;
+  maxDuration?: number;
+  maxContent?: number;
+  maxPromptCharacters?: number;
+  maxImages?: number;
+  maxVideos?: number;
+  maxAudios?: number;
+  maxN?: number;
+  maxInputImageBytes?: number;
+  maxInputImages?: number;
+  resolutions?: string[];
+  sizes?: string[];
+  formats?: string[];
+  outputFormats?: string[];
+  qualityLevels?: string[];
+  inputTypes?: string[];
+  dimensions?: number[];
 };
 
 export type TocModel = {
@@ -99,6 +137,9 @@ export type TocModel = {
   modality: "text" | "image" | "video" | "embedding" | "audio";
   capabilities: Record<string, boolean | number>;
   prices: ModelPrice[];
+  catalogSalesPrices?: ModelPrice[];
+  referencePrices?: ReferencePrice[];
+  specifications?: ModelSpecifications;
   // Absent for guests and personal accounts, null while project access is unknown.
   projectAccess?: boolean | null;
   requestLimits?: {

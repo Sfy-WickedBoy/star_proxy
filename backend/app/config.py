@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     volcengine_access_key: str = Field(default="", repr=False)
     volcengine_secret_key: str = Field(default="", repr=False)
     volcengine_project_encryption_key: SecretStr | None = None
+    volcengine_asset_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     volcengine_onboarding_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     # Accepted only to warn existing deployments; it never controls routing.
     multi_provider_enabled: bool | str = False
@@ -117,6 +118,7 @@ class Settings(BaseSettings):
     toc_public_base_url: str = ""
     toc_cookie_secure: bool = True
     toc_username_enabled: bool = False
+    toc_account_only_enabled: bool = False
     toc_wechat_enabled: bool = False
     toc_wechat_site_key: str = ""
     toc_wechat_site_secret: SecretStr | None = None
@@ -199,6 +201,40 @@ class Settings(BaseSettings):
         accounts = json.loads(configured.get_secret_value()) if configured else {}
         return [{"ref": ref, "projectName": item["project_name"]}
                 for ref, item in accounts.items() if "ark_api_key" in item and bool(self.volcengine_project_encryption_key) == ("credential_id" in item)]
+
+    @field_validator("volcengine_asset_accounts_json")
+    @classmethod
+    def validate_asset_accounts(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        required = {"project_name", "access_key_id", "secret_access_key"}
+        try:
+            accounts = json.loads(value.get_secret_value())
+        except ValueError:
+            raise ValueError("火山素材账号配置不是有效 JSON") from None
+        if not isinstance(accounts, dict) or any(
+            not key_id.strip() or key_id.strip() != key_id
+            or not isinstance(account, dict)
+            or not required <= account.keys() <= required | {"inference_channel_id"}
+            or not all(isinstance(field, str) and field.strip() for field in account.values())
+            for key_id, account in accounts.items()
+        ):
+            raise ValueError("火山素材账号配置字段无效")
+        return value
+
+    def has_asset_mapping(self, project_name: str) -> bool:
+        configured = self.volcengine_asset_accounts_json
+        return bool(configured and any(
+            account["project_name"] == project_name
+            for account in json.loads(configured.get_secret_value()).values()
+        ))
+
+    def asset_account_for(self, key_id: str, project_name: str) -> dict[str, str] | None:
+        configured = self.volcengine_asset_accounts_json
+        account = json.loads(configured.get_secret_value()).get(key_id) if configured else None
+        if account is not None and account["project_name"] != project_name:
+            raise ApiError("素材账号与当前项目不匹配", 503, "asset_account_scope_mismatch")
+        return account
 
     @field_validator("system_monitor_path", mode="before")
     @classmethod

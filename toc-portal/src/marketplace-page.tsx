@@ -3,12 +3,13 @@ import { AlertCircle, ChevronDown, ChevronRight, Layers3, Menu, Search, X } from
 import type { TocModel } from "./api";
 import { catalogItem, catalogSearch, filterCatalog, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
 import { CopyableId } from "./copy-button";
-import { modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
+import { catalogPricing, modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
 import { ModelComparison } from "./model-comparison";
 
 const COLLAPSED_COUNT = 20;
 
 type Props = {
+  accountOnly?: boolean;
   models: TocModel[];
   guest?: boolean;
   projectOnly?: boolean;
@@ -25,15 +26,18 @@ type Props = {
 };
 
 function PricePreview({ model }: { model: TocModel }) {
-  const prices = pricePreview(model.prices);
+  const pricing = catalogPricing(model);
+  const prices = pricePreview(pricing.prices);
   return <div className="modelRates">
+    {pricing.kind === "reference" && <small className="referenceMark">官方参考价 · {pricing.month}</small>}
+    {pricing.kind === "sale" && !model.prices.length && <small className="catalogSaleMark">销售价 · 仅供查阅</small>}
     {prices.length ? prices.map(({ label, amount, unit }) =>
       <div key={label + unit}><span>{label}</span><span><strong>{amount}</strong> / {unit}</span></div>
     ) : <span>价格暂未公布</span>}
   </div>;
 }
 
-export function MarketplacePage({ models, guest = false, projectOnly, onProjectOnly, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+export function MarketplacePage({ models, guest = false, accountOnly = false, projectOnly, onProjectOnly, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
   const modelBase = guest ? "/workspace/models/" : "/workspace/app/models/";
   const catalog = useMemo(() => models.map(catalogItem), [models]);
   const modalities = [...new Set(models.map((model) => model.modality))];
@@ -79,7 +83,7 @@ export function MarketplacePage({ models, guest = false, projectOnly, onProjectO
         </div>
         <span className="catalogMonth">{month && `${month} · `}{enterprise && "公开标价 · "}人民币税前价</span>
       </div>
-      {guest && <p className="guestNotice">这里展示平台公开标价。登录后可创建 API Key，查询此 Key 实际可用的模型。</p>}
+      <p className="guestNotice">{guest || accountOnly || enterprise ? "优先展示平台公开标价。" : "优先展示项目销售价。"}官方参考价来自标注月份的价目，仅供比较，不参与结算。</p>
       <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
           <button aria-pressed={!projectOnly && filters.modality === "all"} className={!projectOnly && filters.modality === "all" ? "selected" : ""}
@@ -111,8 +115,10 @@ export function MarketplacePage({ models, guest = false, projectOnly, onProjectO
           {filters.capability && !features.includes(filters.capability) && <option>{filters.capability}</option>}
           {features.map((feature) => <option key={feature}>{feature}</option>)}
         </select>
-        <label className="checkOption"><input type="checkbox" checked={filters.priced}
-          onChange={(event) => change({ priced: event.target.checked })} />仅看已定价</label>
+        <label className="checkOption">
+          <input type="checkbox" checked={filters.priced} onChange={(event) => change({ priced: event.target.checked })} />
+          仅看有价格（含参考价）
+        </label>
       </div>
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}
         <button className="textButton" onClick={onRetry}>重新加载</button></div>}
@@ -142,7 +148,7 @@ export function MarketplacePage({ models, guest = false, projectOnly, onProjectO
                         {brand ? <img className="providerLogo" src={brand.src} alt="" /> : <Icon size={22} />}
                         {vendor} · {modalityLabels[model.modality]}{enterprise ? <span className="projectAvailability" data-enabled={model.projectAccess === true}>
                           {model.projectAccess === null ? "权限待确认" : model.projectAccess ? "项目可用" : "项目不可用"}
-                        </span> : !model.prices.length && " · 目录收录"}
+                        </span> : catalogPricing(model).kind === "unavailable" && " · 目录收录"}
                       </span>
                       <h3>{model.displayName}</h3>
                     </a>

@@ -115,6 +115,20 @@
     "defaultProvider": "volcengine_ark"
   },
   {
+    "id": "coze-2.2-turbo",
+    "name": "Coze-2.2-Turbo",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "responses": true,
+      "stream": true,
+      "imageInput": true,
+      "vision": true
+    },
+    "summary": "文本对话、图片理解。仅开放文本和图片输入。",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
     "id": "doubao-seed-2.1-pro",
     "name": "Doubao Seed 2.1 Pro",
     "modality": "text",

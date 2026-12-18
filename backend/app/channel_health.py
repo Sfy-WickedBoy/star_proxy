@@ -49,6 +49,11 @@ class HealthTicket:
     channel: str
     generation: int
     probe_token: str | None = None
+    account_channel: bool = False
+
+    @property
+    def table(self) -> str:
+        return "asset_channel_health" if self.account_channel else "channel_health"
 
 
 class ChannelHealth:
@@ -59,47 +64,65 @@ class ChannelHealth:
         self.cooldown_seconds = cooldown_seconds
         self.clock = clock
 
-    def acquire(self, project: str, model: str, channel: str) -> HealthTicket | None:
+    def acquire(self, project: str, model: str, channel: str, *, account_channel: bool = False) -> HealthTicket | None:
         now = self.clock()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            allowed = connection.execute(
-                "SELECT 1 FROM project_model_channels g JOIN provider_channels c ON c.id=g.channel_id "
-                "JOIN project_model_bindings b ON b.project_name=g.project_name AND b.model_alias=g.model_alias "
-                "WHERE g.project_name=? AND g.model_alias=? AND g.channel_id=? AND b.enabled=1 "
-                "AND c.project_name=g.project_name AND c.status='active' AND c.deleted_at IS NULL",
-                (project, model, channel),
-            ).fetchone()
+            if account_channel:
+                # Recheck both the granting Ark member and the actual account
+                # immediately before dispatch, even after a routing retry.
+                allowed = connection.execute(
+                    "SELECT 1 FROM project_model_bindings b "
+                    "JOIN project_model_channels g USING(project_name,model_alias) "
+                    "JOIN provider_channels c ON c.id=g.channel_id AND c.project_name=b.project_name "
+                    "JOIN provider_channels target ON target.project_name=b.project_name "
+                    "JOIN provider_credentials p ON p.channel_id=c.id AND p.status='active' "
+                    "JOIN provider_credentials t ON t.channel_id=target.id AND t.status='active' "
+                    "WHERE b.project_name=? AND b.model_alias=? AND target.id=? AND b.enabled=1 "
+                    "AND c.provider='volcengine_ark' AND target.provider=c.provider "
+                    "AND c.status='active' AND c.deleted_at IS NULL AND c.legacy_retired_at IS NULL "
+                    "AND target.status='active' AND target.deleted_at IS NULL AND target.legacy_retired_at IS NULL",
+                    (project, model, channel),
+                ).fetchone()
+            else:
+                allowed = connection.execute(
+                    "SELECT 1 FROM project_model_channels g JOIN provider_channels c ON c.id=g.channel_id "
+                    "JOIN project_model_bindings b ON b.project_name=g.project_name AND b.model_alias=g.model_alias "
+                    "WHERE g.project_name=? AND g.model_alias=? AND g.channel_id=? AND b.enabled=1 "
+                    "AND c.project_name=g.project_name AND c.status='active' AND c.deleted_at IS NULL",
+                    (project, model, channel),
+                ).fetchone()
             if not allowed:
                 return None
             # A fresh generation prevents late results from a removed and re-added
             # group member from changing the new member's state.
             initial_generation = uuid.uuid4().int & ((1 << 62) - 1)
-            connection.execute("INSERT OR IGNORE INTO channel_health(project_name,model_alias,channel_id,generation) VALUES (?,?,?,?)",
+            table = "asset_channel_health" if account_channel else "channel_health"
+            connection.execute(f"INSERT OR IGNORE INTO {table}(project_name,model_alias,channel_id,generation) VALUES (?,?,?,?)",
                                (project, model, channel, initial_generation))
-            row = connection.execute("SELECT * FROM channel_health WHERE project_name=? AND model_alias=? AND channel_id=?",
+            row = connection.execute(f"SELECT * FROM {table} WHERE project_name=? AND model_alias=? AND channel_id=?",
                                      (project, model, channel)).fetchone()
             if row["state"] == "healthy":
-                return HealthTicket(project, model, channel, row["generation"])
+                return HealthTicket(project, model, channel, row["generation"], account_channel=account_channel)
             if row["state"] == "open" and (row["cooldown_until"] or 0) > now:
                 return None
             if row["state"] == "half_open" and (row["probe_expires_at"] or 0) > now:
                 return None
             token = uuid.uuid4().hex
             generation = row["generation"] + 1
-            connection.execute("UPDATE channel_health SET state='half_open',probe_token=?,probe_expires_at=?,generation=? "
+            connection.execute(f"UPDATE {table} SET state='half_open',probe_token=?,probe_expires_at=?,generation=? "
                                "WHERE project_name=? AND model_alias=? AND channel_id=?",
                                (token, now + 3660, generation, project, model, channel))
-            return HealthTicket(project, model, channel, generation, token)
+            return HealthTicket(project, model, channel, generation, token, account_channel)
 
     def success(self, ticket: HealthTicket) -> None:
         with self.database.connect() as connection:
             connection.execute(
-                "UPDATE channel_health SET state='healthy',failure_count=0,cooldown_until=NULL,probe_token=NULL,"
+                f"UPDATE {ticket.table} SET state='healthy',failure_count=0,cooldown_until=NULL,probe_token=NULL,"
                 "probe_expires_at=NULL,generation=generation+CASE WHEN state='half_open' THEN 1 ELSE 0 END "
                 "WHERE project_name=? AND model_alias=? AND channel_id=? "
                 "AND generation=? AND (state='healthy' OR (state='half_open' AND probe_token=? AND probe_expires_at>?)) "
-                "AND EXISTS (SELECT 1 FROM provider_channels c WHERE c.id=channel_health.channel_id "
+                f"AND EXISTS (SELECT 1 FROM provider_channels c WHERE c.id={ticket.table}.channel_id "
                 "AND c.status='active' AND c.deleted_at IS NULL)",
                 (ticket.project, ticket.model, ticket.channel, ticket.generation, ticket.probe_token, self.clock()),
             )
@@ -110,7 +133,7 @@ class ChannelHealth:
         now = self.clock()
         with self.database.connect() as connection:
             cursor = connection.execute(
-                "UPDATE channel_health SET probe_expires_at=? WHERE project_name=? AND model_alias=? AND channel_id=? "
+                f"UPDATE {ticket.table} SET probe_expires_at=? WHERE project_name=? AND model_alias=? AND channel_id=? "
                 "AND state='half_open' AND generation=? AND probe_token=? AND probe_expires_at>?",
                 (now + 3660, ticket.project, ticket.model, ticket.channel, ticket.generation, ticket.probe_token, now),
             )
@@ -122,7 +145,7 @@ class ChannelHealth:
         now = self.clock()
         with self.database.connect() as connection:
             connection.execute(
-                "UPDATE channel_health SET state='open',cooldown_until=?,probe_token=NULL,probe_expires_at=NULL,"
+                f"UPDATE {ticket.table} SET state='open',cooldown_until=?,probe_token=NULL,probe_expires_at=NULL,"
                 "generation=generation+1 WHERE project_name=? AND model_alias=? AND channel_id=? "
                 "AND state='half_open' AND generation=? AND probe_token=? AND probe_expires_at>?",
                 (now + self.cooldown_seconds, ticket.project, ticket.model, ticket.channel,
@@ -158,7 +181,7 @@ class ChannelHealth:
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT * FROM channel_health WHERE project_name=? AND model_alias=? AND channel_id=? AND generation=?",
+                f"SELECT * FROM {ticket.table} WHERE project_name=? AND model_alias=? AND channel_id=? AND generation=?",
                 (ticket.project, ticket.model, ticket.channel, ticket.generation),
             ).fetchone()
             if row is None or (row["state"] == "half_open" and
@@ -169,7 +192,7 @@ class ChannelHealth:
             count = row["failure_count"] + 1
             opened = row["state"] == "half_open" or count >= self.threshold
             connection.execute(
-                "UPDATE channel_health SET state=?,failure_count=?,last_error_class=?,last_failure_at=?,"
+                f"UPDATE {ticket.table} SET state=?,failure_count=?,last_error_class=?,last_failure_at=?,"
                 "cooldown_until=?,probe_token=NULL,probe_expires_at=NULL,generation=generation+? "
                 "WHERE project_name=? AND model_alias=? AND channel_id=? AND generation=?",
                 ("open" if opened else "healthy", count, error_class, now,

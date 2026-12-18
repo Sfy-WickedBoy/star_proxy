@@ -76,7 +76,7 @@ export function modelManufacturer(id) {
   if (maxmodelModel) return manufacturerByGroup[maxmodelModel.group];
   if (id.startsWith('deepseek-')) return 'deepseek';
   if (id.startsWith('glm-')) return 'zhipu';
-  if (/^(doubao-|dreamina-|dola-)/.test(id)) return 'bytedance';
+  if (/^(doubao-|dreamina-|dola-|coze-)/.test(id)) return 'bytedance';
   if (id.startsWith('gpt-')) return 'openai';
   if (/^(vega-|wand-vega-)/.test(id)) return 'tencent';
   if (/^(wan|qwen|text-embedding-v)/.test(id)) return 'alibaba';

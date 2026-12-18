@@ -5,7 +5,8 @@ import { MODEL_ICON_ASSETS, getModelIconPath, getProviderIconPath } from "../app
 describe("model icon library", () => {
   it("keeps a local curated icon inventory", () => {
     const paths = Object.values(MODEL_ICON_ASSETS);
-    expect(paths).toHaveLength(49);
+    expect(paths).toHaveLength(50);
+    expect(getModelIconPath("coze-2.2-turbo")).toBe("/model-icons/coze.svg");
     expect(new Set(paths).size).toBe(paths.length);
     expect(paths.every((path) => path.startsWith("/model-icons/") && path.endsWith(".svg"))).toBe(true);
   });
