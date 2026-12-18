@@ -1,9 +1,8 @@
 """Official online inference list prices bundled with the billing console.
 
-The values below are deliberately kept separate from provider routing.  They are
-used only to initialise the global billing rate card and can subsequently be
-changed by the super administrator.  Amounts are CNY list prices, before a
-project discount is applied.
+The values below are deliberately kept separate from provider routing. Active
+cards seed reference prices. Historical cards also describe the dimensions
+needed to replay usage. Amounts are CNY list prices before project discounts.
 
 Volcengine Ark publishes CNY list prices, so they are copied verbatim.  BytePlus
 ModelArk publishes USD list prices while the ledger is CNY-only, so every USD
@@ -68,7 +67,6 @@ OFFICIAL_VOLCENGINE_RATES: Final[dict[str, tuple[tuple[str, str, int, Decimal], 
     "doubao-seed-2.0-pro": (),
     "doubao-seed-2.0-lite": (),
     "doubao-seed-2.0-mini": (),
-    "doubao-seed-2.0-code": (),
     "doubao-seed-character": (),
     "doubao-seed-translation": (
         _rule("input_tokens", "", 1_000_000, "1.20"),
@@ -79,21 +77,11 @@ OFFICIAL_VOLCENGINE_RATES: Final[dict[str, tuple[tuple[str, str, int, Decimal], 
         _rule("image", "output:le2610000", 1, "0.30"),
         _rule("image", "output:gt2610000", 1, "0.60"),
     ),
-    # The non-suffixed 5.0 endpoint uses the current 5.0 image list price.
-    "doubao-seedream-5.0": (_rule("image", "", 1, "0.22"),),
-    "doubao-seedream-5.0-lite": (_rule("image", "", 1, "0.22"),),
-    "doubao-seedream-4.5": (_rule("image", "", 1, "0.25"),),
     "doubao-seedream-4.0": (_rule("image", "", 1, "0.20"),),
     "doubao-seedance-2.5": (),
     "doubao-seedance-2.0": (),
     "doubao-seedance-2.0-fast": (),
     "doubao-seedance-2.0-mini": (),
-    "doubao-seedance-1.0-pro": (
-        _rule("output_tokens", "", 1_000_000, "15.00"),
-    ),
-    "doubao-seedance-1.0-pro-fast": (
-        _rule("output_tokens", "", 1_000_000, "4.20"),
-    ),
     "doubao-embedding-vision": (
         _rule("input_tokens", "text", 1_000_000, "0.70"),
         _rule("input_tokens", "image", 1_000_000, "1.80"),
@@ -123,9 +111,6 @@ def _tiered_text(
 OFFICIAL_VOLCENGINE_RATES["doubao-seed-2.0-pro"] = _tiered_text(
     ("3.20", "4.80", "9.60"), ("0.64", "0.96", "1.92"), ("16.00", "24.00", "48.00")
 )
-OFFICIAL_VOLCENGINE_RATES["doubao-seed-2.0-code"] = OFFICIAL_VOLCENGINE_RATES[
-    "doubao-seed-2.0-pro"
-]
 OFFICIAL_VOLCENGINE_RATES["doubao-seed-2.0-lite"] = _tiered_text(
     ("0.60", "0.90", "1.80"), ("0.12", "0.18", "0.36"), ("3.60", "5.40", "10.80")
 )
@@ -263,8 +248,21 @@ COZE_RATES: Final = (
     _rule("output_tokens", "", 1_000_000, "15.00"),
 )
 
-# Every model whose rate card is seeded from an official price list.
+# Historical dimension lookup only. Never seed these cards for new customers.
+# Old video tasks have a flat token rate, even with no resolution metadata.
+_ARCHIVED_ARK_RATES = {
+    "doubao-seed-2.0-code": OFFICIAL_VOLCENGINE_RATES["doubao-seed-2.0-pro"],
+    "doubao-seedream-5.0": (_rule("image", "", 1, "0.22"),),
+    "doubao-seedream-5.0-lite": (_rule("image", "", 1, "0.22"),),
+    "doubao-seedream-4.5": (_rule("image", "", 1, "0.25"),),
+    "doubao-seedance-1.0-pro": (_rule("output_tokens", "", 1_000_000, "15.00"),),
+    "doubao-seedance-1.0-pro-fast": (_rule("output_tokens", "", 1_000_000, "4.20"),),
+}
+
 OFFICIAL_RATES: Final[dict[str, tuple[tuple[str, str, int, Decimal], ...]]] = {
+    **_ARCHIVED_ARK_RATES,
+    **{alias.removeprefix("doubao-"): rules for alias, rules in _ARCHIVED_ARK_RATES.items()
+       if alias.startswith(("doubao-seedance-", "doubao-seedream-"))},
     **OFFICIAL_VOLCENGINE_RATES,
     **OFFICIAL_BYTEPLUS_RATES,
     ark_coze.ALIAS: COZE_RATES,

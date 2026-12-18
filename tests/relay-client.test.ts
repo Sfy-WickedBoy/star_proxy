@@ -6,6 +6,24 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("旧部署的视频选项不会重新显示已下线的 Seedance 1.0，其他自定义选项仍可用", async () => {
+  vi.stubEnv("VITE_VIDEO_MODELS", [
+    "doubao-seedance-1.0-pro|Pro", "seedance-1.0-pro-fast|Fast",
+    "doubao-seedance-1-0-pro-fast-251015|Legacy", "custom-video|Custom",
+  ].join(","));
+  try {
+    vi.resetModules();
+    const { VIDEO_MODELS } = await import("../user-portal/src/api");
+    expect(VIDEO_MODELS.map(({ id }) => id)).toEqual([
+      "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast",
+      "doubao-seedance-2.0-mini", "custom-video",
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
 describe("客户工具的视频用户标识", () => {
   const model = "doubao-seedance-2.5";
   const content = [{ type: "text", text: "a paper boat" }];

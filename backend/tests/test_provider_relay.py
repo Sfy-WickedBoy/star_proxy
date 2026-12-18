@@ -1315,7 +1315,7 @@ def test_maxmodel_requires_project_binding_and_filters_incompatible_operations_b
         ("doubao-seed-2.1-turbo", "doubao-seed-2-1-turbo-260628"),
         ("doubao-seed-2.0-pro", "doubao-seed-2-0-pro-260215"),
         ("doubao-seed-2.0-lite", "doubao-seed-2-0-lite-260428"),
-        ("doubao-seed-2.0-mini", "doubao-seed-2-0-mini-260215"),
+        ("doubao-seed-2.0-mini", "doubao-seed-2-0-mini-260428"),
     ],
 )
 def test_all_volcengine_vision_models_forward_multimodal_chat(
@@ -1394,10 +1394,7 @@ def test_non_vision_text_model_rejects_image_input(tmp_path: Path) -> None:
     ("alias", "upstream_model", "count", "sequential", "reference_image", "legacy_controls"),
     [
         ("doubao-seedream-5.0-pro", "doubao-seedream-5-0-pro-260628", 1, False, True, False),
-        ("doubao-seedream-5.0-lite", "doubao-seedream-5-0-lite-260128", 15, True, True, False),
-        ("doubao-seedream-5.0", "doubao-seedream-5-0-260128", 1, False, True, False),
-        ("doubao-seedream-4.5", "doubao-seedream-4-5-251128", 2, True, True, False),
-        ("doubao-seedream-4.0", "doubao-seedream-4-0-250828", 2, True, True, False),
+        ("doubao-seedream-4.0", "doubao-seedream-4-0-260415", 2, True, True, False),
     ],
 )
 def test_all_volcengine_image_models_translate_openai_image_requests(
@@ -1478,8 +1475,6 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
         ("doubao-seedance-2.0", "doubao-seedance-2-0-260128", None),
         ("doubao-seedance-2.0-fast", "doubao-seedance-2-0-fast-260128", None),
         ("doubao-seedance-2.0-mini", "doubao-seedance-2-0-mini-260615", None),
-        ("doubao-seedance-1.0-pro", "doubao-seedance-1-0-pro-250528", None),
-        ("doubao-seedance-1.0-pro-fast", "doubao-seedance-1-0-pro-fast-251015", None),
     ],
 )
 def test_all_volcengine_video_models_submit_and_refresh(
@@ -1622,7 +1617,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
         return httpx.Response(200, json={"id": f"cgt-{len(submitted)}"})
 
     with relay_client(tmp_path) as client:
-        _, secret, channel = provision(
+        _, secret, _ = provision(
             client,
             provider="volcengine_ark",
             alias="doubao-seedance-2.5",
@@ -1657,27 +1652,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
             },
         )
 
-        configure_test_bindings(relay,
-            "relay_project",
-            [{"model": "doubao-seedance-1.0-pro", "channelId": channel["id"], "enabled": True}],
-            "admin",
-        )
-        pro_10 = client.post(
-            "/api/v3/contents/generations/tasks",
-            headers=headers,
-            json={
-                "model": "doubao-seedance-1.0-pro",
-                "safety_identifier": "userid-7f2a94bc51e8",
-                "content": [{"type": "text", "text": "fixed camera"}],
-                "frames": 29,
-                "resolution": "720p",
-                "ratio": "adaptive",
-                "camera_fixed": True,
-                "service_tier": "default",
-            },
-        )
-
-    assert pro_25.status_code == pro_10.status_code == 200
+    assert pro_25.status_code == 200
     mapped_user = submitted[0]["safety_identifier"]
     assert len(mapped_user) == 64
     assert submitted == [
@@ -1701,16 +1676,6 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
             "service_tier": "flex",
             "execution_expires_after": 3600,
             "seed": 42,
-        },
-        {
-            "model": "doubao-seedance-1-0-pro-250528",
-            "safety_identifier": mapped_user,
-            "content": [{"type": "text", "text": "fixed camera"}],
-            "frames": 29,
-            "resolution": "720p",
-            "ratio": "adaptive",
-            "camera_fixed": True,
-            "service_tier": "default",
         },
     ]
 
@@ -1815,14 +1780,13 @@ def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(tmp_path:
 
 def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
-        _, secret, channel = provision(
+        _, secret, _ = provision(
             client,
             provider="volcengine_ark",
             alias="doubao-seedance-2.0-fast",
             upstream_model="ignored-model",
         )
         headers = {"Authorization": f"Bearer {secret}"}
-        relay = client.app.state.provider_relay
         unsupported_resolution = client.post(
             "/api/v3/contents/generations/tasks",
             headers=headers,
@@ -1846,28 +1810,13 @@ def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
         )
         assert fixed_camera_20.json()["error"]["code"] == "video_camera_unsupported"
 
-        configure_test_bindings(relay,
-            "relay_project",
-            [{"model": "doubao-seedance-1.0-pro", "channelId": channel["id"], "enabled": True}],
-            "admin",
-        )
-        invalid_frames = client.post(
+        retired = client.post(
             "/api/v3/contents/generations/tasks",
             headers=headers,
-            json={"model": "doubao-seedance-1.0-pro", "content": [{"type": "text", "text": "x"}], "frames": 30},
+            json={"model": "doubao-seedance-1.0-pro", "content": [{"type": "text", "text": "x"}]},
         )
-        unsupported_audio = client.post(
-            "/api/v3/contents/generations/tasks",
-            headers=headers,
-            json={
-                "model": "doubao-seedance-1.0-pro",
-                "content": [{"type": "text", "text": "x"}],
-                "duration": 5,
-                "generate_audio": True,
-            },
-        )
-        assert invalid_frames.json()["error"]["code"] == "video_frames_invalid"
-        assert unsupported_audio.json()["error"]["code"] == "video_audio_unsupported"
+        assert retired.status_code == 403
+        assert retired.json()["error"]["code"] == "model_not_allowed"
 
 
 def test_aliyun_video_is_restored_on_ark_compatible_contract(tmp_path: Path) -> None:
@@ -2377,12 +2326,11 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "coze-2.2-turbo",
         "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2",
         "gpt-image-2", "minimax-h3", "doubao-seedream-5.0-pro",
-        "doubao-seedream-5.0-lite", "doubao-seedream-5.0", "doubao-seedream-4.5", "doubao-seedream-4.0",
+        "doubao-seedream-4.0",
         "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro", "doubao-seed-2.0-lite",
         "doubao-seed-2.0-mini", "doubao-seed-evolving", "doubao-seed-character",
-        "doubao-seed-2.0-code", "doubao-seed-translation",
+        "doubao-seed-translation",
         "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
-        "doubao-seedance-1.0-pro", "doubao-seedance-1.0-pro-fast",
         "dreamina-seedance-2.5", "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",
         "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
         "dola-seedream-5.0-pro", "dola-seedream-5.0-lite", "dola-seedream-5.0-flash",
@@ -2414,25 +2362,19 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "gpt-image-2": "gpt-image-2",
         "minimax-h3": "MiniMax-H3",
         "doubao-seedream-5.0-pro": "doubao-seedream-5-0-pro-260628",
-        "doubao-seedream-5.0-lite": "doubao-seedream-5-0-lite-260128",
-        "doubao-seedream-5.0": "doubao-seedream-5-0-260128",
-        "doubao-seedream-4.5": "doubao-seedream-4-5-251128",
-        "doubao-seedream-4.0": "doubao-seedream-4-0-250828",
+        "doubao-seedream-4.0": "doubao-seedream-4-0-260415",
         "doubao-seed-2.1-pro": "doubao-seed-2-1-pro-260628",
         "doubao-seed-2.1-turbo": "doubao-seed-2-1-turbo-260628",
         "doubao-seed-2.0-pro": "doubao-seed-2-0-pro-260215",
         "doubao-seed-2.0-lite": "doubao-seed-2-0-lite-260428",
-        "doubao-seed-2.0-mini": "doubao-seed-2-0-mini-260215",
+        "doubao-seed-2.0-mini": "doubao-seed-2-0-mini-260428",
         "doubao-seed-evolving": "doubao-seed-evolving",
         "doubao-seed-character": "doubao-seed-character-260628",
-        "doubao-seed-2.0-code": "doubao-seed-2-0-code-preview-260215",
         "doubao-seed-translation": "doubao-seed-translation-250915",
         "doubao-seedance-2.5": "doubao-seedance-2-5-260628",
         "doubao-seedance-2.0": "doubao-seedance-2-0-260128",
         "doubao-seedance-2.0-fast": "doubao-seedance-2-0-fast-260128",
         "doubao-seedance-2.0-mini": "doubao-seedance-2-0-mini-260615",
-        "doubao-seedance-1.0-pro": "doubao-seedance-1-0-pro-250528",
-        "doubao-seedance-1.0-pro-fast": "doubao-seedance-1-0-pro-fast-251015",
         "dreamina-seedance-2.5": "dreamina-seedance-2-5-260628",
         "dreamina-seedance-2.0": "dreamina-seedance-2-0-260128",
         "dreamina-seedance-2.0-fast": "dreamina-seedance-2-0-fast-260128",

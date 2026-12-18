@@ -17,11 +17,15 @@ const DEFAULT_VIDEO_MODELS: VideoModelOption[] = [
   { id: "doubao-seedance-2.0", label: "Doubao-Seedance-2.0" },
   { id: "doubao-seedance-2.0-fast", label: "Doubao-Seedance-2.0-Fast" },
   { id: "doubao-seedance-2.0-mini", label: "Doubao-Seedance-2.0-Mini" },
-  { id: "doubao-seedance-1.0-pro", label: "Doubao-Seedance-1.0-Pro" },
-  { id: "doubao-seedance-1.0-pro-fast", label: "Doubao-Seedance-1.0-Pro-Fast" },
 ];
 
 const RETIRED_VIDEO_MODELS = new Set([
+  "doubao-seedance-1.0-pro",
+  "doubao-seedance-1.0-pro-fast",
+  "seedance-1.0-pro",
+  "seedance-1.0-pro-fast",
+  "doubao-seedance-1-0-pro-250528",
+  "doubao-seedance-1-0-pro-fast-251015",
   "doubao-seedance-1.5-pro",
   "doubao-seedance-1-5-pro-251215",
 ]);

@@ -12,7 +12,7 @@
 
 ### Seedream 参考图示例
 
-国内 `doubao-seedream-*` 模型最多接受 10 张参考图，每张不超过 10 MiB。
+国内 Seedream 4.0 最多接受 14 张参考图，参考图与请求生成的图片合计不超过 15 张。Seedream 5.0 Pro 最多接受 10 张参考图，每次生成 1 张。两款模型的单张参考图上限均为 10 MiB。
 
 - 使用 HTTP(S) URL 时，图片还需通过最终的格式、尺寸和内容校验。
 - 使用 `data:image/*;base64,...` 时，按解码后的真实文件大小校验，不按编码字符串长度估算。
@@ -25,7 +25,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: image-order-20260902-001" \
   -d '{
-    "model": "doubao-seedream-5.0-lite",
+    "model": "doubao-seedream-4.0",
     "prompt": "白色背景上的东方瓷器产品摄影",
     "image": "https://customer.example.com/reference.jpg",
     "n": 1,
@@ -54,7 +54,7 @@ curl "$BASE_URL/v1/images/generations" \
 ```json
 {
   "created": 1788336000,
-  "model": "doubao-seedream-5.0-lite",
+  "model": "doubao-seedream-4.0",
   "data": [
     {"url": "https://media.example.com/generated/image.png"}
   ],

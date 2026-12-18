@@ -10181,293 +10181,9 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-pro" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-5.0-pro` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
-### `doubao-seedream-5.0-lite`
-
-生图、参考图改图、组图；最多 10 张参考图、15 张结果
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
-
-#### 接口
-
-`POST /v1/images/generations`
-
-请求和响应均为 JSON；当前不支持流式图片输出。建议提前保存 Idempotency-Key 和原请求体。
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seedream-5.0-lite`，最长 128 个字符 |
-| `prompt` | 是 | 字符串，1～32000 个字符 |
-| `n` | 否 | 整数；该模型数量限制：15 |
-| `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
-| `response_format` | 否 | url 或 b64_json；默认 url |
-| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
-| `sequential_image_generation` / `sequential_image_generation_options` | 否 | 组图参数，结果数量不得超过 maxN |
-
-#### 请求示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-5.0-lite",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K"
-}'
-```
-
-#### 模型限制
-
-最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 15。
-
-quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
-
-#### 参考图示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-5.0-lite",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K",
-  "image": "https://customer.example.com/reference.jpg"
-}'
-```
-
-#### 返回结果
-
-```json
-{
-  "created": 1792108800,
-  "model": "doubao-seedream-5.0-lite",
-  "data": [
-    {
-      "url": "https://media.example.com/generated/image.png"
-    }
-  ]
-}
-```
-
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
-
-完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-lite" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-5.0-lite` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
-### `doubao-seedream-5.0`
-
-生图、参考图改图；最多 10 张参考图，单次 1 张结果
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
-
-#### 接口
-
-`POST /v1/images/generations`
-
-请求和响应均为 JSON；当前不支持流式图片输出。建议提前保存 Idempotency-Key 和原请求体。
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seedream-5.0`，最长 128 个字符 |
-| `prompt` | 是 | 字符串，1～32000 个字符 |
-| `n` | 否 | 整数；该模型数量限制：1 |
-| `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
-| `response_format` | 否 | url 或 b64_json；默认 url |
-| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
-
-#### 请求示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-5.0",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K"
-}'
-```
-
-#### 模型限制
-
-最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 1。
-
-quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
-
-#### 参考图示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-5.0",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K",
-  "image": "https://customer.example.com/reference.jpg"
-}'
-```
-
-#### 返回结果
-
-```json
-{
-  "created": 1792108800,
-  "model": "doubao-seedream-5.0",
-  "data": [
-    {
-      "url": "https://media.example.com/generated/image.png"
-    }
-  ]
-}
-```
-
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
-
-完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-5.0` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
-### `doubao-seedream-4.5`
-
-生图、参考图改图、组图；最多 10 张参考图、15 张结果
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
-
-#### 接口
-
-`POST /v1/images/generations`
-
-请求和响应均为 JSON；当前不支持流式图片输出。建议提前保存 Idempotency-Key 和原请求体。
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seedream-4.5`，最长 128 个字符 |
-| `prompt` | 是 | 字符串，1～32000 个字符 |
-| `n` | 否 | 整数；该模型数量限制：15 |
-| `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
-| `response_format` | 否 | url 或 b64_json；默认 url |
-| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
-| `sequential_image_generation` / `sequential_image_generation_options` | 否 | 组图参数，结果数量不得超过 maxN |
-
-#### 请求示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-4.5",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K"
-}'
-```
-
-#### 模型限制
-
-最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 15。
-
-quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
-
-#### 参考图示例
-
-```bash
-curl "$BASE_URL/v1/images/generations" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedream-4.5",
-  "prompt": "白色背景上的蓝色陶瓷杯",
-  "n": 1,
-  "response_format": "url",
-  "size": "2K",
-  "image": "https://customer.example.com/reference.jpg"
-}'
-```
-
-#### 返回结果
-
-```json
-{
-  "created": 1792108800,
-  "model": "doubao-seedream-4.5",
-  "data": [
-    {
-      "url": "https://media.example.com/generated/image.png"
-    }
-  ]
-}
-```
-
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
-
-完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seedream-4.5" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-4.5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
 ### `doubao-seedream-4.0`
 
-生图、参考图改图、组图；最多 10 张参考图、15 张结果
+支持文生图、参考图改图和组图。最多 14 张参考图，参考图和生成图合计不超过 15 张。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
@@ -10491,7 +10207,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-4.5" \
 | `n` | 否 | 整数；该模型数量限制：15 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
 | `response_format` | 否 | url 或 b64_json；默认 url |
-| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
+| `image` | 否 | URL、Data URL 或数组；最多 14 张参考图 |
 | `sequential_image_generation` / `sequential_image_generation_options` | 否 | 组图参数，结果数量不得超过 maxN |
 
 #### 请求示例
@@ -10512,7 +10228,9 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 15。
+最多 14 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 15。
+
+参考图和生成图合计不超过 15 张。可选尺寸为 1K、2K、4K 或符合模型要求的像素尺寸。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -11754,154 +11472,6 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-character" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seed-character` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
-### `doubao-seed-2.0-code`
-
-文本、识图、编程
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-
-#### 接口
-
-`POST /v1/chat/completions` · `POST /v1/responses`
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seed-2.0-code`，最长 128 个字符 |
-| `messages` | 是 | 消息数组，包含 role 和 content |
-| `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
-| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
-| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
-| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
-| `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
-| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
-
-顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
-
-#### Chat 示例
-
-```bash
-curl "$BASE_URL/v1/chat/completions" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "model": "doubao-seed-2.0-code",
-  "messages": [
-    {
-      "role": "user",
-      "content": "用一句话介绍你自己"
-    }
-  ],
-  "stream": false
-}'
-```
-
-#### Responses 示例
-
-```bash
-curl "$BASE_URL/v1/responses" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "model": "doubao-seed-2.0-code",
-  "input": "列出三条产品发布检查项",
-  "stream": false
-}'
-```
-
-#### 流式调用
-
-```bash
-curl -N "$BASE_URL/v1/chat/completions" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "model": "doubao-seed-2.0-code",
-  "messages": [
-    {
-      "role": "user",
-      "content": "用一句话描述春天"
-    }
-  ],
-  "stream": true,
-  "stream_options": {
-    "include_usage": true
-  }
-}'
-```
-
-逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
-
-#### 图片理解
-
-```bash
-curl "$BASE_URL/v1/chat/completions" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "model": "doubao-seed-2.0-code",
-  "messages": [
-    {
-      "role": "user",
-      "content": [
-        {
-          "type": "text",
-          "text": "描述图片中的商品"
-        },
-        {
-          "type": "image_url",
-          "image_url": {
-            "url": "https://customer.example.com/product.jpg"
-          }
-        }
-      ]
-    }
-  ],
-  "stream": false
-}'
-```
-
-#### 返回结果
-
-```json
-{
-  "id": "chatcmpl_example",
-  "object": "chat.completion",
-  "model": "doubao-seed-2.0-code",
-  "choices": [
-    {
-      "index": 0,
-      "message": {
-        "role": "assistant",
-        "content": "你好。"
-      },
-      "finish_reason": "stop"
-    }
-  ],
-  "usage": {
-    "prompt_tokens": 8,
-    "completion_tokens": 3,
-    "total_tokens": 11
-  }
-}
-```
-
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-code" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seed-2.0-code` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
 ### `doubao-seed-translation`
 
 文本翻译
@@ -12028,7 +11598,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
 
@@ -12204,7 +11774,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
 
@@ -12324,7 +11894,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
 
@@ -12444,7 +12014,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
 
@@ -12505,246 +12075,6 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-mini" \
 ```
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedance-2.0-mini` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
-### `doubao-seedance-1.0-pro`
-
-异步视频
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
-
-#### 接口
-
-`POST /api/v3/contents/generations/tasks`
-
-`GET /api/v3/contents/generations/tasks/{taskId}`
-
-`DELETE /api/v3/contents/generations/tasks/{taskId}`
-
-创建为异步操作。支持取消；排队任务可取消，运行中任务可能被拒绝。
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seedance-1.0-pro`，最长 128 个字符 |
-| `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
-| `duration` | 否 | 2～12 秒 |
-| `resolution` | 否 | 480p、720p、1080p |
-| `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 不支持该字段，请省略 |
-| `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-
-#### 创建示例
-
-```bash
-curl "$BASE_URL/api/v3/contents/generations/tasks" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedance-1.0-pro",
-  "safety_identifier": "userid-7f2a94bc51e8",
-  "content": [
-    {
-      "type": "text",
-      "text": "晨光下的海面，镜头缓慢推进"
-    }
-  ],
-  "duration": 4,
-  "resolution": "480p",
-  "ratio": "16:9"
-}'
-```
-
-#### 模型与素材限制
-
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
-
-参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
-
-#### 创建响应
-
-```json
-{
-  "id": "vid_example"
-}
-```
-
-#### 查询结果
-
-```bash
-curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。
-
-#### 成功结果示例
-
-```json
-{
-  "id": "vid_example",
-  "model": "doubao-seedance-1.0-pro",
-  "status": "succeeded",
-  "resolution": "480p",
-  "ratio": "16:9",
-  "duration": 4,
-  "content": {
-    "video_url": "https://media.example.com/generated/video.mp4"
-  },
-  "usage": {
-    "output_video_seconds": 5
-  }
-}
-```
-
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
-
-#### 取消任务
-
-```bash
-curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。
-
-公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seedance-1.0-pro" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedance-1.0-pro` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
-
-### `doubao-seedance-1.0-pro-fast`
-
-异步视频
-
-[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
-
-- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
-- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
-- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
-
-#### 接口
-
-`POST /api/v3/contents/generations/tasks`
-
-`GET /api/v3/contents/generations/tasks/{taskId}`
-
-`DELETE /api/v3/contents/generations/tasks/{taskId}`
-
-创建为异步操作。支持取消；排队任务可取消，运行中任务可能被拒绝。
-
-
-#### 请求参数
-
-| 参数 | 必填 | 类型与说明 |
-|---|---|---|
-| `model` | 是 | 固定填写 `doubao-seedance-1.0-pro-fast`，最长 128 个字符 |
-| `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
-| `duration` | 否 | 2～12 秒 |
-| `resolution` | 否 | 480p、720p、1080p |
-| `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
-| `generate_audio` | 否 | 不支持该字段，请省略 |
-| `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-
-#### 创建示例
-
-```bash
-curl "$BASE_URL/api/v3/contents/generations/tasks" \
-  -H "Authorization: Bearer $API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: customer-order-unique-id" \
-  -d '{
-  "model": "doubao-seedance-1.0-pro-fast",
-  "safety_identifier": "userid-7f2a94bc51e8",
-  "content": [
-    {
-      "type": "text",
-      "text": "晨光下的海面，镜头缓慢推进"
-    }
-  ],
-  "duration": 4,
-  "resolution": "480p",
-  "ratio": "16:9"
-}'
-```
-
-#### 模型与素材限制
-
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
-
-参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。
-
-#### 创建响应
-
-```json
-{
-  "id": "vid_example"
-}
-```
-
-#### 查询结果
-
-```bash
-curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。
-
-#### 成功结果示例
-
-```json
-{
-  "id": "vid_example",
-  "model": "doubao-seedance-1.0-pro-fast",
-  "status": "succeeded",
-  "resolution": "480p",
-  "ratio": "16:9",
-  "duration": 4,
-  "content": {
-    "video_url": "https://media.example.com/generated/video.mp4"
-  },
-  "usage": {
-    "output_video_seconds": 5
-  }
-}
-```
-
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
-
-#### 取消任务
-
-```bash
-curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。
-
-公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
-
-#### 查询模型价格
-
-```bash
-curl "$BASE_URL/v1/pricing?model=doubao-seedance-1.0-pro-fast" \
-  -H "Authorization: Bearer $API_KEY"
-```
-
-价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedance-1.0-pro-fast` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
 ### `dreamina-seedance-2.5`
 
@@ -12807,7 +12137,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 图片最多 30 张，视频最多 10 个，音频最多 10 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。
 
@@ -12934,7 +12264,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 图片最多 9 张，视频最多 3 个，音频最多 3 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。
 
@@ -13061,7 +12391,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 图片最多 9 张，视频最多 3 个，音频最多 3 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。
 
@@ -13188,7 +12518,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 #### 模型与素材限制
 
-ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive；duration 必须为整数，不能与 frames 同时设置。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
 
 图片最多 9 张，视频最多 3 个，音频最多 3 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。
 

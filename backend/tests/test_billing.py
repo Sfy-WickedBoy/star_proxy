@@ -389,7 +389,7 @@ def test_image_video_and_legacy_video_usage_are_rated_but_failed_tasks_are_exclu
         month = current_month()
         _enable_project(client, month, 9000)
         for alias, prices in (
-            ("doubao-seedream-4.5", {"perImageYuan": "1.00"}),
+            ("doubao-seedream-4.0", {"perImageYuan": "1.00"}),
             ("doubao-seedance-2.5", {"rules": [{
                 "metric": "output_tokens", "dimension": "720p:no_video",
                 "unitSize": 1_000_000, "unitPriceYuan": "0.50",
@@ -406,7 +406,7 @@ def test_image_video_and_legacy_video_usage_are_rated_but_failed_tasks_are_exclu
             connection.execute("INSERT INTO provider_credentials(id,channel_id,secret_ciphertext,secret_hint) VALUES ('media-credential','media-channel','mock','mock')")
             connection.execute("INSERT INTO inference_tasks(id,api_key_id,project_name,model_alias,channel_id,credential_id,upstream_model,operation,status,request_hash,billing_metadata_json,created_at) VALUES (?,?,?,?,?,?,?,'video','succeeded','hash',?,?)", ('media-task', key_id, 'drama_prod', 'doubao-seedance-2.5', 'media-channel', 'media-credential', 'mock', json.dumps({'containsVideoInput': False}), now_ms))
             for values in (
-                ("img-use", "img-request", "doubao-seedream-4.5", 2, None, None, None, None),
+                ("img-use", "img-request", "doubao-seedream-4.0", 2, None, None, None, None),
                 ("vid-use", "vid-request", "doubao-seedance-2.5", None, 4.0, 1280, 720, 4_000_000),
             ):
                 connection.execute(
