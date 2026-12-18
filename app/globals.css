@@ -82,8 +82,23 @@ label, input, textarea, select { min-width: 0; }
 }
 .consoleNavItem:hover { border-color: var(--console-line-strong); }
 .consoleNavItem.is-active { background: var(--console-action); color: white; font-weight: 600; }
-.consoleRailFooter { border-top: 1px solid var(--console-line); padding: 12px 16px 0; }
-.consoleRailFooter small { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.consoleRailFooter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--console-line);
+  padding: 14px 16px 0;
+  color: #344054;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.consoleCompanyMark {
+  width: 44px;
+  height: 27px;
+  border-radius: 6px;
+  background: #081b30 url("/ruichi-logo.jpg") 50% 30% / 160% auto no-repeat;
+}
 .consoleMenuButton, .consoleNavClose, .consoleScrim { display: none; }
 @media (max-height: 875px) {
   .consoleNavGroup { margin-top: 12px; }

@@ -23,7 +23,6 @@ type ConsoleShellProps = {
   authPresentation?: boolean;
   error?: string;
   refreshBusy?: boolean;
-  systemCaption: string;
   onMenuOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
   onDismissError: () => void;
@@ -43,7 +42,6 @@ export default function ConsoleShell({
   authPresentation = false,
   error,
   refreshBusy = false,
-  systemCaption,
   onMenuOpenChange,
   onSelect,
   onDismissError,
@@ -155,7 +153,8 @@ export default function ConsoleShell({
           ))}
         </nav>
         <div className="consoleRailFooter">
-          <div><b>业务 API</b><small title={systemCaption}>{systemCaption}</small></div>
+          <span className="consoleCompanyMark" aria-hidden="true" />
+          <span>瑞池广告</span>
         </div>
       </aside>
 

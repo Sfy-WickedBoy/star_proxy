@@ -522,7 +522,6 @@ export default function ConsolePage() {
       authPresentation={authStatus !== "authenticated"}
       error={error && authStatus === "authenticated" ? error : undefined}
       refreshBusy={loading}
-      systemCaption={API_BASE_URL}
       onMenuOpenChange={setMenuOpen}
       onSelect={(id) => { if (sections.some((section) => section.id === id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
@@ -1054,7 +1053,7 @@ function QuotaPanel({ projects, apiKeys, events, audits, adminApi, onChanged }: 
 function IntegrationPanel() {
   return <section className="content clientDocsPanel" aria-label="客户 API 接口文档">
     <div className="clientDocsActions">
-      <div className="clientDocsHeading"><h2>客户 API 接口文档</h2><p>查看接口、鉴权方式与调用示例。</p></div>
+      <div className="clientDocsHeading"><h2>客户 API 接口文档</h2><p>业务 API 地址 <code>{API_BASE_URL}</code></p></div>
       <div>
         <a className="secondary" href={CLIENT_DOCS_URL} target="_blank" rel="noopener noreferrer">独立窗口阅读</a>
         <a className="primary" href={CLIENT_DOCS_URL} download="星辰平台-API-接口文档.html">下载 HTML</a>
