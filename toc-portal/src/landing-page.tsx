@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CopyButton } from "./copy-button";
 import { ArrowRight, BarChart3, KeyRound, Layers3 } from "./icons";
-import { requestExample, type Language } from "./model-examples";
+import { languages, requestExample, type Language } from "./model-examples";
 import { PublicFooter, PublicHeader } from "./public-header";
 import site from "./site-brand.json";
 
@@ -30,7 +30,7 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
           <section className="landingRequestCard codeSample" aria-label="查询可用模型的代码示例">
             <div className="requestCardTop">
               <div className="segmentGroup" role="group" aria-label="代码示例语言">
-                {(["cURL", "Python"] as const).map((value) =>
+                {languages.map((value) =>
                   <button key={value} aria-pressed={value === language} onClick={() => setLanguage(value)}>{value}</button>)}
               </div>
               <CopyButton label="复制示例" value={example} className="codeCopy" />
@@ -39,7 +39,7 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
               <code className="requestEndpoint">GET /v1/models</code>
               <pre><code>{example}</code></pre>
             </div>
-            <p>在服务端替换 <code>&lt;YOUR_API_KEY&gt;</code>，即可查询这把 Key 能调用的模型。</p>
+            <p>{language === "cURL" ? "在 Bash 终端中" : language === "PowerShell" ? "在 Windows PowerShell 中" : "在服务端"}替换 <code>&lt;YOUR_API_KEY&gt;</code>，即可查询这把 Key 能调用的模型。</p>
           </section>
         </section>
 

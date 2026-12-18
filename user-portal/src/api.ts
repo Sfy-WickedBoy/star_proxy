@@ -1213,7 +1213,11 @@ export function assetContentItem(
   return { type: "image_url", image_url: { url }, role: "reference_image" };
 }
 
-export function generateVideo(payload: VideoGeneratePayload, apiKey: string) {
+export function newVideoRequestKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function generateVideo(payload: VideoGeneratePayload, apiKey: string, requestKey = newVideoRequestKey()) {
   const {
     metadata: _localMetadata,
     generateAudio,
@@ -1223,6 +1227,7 @@ export function generateVideo(payload: VideoGeneratePayload, apiKey: string) {
   void _localMetadata;
   return apiRequest<VideoTask>("/api/v3/contents/generations/tasks", apiKey, {
     method: "POST",
+    headers: { "Idempotency-Key": requestKey },
     body: JSON.stringify({
       ...nativePayload,
       generate_audio: generateAudio,

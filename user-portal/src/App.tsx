@@ -46,6 +46,7 @@ import {
   authenticateApiKey,
   cancelVideoTask,
   generateVideo,
+  newVideoRequestKey,
   getLastFrameUrl,
   getVideoTask,
   getVideoUrl,
@@ -550,6 +551,7 @@ function App() {
     return record ? [record] : [];
   }), [conversationTaskIds, recordsById]);
   const detailRecord = detailTaskId ? recordsById.get(detailTaskId) : undefined;
+  const videoAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const detailReturnTop = useRef(0);
   const showingDetail = Boolean(detailRecord);
 
@@ -743,6 +745,7 @@ function App() {
     setArkVideoSafetyRequired(false);
     setSafetyIdentifier("");
     setIdentifierIssue(null);
+    videoAttempt.current = null;
     setApiKey("");
     setLoginDraft("");
     setRememberKey(false);
@@ -814,7 +817,7 @@ function App() {
     if (identifier !== undefined && identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
     const content: Array<Record<string, unknown>> = [{ type: "text", text: metadata.prompt?.trim() || "" }];
     for (const asset of sourceAssets) content.push(assetContentItem(asset));
-    const task = await generateVideo({
+    const payload = {
       model: modelId,
       safety_identifier: identifier,
       content,
@@ -823,16 +826,16 @@ function App() {
       resolution: metadata.resolution || "720p",
       generateAudio: metadata.generateAudio !== false,
       returnLastFrame: false,
-      metadata: {
-        prompt: metadata.prompt?.trim() || "",
-        promptDocument: metadata.promptDocument,
-        assets: sourceAssets,
-        durationMode: metadata.durationMode,
-        generationCount: metadata.generationCount,
-      },
-    }, normalizedKey);
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (videoAttempt.current?.fingerprint !== fingerprint) {
+      videoAttempt.current = { fingerprint, key: newVideoRequestKey() };
+    }
+    const attempt = videoAttempt.current;
+    const task = await generateVideo(payload, normalizedKey, attempt.key);
     const normalized = applyTask(task, undefined, metadata);
     if (!normalized.id) throw new Error("视频服务未返回任务 ID");
+    if (videoAttempt.current === attempt) videoAttempt.current = null;
     setConversationTaskIds((current) => current.includes(normalized.id) ? current : [...current, normalized.id]);
     return normalized;
   }
@@ -859,9 +862,9 @@ function App() {
       setNotice(`${createdCount} 个视频任务已加入当前对话，生成状态会自动更新`);
     } catch (caught) {
       if (createdCount) {
+        const remaining = generationCount - createdCount;
+        setGenerationCount(remaining);
         if (caught instanceof VideoIdentifierInputError || caught instanceof VideoIdentifierRateLimitError) {
-          const remaining = generationCount - createdCount;
-          setGenerationCount(remaining);
           setNotice(`已成功创建 ${createdCount} 个任务，下次仅提交剩余 ${remaining} 个任务`);
         } else setNotice(`已成功创建 ${createdCount} 个任务，请先核对其余任务的状态`);
       }

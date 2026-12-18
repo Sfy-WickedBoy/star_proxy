@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { TocModel } from "./api";
 import { CopyButton } from "./copy-button";
-import { endpoints, exampleEndpoints, requestExample, supportsVideoIdentifier, type Endpoint, type Language } from "./model-examples";
+import { endpoints, exampleEndpoints, languages, requestExample, supportsVideoIdentifier, type Endpoint, type Language } from "./model-examples";
 
 function VideoIdentifierOptions({ include, onChange }: { include: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -41,6 +41,16 @@ export function RequestExample({ model }: { model?: TocModel }) {
   const videoIdentity = mode === "video" && supportsVideoIdentifier(model);
   const sample = requestExample(window.location.origin, model, mode, language, includeIdentifier);
   const media = mode === "image" || mode === "video";
+  const setup = {
+    Python: `在服务端安装 ${mode === "video" ? "requests" : "openai"}，`,
+    PowerShell: "在 Windows PowerShell 中，",
+    cURL: media ? "在装有 OpenSSL 的 Bash 终端中，" : "在 Bash 终端中，",
+  };
+  const retry = {
+    PowerShell: "在原窗口只执行最后一行 Invoke-RestMethod。",
+    cURL: "在原终端从 curl 开始执行，保留原请求体。",
+    Python: '将 str(uuid4()) 改为上次输出的 ID（加引号），保持请求体不变。',
+  };
   return (
     <section className="codeSample" aria-label="接入示例">
       <div className="exampleOptions">
@@ -50,7 +60,7 @@ export function RequestExample({ model }: { model?: TocModel }) {
           ))}
         </div>
         <div className="segmentGroup" role="group" aria-label="示例语言">
-          {(["Python", "cURL"] as const).map((item) => (
+          {languages.map((item) => (
             <button key={item} aria-pressed={language === item} onClick={() => setLanguage(item)}>{item}</button>
           ))}
         </div>
@@ -72,8 +82,11 @@ export function RequestExample({ model }: { model?: TocModel }) {
       <pre><code>{sample}</code></pre>
       <div className="exampleNotes">
         {modes.length === 1 && <p>当前没有可展示的生成示例。可先查询该 Key 可用的模型。</p>}
-        <p>{language === "Python" ? `在服务端安装 ${mode === "video" ? "requests" : "openai"}，` : "在 Bash 终端中，"}用自己的 API Key 替换 &lt;YOUR_API_KEY&gt;。</p>
-        {media && <p>{language === "cURL" ? "将 <UNIQUE_REQUEST_ID> 替换为唯一请求 ID。" : ""}重试同一请求时复用原来的 Idempotency-Key，新请求使用新的值。</p>}
+        <p>{setup[language]}用自己的 API Key 替换 &lt;YOUR_API_KEY&gt;。</p>
+        {media ? <>
+          <p>示例自动生成并显示 Idempotency-Key。个人项目生成图片或视频时必填。企业项目调用 Vega 时必填，其他图片和视频模型建议携带。</p>
+          <p>重试同一任务时，{retry[language]}整段重跑会提交新任务，可能再次计费。</p>
+        </> : <p>此接口无需 Idempotency-Key。</p>}
       </div>
     </section>
   );

@@ -26,8 +26,8 @@ Star Proxy 将多家供应商的文本、图片、视频、向量和音频接口
 
 | 比较模型 | 快速接入 |
 |---|---|
-| [![三款文本模型的单价、能力和单次限制对比](docs/screenshots/model-comparison.jpg)](docs/screenshots/model-comparison.jpg) | [![按模型选择接口并复制 Python 或 cURL 示例](docs/screenshots/workspace-quickstart.jpg)](docs/screenshots/workspace-quickstart.jpg) |
-| 对照输入和输出的计价单位，点模型名称查看详情。 | 复制 Python 或 cURL 示例，示例保留密钥占位符。 |
+| [![三款文本模型的单价、能力和单次限制对比](docs/screenshots/model-comparison.jpg)](docs/screenshots/model-comparison.jpg) | [![按模型选择接口并复制 Python、cURL（Bash）或 PowerShell 示例](docs/screenshots/workspace-quickstart.jpg)](docs/screenshots/workspace-quickstart.jpg) |
+| 对照输入和输出的计价单位，点模型名称查看详情。 | 复制 Python、cURL（Bash）或 PowerShell 示例，示例保留密钥占位符。图片和视频示例自动生成并显示幂等键，Bash 生成示例需要 OpenSSL。重试时保留原键和请求体，避免整段重跑。 |
 
 在[个人 API Keys](docs/screenshots/workspace-keys.jpg) 中可设置来源 IP 和到期时间、轮换或停用密钥。从 Key 列表或模型详情打开[额度与用量](docs/screenshots/workspace-usage.jpg)，可按日期、Key 和模型筛选，再用请求 ID 或任务 ID 搜索当前返回的记录。
 
