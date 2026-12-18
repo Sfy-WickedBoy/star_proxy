@@ -7,11 +7,14 @@ import { ConsoleEmptyState, ConsoleLoadingState, ConsolePageHeading } from "./co
 import OnboardingForm from "./onboarding-form";
 import { Delivery, OrderDetail, Progress } from "./onboarding-order";
 import {
-  emptySpec, endpoint, parseImport, readyFor, stageTitles, template, type Order, type Spec, type Workspace,
+  emptySpec, endpoint, parseImport, readyFor, stageTitles, template, txtDraft, type Order, type Spec, type TxtInfo, type Workspace,
 } from "./onboarding";
 import "./onboarding.css";
 
 const fileUrl = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(template, null, 2));
+const txtTemplateUrl = "data:text/plain;charset=utf-8," + encodeURIComponent(
+  "\uFEFF项目名：\r\napi-key：\r\n用户名：\r\nak：\r\nsk：\r\n模型：\r\n",
+);
 const filters = ["全部", "待我处理", "进行中", "已结束"];
 
 function Inbox({ data, supervisor, busy, selected, onSelect, onAction }: {
@@ -31,7 +34,7 @@ function Inbox({ data, supervisor, busy, selected, onSelect, onAction }: {
   if (!data.orders.length) return <section className="obCard obBlock">
     <Progress stage="project" />
     <ConsoleEmptyState title="暂无开通单" description={supervisor ?
-      "从 JSON 导入，或新建开通单。提交后普通管理员可在这里确认项目。" : "超级管理员提交开通单后，项目会出现在这里。"} />
+      "导入 TXT、JSON 或手工新建开通单。提交后普通管理员可在这里确认项目。" : "超级管理员提交开通单后，项目会出现在这里。"} />
   </section>;
   return <div className="obInbox">
     <section className="obCard obList" aria-label="客户开通单">
@@ -63,11 +66,16 @@ export default function OnboardingPanel({ adminApi, supervisor, onChanged }: {
   const [data, setData] = useState<Workspace>();
   const [reload, setReload] = useState(0);
   const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Spec>();
+  const [pending, setPending] = useState(false);
+  const [parsing, setParsing] = useState<AbortController>();
+  const busy = pending || Boolean(parsing);
+  const [editing, setEditing] = useState<{ spec: Spec; txt?: TxtInfo }>();
   const [selected, setSelected] = useState("");
   const [delivery, setDelivery] = useState<{ order: Order; secret: string }>();
   const file = useRef<HTMLInputElement>(null);
+  const txtInput = useRef<HTMLInputElement>(null);
+  const txtFile = useRef<File | null>(null);
+  useEffect(() => () => parsing?.abort(), [parsing]);
   useEffect(() => {
     const controller = new AbortController();
     void adminApi(endpoint, { signal: controller.signal }).then((result) => {
@@ -86,64 +94,129 @@ export default function OnboardingPanel({ adminApi, supervisor, onChanged }: {
     setReload((value) => value + 1);
   }
 
-  async function readFile(upload: File) {
-    if (!data || busy) return;
-    setBusy(true);
+  function closeEditor() {
+    txtFile.current = null;
+    setEditing(undefined);
     setProblem("");
-    try {
-      if (upload.size > 64 * 1024) throw new Error("开通单不能超过 64 KiB。");
-      const raw = await upload.text();
-      setEditing(parseImport(raw, data));
-    } catch (caught) {
-      setProblem(caught instanceof Error ? caught.message : "无法读取开通单。");
-    } finally { setBusy(false); }
   }
 
-  async function submit(path: string, payload?: Spec | Record<string, unknown>) {
+  async function readJson(upload: File) {
+    if (!supervisor || !data || busy) return;
+    setPending(true);
+    setProblem("");
+    try {
+      if (/\.txt$/i.test(upload.name)) throw new Error("TXT 文件请使用「导入 TXT」。");
+      if (upload.size > 64 * 1024) throw new Error("开通单不能超过 64 KiB。");
+      const raw = await upload.text();
+      setEditing({ spec: parseImport(raw, data) });
+    } catch (caught) {
+      setProblem(caught instanceof Error ? caught.message : "无法读取开通单。");
+    } finally { setPending(false); }
+  }
+
+  async function parseTxt(upload: File) {
+    if (!supervisor || !data || busy) return;
+    closeEditor();
+    if (!/\.txt$/i.test(upload.name) || !upload.size || upload.size > 64 * 1024) {
+      setProblem("请选择非空的 TXT 文件，大小不能超过 64 KiB。");
+      return;
+    }
+    const controller = new AbortController();
+    setParsing(controller);
+    try {
+      const result = await adminApi(endpoint + "/parse-txt", {
+        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: upload, signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setEditing(txtDraft(result, data));
+      txtFile.current = upload;
+    } catch (caught) {
+      if (!controller.signal.aborted) setProblem(caught instanceof Error ? caught.message : "无法解析 TXT，请重新导入。");
+    } finally {
+      if (!controller.signal.aborted) setParsing(undefined);
+    }
+  }
+
+  async function submit(path: string, payload?: Spec | Record<string, unknown> | FormData) {
     if (busy || !data) return;
     setProblem("");
-    setBusy(true);
+    setPending(true);
     try {
-      const result = await adminApi(endpoint + path, { method: "POST", body: payload && JSON.stringify(payload) });
+      const body = payload instanceof FormData ? payload : payload && JSON.stringify(payload);
+      const result = await adminApi(endpoint + path, { method: "POST", body });
       const order = result.order as Order;
       if (!order?.id) throw new Error("未能确认操作结果，请刷新核对进度。");
       setData({ ...data, orders: [order, ...data.orders.filter((item) => item.id !== order.id)] });
       setSelected(order.id);
-      setEditing(undefined);
+      closeEditor();
       if (typeof result.secret === "string" && result.secret) setDelivery({ order, secret: result.secret });
       if (!supervisor) onChanged();
       if (window.scrollY) window.scrollTo({ top: 0 });
     } catch (caught) {
       setProblem(caught instanceof Error ? caught.message : "操作未确认，请刷新核对进度。");
       if (window.scrollY) window.scrollTo({ top: 0 });
-    } finally { setBusy(false); }
+    } finally { setPending(false); }
+  }
+
+  function createOrder(spec: Spec, credentials?: FormData) {
+    if (!supervisor || busy) return;
+    if (!editing?.txt) return void submit("", spec);
+    if (!credentials || !txtFile.current) {
+      setProblem("请重新导入 TXT。");
+      return;
+    }
+    credentials.set("file", txtFile.current, "onboarding.txt");
+    credentials.set("spec", JSON.stringify(spec));
+    void submit("/import-txt", credentials);
   }
 
   if (delivery) return <div className="content obCenter"><Delivery {...delivery} close={() => setDelivery(undefined)} /></div>;
   return <div className="content obCenter">
-    <ConsolePageHeading title={editing ? "新建开通单" : "客户开通单"}
-      description={editing ? "填写客户资料，预览时将只读校验火山项目。" : supervisor ?
+    <ConsolePageHeading title={editing?.txt ? "核对 TXT 开通单" : editing ? "新建开通单" : "客户开通单"}
+      description={editing?.txt ? "请核对客户、项目和模型权限。提交时将校验火山项目。" :
+        editing ? "填写客户资料，预览时将只读校验火山项目。" : supervisor ?
         "登记客户资料，待项目确认后授权方舟渠道。" : "确认本地项目，待渠道授权后核对来源并签发业务 Key。"}
       actions={!editing && <>
         <button className="iconButton" disabled={busy || (!data && !problem)} aria-label="刷新开通单" onClick={refresh}><RefreshCw size={16} /></button>
         {supervisor && <>
-          <a className="secondary" href={fileUrl} download="customer-onboarding.json"><Download size={16} />下载模板</a>
+          <a className="secondary" href={fileUrl} download="customer-onboarding.json"><Download size={16} />下载 JSON 模板</a>
           <input type="file" accept=".json,application/json" ref={file} hidden aria-label="选择开通单文件" onChange={(event) => {
             const upload = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            if (upload) void readFile(upload);
+            if (upload) void readJson(upload);
           }} />
           <button className="secondary" disabled={busy || !data} onClick={() => file.current?.click()}><FileUp size={16} />导入 JSON</button>
-          <button className="primary" disabled={busy || !data} onClick={() => { setProblem(""); setEditing(emptySpec); }}><Plus size={16} />新建开通单</button>
+          <button className="primary" disabled={busy || !data} onClick={() => { setProblem(""); setEditing({ spec: emptySpec }); }}><Plus size={16} />新建开通单</button>
         </>}
       </>} />
     {problem && <p className="obWarning" role="alert">{problem}</p>}
     {!data && !problem && <ConsoleLoadingState label="正在读取开通单…" />}
-    {data && supervisor && !data.references?.length && <p className="obWarning">
-      暂无可用凭证引用。请在服务端配置 VOLCENGINE_ONBOARDING_ACCOUNTS_JSON 后刷新。模板只接收引用，请勿上传凭证原文。
+    {data && supervisor && (!editing || editing.txt) && <section className="obCard obBlock obTxtImport">
+      <div>
+        <h3>使用火山账号 TXT 开通</h3>
+        <p>每行填一项，支持 UTF-8 或 GBK，最大 64 KiB。选中文件后立即上传并自动填表，缺项可在这里补齐。</p>
+        <p className="obHint">提交后加密保留原件，不提供明文下载，本机文件不变。登录地址和密码无需提供，如已填写会随原件保存。未匹配的音频接入点不会自动授权。</p>
+      </div>
+      <input type="file" accept=".txt" ref={txtInput} hidden aria-label="选择开通单 TXT 文件" onChange={(event) => {
+        const upload = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (upload) void parseTxt(upload);
+      }} />
+      {parsing ? <div className="obActions">
+        <span role="status">正在上传并解析 TXT…</span>
+        <button className="secondary" onClick={() => { parsing.abort(); setParsing(undefined); }}>取消上传</button>
+      </div> : <div className="obTxtActions">
+        <button className="primary" disabled={busy} onClick={() => txtInput.current?.click()}>
+          <FileUp size={16} />{editing ? "重新选择 TXT" : "导入 TXT"}
+        </button>
+        {!editing && <a href={txtTemplateUrl} download="customer-onboarding.txt">下载 TXT 模板</a>}
+      </div>}
+    </section>}
+    {data && supervisor && editing && !editing.txt && !data.references?.length && <p className="obWarning">
+      手工新建和 JSON 导入需要凭证引用。请在服务端配置 VOLCENGINE_ONBOARDING_ACCOUNTS_JSON 后刷新，或取消并导入 TXT。
     </p>}
-    {data && (editing ? <OnboardingForm adminApi={adminApi} workspace={data} initial={editing} busy={busy}
-      onClose={() => { setEditing(undefined); setProblem(""); }} onSubmit={(spec) => void submit("", spec)} /> :
+    {data && (supervisor && editing ? <OnboardingForm adminApi={adminApi} workspace={data} initial={editing.spec} txt={editing.txt} busy={busy}
+      onClose={closeEditor} onSubmit={createOrder} /> :
       <Inbox data={data} supervisor={supervisor} busy={busy} selected={selected}
         onSelect={(id) => { setSelected(id); setProblem(""); }}
         onAction={(order, action, payload) => void submit("/" + encodeURIComponent(order.id) + "/" + action, payload)} />)}

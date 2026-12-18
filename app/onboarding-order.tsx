@@ -102,6 +102,7 @@ export function OrderDetail({ order, supervisor, busy, onAction }: {
     <div className="obBlock">
       <Summary spec={spec} supervisor={supervisor} />
       <small>开通单号 <code>{order.id}</code></small>
+      {supervisor && order.txtArchived && <p className="obSuccess"><ShieldCheck size={16} /> TXT 原件已加密留存</p>}
       {order.keyId && <small>Key ID <code>{order.keyId}</code></small>}
       {stage === "complete" && <p className="obSuccess">以上为签发时的记录。{supervisor ? "业务密钥由普通管理员交付。" :
         "如未收到密钥，请在「API Keys」核对状态，必要时轮换。"} </p>}

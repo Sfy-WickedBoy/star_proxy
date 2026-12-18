@@ -14,7 +14,9 @@ from fastapi.responses import JSONResponse, Response
 from .config import Settings
 from .database import Database
 from .errors import ApiError
+from .onboarding_archive import TXT_PREFIX, txt_account
 from .project_secrets import ProjectKeys, unavailable, unseal
+from .provider_relay import CredentialVault
 from .security import ApiPrincipal
 
 
@@ -87,9 +89,11 @@ class VolcengineClient:
         settings: Settings,
         database: Database,
         transport: httpx.AsyncBaseTransport | None = None,
+        *, vault: CredentialVault | None = None,
     ) -> None:
         self.settings = settings
         self.database = database
+        self.vault = vault or CredentialVault(settings, database.path)
         self.transport = transport
         self._client: httpx.AsyncClient | None = None
 
@@ -113,6 +117,12 @@ class VolcengineClient:
             raise ApiError("服务端尚未配置火山引擎 AK/SK", 503, "upstream_credentials_missing")
         return ProjectKeys(access_key, secret_key)
 
+    def onboarding_identity(self, ref: str, name: str) -> dict[str, str]:
+        if ref.startswith(TXT_PREFIX):
+            with self.database.connect() as db:
+                return txt_account(db, self.vault, ref, name)
+        return self.settings.onboarding_account(ref, name, require_ark=False)
+
     def asset_binding(self, name: str) -> tuple[str, ProjectKeys, str | None]:
         with self.database.connect() as db:
             row = db.execute(
@@ -124,7 +134,7 @@ class VolcengineClient:
             raise unavailable()
         if row["volc_credential_id"] is None:
             if row["onboarding_ref"]:
-                account = self.settings.onboarding_account(row["onboarding_ref"], name)
+                account = self.onboarding_identity(row["onboarding_ref"], name)
                 if "credential_id" in account:
                     raise unavailable()
                 return name, ProjectKeys(account["access_key_id"], account["secret_access_key"]), None

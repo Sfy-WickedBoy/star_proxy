@@ -1,4 +1,5 @@
 """Project-specific IAM identities. Network calls always precede the short write transaction."""
+import hmac
 import json
 import re
 import sqlite3
@@ -168,6 +169,19 @@ class ProjectCredentials:
                 target_id=cid, after={"version": version, "projectName": row["upstream_name"]},
             )
 
+    def match_for_order(self, project: str, keys: ProjectKeys) -> sqlite3.Row:
+        """A TXT upload cannot create or rotate a registered identity."""
+        with self.db.connect() as db:
+            candidates = db.execute(
+                "SELECT * FROM volcengine_credentials WHERE upstream_name=? AND enabled=1",
+                (project,),
+            ).fetchall()
+        for row in candidates:
+            active = unseal(self.settings, row, row["active_ref"])
+            if hmac.compare_digest(active.access, keys.access) and hmac.compare_digest(active.secret, keys.secret):
+                return row
+        raise ApiError("请先登记并启用与 TXT 一致的火山项目专属凭证", 422, "volc_credential_required")
+
     async def verify_for_order(self, cid: str, project: str, actor: dict) -> sqlite3.Row:
         row = self._row(cid)
         if not row["enabled"] or row["upstream_name"] != project:
@@ -209,7 +223,7 @@ class ProjectCredentials:
                 order = db.execute("SELECT credential_ref FROM customer_onboardings WHERE linked_project=?",
                                    (name,)).fetchone()
             if order:
-                profile = self.settings.onboarding_account(order["credential_ref"], name)
+                profile = self.client.onboarding_identity(order["credential_ref"], name)
                 if "credential_id" in profile:
                     raise conflict()
                 old = await self.client.get_project(

@@ -1,4 +1,4 @@
-"""Read-only key checks for offline upgrades and encrypted backup validation."""
+"""Check provider record identity and validate encrypted backups without creating keys."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,7 +8,16 @@ from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr
 
 from .config import Settings
+from .onboarding_archive import TXT_PREFIX
 from .project_secrets import verify_project_files
+
+
+def open_bound_record(cipher: Fernet, context: str, token: str) -> bytes:
+    prefix = context.encode() + b"\0"
+    data = cipher.decrypt(token)
+    if not data.startswith(prefix):
+        raise InvalidToken
+    return data[len(prefix):]
 
 
 def _key(setting: SecretStr | None, file: Path, label: str) -> bytes | None:
@@ -42,12 +51,34 @@ def _verify(connection: sqlite3.Connection, table: str, field: str, key: bytes |
             raise ValueError(f"{label}密文与加密密钥不匹配") from None
 
 
-def verify_provider_key(connection: sqlite3.Connection, settings: Settings) -> None:
-    if not connection.execute("SELECT 1 FROM provider_credentials LIMIT 1").fetchone():
+def _verify_provider_records(connection: sqlite3.Connection, key: bytes | None) -> None:
+    _verify(connection, "provider_credentials", "secret_ciphertext", key, "供应商")
+    if not connection.execute("PRAGMA table_info(customer_onboarding_txt)").fetchone():
         return
+    cipher = Fernet(key) if key else None
+    rows = connection.execute(
+        "SELECT o.id,o.project_name,o.credential_ref,o.stage,o.linked_project,o.iam_credential_id,"
+        "t.source_ciphertext,t.iam_ciphertext,t.ark_ciphertext "
+        "FROM customer_onboardings o LEFT JOIN customer_onboarding_txt t ON o.id=t.order_id "
+        "WHERE o.credential_ref GLOB 'txt:*' OR t.order_id IS NOT NULL"
+    )
+    for order_id, project, ref, stage, linked, cid, source, iam, ark in rows:
+        if cipher is None or ref != TXT_PREFIX + order_id or not source or (
+            not cid and not iam and (stage != "cancelled" or linked is not None)
+        ) or (not ark and stage in ("project", "channel")):
+            raise ValueError("开通单密钥或专用凭证缺失")
+        try:
+            for name, token in (("source", source), ("iam", iam), ("ark", ark)):
+                if token is not None:
+                    open_bound_record(cipher, f"{ref}:{project}:{name}", token)
+        except (InvalidToken, TypeError, ValueError):
+            raise ValueError("开通单密文与项目、字段或加密密钥不匹配") from None
+
+
+def verify_provider_key(connection: sqlite3.Connection, settings: Settings) -> None:
     key = _key(settings.provider_credential_encryption_key, settings.database_path.parent / "provider_credentials.key",
                "供应商")
-    _verify(connection, "provider_credentials", "secret_ciphertext", key, "供应商")
+    _verify_provider_records(connection, key)
 
 
 def verify_deployment_keys(settings: Settings, connection: sqlite3.Connection | None = None) -> None:
@@ -62,4 +93,4 @@ def verify_deployment_keys(settings: Settings, connection: sqlite3.Connection | 
     if connection is not None:
         verify_project_files(connection, settings)
         _verify(connection, "admin_users", "totp_secret_encrypted", admin, "TOTP")
-        _verify(connection, "provider_credentials", "secret_ciphertext", provider, "供应商")
+        _verify_provider_records(connection, provider)

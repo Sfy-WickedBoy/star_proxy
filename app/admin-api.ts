@@ -55,6 +55,7 @@ function responseError(data: unknown, fallback: string) {
     provider: "供应商", config: "供应商配置",
     customerName: "客户名称", customerRef: "客户编号", credentialRef: "凭证引用",
     keyName: "Key 名称", volcengineUsername: "火山用户名", access: "IP 白名单策略",
+    videoIpLabels: "视频出口编号",
     models: "开通模型", qps: "推理 QPS", quotas: "项目额度",
   };
   // FastAPI's validation detail can contain the submitted password/Key in input.
@@ -72,7 +73,7 @@ function responseError(data: unknown, fallback: string) {
 export async function requestAdminApi(path: string, init: RequestInit = {}, csrfToken = "") {
   const method = (init.method || "GET").toUpperCase();
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  if (init.body && !(init.body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
   if (unsafeMethods.has(method) && csrfToken) headers.set("x-csrf-token", csrfToken);
 
   const response = await fetch(path, {

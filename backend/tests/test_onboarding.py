@@ -12,13 +12,14 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
+from app.credential_checks import verify_deployment_keys
 from app.database import Database
 from app.errors import ApiError
 from app.project_credentials import ProjectCredentials
 from app.volcengine import VolcengineClient
 from conftest import build_settings
 from test_admin_auth import login
-from test_project_credentials import ACTOR, Cloud, active
+from test_project_credentials import ACTOR, Cloud, active, pair
 from test_toc_admin import CURRENT_PASSWORD, next_totp, setup_super_admin
 
 
@@ -367,3 +368,224 @@ def test_old_database_and_safe_configuration(tmp_path):
         with pytest.raises(ValidationError) as failure:
             build_settings(path, volcengine_onboarding_accounts_json=invalid)
         assert "untrusted" not in str(failure.value)
+
+
+@pytest.fixture
+def txt(center):
+    center.state.settings.volcengine_onboarding_accounts_json = None
+    return {
+        "ak": center.account["access_key_id"], "sk": center.account["secret_access_key"],
+        "apiKey": center.account["ark_api_key"], "password": secrets.token_hex(16),
+        "url": "https://example.invalid/" + secrets.token_hex(8), "endpoint": "ep-" + secrets.token_hex(8),
+    }
+
+
+def _txt_body(txt, missing=(), encoding="utf-8-sig"):
+    lines = [
+        f"项目名：{PROJECT}", "用户名：studio", f"密码：{txt['password']}", f"登录地址：{txt['url']}",
+        f"doubao-audio1.5：{txt['endpoint']}",
+    ]
+    for name, label in (("ak", "ak"), ("sk", "sk"), ("apiKey", "api-key")):
+        if name not in missing:
+            lines.append(f"{label}：{txt[name]}")
+    return "\r\n".join(lines).encode(encoding)
+
+
+def _parse_txt(client, raw, headers=None):
+    return client.post(
+        BASE + "/parse-txt", content=raw, headers={"Content-Type": "application/octet-stream", **(headers or {})},
+    )
+
+
+def _import_txt(client, raw, spec, headers=None, **fields):
+    return client.post(
+        BASE + "/import-txt", headers=headers, files={"file": ("customer.txt", raw, "text/plain")},
+        data={"spec": json.dumps(spec), **AUTH, **fields},
+    )
+
+
+def _check_redaction(txt, *responses, logs=""):
+    public = logs + "".join(response.text for response in responses)
+    assert not any(value in public for value in (*txt.values(), CURRENT_PASSWORD))
+
+
+@pytest.mark.parametrize("missing", [(), ("ak", "sk", "apiKey")])
+def test_txt_import_through_issuance_and_customer_requests(center, txt, missing, caplog):
+    owner, worker = center.owner, center.worker
+    raw = _txt_body(txt, missing)
+    parsed = _parse_txt(owner, raw)
+    assert parsed.status_code == 200 and parsed.headers["Cache-Control"] == "no-store"
+    draft = parsed.json()
+    spec = draft["spec"]
+    assert set(draft["missing"]) == set(missing) and draft["warnings"]
+    assert spec["projectName"] == PROJECT and spec["volcengineUsername"] == "studio"
+    assert spec["customerRef"] and "credentialRef" not in spec
+    assert spec["models"] == [] and spec["access"]["mode"] == "pending"
+    assert not center.calls and not center.db.list_projects() and not owner.get(BASE).json()["orders"]
+
+    confirmed = {**spec, "models": ORDER["models"], "customerName": ORDER["customerName"]}
+    imported = _import_txt(owner, raw, confirmed, **{name: txt[name] for name in missing})
+    assert imported.status_code == 201 and center.calls == ["GetProject"]
+    order = imported.json()["order"]
+    assert order["stage"] == "project" and order["txtArchived"] is True
+    assert order["spec"]["customerRef"] == spec["customerRef"]
+    assert owner.get(BASE).json()["orders"][0]["txtArchived"] is True
+    url = BASE + "/" + order["id"]
+    project = worker.post(url + "/project")
+    assert project.status_code == 200
+    channel = owner.post(url + "/channel", json=center.auth())
+    assert channel.status_code == 200
+    pending = worker.post(url + "/issue", json=AUTH)
+    assert pending.json()["error"]["code"] == "onboarding_ip_pending" and not center.db.list_api_keys()
+    issued = worker.post(url + "/issue", json=ISSUE)
+    assert issued.status_code == 200 and issued.json()["order"]["stage"] == "complete"
+    listing = worker.get(BASE)
+    for response in (project, issued, listing):
+        assert "txtArchived" not in response.text and "studio" not in response.text
+        assert "credentialRef" not in response.text
+
+    def ark(request):
+        assert request.headers["authorization"] == "Bearer " + txt["apiKey"]
+        return httpx.Response(200, json={
+            "id": "chatcmpl-test", "model": json.loads(request.content)["model"], "choices": [],
+        })
+
+    center.state.provider_relay.transport = httpx.MockTransport(ark)
+    key = issued.json()["secret"]
+    with closing(TestClient(owner.app, client=("10.1.2.3", 8000))) as customer:
+        headers = {"Authorization": "Bearer " + key, "X-Real-IP": "203.0.113.2"}
+        assert customer.get("/api/asset-group/list", headers=headers).status_code == 200
+        assert center.calls == ["GetProject", "GetProject", "ListAssetGroups"]
+        chat = customer.post("/v1/chat/completions", headers=headers, json={
+            "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}],
+        })
+        assert chat.status_code == 200
+    audits = owner.get("/api/internal/admin/audits")
+    assert any(row["targetId"] == order["id"] and row["action"] == "onboarding.submit"
+               for row in audits.json()["audits"])
+    _check_redaction(txt, parsed, imported, project, channel, pending, issued, listing, chat, audits,
+                     owner.get(BASE), logs=caplog.text)
+    assert key not in listing.text + audits.text + caplog.text
+
+
+def test_txt_super_admin_csrf_password_and_project_checks(center, txt):
+    owner = center.owner
+    raw = _txt_body(txt)
+    spec = {k: v for k, v in ORDER.items() if k != "credentialRef"}
+    with closing(TestClient(owner.app)) as anonymous:
+        for client, headers, status in (
+            (anonymous, None, 401), (center.worker, None, 403), (owner, {"X-CSRF-Token": "bad"}, 403),
+        ):
+            parsed = _parse_txt(client, raw, headers)
+            submitted = _import_txt(client, raw, spec, headers)
+            assert parsed.status_code == submitted.status_code == status
+            _check_redaction(txt, parsed, submitted)
+    denied = _import_txt(owner, raw, spec, currentPassword=txt["password"])
+    assert denied.status_code == 401 and not center.calls
+    _check_redaction(txt, denied)
+    for project in (None, PROJECT.upper()):
+        center.iam_result = project
+        rejected = _import_txt(owner, raw, spec)
+        assert rejected.status_code == 422
+        _check_redaction(txt, rejected)
+    assert center.calls == ["GetProject", "GetProject"] and not owner.get(BASE).json()["orders"]
+
+
+def test_txt_iam_error_cannot_expose_identity(center, txt, caplog):
+    def forbidden(request):
+        assert request.url.params["Action"] == "GetProject"
+        return httpx.Response(403, json={"ResponseMetadata": {"Error": {"Code": txt["ak"]}}})
+
+    center.state.volcengine.transport = httpx.MockTransport(forbidden)
+    spec = {k: v for k, v in ORDER.items() if k != "credentialRef"}
+    rejected = _import_txt(center.owner, _txt_body(txt), spec)
+    assert rejected.status_code == 502 and not center.owner.get(BASE).json()["orders"]
+    _check_redaction(txt, rejected, center.owner.get("/api/internal/admin/audits"), logs=caplog.text)
+
+
+def test_txt_invalid_files_and_rejected_edits_never_echo_credentials(center, txt, caplog):
+    owner = center.owner
+    raw = _txt_body(txt, missing=("sk",))
+    for body, status in (
+        (b"", 422), (raw + b"\0", 422), (raw + b"\nAK:duplicate", 422), (b"\xff", 422),
+        (raw + f"\n客户名：{txt['password']}".encode(), 422), (b"x" * (65536 + 1), 413),
+    ):
+        failed = _parse_txt(owner, body)
+        assert failed.status_code == status
+        _check_redaction(txt, failed)
+    spec = _parse_txt(owner, raw).json()["spec"]
+    spec["models"] = ORDER["models"]
+    for changes, fields in (
+        ({}, {}), ({}, {"sk": txt["sk"], "ak": txt["password"]}),
+        ({}, {"sk": CURRENT_PASSWORD}),
+        ({"customerName": CURRENT_PASSWORD}, {"sk": txt["sk"]}),
+        ({"projectName": PROJECT.lower()}, {"sk": txt["sk"]}),
+        ({"credentialRef": ORDER["credentialRef"]}, {"sk": txt["sk"]}),
+        ({"models": []}, {"sk": txt["sk"]}),
+        ({"keyName": txt["sk"]}, {"sk": txt["sk"]}),
+        ({"customerName": txt["apiKey"]}, {"sk": txt["sk"]}),
+    ):
+        failed = _import_txt(owner, raw, {**spec, **changes}, **fields)
+        assert failed.status_code == 422
+        _check_redaction(txt, failed, logs=caplog.text)
+    failed = _import_txt(owner, _txt_body({**txt, "ak": CURRENT_PASSWORD}), spec)
+    assert failed.status_code == 422
+    _check_redaction(txt, failed, logs=caplog.text)
+    assert not center.calls and not owner.get(BASE).json()["orders"]
+
+
+def test_txt_rejects_ambiguous_or_oversized_forms_before_iam(center, txt):
+    owner = center.owner
+    raw = _txt_body(txt)
+    spec = {k: v for k, v in ORDER.items() if k != "credentialRef"}
+    assert _parse_txt(owner, raw, {"Content-Type": "application/json"}).status_code == 415
+    assert owner.post(BASE + "/import-txt", content=raw).status_code == 415
+    for fields in ({"currentPassword": ""}, {"currentPassword": [CURRENT_PASSWORD, txt["password"]]},
+                   {"credentialRef": txt["password"]}):
+        rejected = _import_txt(owner, raw, spec, **fields)
+        assert rejected.status_code == 422
+        _check_redaction(txt, rejected)
+    for size in (64 * 1024 + 1, 128 * 1024):
+        rejected = _import_txt(owner, raw.ljust(size), spec)
+        assert rejected.status_code == 413
+        _check_redaction(txt, rejected)
+    assert not center.calls and not owner.get(BASE).json()["orders"]
+
+
+def test_txt_gbk_model_matching_and_concurrent_partial_import(center, txt):
+    owner = center.owner
+    raw = _txt_body(txt, missing=("sk",), encoding="gbk") + "\r\n模型列表：glm-5.2、unknown".encode("gbk")
+    draft = _parse_txt(owner, raw).json()
+    assert draft["missing"] == ["sk"] and draft["spec"]["models"] == ["glm-5.2"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: _import_txt(owner, raw, draft["spec"], sk=txt["sk"]), range(2)))
+    assert sorted(result.status_code for result in results) == [201, 409]
+    assert len(owner.get(BASE).json()["orders"]) == 1
+    _check_redaction(txt, *results)
+
+
+def test_txt_must_match_active_dedicated_project_identity(center, txt):
+    settings = center.state.settings
+    settings.volcengine_project_encryption_key = SecretStr(Fernet.generate_key().decode())
+    spec = {k: v for k, v in ORDER.items() if k != "credentialRef"}
+    client = center.state.volcengine
+    client.transport = httpx.MockTransport(Cloud())
+    store = ProjectCredentials(client)
+    cid = center.owner.portal.call(partial(active, store, name=PROJECT))
+    txt["ak"] = pair("a").access
+    rejected = _import_txt(center.owner, _txt_body(txt), spec)
+    assert rejected.json()["error"]["code"] == "volc_credential_required"
+    assert not center.owner.get(BASE).json()["orders"]
+    txt["sk"] = pair("a").secret
+    created = _import_txt(center.owner, _txt_body(txt), spec)
+    assert created.status_code == 201
+    _check_redaction(txt, created, rejected)
+    url = BASE + "/" + created.json()["order"]["id"]
+    with center.db.connect() as db:
+        assert db.execute("SELECT iam_credential_id FROM customer_onboardings").fetchone()[0] == cid
+        assert db.execute("SELECT iam_ciphertext FROM customer_onboarding_txt").fetchone()[0] is None
+        verify_deployment_keys(settings, db)
+    assert center.worker.post(url + "/project").is_success
+    assert center.owner.post(url + "/channel", json=center.auth()).is_success
+    assert center.worker.post(url + "/issue", json=ISSUE).is_success
+    assert client.asset_binding(PROJECT)[1] == pair("a")

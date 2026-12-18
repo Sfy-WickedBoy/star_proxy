@@ -110,7 +110,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.toc_auth = TocAuthService(database, resolved)
         app.state.toc_phone = PhoneLogin(app.state.toc_auth, VolcSmsSender(resolved))
         app.state.toc_email_sender = TocEmailSender(resolved)
-        volcengine = VolcengineClient(resolved, database)
         app.state.settings = resolved
         app.state.database = database
         app.state.maintenance_gate = MaintenanceGate()
@@ -132,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.toc_model_catalog = TocModelCatalog(app.state.provider_relay, app.state.billing)
         app.state.provider_relay.recover_interrupted_images()
         VegaResources(app.state.provider_relay).recover_interrupted_creates()
+        volcengine = VolcengineClient(resolved, database, vault=app.state.provider_relay.vault)
         app.state.volcengine = volcengine
         app.state.storage = TosStorage(
             resolved, database, app.state.quota, app.state.maintenance_gate

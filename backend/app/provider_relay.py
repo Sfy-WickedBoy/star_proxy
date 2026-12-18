@@ -29,6 +29,7 @@ import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
 from .config import Settings
+from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
 from .database import Database
 from .dynamic_weights import DynamicWeights
@@ -523,6 +524,17 @@ class CredentialVault:
         if len(value) < 8 or len(value) > 4096:
             raise ApiError("供应商凭证长度无效", 422, "provider_secret_invalid")
         return self._fernet().encrypt(value.encode("utf-8")).decode("ascii")
+
+    def seal_record(self, context: str, data: bytes) -> str:
+        """Authenticate the record identity alongside binary data, without normalizing it."""
+        return self._fernet().encrypt(context.encode() + b"\0" + data).decode("ascii")
+
+    def open_record(self, context: str, token: str) -> bytes:
+        try:
+            return open_bound_record(self._fernet(), context, token)
+        except (InvalidToken, TypeError, ValueError):
+            raise ApiError("开通凭证无法解密，请核对供应商加密密钥和备份", 503,
+                           "onboarding_decrypt_failed") from None
 
     def encrypt_media_value(self, value: str) -> str:
         """Encrypt short-lived media URLs and capability tokens at rest."""

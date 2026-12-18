@@ -5,7 +5,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import type { AdminApi } from "./admin-api";
 import QuotaFields, { quotaDraft, quotaPayload } from "./quota-fields";
 import {
-  endpoint, localTime, quotaLabels, sourceLabel, type Access, type Spec, type Workspace,
+  credentialLabels, endpoint, localTime, quotaLabels, sourceLabel, type Access, type Spec, type TxtInfo, type Workspace,
 } from "./onboarding";
 
 export function PolicyFields({ value, onChange, disabled = false }: {
@@ -49,11 +49,14 @@ export function Summary({ spec, supervisor = false }: { spec: Spec; supervisor?:
 
 const modalities: Record<string, string> = { text: "文本", image: "图片", video: "视频", embedding: "向量", audio: "音频" };
 
-export default function OnboardingForm({ adminApi, workspace, initial, onClose, onSubmit, busy }: {
-  adminApi: AdminApi; workspace: Workspace; initial: Spec; busy: boolean;
-  onClose: () => void; onSubmit: (spec: Spec) => void;
+export default function OnboardingForm({ adminApi, workspace, initial, txt, onClose, onSubmit, busy }: {
+  adminApi: AdminApi; workspace: Workspace; initial: Spec; txt?: TxtInfo; busy: boolean;
+  onClose: () => void; onSubmit: (spec: Spec, credentials?: FormData) => void;
 }) {
   const [ref, setRef] = useState(initial.credentialRef ?? "");
+  const [txtProject, setTxtProject] = useState(initial.projectName);
+  const [customerName, setCustomerName] = useState(initial.customerName || null);
+  const [keyName, setKeyName] = useState(initial.keyName || null);
   const [models, setModels] = useState(initial.models);
   const [search, setSearch] = useState("");
   const [access, setAccess] = useState(initial.access);
@@ -61,7 +64,8 @@ export default function OnboardingForm({ adminApi, workspace, initial, onClose, 
   const [preview, setPreview] = useState<Spec>();
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState("");
-  const project = workspace.references?.find((item) => item.ref === ref)?.projectName ?? "";
+  const project = txt ? txtProject : workspace.references?.find((item) => item.ref === ref)?.projectName ?? "";
+  const defaultName = txt ? project : "";
   const choices = workspace.models.filter((item) => [item.model, item.displayName, modalities[item.modality]]
     .some((word) => word?.toLowerCase().includes(search.trim().toLowerCase())));
   const maxQps = Math.min(...workspace.models.filter((item) => models.includes(item.model)).map((item) => item.maxQps));
@@ -70,18 +74,26 @@ export default function OnboardingForm({ adminApi, workspace, initial, onClose, 
   async function validate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
-    const fields = new FormData(event.currentTarget);
     if (!models.length) { setProblem("请至少选择一个方舟模型。"); return; }
     if (!quota.valid) { setProblem("请展开项目额度，修正标记的数值。"); return; }
-    const date = fields.get("expiresAt");
-    const spec = {
-      customerName: fields.get("customerName"), customerRef: fields.get("customerRef"), keyName: fields.get("keyName"),
-      credentialRef: ref, projectName: project, volcengineUsername: fields.get("volcengineUsername") || null,
-      expiresAt: date ? new Date(String(date)).toISOString() : null, models, access: cleanPolicy(access),
-      qps: fields.get("qps") ? Number(fields.get("qps")) : null, quotas: quota.values,
+    const fields = new FormData(event.currentTarget);
+    const field = (name: string) => String(fields.get(name) ?? "");
+    const date = field("expiresAt");
+    const spec: Spec = {
+      customerName: field("customerName"), customerRef: field("customerRef"), keyName: field("keyName"),
+      ...(txt ? {} : { credentialRef: ref }), projectName: project, volcengineUsername: field("volcengineUsername") || null,
+      expiresAt: date ? new Date(date).toISOString() : null, models, access: cleanPolicy(access),
+      qps: field("qps") ? Number(field("qps")) : null, quotas: quota.values,
     };
-    setChecking(true);
     setProblem("");
+    if (txt) {
+      const credentials = new FormData();
+      for (const name of ["currentPassword", ...txt.missing]) credentials.set(name, field(name));
+      event.currentTarget.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((input) => { input.value = ""; });
+      onSubmit(spec, credentials);
+      return;
+    }
+    setChecking(true);
     try {
       const result = await adminApi(endpoint + "/preview", { method: "POST", body: JSON.stringify(spec) });
       setPreview(result.spec as Spec);
@@ -104,21 +116,30 @@ export default function OnboardingForm({ adminApi, workspace, initial, onClose, 
       <fieldset disabled={disabled}>
         <section className="obBlock">
           <h3>客户与项目</h3>
+          {txt && txt.warnings.length > 0 && <div className="obWarning">
+            {txt.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          </div>}
+          {txt && !initial.projectName && <p className="obHint">请补填火山项目名，注意大小写。客户名称和业务 Key 名称留空时会自动填入项目名，可修改。</p>}
           <div className="obGrid">
-            <label>客户名称<input name="customerName" defaultValue={initial.customerName} required maxLength={64} placeholder="用作项目显示名称" /></label>
+            {txt && <label>火山项目名<input value={txtProject} onChange={(e) => setTxtProject(e.target.value)} readOnly={Boolean(initial.projectName)}
+              required maxLength={64} pattern="[A-Za-z0-9._\-]+" placeholder="按火山控制台的项目名填写" /></label>}
+            <label>客户名称<input name="customerName" value={customerName ?? defaultName} onChange={(e) => setCustomerName(e.target.value)}
+              required maxLength={64} placeholder="用作项目显示名称" /></label>
             <label>客户编号<input name="customerRef" defaultValue={initial.customerRef} required placeholder="C-1001" pattern="C-[A-Z0-9]{2,24}" maxLength={26} /></label>
-            <label>火山凭证引用<select value={ref} required onChange={(e) => setRef(e.target.value)}>
+            {!txt && <label>火山凭证引用<select value={ref} required onChange={(e) => setRef(e.target.value)}>
               <option value="">选择已配置的凭证</option>
               {workspace.references?.map((item) => <option key={item.ref} value={item.ref}>{item.ref} · {item.projectName}</option>)}
-            </select></label>
-            <label>火山项目名<input value={project} readOnly placeholder="按凭证引用自动匹配" /></label>
+            </select></label>}
+            {!txt && <label>火山项目名<input value={project} readOnly placeholder="按凭证引用自动匹配" /></label>}
             <label>火山用户名（选填）<input name="volcengineUsername" maxLength={64} defaultValue={initial.volcengineUsername ?? ""} placeholder="仅用于超级管理员核对" /></label>
-            <label>业务 Key 名称<input name="keyName" defaultValue={initial.keyName} maxLength={100} required placeholder="例如 生产服务" /></label>
+            <label>业务 Key 名称<input name="keyName" value={keyName ?? defaultName} onChange={(e) => setKeyName(e.target.value)}
+              maxLength={100} required placeholder="例如 生产服务" /></label>
           </div>
-          <p className="obHint">仅使用服务端凭证引用。请勿在名称或文件中填写密码、AK、SK 或方舟密钥。</p>
+          {!txt && <p className="obHint">仅使用服务端凭证引用。请勿在名称或文件中填写密码、AK、SK 或方舟密钥。</p>}
         </section>
         <section className="obBlock">
           <h3>模型权限与限流</h3>
+          {txt && !models.length && <p className="obWarning">请手动选择至少一个已获授权的方舟模型。</p>}
           <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识或类型搜索" value={search} onChange={(e) => setSearch(e.target.value)} />
             <span>已选 {models.length} 项</span></div>
           <div className="obModels">
@@ -145,13 +166,25 @@ export default function OnboardingForm({ adminApi, workspace, initial, onClose, 
           <PolicyFields value={access} onChange={setAccess} />
           <p className="obHint">如火山侧还限制来源，请在火山控制台登记代理服务器的公网出口 IP。</p>
         </section>
+        {txt && <section className="obBlock">
+          <h3><ShieldCheck size={19} />凭证与身份复核</h3>
+          <p className="obHint">{txt.missing.length
+            ? "请补齐 TXT 缺少的凭证。文件中已有的凭证不会显示。"
+            : "TXT 中的火山 AK、SK 和方舟 API Key 已齐全，凭证不会显示。"}</p>
+          <div className="obGrid">
+            {txt.missing.map((key) => <label key={key}>{credentialLabels[key]}
+              <input type="password" name={key} autoComplete="off" required maxLength={4096} minLength={key === "apiKey" ? 8 : 1} />
+            </label>)}
+            <label>当前超级管理员密码<input type="password" name="currentPassword" autoComplete="current-password" maxLength={128} required /></label>
+          </div>
+        </section>}
       </fieldset>
       <footer className="obBlock">
         {problem && <p role="alert" className="obWarning">{problem}</p>}
         <div className="obActions">
           <button type="button" className="secondary" disabled={disabled} onClick={onClose}>取消</button>
-          <button type="submit" className="primary" disabled={disabled || !project || !workspace.models.length}>
-            {checking ? "正在核对项目…" : "校验并预览"} <ChevronRight size={16} />
+          <button type="submit" className="primary" disabled={disabled || !project || !workspace.models.length || Boolean(txt && !models.length)}>
+            {txt ? (busy ? "正在校验并提交…" : "校验并提交开通单") : checking ? "正在核对项目…" : "校验并预览"} <ChevronRight size={16} />
           </button>
         </div>
       </footer>
