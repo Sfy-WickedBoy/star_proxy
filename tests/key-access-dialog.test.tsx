@@ -44,6 +44,7 @@ describe("业务密钥的访问限制", () => {
     const { adminApi, onSaved, user } = setup(true);
     const input = await screen.findByLabelText(/IP 白名单/);
     expect(screen.queryByLabelText(/客户编号/)).not.toBeInTheDocument();
+    expect(screen.queryByText("视频出口编号（可选）")).toBeNull();
     expect(screen.queryByRole("button", { name: "轮换密钥" })).not.toBeInTheDocument();
     expect(input).toHaveValue("192.0.2.10");
     expect(screen.getByText(/用户还设置了访问限制/)).toBeInTheDocument();
@@ -62,6 +63,38 @@ describe("业务密钥的访问限制", () => {
     });
   });
 
+  it("企业 Key 直接按访问白名单区分出口，可给网段内的每个地址添加编号", async () => {
+    const { adminApi, user } = setup();
+    const input = await screen.findByLabelText(/IP 白名单/);
+    await user.clear(input);
+    await user.paste("192.0.2.0/24");
+    expect(screen.getByText(/不同地址分别绑定/)).toBeInTheDocument();
+    await user.click(screen.getByText("视频出口编号（可选）"));
+    const labels = screen.getByLabelText(/IP 与出口编号/);
+    await user.click(labels);
+    await user.paste("192.0.2.10 ART-01\n192.0.2.11 ART-02");
+    await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
+    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    expect(JSON.parse(String(adminApi.mock.calls[1][1]?.body))).toMatchObject({
+      allowedIps: ["192.0.2.0/24"],
+      videoIpLabels: [{ ip: "192.0.2.10", label: "ART-01" }, { ip: "192.0.2.11", label: "ART-02" }],
+    });
+  });
+
+  it("出口编号不能给整个网段贴上个人标签，不能提交密钥或号码", async () => {
+    const { adminApi, user } = setup();
+    await user.click(await screen.findByText("视频出口编号（可选）"));
+    const labels = screen.getByLabelText(/IP 与出口编号/);
+    await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
+    for (const value of ["192.0.2.0/24 TEAM", "192.0.2.10 13800000000", "192.0.2.10 vap_live_invalid"]) {
+      await user.clear(labels);
+      await user.paste(value);
+      await user.click(screen.getByRole("button", { name: "保存设置" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("非敏感编号");
+    }
+    expect(adminApi).toHaveBeenCalledTimes(1);
+  });
+
   it("业务密钥两步确认轮换，成功后只将一次性密钥交给保存窗口", async () => {
     const { adminApi, onSaved, user } = setup();
     await user.click(await screen.findByRole("button", { name: "轮换密钥" }));
@@ -75,6 +108,19 @@ describe("业务密钥的访问限制", () => {
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual({ revision: 2, currentPassword: "test-only" });
     expect(screen.getByLabelText("当前管理员密码")).toHaveValue("");
+  });
+
+  it("清空白名单后不提交隐藏的出口编号草稿", async () => {
+    const { adminApi, user } = setup();
+    await user.click(await screen.findByText("视频出口编号（可选）"));
+    await user.type(screen.getByLabelText(/IP 与出口编号/), "未完成");
+    await user.clear(screen.getByLabelText(/IP 白名单/));
+    expect(screen.queryByLabelText(/IP 与出口编号/)).toBeNull();
+    await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
+    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    const body = JSON.parse(String(adminApi.mock.calls[1][1]?.body));
+    expect(body.allowedIps).toEqual([]);
+    expect(body).not.toHaveProperty("videoIpLabels");
   });
 
   it("允许给旧企业 Key 补登统一的客户编号", async () => {

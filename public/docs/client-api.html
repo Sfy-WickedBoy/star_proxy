@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="c97cda53c8b4eb73e79c4124d8d08ca900006e2a6e66eff0aeaa8bb04cd3b73c"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="530430080aad49bfa7de0e46e74fdcb2dbea9cfa1104082b56f7e9aef365e4fd"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -905,7 +905,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>调用记录</strong>　平台按 Key 记录请求 ID、接口、时间、来源 IP、客户端类型、模型和结果状态，滚动保留 30 天。新调用日志不保存提示词或模型回复正文。异常事件、账单、任务与安全审计另行管理。</li>
 <li><strong>请求参数</strong>　使用 <code>/v1/models</code> 返回的公开模型 ID。不得在请求中指定 <code>provider</code>、供应商 Key、供应商项目名、渠道 ID、Base URL 覆盖值或真实上游模型 ID。</li>
 <li><strong>任务归属</strong>　同一项目的 Key 共享模型授权，图片幂等、视频和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。</li>
-<li><strong>国内 Seedance 视频</strong>　若 <code>GET /api/auth/me</code> 返回 <code>arkVideoSafetyRequired: true</code>，该项目的所有业务 Key 每次创建视频都要在请求体顶层传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。收到标识校验错误时，请<a href="#videos--客户端如何提醒用户补填">引导用户补填或修正</a>。</li>
+<li><strong>国内 Seedance 视频</strong>　若 <code>GET /api/auth/me</code> 返回 <code>arkVideoSafetyRequired: true</code>，这枚业务 Key 每次创建视频都要在请求体顶层传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。自动补齐且企业 Key 已有 IP 白名单时，只需使用业务 Key，平台按实际出口 IP 自动区分来源。收到校验错误时，请<a href="#videos--客户端如何提醒用户补填">引导用户补填或修正</a>。</li>
 <li><strong>国内 Seedance 输出声音</strong>　先查看 <code>/v1/models</code> 中的 <code>capabilities.generateAudio</code>。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在<a href="#videos--可选字段">创建请求</a>中传入 <code>&quot;generate_audio&quot;: false</code>。</li>
 <li><strong>返回方式</strong>　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，<code>succeeded</code> 表示成功。</li>
 <li><strong>防止重复提交</strong>　创建图片或视频前，请保存 <code>Idempotency-Key</code> 和原始请求。建议用业务记录 ID 构造唯一的幂等键。</li>
@@ -1070,7 +1070,7 @@ curl &quot;$BASE_URL/api/auth/me&quot; \
   &quot;apiKeyId&quot;: &quot;3ee92a25-4dd8-42c6-9af5-b8d74891f870&quot;
 }</code></pre></div>
 <p>该接口不会返回客户项目名、供应商凭证或模型渠道信息。</p>
-<p>项目要求提交终端用户标识时，响应还会包含 <code>&quot;arkVideoSafetyRequired&quot;: true</code>。该项目的每枚业务 Key 创建国内 Seedance 视频时都要传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。该开关缺省时允许省略，平台会自动补齐标识。</p>
+<p>响应包含 <code>&quot;arkVideoSafetyRequired&quot;: true</code> 时，使用这枚业务 Key 创建国内 Seedance 视频必须传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。该字段缺省时可省略标识。设有 IP 白名单的企业 Key 在自动补齐时按实际出口 IP 区分来源，无需额外凭据。</p>
 <h2 id="basics--地址与示例约定">地址与示例约定</h2>
 <p>正式 API 根地址为 <code>https://api.richbest.cn</code>。本文的 curl 示例使用 Bash 语法，并复用以下环境变量：</p>
 <div class="code-block"><div class="code-head"><span>bash</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>export BASE_URL=&quot;https://api.richbest.cn&quot;
@@ -5341,7 +5341,7 @@ DELETE /api/v3/contents/generations/tasks/{taskId}</code></pre></div>
 <li><strong>渠道选择</strong>　服务端把别名转换为固定的上游模型 ID，并使用项目绑定渠道的加密凭证请求供应商。客户端不能覆盖真实模型 ID、供应商、渠道、项目或 Base URL。</li>
 </ul>
 <h2 id="videos--视频用户标识">视频用户标识</h2>
-<p>调用国内 Seedance 的 <code>POST /api/v3/contents/generations/tasks</code> 时，在 JSON 请求体顶层填写 <code>safety_identifier</code>。业务 Key 用于鉴权，该字段用来区分共用账号的不同抽卡师。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。</p>
+<p>国内 Seedance 的 <code>POST /api/v3/contents/generations/tasks</code> 使用业务 Key 鉴权。是否需要在 JSON 顶层填写 <code>safety_identifier</code> 取决于项目设置。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
 <tr>
@@ -5351,14 +5351,21 @@ DELETE /api/v3/contents/generations/tasks/{taskId}</code></pre></div>
 </thead>
 <tbody><tr>
 <td><code>GET /api/auth/me</code> 返回 <code>arkVideoSafetyRequired: true</code></td>
-<td>项目下所有业务 Key 每次创建任务都必填，包括普通视频、样片和成片。漏传会返回 <code>422 safety_identifier_required</code>，不会提交上游。</td>
+<td>项目要求固定脱敏 ID，普通视频、样片和成片都必填。漏传会返回 <code>422 safety_identifier_required</code>，不会提交上游。</td>
+</tr>
+<tr>
+<td>自动补齐，且企业 Key 设置了 IP 白名单</td>
+<td>可以省略 <code>safety_identifier</code>。同一把 Key 按请求的实际出口 IP 区分来源，允许网段内的每个地址分别绑定。</td>
 </tr>
 <tr>
 <td>其他项目或个人账号</td>
-<td>传入时使用该用户的脱敏 ID。省略时，平台优先按个人账号自动生成固定标识，其次按已登记的客户业务组生成。两者均未知时，按业务 Key 的内部编号区分。共用一枚 Key 的多人仍需各自传入 ID 才能区分。</td>
+<td>传入时使用该用户的脱敏 ID。省略时，平台优先按个人账号自动生成固定标识，其次按已登记的客户业务组生成。两者均未知时，按业务 Key 的内部编号区分。</td>
 </tr>
 </tbody></table></div>
-<h3 id="videos--取值与重试">取值与重试</h3>
+<h3 id="videos--按出口-ip-自动补齐">按出口 IP 自动补齐</h3>
+<p>下游只需用原有业务 Key 鉴权并发送视频参数，可删除示例中的 <code>safety_identifier</code>。如果保留该字段，格式仍须有效，但它不能替换 IP 绑定。无需发送 IP、转发头或人员名单。平台使用通过白名单校验的实际地址，向上游传入固定摘要。更换出口会改变后续标识，轮换同一 Key 的密钥不会改变标识。请勿通过更换出口绕过限流。</p>
+<p>多人通过同一平台后台、办公室网络或代理调用时会共用出口。需要区分这些账号时，可由管理员将项目设为必填，接入方后台按已登录账号提供固定脱敏 ID。查询和取消仍按业务 Key 授权。同一 Key 的不同出口应各自使用全局唯一的 <code>Idempotency-Key</code>，同一请求重试沿用原值。请保留 <code>vid_</code> 任务 ID 和响应头 <code>X-Request-Id</code> 以便排查。</p>
+<h3 id="videos--普通脱敏-id-的取值与重试">普通脱敏 ID 的取值与重试</h3>
 <ol>
 <li>在接入方服务端根据已登录用户的稳定账号 ID 生成脱敏值。可为每个账号分配并保存一个无业务含义的随机编码，也可用固定的服务端专用密钥对内部账号 ID 计算 HMAC-SHA256，取 64 位十六进制字符串。请勿把密钥交给浏览器。</li>
 <li>使用 1～64 个英文字母、数字、下划线或连字符，至少包含一个字母或数字，区分大小写。禁止提交姓名、手机号、邮箱或 API Key 等敏感信息。空串、<code>null</code>、非字符串或格式错误会返回 <code>422 safety_identifier_invalid</code>。</li>
@@ -5719,7 +5726,7 @@ with response:
 <ul>
 <li><code>content</code> 只能包含一个 <code>draft_task</code>，<code>resolution</code> 必须明确为 <code>1080p</code>，<code>draft</code> 须省略或为 <code>false</code>。</li>
 <li>文本提示词和图片/视频/音频参考、时长、比例、种子、音频开关由上游复用，不得再次传入 <code>duration</code>、<code>ratio</code>、<code>seed</code>、<code>generate_audio</code>、<code>frames</code>、<code>camera_fixed</code>、<code>task_type</code>，即使值相同也不允许。</li>
-<li>样片和成片是两次创建请求，分别传入同一抽卡师的 <code>safety_identifier</code>，并使用不同的幂等键。成片不会自动继承样片的标识。</li>
+<li>样片和成片是两次创建请求，使用不同的幂等键。项目必填时，两次均传入同一抽卡师的 <code>safety_identifier</code>。按 IP 自动补齐时，两次均按实际提交地址绑定。成片不会自动继承样片的标识。</li>
 <li>可以重新指定 <code>watermark</code>、<code>return_last_frame</code>、<code>output_format</code>（<code>mp4</code>/<code>mov</code>）、<code>service_tier</code> 和 <code>execution_expires_after</code>，未指定时使用本次调用的上游默认值，不承诺继承样片。本站仍不开放 <code>callback_url</code> 和 <code>priority</code>。</li>
 </ul>
 <p><strong>重试与渠道</strong></p>
@@ -7452,6 +7459,11 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td align="right"><code>422</code></td>
 <td><code>safety_identifier_invalid</code></td>
 <td>请按照 <code>error.message</code> 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务</td>
+</tr>
+<tr>
+<td align="right"><code>409</code></td>
+<td><code>video_source_changed</code></td>
+<td>视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求</td>
 </tr>
 <tr>
 <td align="right"><code>422</code></td>
@@ -14191,8 +14203,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>
@@ -14625,8 +14637,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>
@@ -14874,8 +14886,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>
@@ -15123,8 +15135,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>
@@ -15372,8 +15384,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>
@@ -15621,8 +15633,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td><code>safety_identifier</code></td>
-<td>按项目要求</td>
-<td>替换为当前抽卡师的固定脱敏 ID，1～64 位，同一人重试和新任务均保持一致。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
+<td>按项目和 Key 要求</td>
+<td>必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见<a href="#videos--视频用户标识">视频用户标识</a></td>
 </tr>
 <tr>
 <td><code>duration</code></td>

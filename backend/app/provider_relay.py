@@ -17,7 +17,7 @@ import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -62,7 +62,7 @@ from .provider_capacity import ChannelCapacityCoordinator, ChannelCapacityLease,
 from . import vega
 from . import vega_image
 from . import seedance_draft
-from .ark_video_safety import echoes_identifier, resolve_source
+from .ark_video_safety import echoes_identifier, record_attribution, resolve_source
 from .maxmodel_catalog import (
     MAXMODEL_MANUFACTURERS,
     MAXMODEL_MODELS,
@@ -3459,6 +3459,8 @@ class ProviderRelay:
                         idempotency_key, _json(billing_metadata), _now_epoch(),
                     ),
                 )
+                if operation == "video" and route.provider == "volcengine_ark":
+                    record_attribution(connection, task_id, principal, metadata)
             except Exception as error:
                 if idempotency_key and "UNIQUE constraint" in str(error):
                     existing = self._find_idempotent_task(
@@ -4695,6 +4697,8 @@ class ProviderRelay:
                     if old_route.provider == "vega" and not self._is_tokenhub_route(old_route):
                         raise ApiError("腾讯云点播渠道已退役；历史未完成任务不再查询",
                                        410, "legacy_vod_retired", details={"taskId": existing["id"]})
+                if request_state is not None:
+                    request_state["video_task_replayed"] = True
                 return self._video_public(existing)
         self.require_enabled()
         alias = self.model_rate.check(principal, alias, 'inference', request_state=request_state)
@@ -4729,32 +4733,39 @@ class ProviderRelay:
             if parent is not None and error.code == "model_operation_unsupported":
                 raise ApiError("样片原渠道不可用于当前模型，请恢复原渠道绑定或重新生成样片", 409, "video_draft_route_changed") from error
             raise
-        if route.modality != "video":
-            raise ApiError("该模型不支持视频接口", 422, "model_modality_mismatch")
-        if self._is_tokenhub_route(route) and not idempotency_key:
-            raise ApiError("TokenHub视频任务必须提供Idempotency-Key", 422, "idempotency_key_required")
-        parent_id = seedance_draft.validate(route, payload)
-        billing_context = None
-        if parent_id:
-            if parent is None:
-                raise ApiError("样片任务不存在或不属于当前业务Key", 404, "video_draft_not_found")
-            billing_context = seedance_draft.source_context(parent, route, _now_epoch())
-            # Keep the accepted Draft's account/credential version. Current
-            # resolve() above still enforces active channel and Key permission.
-            route = self._task_route(parent)
-        elif seedance_draft.supported(route):
-            metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
-            billing_context = {"draft": metadata.get("draft", False)}
-        inherited_video_input = bool((billing_context or {}).get("containsVideoInput"))
         try:
+            if route.modality != "video":
+                raise ApiError("该模型不支持视频接口", 422, "model_modality_mismatch")
+            if self._is_tokenhub_route(route) and not idempotency_key:
+                raise ApiError("TokenHub视频任务必须提供Idempotency-Key", 422, "idempotency_key_required")
+            parent_id = seedance_draft.validate(route, payload)
+            billing_context = None
+            if parent_id:
+                if parent is None:
+                    raise ApiError("样片任务不存在或不属于当前业务Key", 404, "video_draft_not_found")
+                billing_context = seedance_draft.source_context(parent, route, _now_epoch())
+                # The validated draft uses the same channel. Carry its pending
+                # capacity slot over to the original credential version.
+                route = replace(self._task_route(parent), capacity_lease=route.capacity_lease)
+            elif seedance_draft.supported(route):
+                billing_context = {"draft": metadata.get("draft", False)}
+            inherited_video_input = bool((billing_context or {}).get("containsVideoInput"))
             platform_input_metrics, has_video_input = await asyncio.to_thread(
                 self._measure_video_input_metrics, route, payload, inherited_video_input,
             )
-        except ApiError:
+            billing_context = {**(billing_context or {}), "containsVideoInput": has_video_input}
+            task, created = self._create_task(principal, route, "video", payload, idempotency_key, billing_context=billing_context)
+        except BaseException:
+            # Access can change while media is being checked. Do not
+            # strand an unstarted QPS/concurrency slot on a rejected insert.
+            self._release_capacity_reservation(route)
             raise
-        billing_context = {**(billing_context or {}), "containsVideoInput": has_video_input}
-        task, created = self._create_task(principal, route, "video", payload, idempotency_key, billing_context=billing_context)
+        if request_state is not None:
+            request_state["video_task_id"] = task["id"]
+            if not created:
+                request_state["video_task_replayed"] = True
         if not created:
+            self._release_capacity_reservation(route)
             return self._video_public(task)
         stored_input_metrics = {
             key: str(value) if isinstance(value, Decimal) else value

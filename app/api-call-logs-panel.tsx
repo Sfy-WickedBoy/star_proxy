@@ -42,7 +42,9 @@ type CallLog = {
   action: string;
   modelAlias?: string | null;
   requestParams: Record<string, unknown> & {
-    arkVideoSource?: { kind: "end_user" | "account" | "customer" | "key"; fingerprint: string };
+    arkVideoSource?: { kind: keyof typeof videoSourceLabels; fingerprint: string };
+    videoTaskReplay?: boolean;
+    videoTaskId?: string;
   };
   statusCode: number;
   success: boolean;
@@ -58,7 +60,7 @@ type CallLog = {
 };
 
 const PAGE_SIZE = 50;
-const videoSourceLabels = { end_user: "终端用户", account: "个人账号", customer: "客户业务组", key: "单把 Key" };
+const videoSourceLabels = { ip: "白名单出口 IP", end_user: "终端用户", account: "个人账号", customer: "客户业务组", key: "单把 Key" };
 const defaultFilters = { search: "", model: "", success: "", hours: "" };
 
 function RequestId({ value }: { value: string }) {
@@ -96,6 +98,80 @@ function pretty(value: Record<string, unknown>) {
   return JSON.stringify(value, null, 2);
 }
 
+type VideoTrace = {
+  taskId: string; keyId: string; keyName: string; projectName: string; createdAt: number; model: string;
+  kind: keyof typeof videoSourceLabels | null; fingerprint: string | null; sourceIp: string | null; ipLabel: string | null; customerRef: string | null;
+};
+
+function VideoAttribution({ adminApi, apiKeys, onLogs }: {
+  adminApi: AdminApi; apiKeys: ApiKey[]; onLogs: (task: VideoTrace) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [result, setResult] = useState<{ items: VideoTrace[]; hasMore: boolean }>();
+  const [problem, setProblem] = useState("");
+  const [loading, setLoading] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function search() {
+    if (loading) return;
+    setProblem("");
+    setResult(undefined);
+    const input = value.trim();
+    if (!/^((?:vid|req)_[a-f0-9]{32}|av_[a-f0-9]{16}|[a-f0-9]{64})$/.test(input)) {
+      setProblem("请输入完整的视频任务 ID、请求 ID、来源指纹或上游的 64 位标识。不要输入业务 Key。");
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    try {
+      const data = await adminApi("/api/internal/video-attribution", {
+        method: "POST", body: JSON.stringify({ value: input }), signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(data.items)) throw new Error("返回的任务信息不完整，请重新查询。");
+      setResult({ items: data.items, hasMore: Boolean(data.hasMore) });
+      if (input.length === 64) setValue("");
+    } catch (error) {
+      if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : "查询视频归属失败");
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return <section className="videoTrace" aria-label="跨项目追溯视频来源">
+    <form onSubmit={(event) => { event.preventDefault(); void search(); }}>
+      <label htmlFor="video-lookup">视频归属查询</label>
+      <input id="video-lookup" disabled={loading} placeholder="任务 ID、请求 ID、来源指纹或上游标识" autoComplete="off"
+        spellCheck={false} type="search" value={value} onChange={(event) => {
+          setValue(event.target.value); setProblem(""); setResult(undefined);
+        }} />
+      <button type="submit" className="primary" disabled={loading || !value.trim()}>{loading ? "查询中…" : "查询归属"}</button>
+    </form>
+    <p>可用 vid_ 任务 ID、近 30 天的 req_ 创建请求 ID、av_ 指纹或上游 64 位标识。多人共用出口时，IP 只能定位到该出口。</p>
+    {problem && <div role="alert">{problem}</div>}
+    {result && <div role="status">
+      {!result.items.length && <p>没有匹配的任务。未创建任务的请求请在下方筛选日志，历史任务请用任务 ID 查询。</p>}
+      {result.hasMore && <p>仅显示最近 20 条。可用具体的任务 ID 精确查询。</p>}
+      <ul>{result.items.map((task) => <li key={task.taskId}>
+        <div>
+          <b>{task.sourceIp ? "提交 IP · " + task.sourceIp : "无 IP 绑定记录"}</b>
+          {task.ipLabel && <span>提交时的出口编号 · {task.ipLabel}</span>}
+          <span>{task.projectName} / {task.keyName}{task.customerRef && " / " + task.customerRef}</span>
+          <span>{new Date(task.createdAt * 1000).toLocaleString("zh-CN")} · {task.model}</span>
+        </div>
+        <div>
+          <code>{task.taskId}</code>
+          <span>{task.kind ? videoSourceLabels[task.kind] : "无来源记录"} {task.fingerprint}</span>
+        </div>
+        {apiKeys.some((key) => key.id === task.keyId && key.projectName === task.projectName) &&
+          <button type="button" className="consoleDrillLink" onClick={() => onLogs(task)}>查看创建日志</button>}
+      </li>)}</ul>
+    </div>}
+  </section>;
+}
+
 export default function ApiCallLogsPanel({
   projects,
   apiKeys,
@@ -116,6 +192,8 @@ export default function ApiCallLogsPanel({
   const pending = useRef<AbortController | null>(null);
   const [showFilters, setShowFilters] = useState(Boolean(incident?.requestId));
   const [filters, setFilters] = useState({ ...defaultFilters, search: incident?.requestId ?? "" });
+  // These filters are sent as a GET query. Keep keys and full upstream IDs out of URLs.
+  const privateFilter = [filters.search, filters.model].some((text) => /vap_live_|[0-9a-f]{64}/i.test(text));
   const filtered = Boolean(filters.search || filters.model || filters.success || filters.hours);
   const [items, setItems] = useState<CallLog[]>([]);
   const [total, setTotal] = useState(0);
@@ -148,6 +226,11 @@ export default function ApiCallLogsPanel({
       return;
     }
     if (expandedRef.current !== null || pending.current) return;
+    if (privateFilter) {
+      setError("请勿在筛选框中填写业务 Key。完整的上游标识请在「视频归属查询」中输入。");
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
@@ -179,7 +262,7 @@ export default function ApiCallLogsPanel({
         setLoading(false);
       }
     }
-  }, [adminApi, apiKeyId, filters, offset]);
+  }, [adminApi, apiKeyId, filters, offset, privateFilter]);
 
   useEffect(() => {
     const delay = filters.search || filters.model ? 280 : 0;
@@ -229,6 +312,12 @@ export default function ApiCallLogsPanel({
       {apiKeyId && error && <div role="alert" className="errorBanner"><XCircle size={16} />{error}</div>}
 
       <div className="callLogWorkspace">
+        <VideoAttribution adminApi={adminApi} apiKeys={apiKeys} onLogs={(task) => {
+          setProjectName(task.projectName);
+          setApiKeyId(task.keyId);
+          setShowFilters(true);
+          updateFilters({ ...defaultFilters, search: task.taskId });
+        }} />
         <aside className="callLogScope" aria-label="调用日志范围">
           <section className="callLogFilters callLogSelectors">
             <label>
@@ -277,7 +366,7 @@ export default function ApiCallLogsPanel({
           </button>}
           {apiKeyId && <div id="log-filters" className={`callLogFilters callLogSearch${showFilters ? " open" : ""}`} role="group" aria-label="筛选调用日志">
             <label>接口路径
-              <input type="search" maxLength={128} placeholder="路径、请求 ID、IP 或来源摘要" value={filters.search}
+              <input type="search" maxLength={128} placeholder="路径、任务 ID、请求 ID、IP 或指纹" value={filters.search}
                 onChange={(event) => updateFilters({ search: event.target.value })} />
             </label>
             <label>模型 ID
@@ -357,6 +446,10 @@ export default function ApiCallLogsPanel({
               {expanded === item.id && (
                 <div className="callLogDetail">
                   {item.requestId && <RequestId value={item.requestId} />}
+                  {item.requestParams.videoTaskId && <div className="callLogId">
+                    <b>视频任务 ID</b><code>{item.requestParams.videoTaskId}</code>
+                    {item.requestParams.videoTaskReplay && <span>幂等重放，请按任务 ID 核对首次提交的来源。</span>}
+                  </div>}
                   {item.requestParams.arkVideoSource && <div className="callLogId">
                     <b>视频来源 · {videoSourceLabels[item.requestParams.arkVideoSource.kind]}</b>
                     <code>{item.requestParams.arkVideoSource.fingerprint}</code>

@@ -323,6 +323,11 @@ class ProjectMigrate(ProjectDelete):
     current_password: SecretStr = Field(min_length=1, max_length=128)
 
 
+class VideoSourceLookup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: SecretStr = Field(min_length=1, max_length=64)
+
+
 class ProjectArkVideoSafetyUpdate(ApiModel):
     model_config = ConfigDict(extra="forbid")
 

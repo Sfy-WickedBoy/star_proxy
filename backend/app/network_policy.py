@@ -17,6 +17,11 @@ def _address(value: str) -> IPv4Address | IPv6Address:
     return address
 
 
+def canonical_ip(host: str) -> str:
+    """Normalize using the same address rules as the allowlist."""
+    return str(_address(host))
+
+
 def normalize_networks(values: list[str]) -> list[str]:
     if len(values) > 64:
         raise ValueError("最多填写 64 条 IP 或 CIDR 网段")

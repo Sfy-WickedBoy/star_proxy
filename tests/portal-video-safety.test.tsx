@@ -52,6 +52,14 @@ async function openPortal(required: boolean, ...results: Response[]) {
   return { user, sends, prompt, keys };
 }
 
+it("按出口 IP 自动识别时只带业务 Key 创建视频，不要求填写用户标识", async () => {
+  const { user, sends } = await openPortal(false, accepted("vid_ip"));
+  expect(screen.queryByLabelText("抽卡师脱敏 ID")).toBeNull();
+  await user.click(button("生成视频"));
+  await waitFor(() => expect(sends).toHaveLength(1));
+  expect(sends[0]).not.toHaveProperty("safety_identifier");
+});
+
 it("登录后项目改为必填，聚焦补填位置，保留提示词并等待用户手动提交", async () => {
   const { user, sends, prompt } = await openPortal(false, rejected("safety_identifier_required"), accepted("vid_1"));
   expect(screen.queryByLabelText("抽卡师脱敏 ID")).toBeNull();

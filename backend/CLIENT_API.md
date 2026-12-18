@@ -134,7 +134,7 @@ curl "$BASE_URL/v1/chat/completions" \
 - **调用记录**　平台按 Key 记录请求 ID、接口、时间、来源 IP、客户端类型、模型和结果状态，滚动保留 30 天。新调用日志不保存提示词或模型回复正文。异常事件、账单、任务与安全审计另行管理。
 - **请求参数**　使用 `/v1/models` 返回的公开模型 ID。不得在请求中指定 `provider`、供应商 Key、供应商项目名、渠道 ID、Base URL 覆盖值或真实上游模型 ID。
 - **任务归属**　同一项目的 Key 共享模型授权，图片幂等、视频和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。
-- **国内 Seedance 视频**　若 `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true`，该项目的所有业务 Key 每次创建视频都要在请求体顶层传入 [`safety_identifier`](docs/client-api/videos.md#视频用户标识)。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。收到标识校验错误时，请[引导用户补填或修正](docs/client-api/videos.md#客户端如何提醒用户补填)。
+- **国内 Seedance 视频**　若 `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true`，这枚业务 Key 每次创建视频都要在请求体顶层传入 [`safety_identifier`](docs/client-api/videos.md#视频用户标识)。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。自动补齐且企业 Key 已有 IP 白名单时，只需使用业务 Key，平台按实际出口 IP 自动区分来源。收到校验错误时，请[引导用户补填或修正](docs/client-api/videos.md#客户端如何提醒用户补填)。
 - **国内 Seedance 输出声音**　先查看 `/v1/models` 中的 `capabilities.generateAudio`。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在[创建请求](docs/client-api/videos.md#可选字段)中传入 `"generate_audio": false`。
 - **返回方式**　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，`succeeded` 表示成功。
 - **防止重复提交**　创建图片或视频前，请保存 `Idempotency-Key` 和原始请求。建议用业务记录 ID 构造唯一的幂等键。

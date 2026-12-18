@@ -43,6 +43,7 @@
 | `422` | `video_input_required` / `video_content_invalid` | 视频请求缺少 `content` 或条目格式无效 |
 | `422` | `safety_identifier_required` | 在请求体顶层补充 `safety_identifier`。请[提示用户补填](videos.md#客户端如何提醒用户补填)当前账号的固定脱敏 ID，未获得时联系平台管理员 |
 | `422` | `safety_identifier_invalid` | 请按照 `error.message` 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务 |
+| `409` | `video_source_changed` | 视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求 |
 | `422` | `video_parameter_unsupported` / `video_duration_invalid` / `video_resolution_invalid` | 当前视频模型不支持请求参数 |
 | `422` | `video_cancel_unsupported` | 当前视频供应商未开放经过验证的任务取消适配 |
 | `422` | `route_override_forbidden` | 请求试图覆盖内部路由字段 |

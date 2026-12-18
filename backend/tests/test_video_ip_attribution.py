@@ -1,0 +1,297 @@
+"""Domestic Ark video attribution with no additional client credential."""
+
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+
+import httpx
+from fastapi.testclient import TestClient
+
+from conftest import ADMIN_HEADERS, create_key, create_project
+from test_admin_auth import INITIAL_PASSWORD, bootstrap, change_initial_password, login
+from test_ark_video_safety import BODY, PROJECT, TASKS, headers, record_submissions, set_policy
+from test_key_risk import PASSWORD
+from test_provider_relay import provision, relay_client
+from test_toc_model_requests import _configure_toc_video
+
+
+TRACE = "/api/internal/video-attribution"
+MODEL = "doubao-seedance-2.0"
+NETWORKS = ["192.0.2.0/24", "2001:db8::/64"]
+FIRST = "192.0.2.1"
+SECOND = "192.0.2.2"
+LABELS = [{"ip": FIRST, "label": "ART-1"}, {"ip": SECOND, "label": "ART-2"}]
+
+
+def access(key):
+    return f"/api/internal/apikey/{key}/access"
+
+
+def set_ips(admin, key, networks=NETWORKS, labels=None, **overrides):
+    revision = admin.get(access(key), headers=ADMIN_HEADERS).json()["revision"]
+    change = {"revision": revision, "allowedIps": networks, "expiresAt": None, "currentPassword": PASSWORD}
+    if labels is not None:
+        change["videoIpLabels"] = labels
+    return admin.put(access(key), headers=ADMIN_HEADERS, json={**change, **overrides})
+
+
+def trace(admin, value):
+    result = admin.post(TRACE, headers=ADMIN_HEADERS, json={"value": value})
+    assert result.status_code == 200
+    return result.json()["items"]
+
+
+@contextmanager
+def shared_key(tmp_path, *, labels=LABELS, **settings):
+    with relay_client(tmp_path, trusted_proxy_cidrs="10.1.2.3", **settings) as admin, closing(
+        TestClient(admin.app, client=("10.1.2.3", 8000))
+    ) as gateway:
+        key, secret, _ = provision(admin, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
+        assert set_ips(admin, key, labels=labels).status_code == 200
+        yield admin, gateway, key, secret
+
+
+def submit(gateway, token, ip, attempt, **fields):
+    return gateway.post(TASKS, headers={**headers(token, attempt), "X-Real-IP": ip},
+                        json={**BODY, "model": MODEL, **fields})
+
+
+def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
+    with shared_key(tmp_path) as (admin, gateway, key, secret):
+        requests = record_submissions(admin)
+        me = gateway.get("/api/auth/me", headers={**headers(secret), "X-Real-IP": FIRST})
+        assert me.json() == {"authenticated": True, "apiKeyId": key}
+        first = submit(gateway, secret, FIRST, "a")
+        assert first.status_code == 200 and set(first.json()) == {"id"}
+        task = first.json()["id"]
+        second = submit(gateway, secret, SECOND, "b").json()["id"]
+        third = submit(gateway, secret, "::ffff:192.0.2.1", "c", safety_identifier="client-override").json()["id"]
+        fourth = submit(gateway, secret, "2001:0db8:0:0::3", "d").json()["id"]
+        assert submit(gateway, secret, "2001:db8::3", "e").status_code == 200
+        ids = [r["safety_identifier"] for r in requests]
+        assert len(ids) == 5 and ids[0] == ids[2] and ids[3] == ids[4] and len(set(ids)) == 3
+        assert not any(v in str(requests) for v in (FIRST, SECOND, "ART-1", "2001:db8", "client-override"))
+        entry = trace(admin, task)[0]
+        assert (entry["kind"], entry["sourceIp"], entry["ipLabel"]) == ("ip", FIRST, "ART-1")
+        assert trace(admin, first.headers["x-request-id"]) == [entry]
+        assert {item["taskId"] for item in trace(admin, ids[0])} == {task, third}
+        assert {item["taskId"] for item in trace(admin, entry["fingerprint"])} == {task, third}
+        assert trace(admin, second)[0]["ipLabel"] == "ART-2"
+        assert trace(admin, fourth)[0]["sourceIp"] == "2001:db8::3"
+        assert trace(admin, fourth)[0]["ipLabel"] is None
+        assert not trace(admin, "vid_" + "0" * 32)
+        assert set_ips(admin, key, labels=[{"ip": FIRST, "label": "NEW-7"}]).status_code == 200
+        after = submit(gateway, secret, FIRST, "new").json()["id"]
+        assert trace(admin, after)[0]["ipLabel"] == "NEW-7" and requests[-1]["safety_identifier"] == ids[0]
+        assert trace(admin, task) == [entry]
+        db = admin.app.state.database
+        db.initialize()
+        db.initialize()
+        with db.connect() as connection:
+            assert not connection.execute("PRAGMA foreign_key_check").fetchall()
+            assert not any(value in sql for sql in connection.iterdump() for value in ids)
+            connection.execute("DELETE FROM request_logs")
+        assert trace(admin, task) == [entry] and not trace(admin, first.headers["x-request-id"])
+        admin.app.state.provider_relay.transport = httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"status": "running"}))
+        public = gateway.get(TASKS + "/" + task, headers={**headers(secret), "X-Real-IP": SECOND})
+        assert public.status_code == 200
+        assert not any(v in public.text for v in (FIRST, "ART-1", ids[0], entry["fingerprint"], "sourceIp"))
+
+
+def test_replay_and_rotation_preserve_original_ip_and_scope(tmp_path):
+    with shared_key(tmp_path) as (admin, gateway, key, secret):
+        requests = record_submissions(admin)
+        first = submit(gateway, secret, FIRST, "same")
+        replay = submit(gateway, secret, SECOND, "same")
+        assert first.json() == replay.json() and len(requests) == 1
+        assert submit(gateway, secret, SECOND, "same", duration=4).status_code == 409
+        assert trace(admin, replay.headers["x-request-id"])[0]["sourceIp"] == FIRST
+        logs = admin.get("/api/internal/call-logs", headers=ADMIN_HEADERS,
+                         params={"search": replay.headers["x-request-id"]}).json()["items"]
+        assert logs[0]["sourceIp"] == SECOND and logs[0]["requestParams"]["videoTaskReplay"] is True
+        original_id = requests[0]["safety_identifier"]
+        other, other_secret = create_key(admin, PROJECT, "another-key")
+        assert set_ips(admin, other).status_code == 200
+        assert submit(gateway, other_secret, FIRST, "same").status_code == 200
+        assert requests[-1]["safety_identifier"] != original_id
+        rotated = admin.post(f"/api/internal/apikey/{key}/rotate", headers=ADMIN_HEADERS,
+                             json={"revision": 1, "currentPassword": PASSWORD})
+        assert rotated.status_code == 200 and rotated.json()["videoIpLabels"] == LABELS
+        assert submit(gateway, secret, FIRST, "expired").status_code == 401
+        submitted = submit(gateway, rotated.json()["secret"], FIRST, "new")
+        assert submitted.status_code == 200 and requests[-1]["safety_identifier"] == original_id
+        assert trace(admin, submitted.json()["id"])[0]["ipLabel"] == "ART-1"
+
+
+def test_concurrent_requests_cannot_swap_source_on_one_key(tmp_path, monkeypatch):
+    with shared_key(tmp_path) as (admin, first_client, _, secret), closing(
+        TestClient(admin.app, client=("10.1.2.3", 8001))
+    ) as second_client:
+        relay = admin.app.state.provider_relay
+        measure = relay._measure_video_input_metrics
+        barrier = threading.Barrier(2)
+
+        def overlap(*args):
+            barrier.wait(timeout=10)
+            return measure(*args)
+
+        monkeypatch.setattr(relay, "_measure_video_input_metrics", overlap)
+        submitted = record_submissions(admin)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            def simultaneous(token_a, token_b):
+                a = workers.submit(submit, first_client, secret, FIRST, token_a)
+                b = workers.submit(submit, second_client, secret, SECOND, token_b)
+                return a.result(timeout=20), b.result(timeout=20)
+
+            first, second = simultaneous("separate-a", "separate-b")
+            assert first.status_code == second.status_code == 200
+            assert trace(admin, first.json()["id"])[0]["ipLabel"] == "ART-1"
+            assert trace(admin, second.json()["id"])[0]["ipLabel"] == "ART-2"
+            assert len({request["safety_identifier"] for request in submitted}) == 2
+            left, right = simultaneous("shared", "shared")
+        assert left.status_code == right.status_code == 200 and left.json() == right.json()
+        assert len(submitted) == 3
+        created = trace(admin, left.json()["id"])[0]
+        hits = trace(admin, submitted[-1]["safety_identifier"])
+        assert {hit["sourceIp"] for hit in hits} == {created["sourceIp"]} and len(hits) == 2
+
+
+def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(tmp_path):
+    with shared_key(tmp_path) as (admin, gateway, key, secret), closing(
+        TestClient(admin.app, client=(SECOND, 8888))
+    ) as direct:
+        requests = record_submissions(admin)
+        spoofed = direct.post(TASKS, headers={**headers(secret), "X-Real-IP": FIRST, "X-Forwarded-For": FIRST},
+                              json={**BODY, "model": MODEL})
+        assert trace(admin, spoofed.json()["id"])[0]["sourceIp"] == SECOND
+        for ip in ("invalid", "198.51.100.1", "192.0.2.1,192.0.2.2"):
+            assert submit(gateway, secret, ip, "no").status_code == 403
+        assert gateway.post(TASKS, headers=headers(secret), json=BODY).status_code == 403
+        assert len(requests) == 1
+        assert set_policy(admin).status_code == 200
+        assert submit(gateway, secret, SECOND, "required").status_code == 422
+        explicit = submit(gateway, secret, SECOND, "explicit", safety_identifier="actor-7").json()["id"]
+        assert trace(admin, explicit)[0]["kind"] == "end_user"
+        assert set_policy(admin, False).status_code == 200
+        assert set_ips(admin, key, networks=[]).json()["videoIpLabels"] == []
+        original = submit(gateway, secret, FIRST, "fallback").json()["id"]
+        assert submit(gateway, secret, SECOND, "fallback2").status_code == 200
+        assert trace(admin, original)[0]["kind"] == "key"
+        assert requests[-1]["safety_identifier"] == requests[-2]["safety_identifier"]
+
+
+def test_upstream_limit_points_to_ip_by_request_or_report(tmp_path):
+    with shared_key(tmp_path, model_channel_failure_threshold=1) as (admin, gateway, _, secret):
+        reported = []
+
+        def provider(request):
+            identifier = json.loads(request.content)["safety_identifier"]
+            if not reported:
+                reported.append(identifier)
+                return httpx.Response(429, json={"error": {"param": "safety_identifier", "message": identifier}})
+            return httpx.Response(200, json={"id": "mock-allowed"})
+
+        admin.app.state.provider_relay.transport = httpx.MockTransport(provider)
+        denied = submit(gateway, secret, FIRST, "limited")
+        assert denied.status_code == 429 and denied.json()["error"]["code"] == "safety_identifier_rate_limited"
+        assert not any(value in denied.text for value in (reported[0], FIRST, "ART-1"))
+        assert submit(gateway, secret, SECOND, "ok").status_code == 200
+        hits = trace(admin, reported[0])
+        assert len(hits) == 1 and hits[0]["sourceIp"] == FIRST
+        assert trace(admin, denied.headers["x-request-id"]) == trace(admin, hits[0]["fingerprint"]) == hits
+        assert reported[0] not in str(hits)
+
+
+def test_label_policy_validation_admin_only_and_history(tmp_path):
+    with shared_key(tmp_path) as (admin, gateway, key, secret):
+        record_submissions(admin)
+        task = submit(gateway, secret, FIRST, "old").json()["id"]
+        for labels in ([{"ip": "198.51.100.1", "label": "A"}], [{"ip": "not-ip", "label": "B"}],
+                       [{"ip": FIRST, "label": "13800000000"}], [{"ip": FIRST, "label": secret}],
+                       [LABELS[0], {"ip": "::ffff:192.0.2.1", "label": "DUPLICATE"}]):
+            response = set_ips(admin, key, labels=labels)
+            assert response.status_code == 422 and secret not in response.text
+        assert set_ips(admin, key, labels=[], revision=0).status_code == 409
+        assert set_ips(admin, key, labels=[], currentPassword="wrong").status_code == 401
+        assert admin.get(access(key), headers=ADMIN_HEADERS).json()["videoIpLabels"] == LABELS
+        assert set_ips(admin, key, networks=[SECOND]).json()["videoIpLabels"] == [LABELS[1]]
+        assert trace(admin, task)[0]["ipLabel"] == "ART-1"
+        assert admin.post(TRACE, json={"value": task}).status_code == 403
+        assert admin.post(TRACE, headers=ADMIN_HEADERS, json={"value": secret}).status_code == 422
+        admin.cookies.clear()
+        assert admin.post(TRACE, headers=headers(secret), json={"value": task}).status_code == 401
+    with relay_client(tmp_path / "owner") as client:
+        bootstrap(client.app)
+        owner = change_initial_password(client, login(client, "owner", INITIAL_PASSWORD))
+        csrf = {"X-CSRF-Token": owner["csrfToken"]}
+        assert client.post(TRACE, headers=csrf, json={"value": task}).status_code == 403
+
+
+def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp_path, monkeypatch):
+    with shared_key(tmp_path) as (admin, gateway, key, secret):
+        requests = record_submissions(admin)
+        relay = admin.app.state.provider_relay
+        with relay.database.connect() as c:
+            c.execute("UPDATE provider_channels SET max_concurrency=1 WHERE project_name=?", (PROJECT,))
+
+        def revoke(*_):
+            with relay.database.connect() as c:
+                c.execute("UPDATE api_key_access SET operator_networks=? WHERE key_id=?", (SECOND, key))
+            return {}, False
+
+        monkeypatch.setattr(relay, "_measure_video_input_metrics", revoke)
+        assert submit(gateway, secret, FIRST, "race").status_code == 403
+        assert not requests
+        with relay.database.connect() as c:
+            assert not c.execute("SELECT 1 FROM inference_tasks").fetchone()
+            assert not c.execute("SELECT 1 FROM ark_video_task_sources").fetchone()
+        assert submit(gateway, secret, SECOND, "next").status_code == 200
+        assert len(requests) == 1
+
+
+def test_personal_and_overseas_channels_have_no_ip_binding(tmp_path):
+    with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
+                      toc_cookie_secure=False) as admin, closing(TestClient(admin.app, client=(FIRST, 8080))) as direct:
+        personal, personal_token, _, _ = _configure_toc_video(admin)
+        assert set_ips(admin, personal, labels=LABELS).status_code == 422
+        assert "videoIpLabels" not in set_ips(admin, personal).json()
+        key, token, _ = provision(admin, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
+        assert set_ips(admin, key, labels=LABELS).status_code == 200
+        requests = record_submissions(admin)
+        result = submit(direct, token, FIRST, "overseas", model="dreamina-seedance-2.0")
+        assert result.status_code == 200 and "safety_identifier" not in requests[0]
+        assert trace(admin, result.json()["id"])[0]["kind"] is None
+        personal_result = submit(direct, personal_token, FIRST, "personal", model=BODY["model"], duration=4, resolution="720p")
+        assert personal_result.status_code == 200
+        assert trace(admin, personal_result.json()["id"])[0]["kind"] == "account"
+
+
+def test_existing_allowlist_migration_and_reassignment_are_safe(tmp_path):
+    with shared_key(tmp_path, labels=None) as (admin, gateway, key, secret):
+        db = admin.app.state.database
+        requests = record_submissions(admin)
+        original = submit(gateway, secret, FIRST, "before").json()["id"]
+        # Existing installation with business Key, allowlist and tasks but no
+        # source snapshots. An old task must not inherit a later IP label.
+        with db.connect() as connection:
+            connection.execute("DROP TRIGGER clear_reassigned_video_ip_labels")
+            connection.execute("DROP TABLE ark_video_task_sources")
+            connection.execute("DROP TABLE ark_video_ip_labels")
+        db.initialize()
+        db.initialize()
+        assert trace(admin, original)[0]["sourceIp"] is None
+        assert submit(gateway, secret, FIRST, "before").json() == {"id": original}
+        assert trace(admin, original)[0]["sourceIp"] is None
+        assert admin.get(access(key), headers=ADMIN_HEADERS).json()["allowedIps"] == NETWORKS
+        settings = set_ips(admin, key, labels=LABELS).json()
+        task = submit(gateway, secret, FIRST, "after").json()["id"]
+        assert len(requests) == 2 and requests[0]["safety_identifier"] == requests[1]["safety_identifier"]
+        create_project(admin, "next")
+        assert db.bind_api_key_project(key, "next")
+        assert set_ips(admin, key, labels=LABELS, revision=settings["revision"]).status_code == 409
+        assert admin.get(access(key), headers=ADMIN_HEADERS).json()["videoIpLabels"] == []
+        assert db.disable_api_key(key) and db.delete_api_key(key) == "deleted"
+        hit = trace(admin, task)[0]
+        assert hit["ipLabel"] == "ART-1" and hit["projectName"] == PROJECT

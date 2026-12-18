@@ -3,12 +3,13 @@
 import hashlib
 import json
 import re
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
 from .database import BUILTIN_MODEL_CATALOG
 from .errors import ApiError
-from .security import ApiPrincipal
+from .security import ApiPrincipal, check_key_access, video_ip_binding_enabled
 
 
 ARK_VIDEO_MODELS = frozenset(
@@ -17,6 +18,10 @@ ARK_VIDEO_MODELS = frozenset(
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _PHONE = re.compile(r"(?:^|[_-])(?:86[_-]?)?1[3-9][0-9][_-]?[0-9]{4}[_-]?[0-9]{4}(?:$|[_-])")
 _UPSTREAM_ECHO = re.compile(r"safety[_ -]?identifier|[a-f0-9]{64}", re.IGNORECASE)
+
+
+def source_hash(identifier: str) -> str:
+    return hashlib.sha256(f"ark-video-log:v1:{identifier}".encode()).hexdigest()
 
 
 def echoes_identifier(value: Any) -> bool:
@@ -58,7 +63,7 @@ class ArkVideoSource:
     identifier: str = field(repr=False)
 
     def log_metadata(self) -> dict[str, str]:
-        tag = hashlib.sha256(f"ark-video-log:v1:{self.identifier}".encode()).hexdigest()
+        tag = source_hash(self.identifier)
         return {"kind": self.kind, "fingerprint": "av_" + tag[:16]}
 
 
@@ -67,6 +72,14 @@ def resolve_source(principal: ApiPrincipal, metadata: dict[str, Any]) -> ArkVide
     # group identity for a project that requires an end-user identity.
     validate_identifier(metadata, required=principal.ark_video_safety_required)
     user = metadata.get("safety_identifier")
+    if principal.ark_video_source_ip:
+        # Use the exact verified address, never a CIDR, client-supplied ID or
+        # changeable label. Rotation of the bearer secret keeps the Key ID.
+        identity = json.dumps([
+            "ark-video-ip:v1", principal.project_name, principal.customer_ref,
+            principal.id, principal.ark_video_source_ip,
+        ], separators=(",", ":"))
+        return ArkVideoSource("ip", hashlib.sha256(identity.encode()).hexdigest())
     owner: str | tuple[str, str]
     if principal.toc_account_id:
         scope, owner = "account", principal.toc_account_id
@@ -85,3 +98,32 @@ def resolve_source(principal: ApiPrincipal, metadata: dict[str, Any]) -> ArkVide
     # Typed, unambiguous components keep fallback and explicit namespaces distinct.
     identity = json.dumps(["ark-video:v1", scope, owner, user], separators=(",", ":"))
     return ArkVideoSource("end_user" if user is not None else scope, hashlib.sha256(identity.encode()).hexdigest())
+
+
+def record_attribution(connection: sqlite3.Connection, task_id: str, principal: ApiPrincipal,
+                       metadata: dict[str, Any]) -> None:
+    # Media probing may outlast a change of allowlist. Read the current policy
+    # and label in the same transaction that inserts the new task.
+    row = connection.execute(
+        """SELECT a.operator_networks,a.operator_expiry,a.owner_networks,a.owner_expiry,
+                  k.toc_account_id,p.ark_video_safety_required,l.label
+           FROM api_keys k JOIN projects p ON p.name=k.project_name COLLATE NOCASE
+           LEFT JOIN api_key_access a ON a.key_id=k.id
+           LEFT JOIN ark_video_ip_labels l ON l.key_id=k.id AND l.source_ip=?
+           WHERE k.id=? AND k.status='active' AND k.project_name=? AND k.customer_ref IS ?
+             AND k.toc_account_id IS ?""",
+        (principal.ark_video_source_ip, principal.id, principal.project_name,
+         principal.customer_ref, principal.toc_account_id),
+    ).fetchone()
+    ip = principal.ark_video_source_ip
+    if (not row or bool(row["ark_video_safety_required"]) != principal.ark_video_safety_required
+            or bool(ip) != video_ip_binding_enabled(row)):
+        raise ApiError("视频来源配置已变更，请重新核对后提交", 409, "video_source_changed")
+    if ip:
+        check_key_access(row, ip)
+    source = resolve_source(principal, metadata)
+    connection.execute(
+        """INSERT INTO ark_video_task_sources(task_id,source_kind,source_hash,customer_ref,source_ip,ip_label)
+           VALUES (?,?,?,?,?,?)""",
+        (task_id, source.kind, source_hash(source.identifier), principal.customer_ref, ip, row["label"]),
+    )
