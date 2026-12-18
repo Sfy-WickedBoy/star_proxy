@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "Star Proxy · 内部控制台",
   robots: { index: false, follow: false },
   description: "管理项目、业务 API Key，并验证独立部署的 Seedance 视频接口。",
-  icons: { icon: "/ruichi-logo.jpg", shortcut: "/ruichi-logo.jpg", apple: "/ruichi-logo.jpg" },
+  icons: { icon: { url: "/star-proxy.svg", type: "image/svg+xml", sizes: "any" }, apple: "/ruichi-logo.jpg" },
   openGraph: {
     title: "Star Proxy 内部控制台",
     description: "项目级 API Key 与 Seedance 视频接口管理。",

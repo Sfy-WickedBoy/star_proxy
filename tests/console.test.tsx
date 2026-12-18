@@ -268,6 +268,8 @@ describe("内部控制台", () => {
     const { calls } = installFetch();
     await login();
     expect(screen.getByText("控制台 / 业务管理")).toBeInTheDocument();
+    expect(screen.getByText("瑞池广告")).toBeInTheDocument();
+    expect(screen.queryByText("业务 API")).not.toBeInTheDocument();
     expect(calls.some((call) => call.path === "/api/internal/auth/me")).toBe(true);
     expect(calls.some((call) => call.path === "/api/internal/auth/login")).toBe(true);
     expect(calls.every((call) => !new Headers(call.init?.headers).has("x-admin-token"))).toBe(true);
@@ -570,6 +572,7 @@ describe("内部控制台", () => {
     expect(screen.queryByRole("button", { name: "视频调试" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "接入说明" }));
     const frame = await screen.findByTitle("星辰平台 API 接口文档");
+    expect(screen.getByText("业务 API 地址").querySelector("code")).toHaveTextContent(/^https?:\/\//);
     expect(frame.getAttribute("src")).toMatch(/^\/docs\/client-api\.html\?v=[a-f0-9]{16}$/);
     expect(frame).toHaveAttribute("sandbox", "allow-scripts allow-downloads allow-modals");
     expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
