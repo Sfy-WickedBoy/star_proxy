@@ -13,6 +13,7 @@ from .database import Database
 from .errors import ApiError
 from .model_rate_limit import rate_policy
 from .network_policy import normalize_networks
+from .onboarding_archive import TXT_PREFIX
 from .provider_relay import ProviderRelay
 from .quota import PROJECT_METRICS
 from .schemas import CustomerRef, PROJECT_NAME_PATTERN, to_camel
@@ -146,14 +147,16 @@ def read_order(connection: sqlite3.Connection, order_id: str, expected: str) -> 
 
 def view(row: sqlite3.Row, *, supervisor: bool) -> dict:
     spec = json.loads(row["spec_json"])
-    if supervisor:
-        spec["credentialRef"] = row["credential_ref"]
-    else:
+    archived = row["credential_ref"].startswith(TXT_PREFIX)
+    if not supervisor:
         spec.pop("volcengineUsername", None)
+    elif not archived:
+        spec["credentialRef"] = row["credential_ref"]
     return {
         "id": row["id"], "stage": row["stage"], "spec": spec,
         "createdAt": row["created_at"], "updatedAt": row["updated_at"],
         "keyId": row["issued_key_id"], "channelId": row["channel_id"],
+        **({"txtArchived": True} if supervisor and archived else {}),
     }
 
 

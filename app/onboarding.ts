@@ -13,6 +13,7 @@ export type Spec = {
 export type Order = {
   id: string; stage: "project" | "channel" | "issue" | "complete" | "cancelled";
   spec: Spec; createdAt: string; updatedAt: string; keyId: string | null; channelId: string | null;
+  txtArchived?: boolean;
 };
 export type Workspace = {
   orders: Order[];
@@ -28,6 +29,26 @@ export const emptySpec: Spec = {
 };
 
 export const template = example as Spec;
+
+export const credentialLabels = { ak: "火山 AK", sk: "火山 SK", apiKey: "方舟 API Key" };
+export type TxtInfo = { missing: (keyof typeof credentialLabels)[]; warnings: string[] };
+
+export function txtDraft(result: Record<string, unknown>, workspace: Workspace) {
+  const { spec, missing, warnings } = result as { spec: Spec } & TxtInfo;
+  if (!spec || ![spec.customerName, spec.customerRef, spec.projectName, spec.keyName].every((value) => typeof value === "string")
+      || (spec.volcengineUsername != null && typeof spec.volcengineUsername !== "string")
+      || !Array.isArray(spec.models) || !Array.isArray(missing) || !Array.isArray(warnings)
+      || !missing.every((key) => typeof key === "string" && Object.hasOwn(credentialLabels, key))
+      || !warnings.every((message) => typeof message === "string")) {
+    throw new Error("无法识别 TXT 解析结果，请重新导入。");
+  }
+  const { customerName, customerRef, projectName, keyName, volcengineUsername } = spec;
+  const models = spec.models.filter((alias) => workspace.models.some(({ model }) => model === alias));
+  return {
+    spec: { ...emptySpec, customerName, customerRef, projectName, keyName, volcengineUsername, models },
+    txt: { missing, warnings },
+  };
+}
 
 function objectWithKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value)
@@ -47,7 +68,7 @@ function validExpiry(value: unknown) {
   return new Date(day).toISOString().slice(0, 10) === day && /^\d{4}-/.test(local);
 }
 
-// Never upload the original file, echo parser errors, or copy unrecognized fields into the form.
+// JSON imports stay local. Never echo parser errors or copy unrecognized fields into the form.
 export function parseImport(text: string, workspace: Workspace): Spec {
   let input: unknown;
   try {

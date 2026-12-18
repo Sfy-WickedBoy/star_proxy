@@ -177,7 +177,7 @@ uv sync --extra test
 | `TOC_WECHAT_* / TOC_SMS_* / TOC_EMAIL_*` | 托管微信登录、火山短信或独立的注册邮箱，按需配置 |
 | `toc_login.key` | 超级管理员首次保存登录配置时在数据库同目录生成，须单独安全备份 |
 | `VOLCENGINE_PROJECT_ENCRYPTION_KEY` | 独立的 Fernet 主密钥。启用后，新项目必须选择已确认的专属用户。详见[登记与迁移](backend/DEPLOYMENT.md#火山项目专属凭证) |
-| `VOLCENGINE_ONBOARDING_ACCOUNTS_JSON` | 可选。为客户开通中心配置服务端凭证引用及对应火山项目，见[开通配置](backend/DEPLOYMENT.md#客户开通中心) |
+| `VOLCENGINE_ONBOARDING_ACCOUNTS_JSON` | 手工开通与 JSON 导入使用的服务端凭证引用。TXT 导入无需配置此映射，见[开通配置](backend/DEPLOYMENT.md#客户开通中心) |
 | `VOLCENGINE_ACCESS_KEY / VOLCENGINE_SECRET_KEY` | 老项目和未单独配置凭证的 TOS 使用。迁移期间保留原值 |
 | `TOS_*` | 文件中转 |
 | `MODEL_CHANNEL_FAILURE_THRESHOLD` | 项目模型渠道连续故障阈值，默认 3，范围 1～100 |
@@ -244,9 +244,22 @@ npm run dev -- --host 127.0.0.1
 
 ### 接入第一个企业客户
 
-**新建方舟项目可使用「客户开通中心」。** 先在火山侧创建项目并授权，按[开通配置](backend/DEPLOYMENT.md#客户开通中心)在服务端关联已确认的火山项目凭证和初始方舟密钥。支持手工填表或导入[开通单模板](app/customer-onboarding.example.json)。模板中只填引用，禁止填写账号密码、AK、SK 和方舟密钥。
+**新建方舟项目可使用「客户开通中心」。** 先在火山侧创建项目并授权。超级管理员进入「平台运维 → 客户开通中心 → 导入 TXT」，选择一份已有的客户文件，或先点「下载 TXT 模板」填写。每行填一项，支持中文或英文冒号、UTF-8 和 GBK，最大 64 KiB。
 
-1. 超级管理员在「平台运维 → 客户开通中心」校验预览并提交开通单。用户名称用于内部核对，客户编号用于归属与风控。
+```text
+项目名：example-film
+用户名：example-user
+api-key：
+ak：
+sk：
+模型：glm-5.2
+```
+
+客户名称和业务 Key 名称默认取项目名，客户编号自动生成，都可修改。已有客户可填回原编号。文件里留空的 AK、SK 和方舟 API Key 可在页面补齐。模型行可省略，按客户实际权限勾选模型。单独的 `ep-…` 接入点不能确定平台模型，系统不会据此开通权限。已启用火山项目专属凭证的部署还会核对 AK/SK，须与该项目已登记并启用的凭证一致。
+
+**提交成功后平台会加密保留 TXT 原件。** 本机文件不变。火山登录地址和登录密码均无需提供，文件中已有这两行时会随原件加密保存，不用于登录或开通。页面不回显原件或密钥。仍可使用手工表单或[开通单 JSON 模板](app/customer-onboarding.example.json)，这两种方式只填[服务端凭证引用](backend/DEPLOYMENT.md#客户开通中心)，禁止把凭证写进 JSON。
+
+1. 超级管理员核对客户、模型、限额和来源策略。使用 TXT 时输入当前超级管理员密码，点击「校验并提交开通单」。
 2. 普通管理员在「资源管理 → 客户开通中心」核对客户和项目，确认创建本地项目。
 3. 超级管理员使用当前密码和验证器动态码授权创建方舟渠道。
 4. 普通管理员核对来源 IP、模型和额度，输入当前管理员密码确认签发。完整业务 Key 只显示一次，可复制客户交付信息。客户用 `GET /api/auth/me` 验证来源 IP，用 `GET /v1/models` 核对权限。

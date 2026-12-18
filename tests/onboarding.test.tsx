@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { requestAdminApi } from "../app/admin-api";
 import OnboardingPanel from "../app/onboarding-panel";
 import { endpoint, parseImport, template, type Order, type Workspace } from "../app/onboarding";
 
@@ -21,6 +22,176 @@ function upload(data: unknown) {
   const file = new File([JSON.stringify(data)], "order.json", { type: "application/json" });
   return Object.assign(file, { text: async () => JSON.stringify(data) });
 }
+
+const parsedTxt = {
+  spec: { ...template, credentialRef: undefined, qps: null, quotas: {} }, missing: [], warnings: [],
+};
+function txtFile() {
+  return Object.assign(new File(["private-fixture"], "private-name.txt", { type: "text/plain" }), {
+    text: vi.fn(), arrayBuffer: vi.fn(),
+  });
+}
+
+describe("TXT 开通单", () => {
+  it("无需凭证引用，按原始文件解析，仅在密码复核后提交，使用同源 Session、CSRF 和固定文件名", async () => {
+    const user = userEvent.setup();
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ ...base, references: [] }))
+      .mockResolvedValueOnce(Response.json(parsedTxt))
+      .mockResolvedValueOnce(Response.json({ order: { ...order("project"), spec: parsedTxt.spec, txtArchived: true } }));
+    try {
+      render(<OnboardingPanel supervisor adminApi={(path, init) => requestAdminApi(path, init, "mock-csrf")} onChanged={vi.fn()} />);
+      expect(await screen.findByRole("button", { name: "导入 TXT" })).toBeEnabled();
+      const download = screen.getByRole("link", { name: "下载 TXT 模板" });
+      expect(download).toHaveAttribute("download", "customer-onboarding.txt");
+      const lines = decodeURIComponent((download.getAttribute("href") ?? "").split(",")[1]).trim().split("\r\n");
+      expect(lines).toEqual(["项目名：", "api-key：", "用户名：", "ak：", "sk：", "模型："]);
+      expect(screen.getByText(/本机文件不变/)).toBeVisible();
+      expect(screen.getByText(/登录地址和密码/)).toHaveTextContent("音频接入点不会自动授权");
+      const upload = txtFile();
+      await user.upload(screen.getByLabelText("选择开通单 TXT 文件"), upload);
+      const project = await screen.findByLabelText("火山项目名");
+      expect(project).toHaveValue(template.projectName);
+      expect(project).toHaveAttribute("readonly");
+      expect(screen.getByLabelText("火山用户名（选填）")).toHaveValue(template.volcengineUsername);
+      expect(screen.getByRole("checkbox", { name: /GLM 5.2/ })).toBeChecked();
+      expect(screen.queryByLabelText("火山凭证引用")).toBeNull();
+      expect(document.querySelectorAll('input[type="password"]')).toHaveLength(1);
+      const [parsePath, parse] = fetch.mock.calls[1];
+      expect(parsePath).toBe(endpoint + "/parse-txt");
+      expect(parse?.body).toBe(upload);
+      expect(new Headers(parse?.headers).get("content-type")).toBe("application/octet-stream");
+      const submit = screen.getByRole("button", { name: "校验并提交开通单" });
+      await user.click(submit);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await user.type(screen.getByLabelText("当前超级管理员密码"), "mocked");
+      await user.click(submit);
+      expect(await screen.findByText("TXT 原件已加密留存")).toBeVisible();
+      const [submitPath, create] = fetch.mock.calls[2];
+      expect(submitPath).toBe(endpoint + "/import-txt");
+      for (const init of [parse, create]) {
+        expect(init?.method).toBe("POST");
+        expect(init?.credentials).toBe("same-origin");
+        expect(new Headers(init?.headers).get("x-csrf-token")).toBe("mock-csrf");
+      }
+      expect(new Headers(create?.headers).has("content-type")).toBe(false);
+      const form = create?.body as FormData;
+      expect([...form.keys()].sort()).toEqual(["currentPassword", "file", "spec"]);
+      expect(form.get("file")).toMatchObject({ name: "onboarding.txt", size: upload.size });
+      expect(form.get("currentPassword")).toBe("mocked");
+      const spec = JSON.parse(String(form.get("spec")));
+      expect(spec).not.toHaveProperty("credentialRef");
+      expect(spec).not.toHaveProperty("currentPassword");
+      expect(upload.text).not.toHaveBeenCalled();
+      expect(upload.arrayBuffer).not.toHaveBeenCalled();
+      expect(document.body.innerHTML).not.toContain("private-");
+      expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+    } finally { fetch.mockRestore(); }
+  });
+
+  it("缺少项目时可补填，仅传缺失凭证，手选授权模型，提交失败清除密码并保留普通表单", async () => {
+    const { user, show, adminApi } = setup();
+    adminApi.mockResolvedValueOnce({ ...base, references: [] }).mockResolvedValueOnce({
+      spec: { ...parsedTxt.spec, projectName: "", customerName: "", keyName: "", models: [] },
+      missing: ["sk", "apiKey"], warnings: ["已忽略未识别的行。"],
+    }).mockRejectedValueOnce(new Error("项目不存在"));
+    show();
+    await user.upload(await screen.findByLabelText("选择开通单 TXT 文件"), txtFile());
+    expect(await screen.findByText("已忽略未识别的行。")).toBeVisible();
+    expect(screen.queryByLabelText("火山 AK")).toBeNull();
+    await user.type(screen.getByLabelText("火山项目名"), "custom-project");
+    expect(screen.getByLabelText("客户名称")).toHaveValue("custom-project");
+    expect(screen.getByLabelText("业务 Key 名称")).toHaveValue("custom-project");
+    await user.type(screen.getByLabelText("客户名称"), "的客户");
+    const submit = screen.getByRole("button", { name: "校验并提交开通单" });
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /GLM 5.2/ }));
+    await user.type(screen.getByLabelText("各模型推理 QPS"), "5");
+    await user.click(screen.getByText(/项目额度 ·/));
+    await user.selectOptions(screen.getByLabelText("查询 QPM"), "60");
+    await user.selectOptions(screen.getByLabelText("来源 IP 策略"), "allowlist");
+    await user.type(screen.getByLabelText("客户服务器公网出口 IP"), "192.0.2.3");
+    const labels = ["当前超级管理员密码", "火山 SK", "方舟 API Key"];
+    for (const label of labels) {
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute("type", "password");
+      expect(input).toBeRequired();
+      await user.type(input, "demo-only");
+    }
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("项目不存在");
+    for (const label of labels) expect(screen.getByLabelText(label)).toHaveValue("");
+    expect(screen.getByLabelText("客户名称")).toHaveValue("custom-project的客户");
+    expect(adminApi).toHaveBeenCalledTimes(3);
+    const body: FormData = adminApi.mock.calls[2][1].body;
+    expect([...body.keys()].sort()).toEqual(["apiKey", "currentPassword", "file", "sk", "spec"]);
+    expect(body.get("sk")).toBe("demo-only");
+    expect(body.get("apiKey")).toBe("demo-only");
+    expect(body.get("spec")).not.toContain("demo-only");
+    expect(JSON.parse(String(body.get("spec")))).toMatchObject({
+      projectName: "custom-project", customerName: "custom-project的客户", keyName: "custom-project", qps: 5,
+      models: ["glm-5.2"], quotas: { readQpm: 60 }, access: { mode: "allowlist", allowedIps: ["192.0.2.3"] },
+    });
+  });
+
+  it("拒绝空文件和超限文件，可取消上传及重新选择同一文件，忽略迟到的解析结果", async () => {
+    const { user, show, adminApi } = setup();
+    let finish!: (result: unknown) => void;
+    adminApi.mockResolvedValueOnce(base).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockRejectedValueOnce(new Error("无法解析 TXT"))
+      .mockResolvedValueOnce(parsedTxt)
+      .mockResolvedValueOnce({ ...parsedTxt, spec: { ...parsedTxt.spec, customerName: "新客户" }, missing: ["ak"] });
+    show();
+    const input = await screen.findByLabelText("选择开通单 TXT 文件");
+    for (const length of [0, 64 * 1024 + 1]) {
+      await user.upload(input, new File([new Uint8Array(length)], "size.txt"));
+      expect(await screen.findByRole("alert")).toHaveTextContent("64 KiB");
+    }
+    expect(adminApi).toHaveBeenCalledTimes(1);
+    await user.upload(input, new File([new Uint8Array(64 * 1024)], "size.txt"));
+    expect(screen.getByRole("button", { name: "新建开通单" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "取消上传" }));
+    expect(adminApi.mock.calls[1][1].signal.aborted).toBe(true);
+    const upload = txtFile();
+    await user.upload(input, upload);
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法解析 TXT");
+    await user.upload(input, upload);
+    await user.type(await screen.findByLabelText("当前超级管理员密码"), "mocked");
+    await user.upload(input, upload);
+    expect(await screen.findByLabelText("火山 AK")).toHaveValue("");
+    expect(screen.getByLabelText("当前超级管理员密码")).toHaveValue("");
+    await act(async () => finish(parsedTxt));
+    expect(screen.getByLabelText("客户名称")).toHaveValue("新客户");
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("当前超级管理员密码")).toBeNull();
+    expect(screen.getByRole("button", { name: "导入 TXT" })).toBeEnabled();
+  });
+
+  it("提交期间禁用重选与重复提交，不将非凭证字段当作补录项", async () => {
+    const { user, show, adminApi } = setup();
+    let finish!: (result: unknown) => void;
+    adminApi.mockResolvedValueOnce(base)
+      .mockResolvedValueOnce({ ...parsedTxt, missing: ["loginUrl"] })
+      .mockResolvedValueOnce(parsedTxt)
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    show();
+    const input = await screen.findByLabelText("选择开通单 TXT 文件");
+    await user.upload(input, txtFile());
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法识别 TXT 解析结果");
+    expect(screen.queryByLabelText("当前超级管理员密码")).toBeNull();
+    await user.upload(input, txtFile());
+    await user.type(await screen.findByLabelText("当前超级管理员密码"), "mocked");
+    const submit = screen.getByRole("button", { name: "校验并提交开通单" });
+    await user.dblClick(submit);
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("button", { name: "重新选择 TXT" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
+    expect(screen.getByLabelText("当前超级管理员密码")).toHaveValue("");
+    expect(adminApi).toHaveBeenCalledTimes(4);
+    await act(async () => finish({ order: { ...order("project"), txtArchived: true } }));
+    expect(screen.getByText("TXT 原件已加密留存")).toBeVisible();
+  });
+});
 
 describe("客户开通中心", () => {
   it("模板和表单共用预览，未确认前不提交，上传禁止的字段不会发送请求", async () => {
@@ -78,9 +249,14 @@ describe("客户开通中心", () => {
 
   it("普通管理员可确认项目，不能创建上游渠道", async () => {
     const { adminApi, show, user, changed } = setup(false);
-    adminApi.mockResolvedValueOnce({ ...base, orders: [order("project")] }).mockResolvedValueOnce({ order: order("channel") });
+    adminApi.mockResolvedValueOnce({ ...base, orders: [{ ...order("project"), txtArchived: true }] }).mockResolvedValueOnce({ order: order("channel") });
     show();
-    await user.click(await screen.findByRole("button", { name: "确认创建项目" }));
+    const confirm = await screen.findByRole("button", { name: "确认创建项目" });
+    expect(screen.queryByText("TXT 原件已加密留存")).toBeNull();
+    expect(screen.queryByText("导入 TXT")).toBeNull();
+    expect(screen.queryByText("下载 TXT 模板")).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    await user.click(confirm);
     expect(adminApi.mock.calls[1][0]).toBe(endpoint + "/form-1/project");
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.getByText("等待超级管理员授权渠道。")).toBeVisible();

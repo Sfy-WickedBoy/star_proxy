@@ -26,6 +26,10 @@
 }
 .obBlock, .obGrid, .obSummary, .obPolicy, .obInbox, .obModels { display: grid; min-width: 0; gap: 16px; }
 .obBlock { padding: var(--ob-padding); grid-template-columns: minmax(0, 1fr); }
+.obTxtImport { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.obTxtImport > div:first-child { display: grid; gap: 6px; line-height: 1.6; }
+.obTxtActions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.obTxtActions a { color: var(--console-action); text-decoration: underline; font-size: .9rem; }
 .obBlock + .obBlock, .obCenter footer { border-top: 1px solid var(--console-line); }
 .obGrid, .obSummary, .obModels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
 .obWide { grid-column: 1/-1; }
@@ -79,6 +83,8 @@
 .obSecret code { font-family: var(--console-mono); user-select: all; }
 .obCenter .obHint a { color: var(--console-action); text-decoration: underline; }
 @container onboarding (width < 880px) {
+  .obTxtImport { grid-template-columns: minmax(0, 1fr); }
+  .obTxtActions { flex-direction: row; flex-wrap: wrap; gap: 16px; }
   .obInbox { grid-template-columns: minmax(0, 1fr); }
   .obItems { max-height: 220px; }
 }

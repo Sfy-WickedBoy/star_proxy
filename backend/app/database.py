@@ -319,6 +319,12 @@ CREATE TABLE IF NOT EXISTS customer_onboardings (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_onboarding_open_project ON customer_onboardings(project_name)
     WHERE stage!='cancelled' AND (stage='project' OR linked_project IS NOT NULL);
+CREATE TABLE IF NOT EXISTS customer_onboarding_txt (
+    order_id TEXT PRIMARY KEY REFERENCES customer_onboardings(id) ON DELETE CASCADE,
+    source_ciphertext TEXT NOT NULL,
+    iam_ciphertext TEXT,
+    ark_ciphertext TEXT
+);
 CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -1623,6 +1629,8 @@ class Database:
         _upgrade_relay_table_constraints(self.path)
         with self.connect() as connection:
             connection.executescript(SCHEMA)
+            if "iam_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(customer_onboardings)")}:
+                connection.execute("ALTER TABLE customer_onboardings ADD COLUMN iam_credential_id TEXT")
             if "volc_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(projects)")}:
                 connection.execute(
                     "ALTER TABLE projects ADD COLUMN volc_credential_id TEXT "

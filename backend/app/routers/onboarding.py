@@ -1,16 +1,23 @@
 """Two-role customer onboarding. Secret references are resolved only on the server."""
 
 import sqlite3
+from collections.abc import AsyncIterator
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
+from pydantic import ValidationError
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ..admin_auth import AdminPrincipal
 from ..errors import ApiError
 from ..onboarding import (
     Application, Authorization, Cancel, Issue, OnboardingSpec, catalog, check_spec, issue_key, read_order, view,
 )
+from ..onboarding_archive import TXT_PREFIX, archive_txt, txt_account
+from ..onboarding_txt import MAX_TXT_BYTES, parse_txt
 from ..project_credentials import ProjectCredentials, conflict
+from ..project_secrets import ProjectKeys
 from ..security import AdminDependency, BusinessAdminDependency
 from .internal import actor_info, audit_action
 from .providers import _verify_sensitive
@@ -29,18 +36,28 @@ def _audit(
     )
 
 
-def _account(request: Request, ref: str, project: str, *, require_ark: bool = True) -> dict[str, str]:
-    settings = request.app.state.settings
-    if project.casefold() == settings.toc_shared_project_name.strip().casefold():
+def _check_project_name(request: Request, project: str) -> None:
+    if project.casefold() == request.app.state.settings.toc_shared_project_name.strip().casefold():
         raise ApiError("此项目专供个人工作台使用", 409, "toc_shared_project_reserved")
-    return settings.onboarding_account(ref, project, require_ark=require_ark)
+
+
+def _account(
+    request: Request, connection: sqlite3.Connection, ref: str, project: str,
+    *, require_ark: bool = True, credential_id: str | None = None,
+) -> dict[str, str]:
+    _check_project_name(request, project)
+    if ref.startswith(TXT_PREFIX):
+        return txt_account(connection, request.app.state.provider_relay.vault, ref, project,
+                           require_ark=require_ark, credential_id=credential_id)
+    return request.app.state.settings.onboarding_account(ref, project, require_ark=require_ark)
 
 
 def _registered_account(
     request: Request, connection: sqlite3.Connection, row: sqlite3.Row, *, require_ark: bool,
 ) -> dict[str, str]:
-    account = _account(request, row["credential_ref"], row["project_name"], require_ark=require_ark)
     cid = row["iam_credential_id"]
+    account = _account(request, connection, row["credential_ref"], row["project_name"],
+                       require_ark=require_ark, credential_id=cid)
     if cid != account.get("credential_id"):
         raise conflict()
     if cid and not connection.execute(
@@ -52,17 +69,26 @@ def _registered_account(
 
 
 async def _verify_project(
-    request: Request, ref: str, project: str, admin: AdminPrincipal,
+    request: Request, project: str, account: dict[str, str], admin: AdminPrincipal, *, upload: bool = False,
 ) -> sqlite3.Row | None:
-    account = _account(request, ref, project)
     store = ProjectCredentials(request.app.state.volcengine)
     if cid := account.get("credential_id"):
         return await store.verify_for_order(cid, project, actor_info(request, admin))
     if store.required():
-        raise ApiError("已启用专属用户，请使用已核验的凭证编号配置开通引用", 422, "volc_credential_required")
-    result = await request.app.state.volcengine.get_project(
-        project, credentials=(account["access_key_id"], account["secret_access_key"])
-    )
+        if not upload:
+            raise ApiError("已启用专属用户，请使用已核验的凭证编号配置开通引用", 422, "volc_credential_required")
+        matched = store.match_for_order(project, ProjectKeys(account["access_key_id"], account["secret_access_key"]))
+        verified = await store.verify_for_order(matched["id"], project, actor_info(request, admin))
+        if verified["revision"] != matched["revision"]:
+            raise conflict()
+        return verified
+    try:
+        result = await request.app.state.volcengine.get_project(
+            project, credentials=(account["access_key_id"], account["secret_access_key"])
+        )
+    except ApiError as error:
+        # The IAM response may contain details about the submitted identity.
+        raise ApiError(error.message, error.status_code, error.code) from None
     if not result:
         raise ApiError("未找到对应的火山项目，请先在火山控制台创建", 422, "volcengine_project_not_found")
     if result["ProjectName"] != project:
@@ -70,7 +96,7 @@ async def _verify_project(
     return None
 
 
-def _check_new(connection: sqlite3.Connection, spec: Application) -> None:
+def _check_new(connection: sqlite3.Connection, spec: OnboardingSpec) -> None:
     check_spec(connection, spec)
     if connection.execute(
         "SELECT 1 FROM customer_onboardings WHERE project_name=? AND stage='project'", (spec.projectName,)
@@ -99,7 +125,8 @@ async def preview(payload: Application, request: Request, admin: AdminDependency
     request.app.state.admin_auth.require_super_admin(admin)
     with request.app.state.database.connect() as connection:
         _check_new(connection, payload)
-    await _verify_project(request, payload.credentialRef, payload.projectName, admin)
+        account = _account(request, connection, payload.credentialRef, payload.projectName)
+    await _verify_project(request, payload.projectName, account, admin)
     return {"spec": payload.model_dump(mode="json")}
 
 
@@ -108,20 +135,116 @@ async def submit(payload: Application, request: Request, admin: AdminDependency)
     request.app.state.admin_auth.require_super_admin(admin)
     with request.app.state.database.connect() as connection:
         _check_new(connection, payload)
-    verified = await _verify_project(request, payload.credentialRef, payload.projectName, admin)
+        account = _account(request, connection, payload.credentialRef, payload.projectName)
+    verified = await _verify_project(request, payload.projectName, account, admin)
+    return _save_order(request, admin, payload, verified)
+
+
+def _save_order(
+    request: Request, admin: AdminPrincipal, payload: OnboardingSpec, verified: sqlite3.Row | None,
+    *, upload: tuple[bytes, dict[str, str]] | None = None,
+) -> dict:
     order_id = uuid4().hex
+    ref = payload.credentialRef if isinstance(payload, Application) else TXT_PREFIX + order_id
     with request.app.state.database.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         _check_new(connection, payload)
+        if verified:
+            if not connection.execute(
+                "SELECT 1 FROM volcengine_credentials WHERE id=? AND enabled=1 AND revision=?",
+                (verified["id"], verified["revision"]),
+            ).fetchone():
+                raise conflict()
+        elif connection.execute("SELECT 1 FROM volcengine_credentials LIMIT 1").fetchone():
+            raise conflict()
         connection.execute(
             "INSERT INTO customer_onboardings(id,project_name,credential_ref,iam_credential_id,spec_json,stage) "
             "VALUES (?,?,?,?,?,'project')",
-            (order_id, payload.projectName, payload.credentialRef, verified["id"] if verified else None,
+            (order_id, payload.projectName, ref, verified["id"] if verified else None,
              payload.model_dump_json(exclude={"credentialRef"})),
         )
+        if upload:
+            archive_txt(connection, request.app.state.provider_relay.vault, order_id, payload.projectName, *upload)
         _audit(request, connection, admin, order_id, "submit",
-               projectName=payload.projectName, customerRef=payload.customerRef)
+               projectName=payload.projectName, customerRef=payload.customerRef,
+               **({"source": "txt"} if upload else {}))
         return {"order": view(read_order(connection, order_id, "project"), supervisor=True)}
+
+
+async def _bounded_body(request: Request, limit: int) -> AsyncIterator[bytes]:
+    # Bound the actual stream, including chunked bodies, before the multipart parser can spill to disk.
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            raise ApiError("开通单过大，TXT 文件不能超过 64 KiB", 413, "onboarding_txt_too_large")
+        yield chunk
+
+
+def _aliases(request: Request) -> set[str]:
+    with request.app.state.database.connect() as connection:
+        return {item["model"] for item in catalog(connection)}
+
+
+@router.post("/parse-txt")
+async def parse_upload(request: Request, admin: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(admin)
+    if request.headers.get("content-type", "").partition(";")[0].lower() not in {
+        "application/octet-stream", "text/plain",
+    }:
+        raise ApiError("请上传 TXT 文件", 415, "onboarding_txt_type")
+    raw = b"".join([chunk async for chunk in _bounded_body(request, MAX_TXT_BYTES)])
+    parsed = parse_txt(raw, _aliases(request))
+    return {"spec": parsed.spec, "missing": parsed.missing, "warnings": parsed.warnings}
+
+
+async def _read_form(request: Request) -> tuple[bytes, dict[str, str]]:
+    if request.headers.get("content-type", "").partition(";")[0].lower() != "multipart/form-data":
+        raise ApiError("请重新选择 TXT 文件", 415, "onboarding_txt_type")
+    invalid = ApiError("开通单格式错误，请重新选择 TXT 文件并核对补录内容", 422, "onboarding_txt_form")
+    try:
+        form = await MultiPartParser(
+            request.headers, _bounded_body(request, 128 * 1024), max_files=1, max_fields=5,
+        ).parse()
+    except (MultiPartException, ValueError, LookupError):
+        raise invalid from None
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile) or len(form) != len(form.multi_items()):
+            raise invalid
+        fields = {key: value for key, value in form.items() if isinstance(value, str)}
+        if not {"spec", "currentPassword"} <= fields.keys() <= {"spec", "currentPassword", "ak", "sk", "apiKey"}:
+            raise invalid
+        if not 1 <= len(fields["currentPassword"]) <= 128:
+            raise invalid
+        return await file.read(MAX_TXT_BYTES + 1), fields
+    finally:
+        await form.close()
+
+
+@router.post("/import-txt", status_code=201)
+async def import_upload(request: Request, admin: AdminDependency) -> dict:
+    state = request.app.state
+    state.admin_auth.require_super_admin(admin)
+    raw, fields = await _read_form(request)
+    password = fields.pop("currentPassword")
+    state.admin_auth.verify_current_password(
+        admin, password, request.client.host if request.client else None,
+        request.headers.get("user-agent"), "onboarding.import_txt",
+    )
+    try:
+        spec = OnboardingSpec.model_validate_json(fields.pop("spec"))
+    except ValidationError:
+        raise ApiError("请核对客户、项目、模型、额度和来源策略", 422, "onboarding_txt_spec") from None
+    # Reparse the submitted bytes. Preview is stateless and grants no authorization.
+    account = parse_txt(raw, _aliases(request), admin_password=password).complete_credentials(fields, spec)
+    _check_project_name(request, spec.projectName)
+    with state.database.connect() as connection:
+        _check_new(connection, spec)
+    verified = await _verify_project(request, spec.projectName, account, admin, upload=True)
+    if verified:
+        account = {"credential_id": verified["id"], "ark_api_key": account["ark_api_key"]}
+    return _save_order(request, admin, spec, verified, upload=(raw, account))
 
 
 @router.post("/{order_id}/project")
@@ -129,8 +252,10 @@ async def confirm_project(order_id: str, request: Request, admin: BusinessAdminD
     db = request.app.state.database
     with db.connect() as connection:
         initial = read_order(connection, order_id, "project")
+        account = _account(request, connection, initial["credential_ref"], initial["project_name"],
+                           credential_id=initial["iam_credential_id"])
     # Do not hold a write lock while waiting for IAM.
-    verified = await _verify_project(request, initial["credential_ref"], initial["project_name"], admin)
+    verified = await _verify_project(request, initial["project_name"], account, admin)
     with db.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, "project")
@@ -176,6 +301,8 @@ def authorize_channel(order_id: str, payload: Authorization, request: Request, a
             connection, project_name=project, name=f"方舟 · {project}", provider="volcengine_ark",
             config={}, secret=account["ark_api_key"], actor_id=admin.id,
         )
+        # The channel now owns its versioned Ark key. Never consult the archive to rotate it.
+        connection.execute("UPDATE customer_onboarding_txt SET ark_ciphertext=NULL WHERE order_id=?", (order_id,))
         connection.execute(
             "UPDATE customer_onboardings SET stage='issue',channel_id=?,updated_at=CURRENT_TIMESTAMP "
             "WHERE id=?", (channel_id, order_id)
@@ -213,6 +340,12 @@ def cancel(order_id: str, payload: Cancel, request: Request, admin: AdminDepende
     with request.app.state.database.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, payload.stage)
+        # Existing linked projects still require their dedicated IAM identity after cancellation.
+        connection.execute(
+            "UPDATE customer_onboarding_txt SET ark_ciphertext=NULL,"
+            "iam_ciphertext=CASE WHEN ? IS NULL THEN NULL ELSE iam_ciphertext END WHERE order_id=?",
+            (row["linked_project"], order_id),
+        )
         connection.execute(
             "UPDATE customer_onboardings SET stage='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?", (order_id,)
         )
