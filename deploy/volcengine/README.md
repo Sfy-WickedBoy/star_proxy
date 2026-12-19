@@ -124,6 +124,12 @@ python3 deploy/volcengine/station.py status
 
 网关的常规访问日志只写服务分类、方法、状态、耗时和网关请求编号等字段，不复制动态请求路径。Uvicorn 镜像禁用原始访问日志。支付回调保持独立的固定路径日志，转发契约不变。切勿把鉴权数据写入路径或查询串，错误日志、导出和旧备份仍按敏感数据管理。
 
+### 客户开通申请
+
+发布 API、控制台和 `toc-workspace` 后，在 `station.py check` 输出中核对 `personalKeyCreationMode`、`enterpriseApplications` 与 `personalWorkspace`。`enterpriseApplications` 只反映邮箱配置，不能证明邮件已实际投递。既有个人自助默认保留，首次企业申请无需预先有项目或 Key。工作台仅账户模式可以先收集个人申请，专用共享项目未就绪时无法批准个人 Key。
+
+检查申请表、授权失效触发器和唯一索引后再恢复流量。回退至旧版前须处理待领取的开通单并撤销受限会话，详见[开通申请与回滚](../../backend/DEPLOYMENT.md#开通申请和一次性领取)。线上只做无副作用的健康、路由和匿名权限核对，模拟审批与领取由本机验证脚本完成。
+
 ## 已有服务器升级与回滚
 
 1. 不运行 `init`。确认原 Compose 项目名、环境变量、域名、端口、网段和数据位置。工具沿用项目名 `avatar-proxy`。确认备份可恢复，保留上一版发布目录、镜像标识、数据库和原配置中的所有加密密钥。首次升级若沿用已有 `admin_totp.key`、`provider_credentials.key` 或 `toc_login.key`，保留文件及权限，切勿重新生成。

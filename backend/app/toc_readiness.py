@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+from contextlib import nullcontext
 from dataclasses import dataclass
 
 from .billing import current_month
@@ -19,16 +21,18 @@ def account_only(settings: Settings) -> bool:
             and not settings.toc_shared_project_name.strip())
 
 
-def evaluate_toc_readiness(settings: Settings, database: Database) -> TocReadiness:
+def evaluate_toc_readiness(settings: Settings, database: Database,
+                           db: sqlite3.Connection | None = None) -> TocReadiness:
     configured_name = settings.toc_shared_project_name.strip()
     if not configured_name:
         return TocReadiness(False, "shared_project_not_configured", None)
 
-    project_name = database.resolve_project_name(configured_name)
-    if project_name is None:
-        return TocReadiness(False, "shared_project_not_found", None)
-
-    with database.connect() as connection:
+    with (nullcontext(db) if db is not None else database.connect()) as connection:
+        project = connection.execute("SELECT name FROM projects WHERE name=? COLLATE NOCASE",
+                                     (configured_name,)).fetchone()
+        if not project:
+            return TocReadiness(False, "shared_project_not_found", None)
+        project_name = project["name"]
         b2b_key = connection.execute(
             "SELECT 1 FROM api_keys WHERE project_name=? AND toc_account_id IS NULL LIMIT 1",
             (project_name,),

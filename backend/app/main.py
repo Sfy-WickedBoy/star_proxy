@@ -35,6 +35,7 @@ from .routers import (
     customer_models,
     customer_wallet,
     enterprises,
+    key_requests,
     internal,
     key_access,
     key_risk,
@@ -254,8 +255,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def customer_session_boundary(request, call_next):
         path = request.scope["path"]
         if (path in _PUBLIC_CUSTOMER_AUTH_PATHS and request.method == "POST"
-                and path.startswith(("/api/customer/auth/phone/", "/api/customer/auth/username/",
-                                     "/api/customer/auth/wechat/"))):
+                and (request.query_params.get("application") == "enterprise" or
+                     path.startswith(("/api/customer/auth/phone/", "/api/customer/auth/username/",
+                                      "/api/customer/auth/wechat/")))):
             origin = _origin_tuple(request.headers.get("origin"))
             if origin is None or origin != _origin_tuple(resolved.toc_public_base_url):
                 return JSONResponse(status_code=403, content={
@@ -268,7 +270,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             principal = request.app.state.toc_auth.authenticate_session(
-                request.cookies.get("toc_session")
+                request.cookies.get("toc_session"),
+                passive=request.method == "GET" and request.headers.get("X-Workspace-Poll") == "1",
             )
         except ApiError as error:
             return JSONResponse(
@@ -277,6 +280,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers=error.headers,
             )
 
+        if (principal.application_only and path not in {"/api/customer/auth/session", "/api/customer/auth/logout",
+                                                        "/api/customer/key-requests"}
+                and not path.startswith("/api/customer/key-requests/")):
+            return JSONResponse(status_code=403, content={"error": {
+                "code": "application_session_limited", "message": "当前会话仅用于企业首次接入申请"
+            }})
         if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
             settings = request.app.state.settings
             origin = _origin_tuple(request.headers.get("origin"))
@@ -329,6 +338,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(customer_models.public_router)
     app.include_router(customer_wallet.router)
     app.include_router(enterprises.router)
+    app.include_router(key_requests.router)
     app.include_router(key_access.router)
     app.include_router(key_risk.router)
     app.include_router(internal.router)

@@ -94,11 +94,14 @@ class Cancel(Authorization):
     stage: Literal["project", "channel", "issue"]
 
 
-class Issue(StrictForm):
-    currentPassword: SecretStr = Field(min_length=1, max_length=128)
+class IssueOptions(StrictForm):
     access: AccessPolicy | None = None
     confirmUnrestricted: StrictBool = False
     expiresAt: AwareDatetime | None = None
+
+
+class Issue(IssueOptions):
+    currentPassword: SecretStr = Field(min_length=1, max_length=128)
 
 
 def catalog(connection: sqlite3.Connection) -> list[dict]:
@@ -160,7 +163,7 @@ def view(row: sqlite3.Row, *, supervisor: bool) -> dict:
 
 def issue_key(
     connection: sqlite3.Connection, relay: ProviderRelay, row: sqlite3.Row, spec: OnboardingSpec,
-    change: Issue, actor_id: str,
+    change: IssueOptions, actor_id: str,
 ) -> tuple[str, str]:
     """Use the caller's transaction. Only the response to this call receives the bearer secret."""
     if spec.access.mode == "pending":

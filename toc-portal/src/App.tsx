@@ -24,6 +24,8 @@ import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFille
 import { friendlyError } from "./portal-utils";
 import { completeWechat } from "./wechat-login";
 import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
+import { RequestCenter } from "./key-requests";
+import { useRequestAlerts } from "./use-request-alerts";
 import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
 
 type PortalRoute =
@@ -117,6 +119,7 @@ function App() {
     path: window.location.pathname,
     route: resolvePortalRoute(window.location.pathname),
     token: new URLSearchParams(window.location.search).get("token") ?? "",
+    application: new URLSearchParams(window.location.search).get("application") === "enterprise",
   }));
   const [authView, setAuthView] = useState<AuthView>(() => {
     if (initialRoute.route.kind === "reset-password") return "reset";
@@ -250,11 +253,14 @@ function App() {
     return (
       <Suspense fallback={<main className="authScreen checkingScreen" aria-busy="true"><Brand /><p>正在加载账户页面…</p></main>}>
         <AuthPanel view={authPanelView} setView={setAuthView} resetToken={resetToken} notice={authNotice} wechatReturn={wechatWarning}
+          initialApplication={initialRoute.application}
           onNotice={(message) => { setWechatWarning(false); setAuthNotice(message); }}
           onResetComplete={() => setResetToken("")} onLogin={login} />
       </Suspense>
     );
   }
+
+  if (account.applicationOnly) return <ApplicationPage key={account.id} email={account.email} onLogout={() => void logout()} />;
 
   const company = account.enterprise && (!personal || !account.personalWorkspaceReady) ? account.enterprise : undefined;
   function switchWorkspace() {
@@ -273,6 +279,18 @@ function App() {
     onBound={(phoneMasked) => setAccount((current) => current?.id === account.id ? { ...current, phoneMasked } : current)} />;
 }
 
+function ApplicationPage({ email, onLogout }: { email: string; onLogout: () => void }) {
+  const alerts = useRequestAlerts("enterprise");
+  return <main className="applicationWorkspace">
+    <header className="applicationHeader"><Brand /><span className="applicationEmail">{email}</span>
+      <button className="textButton" onClick={onLogout}>退出申请页</button>
+    </header>
+    <h1>企业首次接入</h1>
+    <p className="pageSubtitle">用负责人邮箱申请独立项目。平台核验后，请在 24 小时内回到这里领取 Key。此处仅可办理本人的首次接入申请。</p>
+    <RequestCenter mode="first" email={email} unread={alerts.count} onChanged={alerts.refresh} />
+  </main>;
+}
+
 function Workspace({ account, company, projectName, onProjectChange, onLogout, onBound, bindingError, dismissError, onSwitch }: {
   account: CustomerAccount; company?: CustomerAccount["enterprise"]; onLogout: () => void;
   projectName: string; onProjectChange: (name: string) => void;
@@ -286,11 +304,13 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
   const [usageFilters, setUsageFilters] = useState<UsageFilters>({});
   const [availableOnly, setAvailableOnly] = useState(false);
   const enterprise = useEnterprise(Boolean(company), projectName);
+  const [keyVersion, setKeyVersion] = useState(0);
   const wallet = useCustomerData<WalletResponse>(enterprise ? null : "/api/customer/wallet");
   const catalog = useCustomerData<{ month: string | null; data: TocModel[]; accountOnly?: boolean }>(
     enterprise ? "/api/public/models" : "/api/customer/models",
   );
   const accountOnly = !enterprise && catalog.data?.accountOnly === true;
+  const alerts = useRequestAlerts(enterprise ? "enterprise" : "personal");
   const grants = enterprise?.details.data?.models;
   const models = useMemo(() => {
     const all = catalog.data?.data ?? [];
@@ -302,6 +322,16 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
   const aggregate = activeView === "projects" || activeView === "billing";
   const projectData = enterprise?.details.data;
   const needsProject = activeView === "keys" || activeView === "usage";
+  const requestPanel = activeView === "keys" && <RequestCenter key={projectData?.name ?? account.id}
+    mode={enterprise ? "enterprise" : "personal"} project={projectData?.name} email={account.email}
+    canApplyFirst={!account.enterprise && Boolean(account.email)}
+    unread={alerts.count} onChanged={() => {
+      alerts.refresh();
+      if (!enterprise) wallet.reload();
+    }} onIssued={() => {
+      if (enterprise) enterprise.refresh();
+      else setKeyVersion((v) => v + 1);
+    }} />;
 
   function chooseProject(name: string) {
     onProjectChange(name);
@@ -337,7 +367,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
         <Sidebar active={activeView} onChange={changeView} mobileNav={mobileNav} enterprise={Boolean(enterprise)} />
         <AppHeader account={account} availableYuan={wallet.data?.wallet.availableYuan ?? null} loadingBalance={wallet.loading}
           enterprise={Boolean(enterprise)} active={activeView} onProjects={() => changeView("projects")}
-          onCreateKey={!enterprise && catalog.data && !accountOnly ? newKey : undefined}
+          onCreateKey={!enterprise && !account.keyApprovalRequired && catalog.data && !accountOnly ? newKey : undefined}
           onShowWallet={() => changeView(enterprise ? "billing" : "usage")} onShowSecurity={() => changeView("security")} />
       </header>}
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
@@ -345,11 +375,17 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
         {account.enterprise && <WorkspaceContext company={account.enterprise.name} scope={enterprise}
           aggregate={aggregate} onSelect={chooseProject} onSwitch={onSwitch} onLogout={onLogout} />}
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
+          {!modelId && activeView !== "keys" && alerts.count > 0 && <div className="requestAlerts" role="status">
+            <span className="requestBadge">{alerts.count}</span>开通申请有新进展
+            <button className="textButton" onClick={() => { if (!enterprise) wallet.reload(); changeView("keys"); }}>查看我的申请 →</button>
+          </div>}
           {enterprise && aggregate && <PortfolioPage scope={enterprise} billing={activeView === "billing"} open={openProject} />}
           {enterprise && !aggregate && activeView !== "security" &&
             <ProjectStatus scope={enterprise} required={needsProject} />}
           {accountOnly && !modelId && (activeView === "marketplace" || activeView === "quickstart") &&
-            <p className="inlineNotice pageAlert" role="status">你可以浏览模型和价格。个人 API Key 创建与模型调用暂未开放。</p>}
+            <div className="inlineNotice pageAlert" role="status">你可以浏览模型和价格。个人 API Key 创建与模型调用暂未开放。
+              <button className="textButton" onClick={() => changeView("keys")}>提前申请开通</button>
+            </div>}
           {modelId ? (
             <ModelDetailPage model={models.find((item) => item.id === modelId)} {...catalogState}
               returnSearch={catalogSearch(filters)} onNavigate={navigateCatalog}
@@ -359,13 +395,16 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
               projectOnly={enterprise && projectData?.models ? availableOnly : undefined} onProjectOnly={enterprise ? setAvailableOnly : undefined}
               selected={selected} onSelect={setSelected} onNavigate={navigateCatalog} />
           )}
+          {activeView === "keys" && enterprise && !projectData && !enterprise.details.loading && requestPanel}
           {activeView === "keys" && (!enterprise || projectData) && (
             accountOnly ? <section className="standardPage">
               <h1>API Keys</h1>
-              <p className="pageSubtitle">个人 API Key 暂未开放创建。你可以先阅读接入文档，了解模型调用方式。</p>
+              <p className="pageSubtitle">个人 API Key 暂未开放创建。可先提交申请，平台完成配置并审核通过后即可领取。</p>
+              {requestPanel}
               <a className="textButton" href="/workspace/docs/">查看 API 文档 →</a>
             </section> : !enterprise && !catalog.data ? <Feedback error={catalog.error} retry={catalog.reload} /> :
-              <KeysPage project={projectData} onQuickstart={() => changeView("quickstart")} onUsage={(keyId) => showUsage({ keyId })} />
+              <KeysPage key={keyVersion} project={projectData} approvalRequired={account.keyApprovalRequired}
+                onQuickstart={() => changeView("quickstart")} onUsage={(keyId) => showUsage({ keyId })}>{requestPanel}</KeysPage>
           )}
           {activeView === "usage" && (!enterprise || projectData) && (
             <UsagePage key={projectData?.name} filters={usageFilters} onFilters={setUsageFilters} walletData={wallet} models={models}

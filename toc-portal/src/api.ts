@@ -76,6 +76,7 @@ export async function customerApi<T = Record<string, unknown>>(
 export type CustomerAccount = {
   id: string; email: string; phoneMasked?: string; username?: string; wechatBound?: boolean;
   enterprise?: { id: string; name: string }; personalWorkspaceReady?: boolean;
+  applicationOnly?: boolean; keyApprovalRequired?: boolean;
 };
 export type LoginMethods = { email: boolean; phone: boolean; username: boolean; wechat: boolean; enterpriseOnly?: boolean };
 

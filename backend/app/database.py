@@ -382,6 +382,94 @@ CREATE TABLE IF NOT EXISTS enterprise_key_grants (
         REFERENCES enterprise_projects(enterprise_id,project_name) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_enterprise_grants_project ON enterprise_key_grants(enterprise_id,project_name);
+-- Application sign-ins are scoped even when the mailbox has other permissions.
+CREATE TABLE IF NOT EXISTS toc_application_sessions (
+    session_id TEXT PRIMARY KEY REFERENCES toc_sessions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS key_requests (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES toc_accounts(id) ON DELETE RESTRICT,
+    nonce TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('personal_key','enterprise_first','enterprise_key','credit')),
+    scope TEXT NOT NULL DEFAULT '',
+    enterprise_id TEXT,
+    company TEXT,
+    project_name TEXT,
+    name TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    networks TEXT NOT NULL DEFAULT '',
+    days INTEGER CHECK(days BETWEEN 1 AND 365),
+    amount_micros INTEGER CHECK(amount_micros>0),
+    status TEXT NOT NULL CHECK(status IN ('pending','preparing','needs_info','approved','issued',
+        'granted','withdrawn','rejected','expired','invalidated')),
+    revision INTEGER NOT NULL DEFAULT 1,
+    message TEXT,
+    reviewer_id TEXT,
+    reviewed_at INTEGER,
+    claim_deadline INTEGER,
+    approved_days INTEGER CHECK(approved_days BETWEEN 1 AND 365),
+    approved_qps INTEGER CHECK(approved_qps>0),
+    approved_micros INTEGER CHECK(approved_micros>0),
+    approved_scope TEXT,
+    issued_key_id TEXT UNIQUE,
+    unread INTEGER NOT NULL DEFAULT 0 CHECK(unread IN (0,1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(account_id,nonce,kind)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_key_requests_active ON key_requests(account_id,kind,scope)
+    WHERE status IN ('pending','needs_info','preparing','approved');
+CREATE UNIQUE INDEX IF NOT EXISTS idx_key_requests_first_project ON key_requests(project_name)
+    WHERE kind='enterprise_first' AND status='approved';
+CREATE INDEX IF NOT EXISTS idx_key_requests_queue ON key_requests(status,updated_at);
+CREATE INDEX IF NOT EXISTS idx_key_requests_owner ON key_requests(account_id,updated_at);
+CREATE TABLE IF NOT EXISTS key_request_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL REFERENCES key_requests(id),
+    revision INTEGER NOT NULL,
+    actor_type TEXT NOT NULL CHECK(actor_type IN ('customer','admin','system')),
+    actor_id TEXT,
+    status TEXT NOT NULL,
+    message TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE(request_id,revision)
+);
+CREATE TRIGGER IF NOT EXISTS record_request_closure
+AFTER UPDATE OF status ON key_requests WHEN NEW.status IN ('invalidated','expired') AND NEW.status!=OLD.status
+BEGIN
+    INSERT INTO key_request_events(request_id,revision,actor_type,status,created_at)
+        VALUES(NEW.id,NEW.revision,'system',NEW.status,NEW.updated_at);
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_changed_enterprise_requests
+AFTER UPDATE OF enabled,email_normalized ON enterprise_workspaces
+WHEN NEW.enabled=0 OR NEW.email_normalized!=OLD.email_normalized
+BEGIN
+    UPDATE key_requests SET status='invalidated',revision=revision+1,updated_at=unixepoch(),unread=1
+      WHERE enterprise_id=OLD.id AND status IN ('pending','preparing','needs_info','approved');
+    UPDATE key_requests SET status='invalidated',revision=revision+1,updated_at=unixepoch(),unread=1
+      WHERE kind='enterprise_first' AND status IN ('pending','preparing','needs_info','approved')
+        AND account_id IN (SELECT id FROM toc_accounts WHERE email_normalized=NEW.email_normalized);
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_invited_first_requests
+AFTER INSERT ON enterprise_workspaces
+BEGIN
+    UPDATE key_requests SET status='invalidated',revision=revision+1,updated_at=unixepoch(),unread=1
+      WHERE kind='enterprise_first' AND status IN ('pending','preparing','needs_info','approved')
+        AND account_id IN (SELECT id FROM toc_accounts WHERE email_normalized=NEW.email_normalized);
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_disabled_account_requests
+AFTER UPDATE OF status ON toc_accounts WHEN NEW.status='disabled'
+BEGIN
+    UPDATE key_requests SET status='invalidated',revision=revision+1,updated_at=unixepoch(),unread=1
+      WHERE account_id=OLD.id AND status IN ('pending','preparing','needs_info','approved');
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_deleted_project_requests
+AFTER DELETE ON projects
+BEGIN
+    UPDATE key_requests SET status='invalidated',revision=revision+1,updated_at=unixepoch(),unread=1
+      WHERE project_name=OLD.name AND status IN ('pending','preparing','needs_info','approved');
+END;
 CREATE TABLE IF NOT EXISTS toc_wallet_accounts (
     account_id TEXT PRIMARY KEY,
     available_micro INTEGER NOT NULL DEFAULT 0 CHECK(available_micro >= 0),
@@ -2696,6 +2784,11 @@ class Database:
 
     @staticmethod
     def check_project_ready(connection: sqlite3.Connection, project_name: str) -> None:
+        if connection.execute(
+            "SELECT 1 FROM key_requests WHERE project_name=? AND kind='enterprise_first' "
+            "AND status='approved' AND claim_deadline>unixepoch()", (project_name,),
+        ).fetchone():
+            raise ApiError("该项目已有待领取的首把 Key，请先处理开通申请", 409, "key_request_reserved")
         if connection.execute(
             "SELECT 1 FROM customer_onboardings WHERE linked_project=? AND stage IN ('channel','issue')",
             (project_name,),

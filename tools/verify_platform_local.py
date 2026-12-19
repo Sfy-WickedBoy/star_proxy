@@ -260,6 +260,58 @@ def flows(settings, password, mailbox):
     print("本机验证完成，覆盖真实管理员会话、模拟短信、密钥管理、异常检测与复核、模拟推理、余额结算和安全审计")
 
 
+def verify_key_requests(settings, password, mailbox):
+    """Issue the first enterprise key through two separate local browser sessions."""
+    auth = "/api/customer/auth/"
+    suffix = "?application=enterprise"
+    requests = "/api/customer/key-requests"
+    review = "/api/internal/key-requests"
+    identity = {"email": "applications@example.test", "password": secrets.token_urlsafe(30)}
+    with httpx.Client(**settings) as client, httpx.Client(**settings) as operator:
+        check(send(client, auth + "methods" + suffix)["email"], "application email method")
+        send(client, auth + "register" + suffix, identity, status=202)
+        session = send(client, auth + "verify-email-code" + suffix, {**identity, "code": mailbox.pop("邮箱验证码")})
+        check(session["account"].get("applicationOnly"), "limited initial session")
+        csrf = session["csrfToken"]
+        send(client, "/api/customer/wallet", status=403)
+        send(client, "/api/customer/enterprise/overview", status=403)
+        proposal = {
+            "kind": "enterprise_first", "company": "本机演示企业", "name": "演示应用",
+            "days": 30, "purpose": "本机验证", "allowedIps": [HOST], "nonce": secrets.token_hex(16),
+        }
+        send(client, requests, proposal, status=403)
+        item, = send(client, requests, proposal, csrf=csrf, status=201)["requests"]
+        send(client, review, status=401)
+        admin = send(operator, "/api/internal/auth/login", {"username": "operator", "password": password})
+        url = review + "/" + item["id"]
+        scope = send(operator, url + "?projectName=demo_business")["scope"]
+        check(any(m["model"] == MODEL for m in scope["models"]), "review project models")
+        decision = {
+            "action": "approve", "currentPassword": password, "revision": item["revision"], "days": 7,
+            "scopeVersion": scope["scopeVersion"], "confirmed": True, "projectName": "demo_business",
+        }
+        send(operator, url + "/decision", decision, status=403)
+        accepted = send(operator, url + "/decision", decision, csrf=admin["csrfToken"])
+        check("secret" not in accepted and accepted["request"]["status"] == "approved", "approval without secret")
+        mine, = send(client, requests)["requests"]
+        claim = requests + "/" + item["id"] + "/claim"
+        payload = {"revision": mine["revision"], "currentPassword": identity["password"]}
+        issued = send(client, claim, payload, csrf=csrf)
+        send(client, claim, payload, csrf=csrf, status=409)
+        check(issued["secret"] not in str(send(operator, url)), "operator cannot read the issued credential")
+        send(client, "/api/customer/enterprise/overview", status=403)
+        send(client, auth + "logout", {}, csrf=csrf)
+        session = send(client, auth + "login", identity)
+        check(session["account"]["enterprise"]["name"] == proposal["company"], "enterprise membership")
+        project = send(client, "/api/customer/enterprise/project?projectName=demo_business")
+        check(not project["fullProject"] and [key["id"] for key in project["keys"]] == [issued["keyId"]],
+              "only the claimed key is granted")
+        send(client, "/v1/models", status=401)
+        check(any(m["id"] == MODEL for m in send(client, "/v1/models", bearer=issued["secret"])["data"]),
+              "new key works with existing project configuration")
+    print("企业首次接入验证通过，覆盖受限邮箱会话、独立审批、一次领取、逐把授权和业务接口隔离")
+
+
 def verify_restart():
     with tempfile.TemporaryDirectory(prefix="station-restart-test-") as directory:
         sandbox = Path(directory) / "sandbox"
@@ -308,5 +360,6 @@ if __name__ == "__main__":
     with environment(None if args.http else args.nginx) as (site, cert, inbox, _):
         config, operator_password = bootstrap(site, cert, inbox)
         flows(config, operator_password, inbox)
+        verify_key_requests(config, operator_password, inbox)
     if args.http:
         verify_restart()

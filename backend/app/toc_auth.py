@@ -37,6 +37,7 @@ class EmailAction:
     recipient: str
     purpose: Literal["verify_email", "reset_password"]
     token: str
+    enterprise_application: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class TocPrincipal:
     phone_masked: str | None = None
     username: str | None = None
     wechat_bound: bool = False
+    application_only: bool = False
 
     @property
     def account(self) -> dict:
@@ -109,6 +111,8 @@ class TocEmailSender:
                 f"{self.settings.toc_public_base_url.rstrip('/')}/workspace/reset-password"
                 f"?token={quote(action.token, safe='')}"
             )
+            if action.enterprise_application:
+                link += "&application=enterprise"
             body = f"请在一小时内打开以下链接重置密码：\n\n{link}\n"
 
         message = EmailMessage()
@@ -550,7 +554,7 @@ class TocAuthService:
             self.database.record_customer_event(connection, row["account_id"], "password.reset", source_ip)
 
     def verify_binding_password(self, account_id: str, password: str, *,
-                                method: Literal["phone", "wechat"] = "phone") -> str:
+                                method: Literal["phone", "wechat", "claim"] = "phone") -> str:
         now = int(self.clock())
         identifier = _digest(f"identity-bind:{account_id}")
         self._check_login_limit(identifier, now)
@@ -687,7 +691,7 @@ class TocAuthService:
         assert session is not None
         return session
 
-    def authenticate_session(self, session_token: str | None) -> TocPrincipal:
+    def authenticate_session(self, session_token: str | None, *, passive: bool = False) -> TocPrincipal:
         if not session_token:
             raise ApiError("客户会话无效或已过期", 401, "customer_session_required")
         now = int(self.clock())
@@ -697,7 +701,8 @@ class TocAuthService:
             row = connection.execute(
                 "SELECT s.id,s.account_id,s.csrf_token_hash,s.last_seen_at,s.idle_expires_at,"
                 "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.identity_at,a.masked_number,"
-                "a.username,a.wechat_verified_at FROM toc_sessions s JOIN toc_account_profiles a ON a.id=s.account_id "
+                "a.username,a.wechat_verified_at,EXISTS(SELECT 1 FROM toc_application_sessions "
+                "WHERE session_id=s.id) AS application_only FROM toc_sessions s JOIN toc_account_profiles a ON a.id=s.account_id "
                 "WHERE s.token_hash=?",
                 (_digest(session_token),),
             ).fetchone()
@@ -716,7 +721,7 @@ class TocAuthService:
                         (row["id"],),
                     )
                 else:
-                    if now - int(row["last_seen_at"]) >= 60:
+                    if not passive and now - int(row["last_seen_at"]) >= 60:
                         next_idle_expiry = min(
                             now + self.settings.toc_session_idle_seconds,
                             int(row["absolute_expires_at"]),
@@ -733,6 +738,7 @@ class TocAuthService:
                         phone_masked=row["masked_number"],
                         username=row["username"],
                         wechat_bound=bool(row["wechat_verified_at"]),
+                        application_only=bool(row["application_only"]),
                     )
         if principal is None:
             raise ApiError("客户会话无效或已过期", 401, "customer_session_required")

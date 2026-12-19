@@ -18,11 +18,41 @@
 
 请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。
 
-`keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 `/v1/models` 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。工作台不提供企业 Key 的创建、轮换或停用权限。
+`keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 `/v1/models` 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。企业负责人可申请增发，经管理员批准后领取。轮换与停用仍由管理员操作。
 
 只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。`statement` 为空表示无可见账单。状态有 `estimated`（本月最近归集的预估）、`confirmed`（已确认）、`paid`（已支付）。`billing` 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 `totalYuan` 为空，明确零元返回 `"0.000000"`。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。
 
 会话失效返回 `401 customer_session_required`，无企业权限返回 `403 enterprise_access_denied`。未授权的项目或 Key 与不存在的记录分别统一返回 `404 enterprise_project_not_found` 或 `404 enterprise_key_not_found`。账期无效返回 `422 billing_month_invalid`。
+
+## 开通申请与领取
+
+在工作台的「API Keys」提交申请、查看进度和领取。所有申请接口使用同源客户会话，写操作同时校验 `Origin` 与 `X-CSRF-Token`。禁止把密码、凭据或链接填入申请内容。会话不能替代业务 Bearer Key。
+
+**首次接入的企业** 在登录页点「企业首次接入」或「查询企业申请」。在下文所列邮箱认证路径 `methods`、`register`、`resend-verification`、`verify-email-code`、`login`、`password-reset/request` 和 `password-reset/complete` 后附加 `?application=enterprise`。`methods` 只返回 `email` 布尔值。写请求须带本站 `Origin`，验证邮箱必须带注册密码。`account.applicationOnly=true` 表示只允许读取会话、退出及处理本人企业首次申请，不可访问钱包、项目或账单。首次领取后退出，从常规入口重新登录。邮箱验证本身不授予企业权限。
+
+| 方法和路径 | 字段 | 结果 |
+|---|---|---|
+| `GET /api/customer/key-requests` | `space` 可选 `personal`、`enterprise` 或 `all`，`offset` 默认 0 | 返回 `requests`、`hasMore`、`passwordRequired` 和 `unread`。每页最多 20 项。`summary=true` 只取未读数，提醒轮询带 `X-Workspace-Poll: 1`，不延长会话。 |
+| `POST /api/customer/key-requests` | 下表的申请字段及 `nonce` | `201` 返回 `requests` 数组，Key 和试用额度分别审核。 |
+| `POST /api/customer/key-requests/{id}/supplement` | `revision` 和补充后的完整申请内容，不传 `nonce`、`kind`、`projectName` | 仅 `needs_info` 可补充，成功后重新待审核。 |
+| `POST /api/customer/key-requests/{id}/withdraw` | `revision` | 待审核、待配置、待补充或待领取时可撤回。 |
+| `POST /api/customer/key-requests/{id}/read` | `revision` | 标记当前版本已读。 |
+| `POST /api/customer/key-requests/{id}/claim` | `revision`，密码账户须带 `currentPassword` | 领取成功仅此一次返回 `request`、`keyId`、`secret`，响应不缓存。 |
+
+**申请字段** 由服务端确定所属账户。`nonce` 为本次提交生成的 16 至 64 位随机串，仅含字母、数字、短横线和下划线。网络中断后可用同一 `nonce` 和原内容查询提交结果，变更内容需新建随机串。相同账户、类型和项目只允许一份进行中的申请。
+
+| `kind` | 必填内容 | 可选内容 |
+|---|---|---|
+| `personal_key` | `name`、`purpose`、`days` | `allowedIps`。首次提交可带 `amountYuan` 另建一份试用额度申请。 |
+| `credit` | `name`、`purpose`、`amountYuan` | 独立审核，通过后直接计入个人钱包，不发 Key。 |
+| `enterprise_first` | `name`、`purpose`、`days`、`company` | 提供 `allowedIps` 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。 |
+| `enterprise_key` | `name`、`purpose`、`days`、当前已授权的 `projectName` | 提供 `allowedIps` 后才能获批。项目涉及其他客户时须先由平台核对和隔离。 |
+
+`name` 最多 64 字，`purpose` 最多 160 字，均使用单行非敏感文字。`days` 为 1 至 365 的整数。`allowedIps` 是最多 64 项的 IPv4、IPv6 或 CIDR 数组，不能提交覆盖全部地址的网段。`amountYuan` 使用正数十进制字符串，整数部分最多 9 位、小数最多 6 位。
+
+**进度与领取** 使用列表中的 `id` 和最新 `revision`。`pending` 待审核，`preparing` 待配置，`needs_info` 待补充，`approved` 待领取，`issued` 已领取，`granted` 已入账。`withdrawn`、`rejected`、`expired` 和 `invalidated` 均已关闭。管理员回复见 `message`，核准值见 `approvedDays`、`approvedQps`、`approvedYuan`。`createdAt`、`updatedAt` 及待领取的 `claimDeadline` 为 Unix 秒。获批后最长 24 小时内领取，有开通单到期上限时以更早时间为准。无密码账户请在审批通过后重新登录，5 分钟内领取。
+
+**错误和重试** 未登录返回 401，CSRF 校验失败或受限会话越权返回 403，非本人记录返回 404。`409 key_request_pending` 表示已有同类申请，`409 key_request_conflict` 表示状态或内容变化。`403 claim_password_required` 需要当前密码，`403 claim_fresh_login_required` 需要重新登录，`409 claim_invalidated` 请重新申请。格式错误返回 422，频率超限返回 429。领取结果不确定时先刷新记录，勿自动重放写请求。已经领取但丢失密钥时请停用或联系管理员轮换。
 
 ## 游客访问
 
@@ -106,6 +136,8 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 超额待核对记录仅允许获授权的普通管理员在管理控制台中处理。管理员核对时，系统重新按该请求保存的成功用量和受理时价目快照计算费用，不允许手工输入结算金额；结算会消费原预占，并从账户可用余额扣除超过预占的部分。可用余额不足时结算返回 HTTP 409 `toc_wallet_balance_insufficient` 并保留预占和冻结，管理员须先发放免费额度再重试。结算操作要求当前管理员密码、记录核对说明，写入不可变账本及审计；账户所有待核对记录都结清后才解除模型调用冻结。结果未知或系统计量不足的记录不能由该操作按零释放。ToC 共享项目必须保持 B2B 月结关闭，避免与账户钱包重复计费。
 
 ### 多 Key 管理
+
+`account.keyApprovalRequired=true` 时直接新建返回 `403 key_approval_required`。仅账户模式下直接新建仍返回 `503 toc_workbench_unavailable`，可以先提交个人申请。
 
 已验证且有效的账户可以创建多个独立业务 Key。每个 Key 都由服务端绑定到当前账户和 `TOC_SHARED_PROJECT_NAME` 配置的共享项目；请求体只接收 `name`，客户不能选择或覆盖 `projectName`。共享项目的可用模型和项目级额度由平台配置。
 

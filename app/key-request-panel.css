@@ -1,0 +1,25 @@
+.consoleNavItem .pendingRequests {
+  margin-left: auto;
+  min-width: 22px;
+  padding-inline: 6px;
+  border-radius: 12px;
+  background: var(--console-action);
+  color: white;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
+.requestReview { overflow-wrap: anywhere; }
+.requestReview .obBlock { line-height: 1.6; }
+.requestReview .projectRequestField, .requestReview .requestDecision, .requestReview .requestDecision label {
+  display: grid; gap: 8px; min-width: 0; font-weight: 550;
+}
+.requestReview .requestDecision { gap: 16px; font-weight: 400; }
+.requestReview .obDecision .requestDecision label.obConfirm { display: flex; }
+.requestReview .requestModelTable { min-width: 0; overflow: auto; max-height: 360px; }
+.requestModelTable table { width: 100%; border-collapse: collapse; }
+.requestModelTable th, .requestModelTable td {
+  text-align: left; white-space: nowrap; padding: 12px; border-bottom: 1px solid var(--console-line);
+}
+.requestModelTable th { background: var(--console-shell); position: sticky; top: 0; }
+.requestModelTable td:not(:first-child) { font-variant-numeric: tabular-nums; }

@@ -13,6 +13,7 @@ const events: Record<string, string> = {
   "password.reset": "重置登录密码",
   "logout": "退出工作台",
   "key.created": "创建 API Key",
+  "key.claimed": "领取已审批的 API Key",
   "key.rotated": "轮换 API Key",
   "key.disabled": "停用 API Key",
   "key.access": "调整访问设置",

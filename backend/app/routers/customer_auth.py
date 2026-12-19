@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -109,17 +111,24 @@ def _email_access(request: Request, *, sending: bool = False) -> tuple[Settings,
     state = request.app.state
     settings = state.toc_login.effective()
     personal = evaluate_toc_readiness(settings, state.database).ready
-    if not settings.toc_email_delivery_configured or (not personal and not has_invitations(state.database)):
+    application = request.query_params.get("application") == "enterprise"
+    if not settings.toc_email_delivery_configured or (
+        not application and not personal and not has_invitations(state.database)
+    ):
         raise ApiError("工作台暂不可用", 503, "toc_workbench_unavailable")
     if sending:
         state.toc_auth.throttle("email-send", _source(request), 20)
-    return settings, not personal
+    return settings, not personal and not application
 
 
 def _with_workspace(request: Request, account: dict, session_id: str) -> dict:
     state = request.app.state
     with state.database.connect() as db:
+        if db.execute("SELECT 1 FROM toc_application_sessions WHERE session_id=?", (session_id,)).fetchone():
+            return {"id": account["id"], "email": account["email"], "applicationOnly": True}
         company = membership(db, account["id"], session_id)
+    if state.settings.toc_key_creation_mode == "approval":
+        account = {**account, "keyApprovalRequired": True}
     if not company:
         return account
     ready = evaluate_toc_readiness(state.toc_login.effective(), state.database).ready
@@ -132,6 +141,9 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
     if event:
         db = request.app.state.database
         with db.connect() as connection:
+            # Limit this session before returning either cookie, including for existing users.
+            if event == "login.email" and request.query_params.get("application") == "enterprise":
+                connection.execute("INSERT INTO toc_application_sessions(session_id) VALUES (?)", (session["sessionId"],))
             db.record_customer_event(connection, session["account"]["id"], event, _source(request))
     response.set_cookie(
         key="toc_session",
@@ -162,6 +174,8 @@ def _authenticated_customer_response(request: Request, response: Response, sessi
 @router.get("/methods")
 def methods(request: Request) -> dict[str, bool]:
     settings = request.app.state.toc_login.effective()
+    if request.query_params.get("application") == "enterprise":
+        return {"email": settings.toc_email_delivery_configured}
     result = _available_methods(request, settings)
     if not result["email"] and settings.toc_email_delivery_configured and has_invitations(request.app.state.database):
         result.update(email=True, enterpriseOnly=True)
@@ -286,6 +300,8 @@ def verify_email_code(
     response: Response,
 ) -> dict[str, object]:
     _, restricted = _email_access(request)
+    if request.query_params.get("application") == "enterprise" and not payload.password:
+        raise ApiError("请重新确认邮箱和密码", 422, "invalid_customer_password")
     session = request.app.state.toc_auth.verify_email_code(
         payload.email, payload.code, payload.password.get_secret_value() if payload.password is not None else None,
         invited_only=restricted,
@@ -349,6 +365,8 @@ def request_password_reset(
 ) -> dict[str, str]:
     settings, restricted = _email_access(request, sending=True)
     action = request.app.state.toc_auth.request_password_reset(payload.email, invited_only=restricted)
+    if action and request.query_params.get("application") == "enterprise":
+        action = replace(action, enterprise_application=True)
     _queue_action(request, background_tasks, action, settings)
     return {"message": "如果该邮箱对应有效账户，密码重置邮件将发送至该邮箱"}
 

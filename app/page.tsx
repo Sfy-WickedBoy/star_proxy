@@ -28,6 +28,7 @@ import ProjectBindingDialog from "./project-binding";
 import OnboardingPanel from "./onboarding-panel";
 import { cleanPolicy, PolicyFields } from "./onboarding-form";
 import type { Access } from "./onboarding";
+import KeyRequestPanel, { usePendingRequests } from "./key-request-panel";
 import EnterprisePanel from "./enterprise-panel";
 import KeyAccessDialog from "./key-access-dialog";
 import KeyRiskCenter from "./key-risk-center";
@@ -126,7 +127,7 @@ type QuotaUsage = {
   cleanupObjects: CleanupObject[];
 };
 
-type Tab = "overview" | "onboarding" | "enterprises" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
+type Tab = "overview" | "onboarding" | "enterprises" | "key-requests" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
 type AuthStatus = "checking" | "anonymous" | "password_change_required" | "totp_required" | "totp_setup_required" | "recovery_codes" | "authenticated";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -251,6 +252,9 @@ export default function ConsolePage() {
       throw caught;
     }
   }, [clearSession, csrfToken, currentUser]);
+
+  const requestCount = usePendingRequests(adminApi,
+    authStatus === "authenticated" && currentUser?.role === "admin" ? currentUser.id : undefined);
 
   const loadAll = useCallback(async () => {
     if (currentUser?.role === "super_admin") {
@@ -528,6 +532,7 @@ export default function ConsolePage() {
       title={currentUser?.role === "super_admin" ? activeSection?.label ?? "安全管理" : activeSection?.title ?? "控制台"}
       description={activeSection?.description ?? ""}
       groups={navigationGroups}
+      pendingRequests={requestCount.count}
       identity={{
         displayName: currentUser?.displayName || currentUser?.username || "管理员",
         username: currentUser?.username ?? "需要登录",
@@ -543,7 +548,7 @@ export default function ConsolePage() {
       onMenuOpenChange={setMenuOpen}
       onSelect={(id) => { if (sections.some((section) => section.id === id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
-      onRefresh={currentUser?.role !== "super_admin" && tab !== "onboarding" && tab !== "enterprises" ? () => void loadAll() : undefined}
+      onRefresh={currentUser?.role !== "super_admin" && !["onboarding", "enterprises", "key-requests"].includes(tab) ? () => void loadAll() : undefined}
       onChangePassword={() => { setAuthMessage(""); setShowPasswordForm(true); }}
       onLogout={() => void logout()}
     >
@@ -552,6 +557,8 @@ export default function ConsolePage() {
           adminApi={adminApi} supervisor={currentUser.role === "super_admin"} onChanged={loadAll} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && tab === "enterprises" &&
           <EnterprisePanel adminApi={adminApi} />}
+        {authStatus === "authenticated" && currentUser?.role === "admin" && tab === "key-requests" &&
+          <KeyRequestPanel adminApi={adminApi} onPending={requestCount.update} onPrepare={() => navigateTab("onboarding")} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && <KeyRiskCenter
           active={tab === "key-risks"} adminApi={adminApi} refreshing={loading}
           onOpen={() => navigateTab("key-risks")} onLogs={showKeyLogs} onChanged={loadAll}

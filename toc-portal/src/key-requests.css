@@ -1,0 +1,35 @@
+.applicationSwitch, .requestBar, .requestActions, .requestDetails > div, .applicationHeader {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+}
+.applicationSwitch { border-top: var(--line); margin-top: 18px; padding-top: 12px; justify-content: space-between; }
+.applicationWorkspace { width: min(100%, 1080px); padding: 0 var(--gutter) 48px; margin: auto; }
+.applicationHeader { padding-block: 22px; margin-bottom: clamp(30px, 6vw, 80px); border-bottom: var(--line); }
+.applicationEmail { margin-left: auto; overflow-wrap: anywhere; }
+.applicationWorkspace .pageSubtitle { margin-bottom: 24px; }
+.requestCenter { margin: 20px 0 24px; padding: 14px var(--inset); border: var(--line); border-radius: var(--radius); }
+.requestBar .requestToggle { margin-left: auto; gap: 9px; }
+.requestBadge, .requestDot { border-radius: 999px; background: var(--blue); color: white; }
+.requestBadge { display: inline-grid; min-width: 23px; height: 23px; padding: 0 6px; place-items: center; font-size: 14px; }
+.requestDot { width: 8px; height: 8px; }
+#my-requests { margin-top: 14px; border-top: var(--line); }
+#my-requests > p { margin: 16px 0 0; }
+.requestItem { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 18px; }
+.requestItem + .requestItem { margin-top: 18px; border-top: var(--line); }
+.requestDetails { min-width: 0; flex: 1 1 420px; }
+.requestDetails p { margin-top: 6px; color: #3d4d66; }
+.requestStatus { border-radius: 6px; color: #394860; background: #f1f4f8; padding: 2px 9px; }
+.requestStatus:is(.approved,.needs_info), .requestDetails .requestDeadline { color: #104bcc; font-weight: 600; }
+.requestStatus:is(.approved,.needs_info) { background: #eaf1ff; }
+.requestStatus:is(.issued,.granted) { background: #e5f7ef; color: #126342; }
+.requestNote { margin-top: 12px; padding: 8px 12px; background: #f5f8fd; border-radius: 7px; }
+.requestCenter .eventPager { margin-top: 14px; }
+.requestCenter .requestForm textarea { font-family: inherit; }
+.requestCenter .requestForm p { margin: 0; }
+.requestAlerts { display: flex; align-items: center; gap: 10px; padding-bottom: 16px; flex-wrap: wrap; }
+@media (max-width: 620px) {
+  .requestBar, .requestActions { gap: 6px 14px; }
+  .requestBar .requestToggle { margin-left: 0; }
+  .applicationEmail { order: 2; flex: 1 1 100%; margin-left: 0; }
+  .applicationHeader { justify-content: space-between; }
+  .requestBar .button { flex: 1; min-width: fit-content; }
+}

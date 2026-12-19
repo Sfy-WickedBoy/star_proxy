@@ -24,6 +24,7 @@ from app.toc_wechat import wechat_key_matches
 CORE = {"projects", "api_keys", "admin_users", "admin_audit_logs"}
 REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc_sessions",
                    "enterprise_workspaces", "enterprise_projects", "enterprise_key_grants",
+                   "key_requests", "key_request_events", "toc_application_sessions",
                    "toc_phone_identities", "toc_phone_key_check", "toc_sms_challenges", "toc_security_events",
                    "toc_login_settings", "toc_username_identities", "toc_auth_requests",
                    "toc_wechat_identities", "toc_wechat_openids", "toc_wechat_states",
@@ -141,6 +142,14 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name='api_keys' "
                           "AND name='revoke_reassigned_enterprise_key'").fetchone():
             raise ValueError("缺少企业 Key 归属变更撤权触发器，请检查迁移")
+        guards = {
+            "record_request_closure", "invalidate_invited_first_requests", "invalidate_changed_enterprise_requests",
+            "invalidate_disabled_account_requests", "invalidate_deleted_project_requests",
+            "idx_key_requests_active", "idx_key_requests_first_project",
+        }
+        if not guards <= {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('index','trigger')")}:
+            raise ValueError("缺少开通申请状态触发器或唯一索引，请检查迁移")
         key_risk = check_key_risk(db, settings)
         if production:
             verify_deployment_keys(settings, db)
@@ -151,7 +160,8 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
             raise ValueError("数据库存在外键异常，请核对备份与应用版本")
         counts = {
             table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in sorted(CORE | {"toc_accounts", "toc_security_events", "enterprise_workspaces"})
+            for table in sorted(CORE | {"toc_accounts", "toc_security_events", "enterprise_workspaces",
+                                        "key_requests", "key_request_events"})
         }
         invitations = db.execute("SELECT COUNT(*) FROM enterprise_workspaces WHERE enabled=1").fetchone()[0]
         super_admin = db.execute(
@@ -163,6 +173,8 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "enterpriseInvitations": invitations,
+        "personalKeyCreationMode": settings.toc_key_creation_mode,
+        "enterpriseApplications": settings.toc_email_delivery_configured,
         "enterpriseEmailLogin": bool(invitations and settings.toc_email_delivery_configured),
         "smsConfigured": settings.toc_sms_configured, "emailConfigured": settings.toc_email_delivery_configured,
         "usernameConfigured": settings.toc_username_configured, "wechatConfigured": settings.toc_wechat_configured,

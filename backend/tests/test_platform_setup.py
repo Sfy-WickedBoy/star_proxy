@@ -40,6 +40,21 @@ def test_preflight_is_read_only_and_prepares_an_offline_snapshot(tmp_path, capsy
     assert db.resolve_project_name("keep_me") == "keep_me"
 
 
+def test_preflight_requires_request_guards_and_rebuilds_missing_indexes(tmp_path):
+    settings = build_settings(tmp_path / "requests.db", toc_key_creation_mode="approval")
+    report = prepare(settings, True)
+    assert report["personalKeyCreationMode"] == "approval"
+    assert report["enterpriseApplications"] is False
+    assert report["tables"]["key_requests"] == report["tables"]["key_request_events"] == 0
+    with Database(settings.database_path).connect() as db:
+        db.execute("DROP INDEX idx_key_requests_first_project")
+        db.execute("DROP TRIGGER invalidate_invited_first_requests")
+    with pytest.raises(ValueError, match="开通申请"):
+        prepare(settings, False)
+    assert prepare(settings, True)["tables"] == report["tables"]
+    assert prepare(settings, False)["tables"] == report["tables"]
+
+
 def test_preflight_reports_coverage_without_opening_incidents_or_exposing_configuration(tmp_path):
     secret = secrets.token_urlsafe(36)
     endpoint = "https://alert.example.test/receiver"

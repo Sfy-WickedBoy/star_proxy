@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.8.0 · 更新日期：2026-12-18　[HTML 阅读版](CLIENT_API.html)
+版本：6.8.0 · 更新日期：2026-12-19　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。
 
@@ -8,8 +8,8 @@
 
 ## 快速开始
 ### 准备业务 Key
-- **企业项目（ToB）**　请联系管理员签发 Key 并开通模型。企业负责人可用授权邮箱登录[工作台](docs/client-api/toc-workspace.md#企业工作台)，浏览模型广场、查看快速接入示例并切换项目。登录后使用 `GET /api/customer/enterprise/usage` 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。
-- **个人用户（ToC）**　注册[自助工作台](#toc-自助工作台账户与会话)后创建 Key。工作台 Cookie 不能替代业务 Key。
+- **企业项目（ToB）**　负责人可在登录页选择「企业首次接入」，用已验证邮箱[申请首把 Key](docs/client-api/toc-workspace.md#开通申请与领取)。已有授权的企业可在[工作台](docs/client-api/toc-workspace.md#企业工作台)切换项目、申请增发，也可联系管理员签发 Key 并开通模型。登录后使用 `GET /api/customer/enterprise/usage` 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。
+- **个人用户（ToC）**　注册[自助工作台](#toc-自助工作台账户与会话)后，在「API Keys」申请开通或按平台设置自助创建 Key。工作台 Cookie 不能替代业务 Key。
 
 在自己的服务器上用 Bash 验证 Key。每个应用使用独立的 Key，请勿将它放进浏览器、公开仓库或 URL。
 
@@ -172,7 +172,7 @@ curl "$BASE_URL/v1/chat/completions" \
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
 ## ToC 自助工作台账户与会话
-- **仅账户模式**　当 `GET /api/customer/models` 返回 `accountOnly: true` 时，用户可以用用户名和密码注册、登录并查看公开目录。此时创建 Key 返回 HTTP 503 `toc_workbench_unavailable`，个人会话不能用来调用模型。
+- **开通申请**　个人可申请 Key 和试用额度。企业首把 Key 用负责人邮箱申请，增发时选择授权项目。通过 `/api/customer/key-requests` 提交或查询，获批后最迟 24 小时内由本人重验身份并一次领取。仅账户模式（`accountOnly: true`）可预申请，直接创建仍返回 `503 toc_workbench_unavailable`。审批模式（`account.keyApprovalRequired=true`）下直接创建返回 `403 key_approval_required`。详见[申请与领取](docs/client-api/toc-workspace.md#开通申请与领取)。
 - **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
 - **登录与绑定**　在 `/workspace/app/` 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。
 - **管理 Key**　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。

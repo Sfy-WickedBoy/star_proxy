@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck } from "./icons";
 
 import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
@@ -14,8 +14,9 @@ import { WechatLogin } from "./wechat-login";
 import { SecurityEvents } from "./security-events";
 import { useCustomerData } from "./use-customer-data";
 
-export function KeysPage({ project, onUsage, onQuickstart }: {
+export function KeysPage({ project, onUsage, onQuickstart, approvalRequired, children }: {
   project?: Details; onUsage: (keyId: string) => void; onQuickstart: () => void;
+  approvalRequired?: boolean; children?: ReactNode;
 }) {
   const [personalKeys, setKeys] = useState<CustomerApiKey[]>([]);
   const keys: (CustomerApiKey & { quota?: Quota })[] = project?.keys ?? personalKeys;
@@ -43,7 +44,7 @@ export function KeysPage({ project, onUsage, onQuickstart }: {
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (project) return;
+    if (project || approvalRequired) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const data = await customerApi<{ apiKey: CustomerApiKey; secret: string }>("/api/customer/keys", {
@@ -80,7 +81,8 @@ export function KeysPage({ project, onUsage, onQuickstart }: {
 
   return (
     <section className="standardPage keysPage">
-      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">{project ? "当前项目只显示授权给你的 Key。新建、轮换或停用请联系管理员。" : "按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。"}</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
+      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">{project ? "当前项目只显示授权给你的 Key。可申请增发，轮换或停用请联系管理员。" : "按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。"}</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
+      {children}
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}</div>}
       {message && <div className="inlineNotice pageAlert" role="status"><CheckCircle2 size={16} />{message}</div>}
       <div className="keyWorkspaceGrid">
@@ -88,7 +90,12 @@ export function KeysPage({ project, onUsage, onQuickstart }: {
           <span className="keyCreateMark"><KeyRound size={21} /></span>
           <ProjectLimits data={project} />
           <button className="button primary" onClick={onQuickstart}><Code2 size={16} />查看接入示例</button>
-          <div className="keyCreateHint"><ShieldCheck size={17} /><span>这里只展示前缀。调用时请使用管理员交付的完整业务 Key。</span></div>
+          <div className="keyCreateHint"><ShieldCheck size={17} /><span>这里只展示前缀。领取时请将完整 Key 保存在服务端。</span></div>
+        </aside> : approvalRequired ? <aside className="keyCreateDock">
+          <span className="keyCreateMark"><ShieldCheck size={21} /></span>
+          <h2>开通须审核</h2>
+          <p>提交申请后，请在“我的申请”中查看进度。审批通过后，须在 24 小时内验证身份并领取。</p>
+          <button className="button primary" onClick={onQuickstart}><Code2 size={16} />查看接入示例</button>
         </aside> : <aside className="keyCreateDock">
           <span className="keyCreateMark"><KeyRound size={21} /></span>
           <h2>新建 API Key</h2>

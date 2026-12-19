@@ -1,6 +1,7 @@
 """Two-role customer onboarding. Secret references are resolved only on the server."""
 
 import sqlite3
+import time
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
@@ -108,10 +109,23 @@ def _check_new(connection: sqlite3.Connection, spec: OnboardingSpec) -> None:
 def list_orders(request: Request, admin: AdminDependency) -> dict:
     supervisor = admin.role == "super_admin"
     with request.app.state.database.connect() as connection:
-        rows = connection.execute(
-            "SELECT * FROM customer_onboardings ORDER BY stage IN ('complete','cancelled'),updated_at DESC,rowid DESC"
-        )
-        orders = [view(row, supervisor=supervisor) for row in rows]
+        rows = connection.execute("""
+            SELECT o.*, EXISTS(
+                SELECT 1 FROM key_requests r WHERE r.project_name=o.linked_project
+                AND r.kind='enterprise_first' AND r.status='approved' AND r.claim_deadline>unixepoch()
+            ) AS awaiting_claim, EXISTS(
+                SELECT 1 FROM key_requests r WHERE r.issued_key_id=o.issued_key_id
+            ) AS claimed
+            FROM customer_onboardings o ORDER BY o.stage IN ('complete','cancelled'),o.updated_at DESC,o.rowid DESC
+        """)
+        orders = []
+        for row in rows:
+            order = view(row, supervisor=supervisor)
+            if row["stage"] == "issue" and row["awaiting_claim"]:
+                order["awaitingClaim"] = True
+            if row["stage"] == "complete" and row["claimed"]:
+                order["claimedByApplicant"] = True
+            orders.append(order)
         enabled = connection.execute("SELECT enabled FROM model_rate_settings WHERE id=1").fetchone()[0]
         return {
             "orders": orders, "models": catalog(connection), "rateEnabled": bool(enabled),
@@ -320,6 +334,11 @@ def issue(order_id: str, payload: Issue, request: Request, admin: BusinessAdminD
     with request.app.state.database.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, "issue")
+        if connection.execute(
+            "SELECT 1 FROM key_requests WHERE kind='enterprise_first' AND project_name=? "
+            "AND status='approved' AND claim_deadline>?", (row["linked_project"], int(time.time())),
+        ).fetchone():
+            raise ApiError("该项目已有待领取的首把 Key，请先处理开通申请", 409, "key_request_reserved")
         spec = OnboardingSpec.model_validate_json(row["spec_json"])
         _registered_account(request, connection, row, require_ark=False)
         key_id, secret = issue_key(connection, request.app.state.provider_relay, row, spec, payload, admin.id)
@@ -341,6 +360,9 @@ def cancel(order_id: str, payload: Cancel, request: Request, admin: AdminDepende
         connection.execute("BEGIN IMMEDIATE")
         row = read_order(connection, order_id, payload.stage)
         # Existing linked projects still require their dedicated IAM identity after cancellation.
+        connection.execute("UPDATE key_requests SET status='invalidated',revision=revision+1,unread=1,"
+                           "updated_at=unixepoch() WHERE project_name=? AND kind='enterprise_first' "
+                           "AND status='approved'", (row["linked_project"],))
         connection.execute(
             "UPDATE customer_onboarding_txt SET ark_ciphertext=NULL,"
             "iam_ciphertext=CASE WHEN ? IS NULL THEN NULL ELSE iam_ciphertext END WHERE order_id=?",

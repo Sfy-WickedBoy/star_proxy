@@ -103,6 +103,7 @@ export function AuthPanel({
   notice,
   wechatReturn = false,
   initialEmail = "",
+  initialApplication = false,
   onNotice,
   onResetComplete,
   onLogin,
@@ -113,6 +114,7 @@ export function AuthPanel({
   notice: string;
   wechatReturn?: boolean;
   initialEmail?: string;
+  initialApplication?: boolean;
   onNotice: (notice: string) => void;
   onResetComplete: () => void;
   onLogin: (session: CustomerSession) => void;
@@ -120,7 +122,9 @@ export function AuthPanel({
   const [email, setEmail] = useState(initialEmail);
   const [username, setUsername] = useState("");
   const [selected, setSelected] = useState<Mode | null>(null);
-  const methods = useCustomerData<LoginMethods>("/api/customer/auth/methods");
+  const [application, setApplication] = useState(initialApplication);
+  const suffix = application ? "?application=enterprise" : "";
+  const methods = useCustomerData<LoginMethods>("/api/customer/auth/methods" + suffix);
   const enterpriseOnly = methods.data?.enterpriseOnly;
   const choices = modes.filter((item) => methods.data?.[item.id]);
   const showUserTypes = enterpriseOnly && choices.length === 2 && methods.data?.username && methods.data.email;
@@ -145,8 +149,8 @@ export function AuthPanel({
   }, [resendCooldown]);
 
   const title = {
-    login: "登录工作台",
-    register: "创建账户",
+    login: application ? "企业申请登录" : "登录工作台",
+    register: application ? "企业首次接入" : "创建账户",
     verify: "验证邮箱",
     forgot: "找回密码",
     reset: "设置新密码",
@@ -162,8 +166,8 @@ export function AuthPanel({
   const registrationReady = nameValid && passwordLengthValid && passwordDiffers && passwordsMatch;
   const resetReady = passwordLengthValid && passwordsMatch;
   const submitLabel = {
-    login: "登录工作台", register: useUsername ? "注册并登录" : "发送验证码",
-    verify: "验证并登录", forgot: "发送重置邮件", reset: "保存新密码",
+    login: application ? "进入申请页" : "登录工作台", register: useUsername ? "注册并登录" : "发送验证码",
+    verify: application ? "验证并进入申请页" : "验证并登录", forgot: "发送重置邮件", reset: "保存新密码",
   }[view];
   const submitDisabled = busy
     || (view === "reset" && (!resetToken || !resetReady))
@@ -204,14 +208,14 @@ export function AuthPanel({
         setConfirmPassword("");
         onLogin(data);
       } else if (view === "login") {
-        const data = await customerApi<CustomerSession>("/api/customer/auth/login", {
+        const data = await customerApi<CustomerSession>("/api/customer/auth/login" + suffix, {
           method: "POST",
           body: JSON.stringify({ email, password }),
         });
         setPassword("");
         onLogin(data);
       } else if (view === "register") {
-        const data = await customerApi<{ message: string; resendAfterSeconds?: number }>("/api/customer/auth/register", {
+        const data = await customerApi<{ message: string; resendAfterSeconds?: number }>("/api/customer/auth/register" + suffix, {
           method: "POST",
           body: JSON.stringify({ email, password }),
         });
@@ -221,7 +225,7 @@ export function AuthPanel({
         setResendCooldown(data.resendAfterSeconds ?? 60);
         setView("verify");
       } else if (view === "verify") {
-        const data = await customerApi<CustomerSession>("/api/customer/auth/verify-email-code", {
+        const data = await customerApi<CustomerSession>("/api/customer/auth/verify-email-code" + suffix, {
           method: "POST",
           body: JSON.stringify({ email, code: verificationCode, password }),
         });
@@ -229,13 +233,13 @@ export function AuthPanel({
         setVerificationCode("");
         onLogin(data);
       } else if (view === "forgot") {
-        const data = await customerApi<{ message: string }>("/api/customer/auth/password-reset/request", {
+        const data = await customerApi<{ message: string }>("/api/customer/auth/password-reset/request" + suffix, {
           method: "POST",
           body: JSON.stringify({ email }),
         });
         setMessage(data.message);
       } else {
-        const data = await customerApi<{ message: string }>("/api/customer/auth/password-reset/complete", {
+        const data = await customerApi<{ message: string }>("/api/customer/auth/password-reset/complete" + suffix, {
           method: "POST",
           body: JSON.stringify({ token: resetToken, newPassword }),
         });
@@ -261,7 +265,7 @@ export function AuthPanel({
     setMessage("");
     onNotice("");
     try {
-      const data = await customerApi<{ message: string; resendAfterSeconds?: number }>("/api/customer/auth/resend-verification", {
+      const data = await customerApi<{ message: string; resendAfterSeconds?: number }>("/api/customer/auth/resend-verification" + suffix, {
         method: "POST",
         body: JSON.stringify({ email }),
       });
@@ -288,14 +292,18 @@ export function AuthPanel({
           <section className="authCard" aria-labelledby="auth-title">
           <div className="authCardHead" key={view}><div className="authCardMark"><KeyRound size={20} /></div><div><h2 id="auth-title">{title}</h2><p className="authIntro">
             {locating && <span role="status">正在获取登录方式…</span>}
-            {choosing && !locating && (methods.error ? "暂时无法获取登录方式。" : unavailable ? "个人工作台暂未开放。"
+            {choosing && !locating && (methods.error ? "暂时无法获取登录方式。"
+              : application ? (unavailable ? "企业邮箱验证服务暂未开放，请联系平台管理员。"
+                : view === "register" ? "使用企业负责人邮箱注册。验证后即可申请首把 Key，无需预先获得项目授权。"
+                : "使用已验证邮箱查询进度、补充资料或领取首把 Key。")
+              : unavailable ? "个人工作台暂未开放。"
               : enterpriseOnly && mode === "email" ? (view === "register" ? "请用管理员授权的企业邮箱注册，验证后即可查看项目。"
                 : choices.length === 1 ? "仅开放企业工作台。请用已授权的邮箱登录，首次使用请先注册。" : "请用已授权的企业邮箱登录，首次使用请先注册。")
               : !mode ? "使用微信授权进入工作台。"
               : mode === "phone" ? (view === "register" ? "用短信验证码注册并登录。" : "使用短信验证码登录。")
               : useUsername ? (view === "register" ? "设置用户名和密码即可进入工作台。" : "使用用户名和密码登录。")
               : view === "register" ? "设置账户密码后，验证邮箱即可进入工作台。" : "使用注册邮箱登录。")}
-            {view === "verify" && "输入邮件中的 6 位验证码，验证后即可进入工作台。"}
+            {view === "verify" && (application ? "输入邮件中的 6 位验证码，进入企业申请页。" : "输入邮件中的 6 位验证码，验证后即可进入工作台。")}
             {view === "forgot" && "输入邮箱地址，我们会发送重置链接。"}
             {view === "reset" && "密码长度需为 14 至 128 个字符。"}
           </p></div></div>
@@ -394,7 +402,19 @@ export function AuthPanel({
           </div>}
           {choosing && methods.data?.wechat && <WechatLogin key={view} register={view === "register"} disabled={busy} />}
           </>}
-          {view === "login" && (
+          {choosing && <div className="applicationSwitch">
+            {application ? <button className="textButton" disabled={busy} onClick={() => {
+              setApplication(false); choose("email", "login");
+            }}>返回工作台登录</button> : <>
+              <button className="textButton" disabled={busy} onClick={() => {
+                setApplication(true); choose("email", "register");
+              }}>企业首次接入</button>
+              <button className="textButton" disabled={busy} onClick={() => {
+                setApplication(true); choose("email", "login");
+              }}>查询企业申请</button>
+            </>}
+          </div>}
+          {view === "login" && !application && (
             <div className="authSwitch">
               <a className="textButton" href={import.meta.env.MODE === "development" ? "http://127.0.0.1:3001/admin" : "/admin"}>切换为管理员登录</a>
             </div>

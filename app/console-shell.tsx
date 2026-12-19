@@ -23,6 +23,7 @@ type ConsoleShellProps = {
   authPresentation?: boolean;
   error?: string;
   refreshBusy?: boolean;
+  pendingRequests?: number;
   onMenuOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
   onDismissError: () => void;
@@ -42,6 +43,7 @@ export default function ConsoleShell({
   authPresentation = false,
   error,
   refreshBusy = false,
+  pendingRequests = 0,
   onMenuOpenChange,
   onSelect,
   onDismissError,
@@ -144,6 +146,8 @@ export default function ConsoleShell({
                       >
                         <MingCuteIcon name={item.id} active={selected} size={20} />
                         <span>{item.label}</span>
+                        {item.id === "key-requests" && pendingRequests > 0 &&
+                          <b className="pendingRequests" aria-label={pendingRequests + " 件待处理"}>{pendingRequests}</b>}
                       </button>
                     </li>
                   );

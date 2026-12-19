@@ -21,8 +21,8 @@ type Props = {
   onSaved: (changes: Partial<CustomerApiKey>, secret?: string) => void;
 };
 
-export function KeyDialog({ titleId, onClose, children, busy = false }: {
-  titleId: string; onClose: () => void; children: ReactNode; busy?: boolean;
+export function KeyDialog({ titleId, onClose, children, busy = false, closeLabel }: {
+  titleId: string; onClose: () => void; children: ReactNode; busy?: boolean; closeLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -33,7 +33,7 @@ export function KeyDialog({ titleId, onClose, children, busy = false }: {
   }, []);
   return <dialog ref={ref} className="secretDialog keyDialog" aria-labelledby={titleId}
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <button className="modalClose" type="button" aria-label={titleId === "secret-title" ? "关闭密钥提示" : "关闭访问设置"}
+    <button className="modalClose" type="button" aria-label={closeLabel ?? (titleId === "secret-title" ? "关闭密钥提示" : "关闭访问设置")}
       disabled={busy} onClick={onClose}><X size={18} /></button>
     {children}
   </dialog>;

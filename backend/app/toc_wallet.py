@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
@@ -1042,6 +1043,7 @@ class TocWalletService:
         reason: str,
         actor_admin_id: str,
         audit: WalletAuditContext | None = None,
+        connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         amount = yuan_to_micros(amount_yuan)
         if amount <= 0:
@@ -1050,6 +1052,7 @@ class TocWalletService:
             account_id,
             entry_type="grant",
             source_type="admin_grant",
+            transaction=connection,
             source_id=source_id,
             amount_micro=amount,
             available_delta_micro=amount,
@@ -1168,12 +1171,14 @@ class TocWalletService:
         reason: str,
         actor_admin_id: str,
         audit: WalletAuditContext | None,
+        transaction: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         normalized_source_id = _required_text(source_id, field="幂等来源", maximum=160)
         normalized_reason = _required_text(reason, field="额度原因", maximum=500)
         normalized_actor = _required_text(actor_admin_id, field="管理员", maximum=120)
-        with self.database.connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with (nullcontext(transaction) if transaction is not None else self.database.connect()) as connection:
+            if transaction is None:
+                connection.execute("BEGIN IMMEDIATE")
             self._require_account(connection, account_id, active_required=entry_type == "grant")
             existing = connection.execute(
                 "SELECT * FROM toc_wallet_ledger WHERE account_id=? AND source_type=? "

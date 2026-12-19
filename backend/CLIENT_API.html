@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="bfb02c555fcb9620c1aef8df5260f13ba171b8cab70c8c858715cfd79bedb540"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="5123ef6e3be1c0305a57df4bdcf4ac8b75842f61816d8722cf1a465b8a89d0a3"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -564,14 +564,14 @@ tbody tr:last-child td { border: none; }
 <div class="sidebar-foot"><span class="dot"></span>HTTP API · Bearer Key<br><code>api.richbest.cn</code></div></aside>
 <details class="toc" hidden><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10"/></svg>本页内容</summary><nav id="toc" aria-label="本页目录"></nav></details>
 <main id="main" tabindex="-1"><noscript><p>当前已展示全部文档；启用 JavaScript 后可使用分类导航、搜索和代码复制。</p></noscript><article class="docs-page" id="start" data-kind="reference" data-label="快速开始"><h1 id="start--星辰平台-api-文档">星辰平台 API 文档</h1>
-<p>版本：6.8.0 · 更新日期：2026-12-18　</p>
+<p>版本：6.8.0 · 更新日期：2026-12-19　</p>
 <p>使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 <code>https://api.richbest.cn</code>。</p>
 <p><a href="#start--按模型查阅">按模型查阅</a> · <a href="#start--接口总览">接口总览</a> · <a href="#errors">错误与安全重试</a></p>
 <h2 id="start--快速开始">快速开始</h2>
 <h3 id="start--准备业务-key" data-step="1">准备业务 Key</h3>
 <ul>
-<li><strong>企业项目（ToB）</strong>　请联系管理员签发 Key 并开通模型。企业负责人可用授权邮箱登录<a href="#toc-workspace--企业工作台">工作台</a>，浏览模型广场、查看快速接入示例并切换项目。登录后使用 <code>GET /api/customer/enterprise/usage</code> 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。</li>
-<li><strong>个人用户（ToC）</strong>　注册<a href="#start--toc-自助工作台账户与会话">自助工作台</a>后创建 Key。工作台 Cookie 不能替代业务 Key。</li>
+<li><strong>企业项目（ToB）</strong>　负责人可在登录页选择「企业首次接入」，用已验证邮箱<a href="#toc-workspace--开通申请与领取">申请首把 Key</a>。已有授权的企业可在<a href="#toc-workspace--企业工作台">工作台</a>切换项目、申请增发，也可联系管理员签发 Key 并开通模型。登录后使用 <code>GET /api/customer/enterprise/usage</code> 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。</li>
+<li><strong>个人用户（ToC）</strong>　注册<a href="#start--toc-自助工作台账户与会话">自助工作台</a>后，在「API Keys」申请开通或按平台设置自助创建 Key。工作台 Cookie 不能替代业务 Key。</li>
 </ul>
 <p>在自己的服务器上用 Bash 验证 Key。每个应用使用独立的 Key，请勿将它放进浏览器、公开仓库或 URL。</p>
 <div class="code-block"><div class="code-head"><span>bash</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>export BASE_URL=&quot;https://api.richbest.cn&quot;
@@ -985,7 +985,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </ul>
 <h2 id="start--toc-自助工作台账户与会话">ToC 自助工作台账户与会话</h2>
 <ul>
-<li><strong>仅账户模式</strong>　当 <code>GET /api/customer/models</code> 返回 <code>accountOnly: true</code> 时，用户可以用用户名和密码注册、登录并查看公开目录。此时创建 Key 返回 HTTP 503 <code>toc_workbench_unavailable</code>，个人会话不能用来调用模型。</li>
+<li><strong>开通申请</strong>　个人可申请 Key 和试用额度。企业首把 Key 用负责人邮箱申请，增发时选择授权项目。通过 <code>/api/customer/key-requests</code> 提交或查询，获批后最迟 24 小时内由本人重验身份并一次领取。仅账户模式（<code>accountOnly: true</code>）可预申请，直接创建仍返回 <code>503 toc_workbench_unavailable</code>。审批模式（<code>account.keyApprovalRequired=true</code>）下直接创建返回 <code>403 key_approval_required</code>。详见<a href="#toc-workspace--开通申请与领取">申请与领取</a>。</li>
 <li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
 <li><strong>登录与绑定</strong>　在 <code>/workspace/app/</code> 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。</li>
 <li><strong>管理 Key</strong>　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。</li>
@@ -2544,9 +2544,84 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 </tbody></table></div>
 <p>请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 <code>YYYY-MM-DD</code>，含起止日。日期倒置返回 <code>422 toc_usage_date_range_invalid</code>。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。</p>
-<p><code>keyId</code> 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 <code>/v1/models</code> 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。工作台不提供企业 Key 的创建、轮换或停用权限。</p>
+<p><code>keyId</code> 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 <code>/v1/models</code> 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。企业负责人可申请增发，经管理员批准后领取。轮换与停用仍由管理员操作。</p>
 <p>只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。<code>statement</code> 为空表示无可见账单。状态有 <code>estimated</code>（本月最近归集的预估）、<code>confirmed</code>（已确认）、<code>paid</code>（已支付）。<code>billing</code> 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 <code>totalYuan</code> 为空，明确零元返回 <code>&quot;0.000000&quot;</code>。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。</p>
 <p>会话失效返回 <code>401 customer_session_required</code>，无企业权限返回 <code>403 enterprise_access_denied</code>。未授权的项目或 Key 与不存在的记录分别统一返回 <code>404 enterprise_project_not_found</code> 或 <code>404 enterprise_key_not_found</code>。账期无效返回 <code>422 billing_month_invalid</code>。</p>
+<h2 id="toc-workspace--开通申请与领取">开通申请与领取</h2>
+<p>在工作台的「API Keys」提交申请、查看进度和领取。所有申请接口使用同源客户会话，写操作同时校验 <code>Origin</code> 与 <code>X-CSRF-Token</code>。禁止把密码、凭据或链接填入申请内容。会话不能替代业务 Bearer Key。</p>
+<p><strong>首次接入的企业</strong> 在登录页点「企业首次接入」或「查询企业申请」。在下文所列邮箱认证路径 <code>methods</code>、<code>register</code>、<code>resend-verification</code>、<code>verify-email-code</code>、<code>login</code>、<code>password-reset/request</code> 和 <code>password-reset/complete</code> 后附加 <code>?application=enterprise</code>。<code>methods</code> 只返回 <code>email</code> 布尔值。写请求须带本站 <code>Origin</code>，验证邮箱必须带注册密码。<code>account.applicationOnly=true</code> 表示只允许读取会话、退出及处理本人企业首次申请，不可访问钱包、项目或账单。首次领取后退出，从常规入口重新登录。邮箱验证本身不授予企业权限。</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>方法和路径</th>
+<th>字段</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /api/customer/key-requests</code></td>
+<td><code>space</code> 可选 <code>personal</code>、<code>enterprise</code> 或 <code>all</code>，<code>offset</code> 默认 0</td>
+<td>返回 <code>requests</code>、<code>hasMore</code>、<code>passwordRequired</code> 和 <code>unread</code>。每页最多 20 项。<code>summary=true</code> 只取未读数，提醒轮询带 <code>X-Workspace-Poll: 1</code>，不延长会话。</td>
+</tr>
+<tr>
+<td><code>POST /api/customer/key-requests</code></td>
+<td>下表的申请字段及 <code>nonce</code></td>
+<td><code>201</code> 返回 <code>requests</code> 数组，Key 和试用额度分别审核。</td>
+</tr>
+<tr>
+<td><code>POST /api/customer/key-requests/{id}/supplement</code></td>
+<td><code>revision</code> 和补充后的完整申请内容，不传 <code>nonce</code>、<code>kind</code>、<code>projectName</code></td>
+<td>仅 <code>needs_info</code> 可补充，成功后重新待审核。</td>
+</tr>
+<tr>
+<td><code>POST /api/customer/key-requests/{id}/withdraw</code></td>
+<td><code>revision</code></td>
+<td>待审核、待配置、待补充或待领取时可撤回。</td>
+</tr>
+<tr>
+<td><code>POST /api/customer/key-requests/{id}/read</code></td>
+<td><code>revision</code></td>
+<td>标记当前版本已读。</td>
+</tr>
+<tr>
+<td><code>POST /api/customer/key-requests/{id}/claim</code></td>
+<td><code>revision</code>，密码账户须带 <code>currentPassword</code></td>
+<td>领取成功仅此一次返回 <code>request</code>、<code>keyId</code>、<code>secret</code>，响应不缓存。</td>
+</tr>
+</tbody></table></div>
+<p><strong>申请字段</strong> 由服务端确定所属账户。<code>nonce</code> 为本次提交生成的 16 至 64 位随机串，仅含字母、数字、短横线和下划线。网络中断后可用同一 <code>nonce</code> 和原内容查询提交结果，变更内容需新建随机串。相同账户、类型和项目只允许一份进行中的申请。</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>必填内容</th>
+<th>可选内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>personal_key</code></td>
+<td><code>name</code>、<code>purpose</code>、<code>days</code></td>
+<td><code>allowedIps</code>。首次提交可带 <code>amountYuan</code> 另建一份试用额度申请。</td>
+</tr>
+<tr>
+<td><code>credit</code></td>
+<td><code>name</code>、<code>purpose</code>、<code>amountYuan</code></td>
+<td>独立审核，通过后直接计入个人钱包，不发 Key。</td>
+</tr>
+<tr>
+<td><code>enterprise_first</code></td>
+<td><code>name</code>、<code>purpose</code>、<code>days</code>、<code>company</code></td>
+<td>提供 <code>allowedIps</code> 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。</td>
+</tr>
+<tr>
+<td><code>enterprise_key</code></td>
+<td><code>name</code>、<code>purpose</code>、<code>days</code>、当前已授权的 <code>projectName</code></td>
+<td>提供 <code>allowedIps</code> 后才能获批。项目涉及其他客户时须先由平台核对和隔离。</td>
+</tr>
+</tbody></table></div>
+<p><code>name</code> 最多 64 字，<code>purpose</code> 最多 160 字，均使用单行非敏感文字。<code>days</code> 为 1 至 365 的整数。<code>allowedIps</code> 是最多 64 项的 IPv4、IPv6 或 CIDR 数组，不能提交覆盖全部地址的网段。<code>amountYuan</code> 使用正数十进制字符串，整数部分最多 9 位、小数最多 6 位。</p>
+<p><strong>进度与领取</strong> 使用列表中的 <code>id</code> 和最新 <code>revision</code>。<code>pending</code> 待审核，<code>preparing</code> 待配置，<code>needs_info</code> 待补充，<code>approved</code> 待领取，<code>issued</code> 已领取，<code>granted</code> 已入账。<code>withdrawn</code>、<code>rejected</code>、<code>expired</code> 和 <code>invalidated</code> 均已关闭。管理员回复见 <code>message</code>，核准值见 <code>approvedDays</code>、<code>approvedQps</code>、<code>approvedYuan</code>。<code>createdAt</code>、<code>updatedAt</code> 及待领取的 <code>claimDeadline</code> 为 Unix 秒。获批后最长 24 小时内领取，有开通单到期上限时以更早时间为准。无密码账户请在审批通过后重新登录，5 分钟内领取。</p>
+<p><strong>错误和重试</strong> 未登录返回 401，CSRF 校验失败或受限会话越权返回 403，非本人记录返回 404。<code>409 key_request_pending</code> 表示已有同类申请，<code>409 key_request_conflict</code> 表示状态或内容变化。<code>403 claim_password_required</code> 需要当前密码，<code>403 claim_fresh_login_required</code> 需要重新登录，<code>409 claim_invalidated</code> 请重新申请。格式错误返回 422，频率超限返回 429。领取结果不确定时先刷新记录，勿自动重放写请求。已经领取但丢失密钥时请停用或联系管理员轮换。</p>
 <h2 id="toc-workspace--游客访问">游客访问</h2>
 <p>公开首页为 <code>/workspace/</code>，模型广场为 <code>/workspace/models/</code>，开发文档为 <code>/workspace/docs/</code>。<code>GET /api/public/models</code> 允许匿名请求，响应可缓存 60 秒。目录包含模型 ID、公开能力与可展示的标价，不含个人数据、客户项目折扣、凭据或渠道配置。游客可以比较模型和复制示例。模型调用仍要求业务 Key，个人额度和历史记录需要登录。</p>
 <h2 id="toc-workspace--账户与会话">账户与会话</h2>
@@ -2732,6 +2807,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <p>同步与流式文本、图片和视频任务都按 <code>inference_usage</code> 中供应商成功返回的真实用量结算，价格使用受理时的快照。明确未受理或确认失败且无成功用量时释放预占；连接中断、结果未知、用量缺失或计量维度不完整时保持预占并标记 <code>pending_review</code>，不会按零扣款。视频轮询和后台恢复会继续检查已关联任务；系统不会因重启自动释放结果未知的预占。客户钱包可查询待处理预占和 <code>reviewRequired</code> 状态；真实费用超过该请求预占时账户模型调用会暂停，等待管理员核对。</p>
 <p>超额待核对记录仅允许获授权的普通管理员在管理控制台中处理。管理员核对时，系统重新按该请求保存的成功用量和受理时价目快照计算费用，不允许手工输入结算金额；结算会消费原预占，并从账户可用余额扣除超过预占的部分。可用余额不足时结算返回 HTTP 409 <code>toc_wallet_balance_insufficient</code> 并保留预占和冻结，管理员须先发放免费额度再重试。结算操作要求当前管理员密码、记录核对说明，写入不可变账本及审计；账户所有待核对记录都结清后才解除模型调用冻结。结果未知或系统计量不足的记录不能由该操作按零释放。ToC 共享项目必须保持 B2B 月结关闭，避免与账户钱包重复计费。</p>
 <h3 id="toc-workspace--多-key-管理">多 Key 管理</h3>
+<p><code>account.keyApprovalRequired=true</code> 时直接新建返回 <code>403 key_approval_required</code>。仅账户模式下直接新建仍返回 <code>503 toc_workbench_unavailable</code>，可以先提交个人申请。</p>
 <p>已验证且有效的账户可以创建多个独立业务 Key。每个 Key 都由服务端绑定到当前账户和 <code>TOC_SHARED_PROJECT_NAME</code> 配置的共享项目；请求体只接收 <code>name</code>，客户不能选择或覆盖 <code>projectName</code>。共享项目的可用模型和项目级额度由平台配置。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>

@@ -113,6 +113,14 @@
 - 签发在同一事务中完成模型渠道绑定、项目额度、推理 QPS、来源限制和密钥哈希写入。任一步失败均回滚该次签发。渠道停用时请超级管理员核对后再启用。提交成功但网络中断导致未收到密钥时，刷新后若已开通，请在「API Keys → 设置」轮换，无法找回旧密钥。
 - 超级管理员可以用密码与 TOTP 撤销未完成的开通单。已创建的项目、渠道仍保留。前者可继续按原有管理流程处理，后者如需停用应单独操作。已完成的记录是签发时快照，后续权限和状态以当前项目及 Key 设置为准。
 
+### 开通申请和一次性领取
+
+同时更新 API、控制台和 `toc-workspace`。`TOC_KEY_CREATION_MODE` 默认 `self_service`，保留个人自助创建。设为 `approval` 后，个人新建须审批。两种模式均提供申请。仅账户模式仍需先配置隔离的 `TOC_SHARED_PROJECT_NAME` 才能批准个人 Key。企业邮箱入口沿用工作台专用事务邮件，企业增发不更改现有计费策略。站内提醒不发送邮件。
+
+升级前确认单实例维护窗口、可回滚的镜像标签、持久卷和外部加密密钥。备份 SQLite 并对副本执行两次初始化，校验完整性、外键以及原项目、Key、授权、账本行数。初始化新增 `key_requests`、`key_request_events`、`toc_application_sessions`、索引与失效触发器。旧记录无须回填，没有未领取的明文密钥。可通过工作台登录方式接口的 `?application=enterprise` 分支判断邮箱入口是否已配置。发布核验只读，无需发信、审批或调用模型。
+
+回滚到未识别申请会话的版本前，暂停写入并备份当前库。处理所有待领取授权，尤其是已预留的开通单。撤销所有受限会话，可在维护状态下执行 `UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND id IN (SELECT session_id FROM toc_application_sessions)`。若启用了个人强制审批，需在恢复流量前确认旧版自助创建策略是否符合要求。保留扩展表及已签发 Key、钱包与审计记录，避免用旧库覆盖切换后的真实交易。
+
 ### 企业工作台
 
 配套更新后端、控制台和 `toc-portal`，沿用 `/workspace/app/` 和同源 `/api/customer/`。配置 `TOC_PUBLIC_BASE_URL`、生产 HTTPS 和 `TOC_COOKIE_SECURE=true`，沿用工作台的邮箱注册、验证和找回密码配置。只开企业访问时可留空 `TOC_SHARED_PROJECT_NAME`。现有 `--require-workspace` 仍检查个人专用项目，企业访问按下述流程单独核对。

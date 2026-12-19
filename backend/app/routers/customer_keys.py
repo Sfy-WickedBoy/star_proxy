@@ -26,6 +26,8 @@ def list_customer_api_keys(request: Request) -> dict:
 def create_customer_api_key(payload: TocApiKeyCreate, request: Request) -> dict:
     account_id = request.state.toc_principal.account_id
     project_name = _ready_project_name(request)
+    if request.app.state.settings.toc_key_creation_mode == "approval":
+        raise ApiError("请在工作台提交个人 Key 申请", 403, "key_approval_required")
     secret = generate_api_key()
     key_id = generate_key_id()
     prefix = f"{secret[:16]}…"

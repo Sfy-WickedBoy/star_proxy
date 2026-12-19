@@ -11,6 +11,8 @@ export type Spec = {
   access: Access; expiresAt: string | null;
 };
 export type Order = {
+  awaitingClaim?: boolean;
+  claimedByApplicant?: boolean;
   id: string; stage: "project" | "channel" | "issue" | "complete" | "cancelled";
   spec: Spec; createdAt: string; updatedAt: string; keyId: string | null; channelId: string | null;
   txtArchived?: boolean;
@@ -123,7 +125,7 @@ export function localTime(value: string | null) {
 }
 
 export function readyFor(order: Order, supervisor: boolean) {
-  return supervisor ? order.stage === "channel" : order.stage === "project" || order.stage === "issue";
+  return supervisor ? order.stage === "channel" : order.stage === "project" || (order.stage === "issue" && !order.awaitingClaim);
 }
 
 export const stageTitles = {

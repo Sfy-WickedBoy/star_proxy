@@ -104,12 +104,13 @@ export function OrderDetail({ order, supervisor, busy, onAction }: {
       <small>开通单号 <code>{order.id}</code></small>
       {supervisor && order.txtArchived && <p className="obSuccess"><ShieldCheck size={16} /> TXT 原件已加密留存</p>}
       {order.keyId && <small>Key ID <code>{order.keyId}</code></small>}
-      {stage === "complete" && <p className="obSuccess">以上为签发时的记录。{supervisor ? "业务密钥由普通管理员交付。" :
+      {stage === "complete" && <p className="obSuccess">以上为签发时的记录。{order.claimedByApplicant ? "申请人已验证身份并自行领取密钥。" : supervisor ? "业务密钥由普通管理员交付。" :
         "如未收到密钥，请在「API Keys」核对状态，必要时轮换。"} </p>}
       {stage === "cancelled" && <p>开通单已撤销。已创建的项目和渠道仍保留。</p>}
     </div>
     {!finished && <form className="obBlock obDecision" onSubmit={confirm} autoComplete="off">
       {cancel ? <p className="obWarning">撤销后不能继续签发。已创建的项目和渠道将保留，需在对应页面单独管理。</p>
+        : order.awaitingClaim ? <p className="obHint">已批准企业申请，等待负责人领取。撤销开通单将同步取消领取授权。</p>
         : !mine ? <p className="obHint">等待{stage === "channel" ? "超级管理员" : "普通管理员"}{labels[stage]}。</p>
         : stage === "project" ? <p>再次核对火山项目后，创建同名的本地项目。接下来请超级管理员授权渠道。</p>
         : stage === "channel" ? <p>将使用专用凭证创建方舟渠道。此操作不会发起模型推理。</p>

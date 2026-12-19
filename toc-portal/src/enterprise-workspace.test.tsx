@@ -49,6 +49,7 @@ const api = vi.fn(async (path: string, init?: RequestInit): Promise<Response> =>
   if (url.pathname === "/api/public/models" || url.pathname === "/api/customer/models") return json(catalog);
   if (url.pathname === "/api/customer/wallet") return json({ wallet: { availableYuan: "9.00" }, ledger: [], reservations: [] });
   if (url.pathname === "/api/customer/keys") return json({ apiKeys: [] });
+  if (url.pathname === "/api/customer/key-requests") return json({ requests: [], unread: 0, hasMore: false });
   if (url.pathname === "/api/customer/security/events") return json({ events: [], hasMore: false });
   if (url.pathname === "/api/customer/enterprise/usage")
     return json({ limit: 100, usage: url.searchParams.get("projectName") === "studio" ? [record] : [] });
@@ -221,7 +222,14 @@ it("无个人项目也能通过受邀邮箱登录，退出后清除企业信息"
 
 it("授权已撤销时清除企业资料，刷新失败可以重试", async () => {
   const user = userEvent.setup();
-  api.mockResolvedValueOnce(json(session)).mockResolvedValueOnce(json({ error: { message: "无权访问" } }, 403));
+  let denied = false;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    if (!denied && path.startsWith("/api/customer/enterprise/overview")) {
+      denied = true;
+      return Promise.resolve(json({ error: { message: "无权访问" } }, 403));
+    }
+    return api(path, init);
+  });
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("无权访问");
   await user.click(screen.getByText("重试"));

@@ -119,6 +119,7 @@ class Settings(BaseSettings):
     toc_cookie_secure: bool = True
     toc_username_enabled: bool = False
     toc_account_only_enabled: bool = False
+    toc_key_creation_mode: Literal["self_service", "approval"] = "self_service"
     toc_wechat_enabled: bool = False
     toc_wechat_site_key: str = ""
     toc_wechat_site_secret: SecretStr | None = None

@@ -30,6 +30,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
     label: "资源管理",
     items: [
       onboarding,
+      { id: "key-requests", label: "开通申请", title: "开通申请", description: "审核个人及企业的 Key 和试用额度申请，跟踪领取进度。" },
       { id: "enterprises", label: "企业客户", title: "企业客户", description: "授权企业邮箱查看多个项目的 Key、用量和账单。" },
       { id: "projects", label: "项目", title: "项目", description: "将业务资源映射到火山引擎项目。" },
       { id: "keys", label: "API Keys", title: "API Keys", description: "管理客户业务 Key、归属项目与状态。" },
