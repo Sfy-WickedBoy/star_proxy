@@ -456,7 +456,7 @@ function ProjectModels({
         catalog={catalog.find((item) => item.id === detailId)} adminApi={adminApi}
         projectName={activeProjectName} onClose={() => setDetailId("")}
         onConfigure={() => openChannelEditor(details.model)} />}
-      {previewOpen && <CustomerModelPreview projectName={activeProjectName} projectKeys={projectKeys}
+      {previewOpen && <CustomerModelPreview projectName={activeProjectName}
         adminApi={adminApi} onClose={() => setPreviewOpen(false)} />}
       {editingModel && editor && <DialogBackdrop><section className="modal channelGroupModal" role="dialog" aria-modal="true" aria-labelledby="channel-group-title">
         <header><h2 id="channel-group-title">配置模型渠道 · {editingModel.displayName}</h2><button type="button" aria-label="关闭" disabled={!!busy} onClick={() => setEditingModel(null)}><X size={21} /></button></header>

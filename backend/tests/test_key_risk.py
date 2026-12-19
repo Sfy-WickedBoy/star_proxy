@@ -22,7 +22,7 @@ from app.key_risk_delivery import RETRY_SECONDS, deliver_one
 from app.main import create_app
 from app.maintenance import MaintenanceGate
 from app.routers.openai_compat import _single_turn
-from conftest import ADMIN_HEADERS, create_key, create_project
+from conftest import ADMIN_HEADERS, UNRESTRICTED_KEY, create_key, create_project
 from test_admin_auth import INITIAL_PASSWORD, bootstrap, change_initial_password, login
 from test_provider_relay import provision, relay_client
 from test_toc_api_keys import customer_headers, ready_client, seed_customer_session
@@ -59,7 +59,7 @@ def call(client, secret, ip, status=200):
 
 def enterprise_key(client, ref="C-ACME"):
     result = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
-                         json={"projectName": "drama_prod", "name": "Company App", "customerRef": ref})
+                         json={**UNRESTRICTED_KEY, "projectName": "drama_prod", "name": "Company App", "customerRef": ref})
     assert result.status_code == 201, result.text
     return result.json()["apiKey"], result.json()["secret"]
 

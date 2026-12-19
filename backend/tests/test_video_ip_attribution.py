@@ -175,7 +175,7 @@ def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(tmp_path):
         explicit = submit(gateway, secret, SECOND, "explicit", safety_identifier="actor-7").json()["id"]
         assert trace(admin, explicit)[0]["kind"] == "end_user"
         assert set_policy(admin, False).status_code == 200
-        assert set_ips(admin, key, networks=[]).json()["videoIpLabels"] == []
+        assert set_ips(admin, key, networks=[], confirmUnrestricted=True).json()["videoIpLabels"] == []
         original = submit(gateway, secret, FIRST, "fallback").json()["id"]
         assert submit(gateway, secret, SECOND, "fallback2").status_code == 200
         assert trace(admin, original)[0]["kind"] == "key"

@@ -10,7 +10,7 @@ import { ModelPriceRules, type ModelRate } from "./model-price-table";
 import { loadGuides, type ModelGuide } from "./project-model-guide";
 import {
   channelBlocker, channelCapabilitySummary, channelLimits, modalityLabel, providerLabel, regionLabel, supportedProviders,
-  type ApiKey, type Capabilities, type CatalogModel, type ModelAvailability, type ProjectModel,
+  type Capabilities, type CatalogModel, type ModelAvailability, type ProjectModel,
 } from "./project-models";
 
 type DialogProps = { projectName: string; adminApi: AdminApi; onClose: () => void };
@@ -185,27 +185,26 @@ type CustomerModel = {
   capabilities: Capabilities;
 };
 
-function PreviewList({ adminApi, projectName, keyId, search }: Pick<DialogProps, "adminApi" | "projectName"> & {
-  keyId: string; search: string;
+function PreviewList({ adminApi, projectName, search }: Pick<DialogProps, "adminApi" | "projectName"> & {
+  search: string;
 }) {
   const [models, setModels] = useState<CustomerModel[]>();
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
-    const query = keyId ? "?" + new URLSearchParams({ keyId }) : "";
-    adminApi(`/api/internal/project/${encodeURIComponent(projectName)}/models/preview${query}`).then((data) => {
+    adminApi(`/api/internal/project/${encodeURIComponent(projectName)}/models/preview`).then((data) => {
       if (data.projectName !== projectName || !Array.isArray(data.models)) throw new Error("客户模型列表数据异常，请刷新重试。");
       if (!cancelled) setModels(data.models as CustomerModel[]);
     }).catch((caught) => {
       if (!cancelled) setError(caught instanceof Error ? caught.message : "客户模型列表加载失败");
     });
     return () => { cancelled = true; };
-  }, [adminApi, keyId, projectName]);
+  }, [adminApi, projectName]);
 
   if (error) return <div role="alert" className="formError">{error}</div>;
   if (!models) return <p role="status">正在读取客户可见模型…</p>;
   if (!models.length) return <div className="projectPreviewEmpty" role="status">
-    <Eye size={24} /><b>当前范围暂无可用模型</b>
+    <Eye size={24} /><b>当前项目暂无可用模型</b>
     <span>请核对项目模型是否已启用、已绑定渠道和凭证是否有效，以及平台计量是否就绪。</span>
   </div>;
 
@@ -231,37 +230,22 @@ function PreviewList({ adminApi, projectName, keyId, search }: Pick<DialogProps,
   </section>;
 }
 
-export function CustomerModelPreview({ projectName, projectKeys, adminApi, onClose }: DialogProps & { projectKeys: ApiKey[] }) {
-  const [keyId, setKeyId] = useState("");
+export function CustomerModelPreview({ projectName, adminApi, onClose }: DialogProps) {
   const [search, setSearch] = useState("");
   const [revision, setRevision] = useState(0);
-  // Use a stable time while the dialog is open. The server also checks expiry on every request.
-  const [openedAt] = useState(() => Date.now());
-  const active = projectKeys.filter((item) => item.status === "active" && item.projectName === projectName
-    && (!item.effectiveExpiresAt || Date.parse(item.effectiveExpiresAt) > openedAt));
-  const unavailable = !!keyId && !active.some((item) => item.id === keyId);
   return <ModelDialog title="客户视角预览" onClose={onClose}>
     <p>项目「{projectName}」的客户通过 <code>GET /v1/models</code> 查看可用模型，将模型 ID 填入请求的 <code>model</code> 字段。系统按请求能力和渠道权重选择渠道。</p>
-    <p>{active.length || keyId ? "选择业务 Key 可以核对该客户实际可见的模型。" : "列表中没有可选的业务 Key，当前按项目默认渠道预览。"}
-    </p>
+    <p>同一项目的所有有效业务 Key 共享这些模型。每把 Key 的 IP 白名单、有效期和额度单独生效。</p>
     <div className="projectPreviewControls">
-      <label>预览范围
-        <select value={keyId} disabled={!active.length && !keyId} onChange={(event) => setKeyId(event.target.value)}>
-          <option value="">项目默认渠道</option>
-          {unavailable && <option value={keyId} disabled>已选 Key 不可用</option>}
-          {active.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.keyPrefix}</option>)}
-        </select>
-      </label>
       <label className="projectPreviewSearch">
         <Search size={17} /><input type="search" aria-label="搜索客户可用模型" placeholder="搜索模型、厂商或能力"
           value={search} onChange={(event) => setSearch(event.target.value)} />
       </label>
-      <button type="button" className="secondary" disabled={unavailable} onClick={() => setRevision((value) => value + 1)}>
+      <button type="button" className="secondary" onClick={() => setRevision((value) => value + 1)}>
         <RefreshCw size={16} />刷新预览
       </button>
     </div>
     <small>只读预览，不发起推理。实际调用还受网络、额度、渠道健康和实时容量限制。</small>
-    {unavailable ? <p role="alert">所选业务 Key 已不可用，请重新选择预览范围。</p>
-      : <PreviewList key={`${keyId}:${revision}`} adminApi={adminApi} projectName={projectName} keyId={keyId} search={search} />}
+    <PreviewList key={`${projectName}:${revision}`} adminApi={adminApi} projectName={projectName} search={search} />
   </ModelDialog>;
 }

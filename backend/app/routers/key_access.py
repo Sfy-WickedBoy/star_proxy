@@ -7,11 +7,11 @@ import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query, Request
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, StrictBool, field_validator
 
 from ..admin_auth import AdminPrincipal
 from ..errors import ApiError
-from ..network_policy import allowed, canonical_ip, normalize_networks
+from ..network_policy import allowed, canonical_ip, normalize_networks, require_business_ip_policy
 from ..schemas import CustomerRef
 from ..security import BusinessAdminDependency, generate_api_key, hash_api_key
 
@@ -52,6 +52,7 @@ class VideoIpLabel(BaseModel):
 
 
 class OperatorAccess(Access):
+    confirmUnrestricted: StrictBool = False
     currentPassword: SecretStr = Field(min_length=1, max_length=256)
     customerRef: CustomerRef | None = None
     videoIpLabels: list[VideoIpLabel] | None = Field(default=None, max_length=256)
@@ -142,6 +143,8 @@ def _access(request: Request, key_id: str, admin: AdminPrincipal | None = None,
         row = _read(connection, key_id, owner)
         if change.revision != row["revision"]:
             raise ApiError("此 Key 已更改，请重新打开设置", 409, "api_key_revision_conflict")
+        if isinstance(change, OperatorAccess) and row["toc_account_id"] is None:
+            require_business_ip_policy(change.allowedIps, change.confirmUnrestricted)
         before = _view(connection, row, scope)
         connection.execute("INSERT OR IGNORE INTO api_key_access(key_id) VALUES (?)", (key_id,))
         if isinstance(change, Access):

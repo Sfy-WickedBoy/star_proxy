@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 
-from app.security import ApiPrincipal
 from conftest import ADMIN_HEADERS, create_key, create_project
 from test_admin_auth import INITIAL_PASSWORD, bootstrap, change_initial_password, login
 from test_provider_relay import provision, relay_client
@@ -44,7 +43,7 @@ def test_preview_uses_customer_discovery_without_touching_a_key(tmp_path: Path) 
         assert client.get("/api/internal/project/missing/models/preview", headers=ADMIN_HEADERS).status_code == 404
 
 
-def test_preview_passes_customer_scope_and_rejects_unusable_keys(
+def test_preview_has_one_project_catalog_and_still_rejects_unusable_legacy_key_filters(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with relay_client(tmp_path) as client:
@@ -55,16 +54,15 @@ def test_preview_passes_customer_scope_and_rejects_unusable_keys(
         relay = client.app.state.provider_relay
         discover = relay.available_models
 
-        # Exercise a key-specific restriction without configuring an upstream account.
-        def scoped_catalog(principal: ApiPrincipal) -> list[dict]:
-            assert principal.project_name == "relay_project"
-            return [] if principal.id == key_id else discover(principal)
+        def project_catalog(name: str) -> list[dict]:
+            assert name == "relay_project"
+            return discover(name)
 
-        monkeypatch.setattr(relay, "available_models", scoped_catalog)
-        assert client.get(PREVIEW, headers=ADMIN_HEADERS).json()["models"]
-        scoped = client.get(PREVIEW, headers=ADMIN_HEADERS, params={"keyId": key_id}).json()
-        assert scoped["models"] == client.get("/v1/models", headers={"Authorization": f"Bearer {secret}"}).json()["data"] == []
-        assert client.get(PREVIEW, headers=ADMIN_HEADERS, params={"keyId": other_id}).json()["models"]
+        monkeypatch.setattr(relay, "available_models", project_catalog)
+        expected = client.get("/v1/models", headers={"Authorization": f"Bearer {secret}"}).json()["data"]
+        assert expected
+        for params in ({}, {"keyId": key_id}, {"keyId": other_id}):
+            assert client.get(PREVIEW, headers=ADMIN_HEADERS, params=params).json()["models"] == expected
         create_project(client, "elsewhere")
         foreign_id, _ = create_key(client, "elsewhere")
         db = client.app.state.database

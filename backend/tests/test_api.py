@@ -14,7 +14,7 @@ from app.config import Settings
 from app.main import create_app
 from app.storage import tos
 from app.volcengine import VolcengineClient
-from conftest import PNG
+from conftest import PNG, UNRESTRICTED_KEY
 
 
 ADMIN_HEADERS = {"x-admin-token": "test-admin", "content-type": "application/json"}
@@ -61,7 +61,7 @@ def create_key(client: TestClient, project_name: str = "drama_prod") -> tuple[st
     response = client.post(
         "/api/internal/apikey/create",
         headers=ADMIN_HEADERS,
-        json={"name": "production", "projectName": project_name},
+        json={**UNRESTRICTED_KEY, "name": "production", "projectName": project_name},
     )
     assert response.status_code == 201
     body = response.json()
@@ -105,12 +105,12 @@ def test_api_key_requires_an_explicit_existing_project(tmp_path: Path) -> None:
         missing_binding = client.post(
             "/api/internal/apikey/create",
             headers=ADMIN_HEADERS,
-            json={"name": "default-user"},
+            json={**UNRESTRICTED_KEY, "name": "default-user"},
         )
         unknown_project = client.post(
             "/api/internal/apikey/create",
             headers=ADMIN_HEADERS,
-            json={"name": "unknown-project", "projectName": "not-created"},
+            json={**UNRESTRICTED_KEY, "name": "unknown-project", "projectName": "not-created"},
         )
 
     assert missing_binding.status_code == 422

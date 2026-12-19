@@ -173,14 +173,12 @@
 
 .projectPreviewControls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: end;
   margin: 14px 0;
 }
 
-.projectPreviewControls > label:first-child { display: grid; gap: 6px; min-width: 0; }
-.projectPreviewControls select,
 .projectPreviewControls .projectPreviewSearch {
   width: 100%;
   min-width: 0;

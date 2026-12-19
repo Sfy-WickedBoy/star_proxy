@@ -26,6 +26,8 @@ import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, u
 import AdminPanel from "./admin-panel";
 import ProjectBindingDialog from "./project-binding";
 import OnboardingPanel from "./onboarding-panel";
+import { cleanPolicy, PolicyFields } from "./onboarding-form";
+import type { Access } from "./onboarding";
 import EnterprisePanel from "./enterprise-panel";
 import KeyAccessDialog from "./key-access-dialog";
 import KeyRiskCenter from "./key-risk-center";
@@ -56,6 +58,12 @@ type Project = {
   keyCount: number;
   activeKeyCount: number;
   activeAssetCount: number;
+};
+
+const emptyKeyForm = {
+  name: "", projectName: "", customerRef: "",
+  access: { mode: "pending", allowedIps: [] } as Access,
+  confirmUnrestricted: false,
 };
 
 type ApiKey = {
@@ -172,7 +180,10 @@ export default function ConsolePage() {
   const [copyNotice, setCopyNotice] = useState("");
   const [accessKey, setAccessKey] = useState<ApiKey | null>(null);
   const [dedicatedCredentials, setDedicatedCredentials] = useState(false);
-  const [keyForm, setKeyForm] = useState({ name: "", projectName: "", customerRef: "" });
+  const [keyForm, setKeyForm] = useState(emptyKeyForm);
+  const keyPolicyReady = keyForm.access.mode === "allowlist"
+    ? cleanPolicy(keyForm.access).allowedIps.length > 0
+    : keyForm.access.mode === "unrestricted" && keyForm.confirmUnrestricted;
   const [projectDialog, setProjectDialog] = useState<{ migrate?: string } | null>(null);
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [creatingKey, setCreatingKey] = useState(false);
@@ -206,7 +217,7 @@ export default function ConsolePage() {
     setShowKeyForm(false);
     setCreatingKey(false);
     setKeyCreateError("");
-    setKeyForm({ name: "", projectName: "", customerRef: "" });
+    setKeyForm(emptyKeyForm);
     setShowPasswordForm(false);
     setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setMfaInput("");
@@ -425,19 +436,26 @@ export default function ConsolePage() {
     }
   }
 
-  async function createKey(event: FormEvent) {
+  async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (creatingKey) return;
+    if (creatingKey || !keyPolicyReady) return;
+    const password = event.currentTarget.elements.namedItem("currentPassword") as HTMLInputElement;
+    const currentPassword = password.value;
+    password.value = "";
+    const { name, projectName, customerRef, access, confirmUnrestricted } = keyForm;
     const session = sessionVersion.current;
     setKeyCreateError("");
     setCreatingKey(true);
     try {
       const data = await adminApi("/api/internal/apikey/create", { method: "POST",
-        body: JSON.stringify({ ...keyForm, customerRef: keyForm.customerRef || undefined }) });
+        body: JSON.stringify({
+          name, projectName, customerRef: customerRef || undefined, currentPassword,
+          allowedIps: cleanPolicy(access).allowedIps, confirmUnrestricted,
+        }) });
       if (session !== sessionVersion.current) return;
       setCopyNotice("");
       setSecret(data.secret as string);
-      setKeyForm({ name: "", projectName: "", customerRef: "" });
+      setKeyForm(emptyKeyForm);
       setShowKeyForm(false);
       await loadAll();
     } catch (caught) {
@@ -634,17 +652,32 @@ export default function ConsolePage() {
       </Modal>}
 
       {showKeyForm && <Modal title="生成业务 API Key" onClose={() => { if (!creatingKey) {
-        setShowKeyForm(false); setKeyCreateError(""); setKeyForm({ name: "", projectName: "", customerRef: "" });
+        setShowKeyForm(false); setKeyCreateError(""); setKeyForm(emptyKeyForm);
       } }}><form onSubmit={createKey} className="stackForm">
-        <label>Key 名称<input required value={keyForm.name} onChange={(event) => setKeyForm({ ...keyForm, name: event.target.value })} placeholder="customer-production" /></label>
-        <label>客户编号（可选）<input value={keyForm.customerRef} autoComplete="off" maxLength={26} pattern="C-[A-Z0-9]{2,24}"
+        <label>Key 名称<input required disabled={creatingKey} maxLength={100} value={keyForm.name} onChange={(event) => setKeyForm({ ...keyForm, name: event.target.value })} placeholder="customer-production" /></label>
+        <label>客户编号（可选）<input disabled={creatingKey} value={keyForm.customerRef} autoComplete="off" maxLength={26} pattern="C-[A-Z0-9]{2,24}"
           onChange={(event) => setKeyForm({ ...keyForm, customerRef: event.target.value.trim().toUpperCase() })} placeholder="C-1001" />
           <small>同一客户使用相同编号，便于跨 Key 排查。用 C- 加 2 至 24 位大写字母或数字，登记后固定。请勿填写手机号或密钥。</small>
         </label>
-        <label>绑定项目<select required value={keyForm.projectName} onChange={(event) => setKeyForm({ ...keyForm, projectName: event.target.value })}><option value="">选择项目</option>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label>
-        <div className="note">用户只获得这一枚业务 Key，不会接触火山 AK/SK 或方舟 API Key。</div>
+        <label>绑定项目<select required disabled={creatingKey} value={keyForm.projectName} onChange={(event) => {
+          setKeyForm({ ...keyForm, projectName: event.target.value, access: emptyKeyForm.access, confirmUnrestricted: false });
+          setKeyCreateError("");
+        }}><option value="">选择项目</option>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.displayName}  /  {project.name}</option>)}</select></label>
+        <div className="note">新 Key 自动共享项目已开通的模型。请单独设置这把 Key 的调用来源。</div>
+        <PolicyFields value={keyForm.access} disabled={creatingKey} onChange={(access) => {
+          setKeyForm({ ...keyForm, access, confirmUnrestricted: false });
+          setKeyCreateError("");
+        }} />
+        {keyForm.access.mode === "unrestricted" && <label className="keyIpConsent">
+          <input type="checkbox" required disabled={creatingKey} checked={keyForm.confirmUnrestricted}
+            onChange={(event) => setKeyForm({ ...keyForm, confirmUnrestricted: event.target.checked })} />
+          确认允许任何 IP 使用这把 Key
+        </label>}
+        <label>当前管理员密码
+          <input name="currentPassword" autoComplete="current-password" type="password" required disabled={creatingKey} maxLength={256} />
+        </label>
         {keyCreateError && <div role="alert" className="formError">{keyCreateError}</div>}
-        <button className="primary wide" disabled={creatingKey}>{creatingKey ? "正在生成…" : "生成 API Key"}</button>
+        <button className="primary wide" disabled={creatingKey || !keyPolicyReady}>{creatingKey ? "正在生成…" : "生成 API Key"}</button>
       </form></Modal>}
 
       {accessKey && <KeyAccessDialog item={accessKey} adminApi={adminApi} onClose={() => setAccessKey(null)}
@@ -794,7 +827,7 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
     {selected && <Modal title="国内方舟视频用户标识" onClose={() => { if (!saving) setSelected(null); }}>
       <div className="stackForm">
         <div><strong>{selected.displayName}</strong> <code>{selected.name}</code></div>
-        <p>此设置对项目下所有业务 Key 生效，适用于新建视频、样片和样片转成片。查询和取消不受影响。</p>
+        <p>此设置对项目下所有业务 Key 生效，适用于新建视频、样片和样片转成片。查询和取消不受影响。用户标识用于追踪和限流，不能代替 Key 的 IP 白名单或应用登录校验。</p>
         {selected.arkVideoSafetyRequired
           ? <p>改为自动补齐后，调用方可省略 <code>safety_identifier</code>。没有 IP 白名单时，系统会按个人账号、客户编号或内部 Key ID 生成标识。</p>
           : <p>改为必填后，客户每次创建任务都要传入 <code>safety_identifier</code>。每位抽卡师使用固定且唯一的脱敏 ID。缺失或格式错误会返回 422，请先确认客户已完成接入。</p>}
@@ -871,7 +904,8 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
               </button>}
           </span>
           <span className="mono" data-label="Key 前缀">{key.keyPrefix}
-            <small>{key.isPersonal ? "个人" : "业务"}{key.hasIpLimits ? " · IP 白名单" : ""}</small>
+            <small>{key.isPersonal ? "个人" : "业务"}{key.hasIpLimits ? " · IP 白名单" :
+              !key.isPersonal && <span className="keyNoIpLimit"> · 未限制 IP</span>}</small>
           </span>
           <span data-label="绑定项目">{key.isPersonal || key.projectFixed ? <span>{key.projectName}{key.projectFixed && <small>专用账号 · 固定项目</small>}</span> : <select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select>}</span>
           <span data-label="最近使用">{formatTime(key.lastUsedAt)}

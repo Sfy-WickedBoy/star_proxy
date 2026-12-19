@@ -18,6 +18,8 @@ DELETE /api/v3/contents/generations/tasks/{taskId}
 
 ## 视频用户标识
 
+`safety_identifier` 用于视频用户追踪和限流，不能证明调用者身份。请在服务端保存业务 Key、校验应用用户身份，并按 Key 限制公网出口 IP。
+
 国内 Seedance 的 `POST /api/v3/contents/generations/tasks` 使用业务 Key 鉴权。是否需要在 JSON 顶层填写 `safety_identifier` 取决于项目设置。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
 
 | 使用场景 | 接入方式 |

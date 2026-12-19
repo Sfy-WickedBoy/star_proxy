@@ -20,10 +20,10 @@ export function PolicyFields({ value, onChange, disabled = false }: {
       </select>
     </label>
     {value.mode === "allowlist" ? <label>客户服务器公网出口 IP
-      <textarea rows={3} required disabled={disabled} spellCheck={false} maxLength={4096} placeholder="每行一个 IPv4、IPv6 或 CIDR，最多 64 条"
+      <textarea rows={3} required disabled={disabled} spellCheck={false} maxLength={4096} placeholder="每行一个 IPv4、IPv6 或 CIDR，最多 64 条，不接受 /0"
         value={value.allowedIps.join("\n")} onChange={(event) => onChange({ ...value, allowedIps: event.target.value.split("\n") })} />
     </label> : <p className={value.mode === "pending" ? "obHint" : "obWarning"}>
-      {value.mode === "pending" ? "可以先开项目和渠道。确认来源策略前不会签发 Key。" : "任何持有有效 Key 的来源 IP 都能调用。"}
+      {value.mode === "pending" ? "确认客户出口 IP 或明确选择不限制 IP 后，才能签发 Key。" : "任何持有有效 Key 的来源 IP 都能调用。"}
     </p>}
   </div>;
 }

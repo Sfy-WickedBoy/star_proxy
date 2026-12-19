@@ -188,56 +188,53 @@ it("状态与厂商、类型、搜索组合筛选，已启用但缺少渠道的�
   expect(screen.getByLabelText("启用V4")).toBeChecked();
 });
 
-it("预览只使用普通管理接口返回的可见模型，可按同项目业务 Key 切换并刷新", async () => {
-  const { user, api, writes } = setup({
-    apiKeys: [key, { ...key, id: "k2", name: "禁用", status: "disabled" }, { ...key, id: "k3", name: "其他项目", projectName: other.name },
-      { ...key, id: "k4", name: "已过期", effectiveExpiresAt: "2001-01-01T00:00:00Z" }],
-    respond(path) { if (path.includes("preview?")) return { projectName: project.name, models: [] }; },
-  });
+it("预览只按项目查询，共享模型与 Key 数量、状态无关", async () => {
+  const { user, api, writes } = setup({ apiKeys: [
+    key, { ...key, id: "second" }, { ...key, id: "third", projectName: other.name },
+  ] });
   await screen.findByText("text-embedding-v3");
   await user.click(screen.getByRole("button", { name: "客户视角预览" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(await dialog.findByText("text-embedding-v3")).toBeVisible();
   expect(dialog.getByText("阿里巴巴 · 向量")).toBeVisible();
   expect(dialog.getByText("model")).toBeVisible();
+  expect(dialog.getByText(/所有有效业务 Key 共享/)).toBeVisible();
   expect(dialog.getByText(/系统按请求能力和渠道权重选择渠道/)).toBeVisible();
   expect(dialog.queryByText("图像与向量")).toBeNull();
-  expect(dialog.getAllByRole("option")).toHaveLength(2);
+  expect(dialog.queryByRole("combobox")).toBeNull();
   await user.type(dialog.getByRole("searchbox"), "xyz");
   expect(dialog.getByText(/没有符合搜索条件/)).toBeVisible();
-  await user.selectOptions(dialog.getByRole("combobox"), key.id);
-  expect(await dialog.findByText("当前范围暂无可用模型")).toBeVisible();
   await user.click(dialog.getByRole("button", { name: "刷新预览" }));
-  expect(api.mock.calls.filter(([path]) => path === base + "/preview?keyId=key-A")).toHaveLength(2);
+  expect(api.mock.calls.filter(([path]) => path.includes("/preview"))).toEqual([[base + "/preview"], [base + "/preview"]]);
   expect(api.mock.calls.every(([path]) => path.startsWith("/api/internal/"))).toBe(true);
   expect(writes()).toHaveLength(0);
 });
 
-it("没有有效业务 Key 时仍可按默认项目渠道预览，不请求任何过期 Key", async () => {
-  const { user, api } = setup({ apiKeys: [{ ...key, effectiveExpiresAt: "2001-01-01T00:00:00Z" }] });
+it("尚未签发 Key 的项目仍能预览，空结果引导核对项目渠道", async () => {
+  const { user } = setup({ apiKeys: [], respond(path) {
+    if (path.endsWith("/preview")) return { projectName: project.name, models: [] };
+  } });
   await screen.findByText("text-embedding-v3");
   await user.click(screen.getByRole("button", { name: "客户视角预览" }));
-  const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByRole("combobox")).toBeDisabled();
-  expect(dialog.getByText(/当前按项目默认渠道预览/)).toBeVisible();
-  expect(await dialog.findByText("text-embedding-v3")).toBeVisible();
-  expect(api.mock.calls.filter(([path]) => path.includes("/preview"))).toEqual([[base + "/preview"]]);
+  expect(await screen.findByText("当前项目暂无可用模型")).toBeVisible();
+  expect(screen.getByText(/已绑定渠道和凭证是否有效/)).toBeVisible();
 });
 
-it("切换业务 Key 时丢弃迟到的列表，拒绝后可重试", async () => {
+it("预览刷新时丢弃迟到的列表，失败后可重试", async () => {
   let resolveDefault!: (value: Record<string, unknown>) => void;
   const pending = new Promise<Record<string, unknown>>((resolve) => { resolveDefault = resolve; });
   let attempts = 0;
   const { user } = setup({ respond(path) {
-    if (path.endsWith("/preview")) return pending;
-    if (path.includes("preview?") && !attempts++) throw new Error("当前项目没有此可用业务 Key");
+    if (!path.endsWith("/preview")) return;
+    if (!attempts++) return pending;
+    if (attempts === 2) throw new Error("项目模型读取失败");
   } });
   await screen.findByText("text-embedding-v3");
   await user.click(screen.getByRole("button", { name: "客户视角预览" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText(/正在读取客户可见模型/)).toBeVisible();
-  await user.selectOptions(dialog.getByRole("combobox"), key.id);
-  expect(await dialog.findByRole("alert")).toHaveTextContent("当前项目没有此可用业务 Key");
+  await user.click(dialog.getByRole("button", { name: "刷新预览" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("项目模型读取失败");
   await act(async () => resolveDefault({ projectName: project.name, models: [{ ...visible, id: "late-default" }] }));
   expect(dialog.queryByText("late-default")).toBeNull();
   await user.click(dialog.getByRole("button", { name: "刷新预览" }));

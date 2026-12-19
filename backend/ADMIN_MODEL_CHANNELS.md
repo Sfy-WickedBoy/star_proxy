@@ -14,7 +14,7 @@
 
 `GET /api/internal/project/{projectName}/models/preview` 返回 `projectName` 和 `models`。列表复用 `GET /v1/models` 的模型发现逻辑，含渠道共同能力和生效的计量检查，不含渠道配置、凭证或上游模型 ID。
 
-不传 `keyId` 时按项目默认渠道预览，尚未创建业务 Key 的项目也能使用。可选查询参数 `keyId` 只接受当前项目的业务 Key 内部标识，用于核对专属账号映射。不存在、跨项目、已停用或已过期的 Key 统一返回 `404 preview_key_unavailable`。禁止传入业务密钥原文。
+预览只需选择项目，尚未签发业务 Key 的项目也能使用。项目中所有有效业务 Key 共享模型权限。兼容旧调用方的可选参数 `keyId` 仅校验 Key 状态和归属，不改变模型或渠道。不存在、跨项目、已停用或已过期的 Key 统一返回 `404 preview_key_unavailable`。禁止传入业务密钥原文。
 
 预览不发起推理、不占用客户额度、不更新业务 Key 最近使用时间。实际调用还受访问网络、余额、限流、实时渠道健康和容量约束。客户接口仍须使用业务 Key 鉴权。
 

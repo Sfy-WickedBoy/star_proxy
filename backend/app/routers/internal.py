@@ -12,6 +12,7 @@ from ..admin_auth import AdminPrincipal
 from ..ark_video_safety import source_hash
 from ..database import Database
 from ..errors import ApiError
+from ..network_policy import require_business_ip_policy
 from ..project_credentials import ProjectCredentials
 from ..schemas import (
     ApiKeyBindProject,
@@ -213,33 +214,50 @@ def list_api_keys(request: Request, _: AdminDependency) -> dict:
 @router.post("/apikey/create", status_code=status.HTTP_201_CREATED)
 def create_api_key(payload: ApiKeyCreate, request: Request, admin: AdminDependency) -> dict:
     db = database(request)
-    project_name = db.resolve_project_name(payload.project_name)
-    if project_name is None:
-        raise ApiError("项目不存在，请先创建并绑定真实的火山 ProjectName", 404, "project_not_found")
-    toc_shared_project = request.app.state.settings.toc_shared_project_name.strip()
-    if toc_shared_project and project_name.casefold() == toc_shared_project.casefold():
-        raise ApiError("该项目专供 ToC 账户共享使用，不能签发 ToB Key", 409, "toc_shared_project_reserved")
+    require_business_ip_policy(payload.allowed_ips, payload.confirm_unrestricted)
+    request.app.state.admin_auth.verify_current_password(
+        admin, payload.current_password.get_secret_value(), request.client.host if request.client else None,
+        request.headers.get("user-agent"), "apikey.create",
+    )
     secret = generate_api_key()
     key_id = generate_key_id()
     prefix = f"{secret[:16]}…"
-    db.create_api_key(key_id, payload.name.strip(), prefix, hash_api_key(secret), project_name, payload.customer_ref)
-    result = {
+    with db.connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        project = connection.execute(
+            "SELECT name FROM projects WHERE name=? COLLATE NOCASE", (payload.project_name,),
+        ).fetchone()
+        if project is None:
+            raise ApiError("项目不存在，请先创建并绑定真实的火山 ProjectName", 404, "project_not_found")
+        project_name = project["name"]
+        toc_shared_project = request.app.state.settings.toc_shared_project_name.strip()
+        if toc_shared_project and project_name.casefold() == toc_shared_project.casefold():
+            raise ApiError("该项目专供 ToC 账户共享使用，不能签发 ToB Key", 409, "toc_shared_project_reserved")
+        db.check_project_ready(connection, project_name)
+        db.insert_api_key(connection, key_id, payload.name.strip(), prefix, hash_api_key(secret),
+                          project_name, payload.customer_ref)
+        connection.execute(
+            "INSERT INTO api_key_access(key_id,operator_networks) VALUES (?,?)",
+            (key_id, ",".join(payload.allowed_ips)),
+        )
+        audit_action(
+            request, admin, "apikey.create", "api_key", key_id, connection=connection,
+            after={"name": payload.name.strip(), "projectName": project_name, "status": "active",
+                   "customerRef": payload.customer_ref, "allowedIps": payload.allowed_ips,
+                   "confirmUnrestricted": payload.confirm_unrestricted},
+        )
+    return {
         "apiKey": {
             "id": key_id,
             "name": payload.name.strip(),
             "keyPrefix": prefix,
             "projectName": project_name,
             "customerRef": payload.customer_ref,
+            "hasIpLimits": bool(payload.allowed_ips),
             "status": "active",
         },
         "secret": secret,
     }
-    audit_action(
-        request, admin, "apikey.create", "api_key", key_id,
-        after={"name": payload.name.strip(), "projectName": project_name, "status": "active",
-               "customerRef": payload.customer_ref},
-    )
-    return result
 
 
 @router.put("/apikey/disable")
