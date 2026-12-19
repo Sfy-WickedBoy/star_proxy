@@ -27,13 +27,15 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, error: RequestValidationError):
         request.state.call_error_code = "invalid_request_parameter"
-        if request.scope["path"].startswith(("/api/internal/", "/api/customer/")):
+        path = request.scope["path"]
+        is_model = path.startswith(("/v1/", "/api/customer/studio/v1/"))
+        if not is_model and path.startswith(("/api/internal/", "/api/customer/")):
             # Validation errors must never echo SMTP/admin passwords or TOTP codes.
             return JSONResponse(status_code=422, content={"detail": [
                 {"loc": item["loc"], "msg": item["msg"], "type": item["type"]}
                 for item in error.errors()
             ]})
-        if not request.url.path.startswith("/v1/"):
+        if not is_model:
             return await request_validation_exception_handler(request, error)
         first = error.errors()[0] if error.errors() else {}
         location = first.get("loc") if isinstance(first, dict) else None
@@ -54,7 +56,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, error: ApiError) -> JSONResponse:
         request.state.call_error_code = error.code
-        if request.url.path.startswith("/v1/"):
+        if request.url.path.startswith(("/v1/", "/api/customer/studio/v1/")):
             from .platform_errors import public_model_error
             request_id = getattr(request.state, "request_id", None)
             status, content, headers = public_model_error(error, request_id)

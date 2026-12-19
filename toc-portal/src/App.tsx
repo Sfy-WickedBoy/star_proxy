@@ -11,6 +11,8 @@ import {
 import type { AuthView, CustomerSession } from "./auth-page";
 import { DeveloperDocsPage } from "./developer-docs-page";
 import { LandingPage } from "./landing-page";
+import { StudioPage } from "./studio-page";
+import { forgetStudioSelection, studioDestination } from "./studio-navigation";
 import { GuestCatalog } from "./guest-catalog";
 import { catalogSearch } from "./catalog-filters";
 import { ModelDetailPage } from "./model-detail-page";
@@ -29,7 +31,7 @@ import { useRequestAlerts } from "./use-request-alerts";
 import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
 
 type PortalRoute =
-  | { kind: "home" | "docs" | "guest" | "app" | "wechat" | "verify-email" | "reset-password" | "not-found" }
+  | { kind: "home" | "docs" | "studio" | "guest" | "app" | "wechat" | "verify-email" | "reset-password" | "not-found" }
   | { kind: "model-detail"; modelId: string };
 
 const AuthPanel = lazy(async () => {
@@ -40,6 +42,7 @@ const AuthPanel = lazy(async () => {
 function resolvePortalRoute(pathname: string): PortalRoute {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/workspace" || path === "/") return { kind: "home" };
+  if (path === "/workspace/studio") return { kind: "studio" };
   if (path === "/workspace/docs") return { kind: "docs" };
   if (path === "/workspace/models" || detailId(path, true)) return { kind: "guest" };
   if (path === "/workspace/app") return { kind: "app" };
@@ -52,8 +55,9 @@ function resolvePortalRoute(pathname: string): PortalRoute {
 }
 
 function Sidebar({ active, onChange, mobileNav, enterprise }: { enterprise: boolean; active: WorkspaceView; onChange: (view: WorkspaceView) => void; mobileNav: boolean }) {
-  const nav: Array<{ key: WorkspaceView; label: string; icon: MingCuteIcon; activeIcon: MingCuteIcon }> = [
+  const nav: Array<{ key: WorkspaceView | "studio"; label: string; icon: MingCuteIcon; activeIcon: MingCuteIcon }> = [
     { key: "marketplace", label: "模型广场", icon: Sparkles, activeIcon: SparklesFilled },
+    { key: "studio", label: "创作空间", icon: Layers3, activeIcon: Layers3 },
     { key: "keys", label: "API Keys", icon: KeyRound, activeIcon: KeyRoundFilled },
     { key: "usage", label: "额度与用量", icon: BarChart3, activeIcon: BarChart3Filled },
     { key: "quickstart", label: "快速接入", icon: Code2, activeIcon: Code2Filled },
@@ -63,7 +67,9 @@ function Sidebar({ active, onChange, mobileNav, enterprise }: { enterprise: bool
       <nav id="workspace-nav" className={`workspaceNav ${mobileNav ? "mobileOpen" : ""}`} aria-label="工作台导航">
         {nav.map((item) => {
           const Icon = active === item.key ? item.activeIcon : item.icon;
-          return <button key={item.key} className={`navItem ${active === item.key ? "active" : ""}`} aria-current={active === item.key ? "page" : undefined} onClick={() => onChange(item.key)}><Icon size={18} strokeWidth={2.1} /><span>{item.label}</span></button>;
+          if (item.key === "studio") return <a key={item.key} href="/workspace/studio/" className="navItem"><Icon size={18} />创作空间</a>;
+          const destination = item.key;
+          return <button key={item.key} className={`navItem ${active === item.key ? "active" : ""}`} aria-current={active === item.key ? "page" : undefined} onClick={() => onChange(destination)}><Icon size={18} strokeWidth={2.1} /><span>{item.label}</span></button>;
         })}
         {mobileNav && enterprise && <div className="projectMobileNav">
           <button className={`navItem ${active === "projects" ? "active" : ""}`} onClick={() => onChange("projects")}><Layers3 size={18} />项目概览</button>
@@ -118,6 +124,7 @@ function App() {
   const [initialRoute] = useState(() => ({
     path: window.location.pathname,
     route: resolvePortalRoute(window.location.pathname),
+    studio: studioDestination(window.location.pathname, window.location.search),
     token: new URLSearchParams(window.location.search).get("token") ?? "",
     application: new URLSearchParams(window.location.search).get("application") === "enterprise",
   }));
@@ -197,6 +204,7 @@ function App() {
 
   useEffect(() => {
     const expire = () => {
+      forgetStudioSelection();
       clearCustomerSessionState();
       setAccount(null);
       setPersonal(false);
@@ -213,6 +221,13 @@ function App() {
     };
   }, []);
 
+  const returnToStudio = authView === "authenticated" && account && !account.applicationOnly && initialRoute.studio;
+  useEffect(() => {
+    if (returnToStudio) {
+      window.location.replace(returnToStudio);
+    }
+  }, [returnToStudio]);
+
   function login(session: CustomerSession) {
     if (initialRoute.route.kind === "reset-password") window.history.replaceState(null, "", "/workspace/app/");
     setCustomerCsrfToken(session.csrfToken);
@@ -223,6 +238,7 @@ function App() {
   }
 
   async function logout() {
+    forgetStudioSelection();
     try { await customerApi("/api/customer/auth/logout", { method: "POST" }); }
     catch { /* Expired sessions are cleared locally below. */ }
     clearCustomerSessionState();
@@ -234,6 +250,7 @@ function App() {
     setAuthNotice("已退出工作台。");
   }
 
+  if (initialRoute.route.kind === "studio") return <StudioPage />;
   if (initialRoute.route.kind === "home") {
     return <LandingPage />;
   }
@@ -247,7 +264,7 @@ function App() {
     return <main className="publicRoutePlaceholder" data-testid="not-found-route"><h1>找不到这个页面</h1><a href="/workspace/">返回首页</a></main>;
   }
 
-  if (authView === "checking") return <main className="authScreen checkingScreen"><Brand /><div className="checkingMessage"><LoaderCircle className="spin" size={22} />正在检查登录状态…</div></main>;
+  if (returnToStudio || authView === "checking") return <main className="authScreen checkingScreen"><Brand /><div className="checkingMessage"><LoaderCircle className="spin" size={22} />{returnToStudio ? "正在返回创作空间…" : "正在检查登录状态…"}</div></main>;
   if (authView !== "authenticated" || !account) {
     const authPanelView = authView === "authenticated" ? "login" : authView;
     return (

@@ -135,7 +135,7 @@ def bootstrap(origin, ca, mailbox):
             check(lab.status_code == 200 and "/lab/assets/" in lab.text, "built local test client")
             check(owner.get("/workspace?test=1").headers["location"] == origin + "/workspace/?test=1",
                   "local canonical redirect")
-            for route in ("/workspace/", "/workspace/docs/", "/workspace/models/"):
+            for route in ("/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"):
                 page = owner.get(route)
                 check(page.status_code == 200 and "<h1>" in page.text and origin + route in page.text,
                       "local public pages")

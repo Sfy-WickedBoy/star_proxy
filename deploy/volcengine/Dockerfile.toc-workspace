@@ -9,8 +9,18 @@ ARG TOC_SITE_ORIGIN=https://api.richbest.cn
 ENV TOC_SITE_ORIGIN=${TOC_SITE_ORIGIN}
 RUN npm run build
 
+FROM docker.m.daocloud.io/library/node:22-bookworm-slim AS tools-build
+WORKDIR /studio
+COPY user-portal/package.json user-portal/package-lock.json ./
+RUN npm ci
+COPY user-portal/ ./
+ARG VITE_VIDEO_MODELS
+ENV VITE_API_BASE_URL=/ VITE_VIDEO_MODELS=${VITE_VIDEO_MODELS}
+RUN npm run build -- --base=/workspace/studio/tools/
+
 FROM docker.m.daocloud.io/library/nginx:1.27-alpine
 COPY --from=workspace-build /workspace/dist /usr/share/nginx/html
+COPY --from=tools-build /studio/dist /usr/share/nginx/html/studio/tools
 COPY deploy/volcengine/toc-workspace-nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 8080

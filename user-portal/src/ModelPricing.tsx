@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listRelayPricing, type ProjectPrice, type ProjectPriceBook } from "./api";
+import { type ToolAccess, listRelayPricing, type ProjectPrice, type ProjectPriceBook } from "./api";
 
 const metrics: Record<string, [string, string]> = {
   input_tokens: ["输入", "Token"],
@@ -39,7 +39,7 @@ function Rate({ rule }: { rule: ProjectPrice }) {
   </div>;
 }
 
-export default function ModelPricing({ apiKey, modelId }: { apiKey: string; modelId: string }) {
+export default function ModelPricing({ apiKey, modelId }: { apiKey: ToolAccess; modelId: string }) {
   const [book, setBook] = useState<ProjectPriceBook>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);

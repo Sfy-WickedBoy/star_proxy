@@ -123,6 +123,8 @@
 
 ### 企业工作台
 
+创作空间依赖同源客户会话和专用路由 `/api/customer/studio/`。部署前核对企业授权范围，现有勾选的有效业务 Key 会开放给负责人直接使用，包含可能产生费用的模型调用与项目素材写操作。本次复用账号、授权、额度和请求记录表，无新增配置或数据库迁移。先备份并验证 SQLite、编排和网关配置，再发布配套 API、网关、管理端授权说明与工作台。回滚使用配套的上一版镜像与网关，保留数据库内新增任务和用量。
+
 配套更新后端、控制台和 `toc-portal`，沿用 `/workspace/app/` 和同源 `/api/customer/`。配置 `TOC_PUBLIC_BASE_URL`、生产 HTTPS 和 `TOC_COOKIE_SECURE=true`，沿用工作台的邮箱注册、验证和找回密码配置。只开企业访问时可留空 `TOC_SHARED_PROJECT_NAME`。现有 `--require-workspace` 仍检查个人专用项目，企业访问按下述流程单独核对。
 
 升级前备份 SQLite、数据目录和独立加密密钥。初始化会幂等创建 `enterprise_workspaces`、`enterprise_projects`、`enterprise_key_grants` 和 Key 归属变更撤权触发器。离线预检 `python -m scripts.platform_setup` 会检查这些结构。`enterpriseInvitations` 是启用的企业授权数，`enterpriseEmailLogin` 表示已启用企业授权且邮箱配置就绪，仍需实际验证邮件投递和可见项目。旧项目、同编号 Key 和已有个人账户都不会自动获得授权。使用普通管理员在「资源管理 → 企业客户」维护授权，操作需 Session、CSRF、当前密码及版本校验，事务内写入审计。详见[企业工作台开通](../README.md#企业工作台)。

@@ -58,6 +58,7 @@ services:
       context: ../..
       dockerfile: deploy/volcengine/Dockerfile.toc-workspace
       args:
+        VITE_VIDEO_MODELS: ${VITE_VIDEO_MODELS:-}
         TOC_SITE_ORIGIN: ${PUBLIC_BASE_URL:-https://api.richbest.cn}
     restart: unless-stopped
 

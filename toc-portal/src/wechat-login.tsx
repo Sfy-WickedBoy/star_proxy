@@ -3,6 +3,7 @@ import { CustomerApiError, customerApi, setCustomerCsrfToken } from "./api";
 import type { CustomerSession } from "./auth-page";
 import wechat from "./assets/wechat.svg";
 import { friendlyError } from "./portal-utils";
+import { rememberWechatView } from "./studio-navigation";
 
 const endpoint = "/api/customer/auth/wechat";
 
@@ -18,6 +19,7 @@ export async function completeWechat(): Promise<{ session: CustomerSession; bind
   const clientState = params.get("client_state") ?? "";
   const ticket = params.get("ticket") ?? "";
   const binding = /^b[0-9a-f]{48}$/.test(clientState);
+  rememberWechatView("");
   window.history.replaceState(null, "", binding ? "/workspace/app/?view=security" : "/workspace/app/");
   const invalid = !ticket || !/^[bl][0-9a-f]{48}$/.test(clientState) || params.has("error")
     || params.getAll("ticket").length !== 1 || params.getAll("client_state").length !== 1;
@@ -51,7 +53,9 @@ export function WechatLogin({ register = false, bind = false, disabled = false }
       const result = await customerApi<{ url: string }>(endpoint + (bind ? "/bind/start" : "/start"), {
         method: "POST", body: bind ? JSON.stringify({ currentPassword: password }) : undefined,
       });
-      window.location.assign(wechatDestination(result.url));
+      const destination = wechatDestination(result.url);
+      if (!bind) rememberWechatView(window.location.search);
+      window.location.assign(destination);
     } catch (caught) {
       setError(friendlyError(caught, "暂时无法连接微信登录服务，请重新尝试。"));
     } finally {

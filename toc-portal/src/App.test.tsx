@@ -198,8 +198,10 @@ describe("ToC 工作台", () => {
     const nav = within(screen.getByRole("navigation", { name: "主导航" }));
     expect(nav.getByRole("link", { name: "登录" })).toHaveAttribute("href", "/workspace/app/");
     expect(nav.getByRole("link", { name: "模型广场" })).toHaveAttribute("href", "/workspace/models/");
-    await user.click(screen.getByText("可以先看价格再注册吗？"));
-    expect(screen.getByRole("link", { name: "在模型广场查看公开价格" })).toHaveAttribute("href", "/workspace/models/?priced=1&layout=list");
+    expect(nav.getAllByRole("link").map(link => link.textContent)).toEqual(["模型广场", "创作空间", "接入文档", "登录"]);
+    expect(screen.getByRole("link", { name: "看视频效果" })).toHaveAttribute("href", "/workspace/studio/");
+    await user.click(screen.getByText("查看视频效果需要登录吗？"));
+    expect(screen.getByRole("link", { name: "进入创作空间" })).toHaveAttribute("href", "/workspace/studio/");
     expect(screen.getByRole("link", { name: /创建 API Key/ })).toHaveAttribute("href", "/workspace/app/?view=keys");
     expect(screen.getByRole("link", { name: /核对用量/ })).toHaveAttribute("href", "/workspace/app/?view=usage");
     expect(screen.getByRole("link", { name: "阅读 API 文档" })).toHaveAttribute("href", "/workspace/docs/");
@@ -316,6 +318,7 @@ describe("ToC 工作台", () => {
   it("移动菜单支持 Escape 收起和切换后聚焦内容", async () => {
     const user = userEvent.setup();
     await openWorkspace();
+    expect(screen.getByRole("link", { name: "创作空间" })).toHaveAttribute("href", "/workspace/studio/");
     const toggle = screen.getByRole("button", { name: "打开导航" });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");

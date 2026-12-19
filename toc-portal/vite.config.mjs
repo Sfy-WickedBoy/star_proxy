@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig(({ mode }) => ({
   base: mode === "production" ? "/workspace/" : "/",
+  // One shared, cacheable asset per provider, even on a long pre-rendered model list.
+  build: { manifest: true, assetsInlineLimit: 0 },
   plugins: [react()],
   server: {
     proxy: {

@@ -78,6 +78,28 @@ server {
         proxy_read_timeout 30s;
     }
 
+    # Public Baidu site ownership file. Preserve during api.richbest.cn gateway upgrades.
+    location = /baidu_verify_codeva-bnbtz6GZOZ.html {
+        if ($host != api.richbest.cn) { return 404; }
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        default_type text/html;
+        add_header X-Robots-Tag "noindex" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 200 "63ca3bf2048e42fb99876115411fd405";
+    }
+
+    # Public Google site ownership file. Preserve during api.richbest.cn gateway upgrades.
+    location = /googlebea0dc6227179b6c.html {
+        if ($host != api.richbest.cn) { return 404; }
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        default_type text/html;
+        add_header X-Robots-Tag "noindex" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 200 "google-site-verification: googlebea0dc6227179b6c.html";
+    }
+
     location = /robots.txt {
         proxy_pass http://toc-workspace:8080;
     }
@@ -106,6 +128,31 @@ server {
     }
 
     # Customer session APIs are same-origin and must never be cached.
+    # Authenticated studio requests inherit the timeout and streaming behavior
+    # of the corresponding model routes. Never retry a paid submission.
+    location ^~ /api/customer/studio/ {
+        proxy_pass http://api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3660s;
+        proxy_send_timeout 300s;
+        proxy_buffering off;
+        proxy_next_upstream off;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Pragma;
+        add_header Cache-Control "no-store, max-age=0" always;
+        add_header Pragma "no-cache" always;
+
+        location = /api/customer/studio/v1/images/generations {
+            proxy_pass http://api:8000;
+            proxy_ignore_client_abort on;
+        }
+    }
+
     location ^~ /api/customer/ {
         proxy_pass http://api:8000;
         proxy_http_version 1.1;

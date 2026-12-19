@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="5123ef6e3be1c0305a57df4bdcf4ac8b75842f61816d8722cf1a465b8a89d0a3"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="80ca069e2c2bb4e5e9f44a55962e0817b50188dfb2d481950253e10c7333cb8d"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -565,7 +565,7 @@ tbody tr:last-child td { border: none; }
 <details class="toc" hidden><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10"/></svg>本页内容</summary><nav id="toc" aria-label="本页目录"></nav></details>
 <main id="main" tabindex="-1"><noscript><p>当前已展示全部文档；启用 JavaScript 后可使用分类导航、搜索和代码复制。</p></noscript><article class="docs-page" id="start" data-kind="reference" data-label="快速开始"><h1 id="start--星辰平台-api-文档">星辰平台 API 文档</h1>
 <p>版本：6.8.0 · 更新日期：2026-12-19　</p>
-<p>使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 <code>https://api.richbest.cn</code>。</p>
+<p>使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 <code>https://api.richbest.cn</code>。在<a href="#toc-workspace--创作空间">创作空间</a>中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。</p>
 <p><a href="#start--按模型查阅">按模型查阅</a> · <a href="#start--接口总览">接口总览</a> · <a href="#errors">错误与安全重试</a></p>
 <h2 id="start--快速开始">快速开始</h2>
 <h3 id="start--准备业务-key" data-step="1">准备业务 Key</h3>
@@ -2514,7 +2514,16 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <p><code>billing_enabled=false</code> 只表示项目未启用本系统账单归集，不代表供应商调用免费。该公开接口不提供账单、调整项或支付状态。</p>
 </article>
 <article class="docs-page" id="toc-workspace" data-kind="reference" data-label="个人与企业工作台"><h1 id="toc-workspace--个人与企业工作台客户-api">个人与企业工作台客户 API</h1>
-<p>个人和企业负责人使用客户账户会话访问工作台。模型调用仍使用各项目的业务 Bearer Key。</p>
+<p>个人和企业负责人使用客户账户会话访问工作台。直接接入公开业务 API 时仍使用各项目的业务 Bearer Key。</p>
+<h2 id="toc-workspace--创作空间">创作空间</h2>
+<p>在 <code>/workspace/studio/</code> 选择视频生成、素材库、模型测试或任务记录后，网站可复用当前登录状态。选择一把业务 Key 即可进入。已勾选企业 Key 的负责人（含已有授权）可直接使用对应 Key，操作包含项目素材读写、模型调用及相应任务的查询和取消。调用消耗所选 Key 的额度。授权不覆盖同项目内未勾选的 Key。</p>
+<p>以下接口仅供工作台同源工具使用。访问需要有效客户会话，响应禁止缓存。</p>
+<ul>
+<li><code>GET /api/customer/studio/keys</code> 返回 <code>accountId</code> 和 <code>keys</code>。每项含 <code>id</code>、<code>name</code>、脱敏的 <code>keyPrefix</code>、来源 <code>scope</code>（<code>personal</code> 或 <code>enterprise</code>）和 <code>unavailableReason</code>。本人创建的业务 Key 可附带钱包可用金额 <code>availableYuan</code> 与核对标记 <code>reviewRequired</code>，企业来源提供项目显示名 <code>project</code>。列表不提供完整密钥。</li>
+<li>选中后，工具在原操作路径前加 <code>/api/customer/studio</code>，例如 <code>GET /api/customer/studio/api/auth/me</code>、<code>GET /api/customer/studio/v1/models</code>、<code>POST /api/customer/studio/api/v3/contents/generations/tasks</code>。每次请求带 <code>X-Studio-Key-Id</code> 和当前会话的 <code>X-CSRF-Token</code>，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。</li>
+<li>每次调用重新确认账号、授权、Key 状态、来源限制和有效期。项目模型权限、项目与 Key 额度及个人钱包预占规则继续生效。可用余额耗尽后仍可查询已提交任务。请求记录关联工作台账号、业务 Key 及项目。</li>
+<li>缺少选择返回 <code>400 studio_key_required</code>，混用凭据返回 <code>400 studio_mixed_auth</code>，未登录或会话过期返回 <code>401 customer_session_required</code>，校验失败返回 <code>403 customer_csrf_failed</code>，无权使用或已停用返回 <code>404 studio_key_unavailable</code>。发生会话变更时清除选择，重新登录或选择后手动继续。不会自动切换到其他 Key 或重放提交。结果 URL 可能过期，请及时保存。</li>
+</ul>
 <h2 id="toc-workspace--企业工作台">企业工作台</h2>
 <p>负责人在 <code>/workspace/app/</code> 使用管理员授权的邮箱。首次使用先注册，输入邮件验证码并确认密码。已有验证账号直接登录。登录或恢复会话时，具有企业权限的 <code>account</code> 包含 <code>enterprise</code>（<code>id</code>、<code>name</code>）及 <code>personalWorkspaceReady</code>。一个账号可查看多个已授权项目。企业与个人账务独立，切换项目不需要重新登录或输入项目 Key。</p>
 <p>企业与个人共用模型广场、API Keys、额度与用量、快速接入和账号安全页。企业空间通过 <code>GET /api/public/models</code> 获取平台公开目录和标价，叠加所选项目的模型权限。浏览目录、查看示例不代表已开通调用权限。项目实际价格通过业务 Key 查询 <code>GET /v1/pricing</code>。企业项目不使用个人钱包的单次预占规则。</p>

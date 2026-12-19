@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import {
+  type ToolAccess,
   createAsset,
   createAssetGroup,
   assetReferenceLabel,
@@ -74,7 +75,7 @@ const UPLOAD_RULES: Record<string, UploadRule> = Object.fromEntries([
 ]);
 
 type AssetLibraryProps = {
-  apiKey: string;
+  apiKey: ToolAccess;
   apiKeyValid: boolean;
   mode?: "manage" | "select";
   selectedAssets?: Asset[];

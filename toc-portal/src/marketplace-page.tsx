@@ -4,6 +4,7 @@ import type { TocModel } from "./api";
 import { catalogItem, catalogSearch, filterCatalog, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
 import { CopyableId } from "./copy-button";
 import { catalogPricing, modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
+import { examplesFor } from "./showcase";
 import { ModelComparison } from "./model-comparison";
 
 const COLLAPSED_COUNT = 20;
@@ -88,7 +89,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
       <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
           <button aria-pressed={!projectOnly && filters.modality === "all"} className={!projectOnly && filters.modality === "all" ? "selected" : ""}
-            onClick={() => { onProjectOnly?.(false); change({ modality: "all" }); }}>全部 {models.length}</button>
+            onClick={() => { onProjectOnly?.(false); change({ modality: "all" }); }}>全部 {loading || error ? "—" : models.length}</button>
           {enterprise && <button className={projectOnly ? "selected" : ""} aria-pressed={Boolean(projectOnly)}
             disabled={projectOnly === undefined} onClick={() => onProjectOnly?.(!projectOnly)}>
             项目可用 {projectOnly === undefined ? "—" : available.length}
@@ -130,7 +131,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
               ? `已显示 ${visible.length} / ${results.length} 个模型`
               : active ? `找到 ${results.length} 个模型` : `共 ${models.length} 个模型`}</span>
             {active && <button className="textButton" onClick={clear}>清除筛选</button>}
-            <span className={chosen.length === 3 ? "catalogHint full" : "catalogHint"}>{chosen.length === 3 ? "已选满 3 个，请先移除一个再添加" : "选择 2–3 个模型对比价格与能力"}</span>
+            <span className={chosen.length === 3 ? "catalogHint full" : "catalogHint"}>{chosen.length === 3 ? "已选满 3 个，请先移除一个再添加" : "选择 2–3 个模型进行对比"}</span>
           </div>
           {!results.length ? <div className="emptyPanel">
             <Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b>
@@ -163,6 +164,8 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
                       onChange={() => onSelect(checked ? selected.filter((id) => id !== model.id) : [...selected, model.id])} />
                       {checked ? "已选对比" : "对比"}
                     </label>
+                    {examplesFor([model]).length > 0 && <a className="textButton watchExample"
+                      href={modelBase + encodeURIComponent(model.id) + search + "#examples"} onClick={onNavigate}>看效果</a>}
                     <b aria-hidden="true">模型详情 <ChevronRight size={16} /></b>
                   </div>
                 </article>;

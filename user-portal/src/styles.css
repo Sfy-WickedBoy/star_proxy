@@ -115,9 +115,11 @@ button:enabled:active { transform: scale(.98); }
   background: var(--paper);
 }
 .officialBrand { display: inline-flex; align-items: center; justify-self: start; gap: 10px; font-size: 1.25rem; white-space: nowrap; }
-.officialBrand b { font-weight: 700; }
-.brandLogoFrame { width: 48px; height: 28px; overflow: hidden; }
-.brandLogoFrame img { display: block; width: 80px; max-width: none; margin: -17px 0 0 -16px; filter: grayscale(1) invert(1) contrast(2.5); }
+.officialBrand b { font-weight: 700; display: grid; line-height: 1.25; gap: 2px; font-size: 1.125rem; }
+.officialBrand small { font-weight: 500; color: #344054; }
+.officialNav a, .sessionControl a, .studioLinks a { display: inline-flex; min-height: 44px; align-items: center; }
+.officialNav a:hover, .sessionControl a:hover, .studioLinks a, .officialNav button[aria-current] { color: var(--blue); }
+.studioLinks, .sessionControl { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .officialNav { display: flex; align-self: stretch; gap: 28px; }
 .officialNav button { position: relative; border: 0; padding: 0 2px; gap: 8px; }
 .officialNav button::after {
@@ -134,10 +136,11 @@ button:enabled:active { transform: scale(.98); }
 .officialNav button[aria-current] { font-weight: 650; }
 .officialNav button[aria-current]::after { transform: scaleX(1); }
 .sessionControl { justify-self: end; }
+.sessionControl button { white-space: nowrap; }
 .officialFooter, .officialMain, .loginMain { width: var(--view-width); margin: 0 auto; }
 .officialFooter { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 22px 0; border-top: 1px solid var(--line); }
 .officialFooter span { font-weight: 600; }
-.loginHeader { grid-template-columns: 1fr; }
+.sessionControl { grid-column: 3; }
 .loginMain { display: grid; place-items: center; padding: 52px 0; }
 .loginCard {
   width: min(100%, 496px);
@@ -158,6 +161,36 @@ button:enabled:active { transform: scale(.98); }
 .loginButton { margin-top: 26px; min-height: 50px; font-size: 1.125rem; }
 .loginSecurityNote { display: flex; gap: 8px; align-items: flex-start; margin-top: 20px; }
 .loginSecurityNote svg { margin-top: 3px; }
+.accountMark { display: inline-grid; place-items: center; width: 24px; height: 24px; font-size: .8125rem; border-radius: 50%; background: #edf3ff; color: var(--blue); margin-right: 6px; }
+.keyLabel { max-width: min(10vw, 128px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--line); padding-right: 8px; }
+.workspaceSignIn, .connecting, .ownerLine { display: flex; align-items: center; gap: 8px; }
+.workspaceSignIn { min-height: 44px; margin-top: 14px; color: var(--blue); font-weight: 550; }
+.workspaceSignIn + .loginForm { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 20px; }
+.connecting, .keyPicker p, .loginSecurityNote { color: #475467; }
+.studioLinks { margin-top: 18px; flex-wrap: wrap; }
+.studioLinks button { border: 0; color: var(--blue); padding-inline: 0; }
+.keyPicker { width: min(100%, 546px); min-width: 0; }
+.keyPicker .plainInput { margin-top: 20px; }
+.ownerLine { font-size: .9125rem; color: #245846; margin-bottom: 14px; }
+.ownerLine span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.keyChoices { display: grid; gap: 10px; margin-top: 22px; max-height: max(230px, 42vh); overflow: auto; padding: 3px; margin-inline: -3px; }
+.keyChoices > button { justify-content: start; gap: 15px; padding: 14px 16px; text-align: left; min-width: 0; }
+.keyChoices > button:enabled:hover { background: #f6f9ff; }
+.keyChoices > button:disabled { opacity: .8; background: #f8f9fb; }
+.keyChoices > button > svg { color: var(--blue); }
+.keyChoices > button > span { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+.keyChoices small, .keyChoices code, .keyChoices em, .keyPicker .loginSecurityNote { font-size: .875rem; font-weight: 400; color: #475467; }
+.keyChoices em { max-width: 35%; font-style: normal; text-align: right; color: #9c311d; }
+@media (min-width: 1051px) and (max-width: 1360px), (max-width: 600px) {
+  .keyLabel { max-width: min(17vw, 76px); padding-right: 5px; }
+  .keySwitchSuffix { display: none; }
+  .sessionControl button { padding-inline: 8px; gap: 5px; }
+}
+@media (max-width: 520px) {
+  .accountMark { width: 21px; height: 21px; margin-right: 4px; }
+  .sessionControl button { padding-inline: 6px; gap: 4px; font-size: .8125rem; }
+  .keyChoices > button { gap: 12px; padding: 12px; }
+}
 
 /* Workspace titles, feedback and empty states */
 .officialMain { padding: 42px 0 68px; }
@@ -611,13 +644,15 @@ button:enabled:active { transform: scale(.98); }
   .taskThumb { width: 54px; grid-row: 1 / 3; }
 }
 
+@media (max-width: 1050px) {
+  .officialHeader { grid-template-columns: 1fr auto; padding: 12px 20px 0; gap: 6px; }
+  .sessionControl { grid-column: 2; }
+  .officialNav { grid-column: 1 / -1; grid-row: 2; justify-content: center; gap: 4vw; }
+  .officialNav button { min-height: 46px; }
+}
 @media (max-width: 920px) {
   :root { --view-width: calc(100% - 40px); }
   html { scroll-padding-top: 128px; }
-  .officialHeader { grid-template-columns: 1fr auto; padding: 12px 20px 0; gap: 6px; }
-  .loginHeader { padding-block: 16px; min-height: 68px; }
-  .officialNav { grid-column: 1 / -1; grid-row: 2; justify-content: center; gap: 4vw; }
-  .officialNav button { min-height: 46px; }
   .officialMain { padding: 26px 0 42px; }
   .videoDetailShell, .modelLabWorkbench, .taskListLayout { grid-template-columns: minmax(0, 1fr); }
   .videoDetailSidebar { border-left: 0; border-top: 1px solid var(--line); }
@@ -634,7 +669,10 @@ button:enabled:active { transform: scale(.98); }
 @media (max-width: 680px) {
   :root { --view-width: calc(100% - 28px); }
   .officialHeader { padding-inline: 14px; }
-  .officialNav { justify-content: space-between; gap: 6px; }
+  .officialNav { justify-content: flex-start; gap: 0 14px; flex-wrap: wrap; font-size: .9375rem; }
+  .officialBrand b, .officialBrand small { font-size: .9375rem; }
+  .sessionControl { flex-wrap: wrap; gap: 0 10px; justify-content: end; font-size: .875rem; }
+  .officialHeader { grid-template-columns: auto 1fr; }
   .officialNav button { padding: 0; }
   .officialBrand { gap: 6px; font-size: 1.125rem; }
   .officialFooter { align-items: flex-start; flex-direction: column; }
@@ -676,10 +714,14 @@ button:enabled:active { transform: scale(.98); }
 }
 @media (max-width: 500px) {
   .officialNav svg { display: none; }
+  .officialNav { font-size: .875rem; gap: 0 5px; justify-content: space-between; }
+  .officialNav button { gap: 0; }
   .taskCardActions :is(button, a) { padding-inline: 5px; }
   .resolutionSegments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 370px) {
+  .sessionControl button:has(.keyLabel) > svg { display: none; }
+  .officialNav { font-size: .8125rem; gap: 0 4px; }
   .durationStrip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .studioDialog > header { flex-wrap: wrap; }
   .assetUploadTabs button { padding-inline: 7px; }

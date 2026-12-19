@@ -2,7 +2,7 @@
 
 版本：6.8.0 · 更新日期：2026-12-19　[HTML 阅读版](CLIENT_API.html)
 
-使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。
+使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
 [按模型查阅](#按模型查阅) · [接口总览](#接口总览) · [错误与安全重试](docs/client-api/errors.md)
 

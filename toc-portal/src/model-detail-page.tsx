@@ -5,9 +5,11 @@ import { CopyableId, CopyButton } from "./copy-button";
 import { modelBranding } from "./model-brand-icons";
 import { catalogPricing, dimensionLabel, displayAmount, modalityLabels, priceAmount, priceLabel, priceUnit, requestLimitItems } from "./model-catalog";
 import { modelProfile } from "./model-profile";
+import { VideoExamples } from "./video-examples";
 import { RequestExample } from "./request-example";
 
 type Props = {
+  origin?: string;
   model: TocModel | undefined;
   month: string | null;
   loading: boolean;
@@ -95,7 +97,7 @@ function PriceList({ model, month, guest }: { model: TocModel; month: string | n
   </section>;
 }
 
-export function ModelDetailPage({ model, accountOnly = false, month, loading, error, returnSearch, onNavigate, onRetry, onKeys, onUsage }: Props) {
+export function ModelDetailPage({ model, origin, accountOnly = false, month, loading, error, returnSearch, onNavigate, onRetry, onKeys, onUsage }: Props) {
   const backHref = (onKeys ? "/workspace/app/" : "/workspace/models/") + returnSearch;
   const brand = model && modelBranding(model);
   const enterprise = model?.projectAccess !== undefined;
@@ -124,6 +126,7 @@ export function ModelDetailPage({ model, accountOnly = false, month, loading, er
             </div>
           </header>
           <ModelSpecs model={model} />
+          {model.modality === "video" && <VideoExamples models={[model]} mode="detail" />}
           <PriceList model={model} month={month} guest={!onKeys || accountOnly || enterprise} />
           {enterprise && <p className="projectPriceNote">公开标价仅供参考，实际价格请用项目 Key 查询 /v1/pricing。</p>}
           <section id="example" tabIndex={-1} className="exampleSection">
@@ -131,7 +134,7 @@ export function ModelDetailPage({ model, accountOnly = false, month, loading, er
             <p className="catalogCallNotice" role="note">{accountOnly ? "当前仅开放目录浏览，示例供接入时参考。" : model.projectAccess === false
               ? "当前项目暂不可调用此模型。你仍可查看示例，或联系管理员开通。"
               : "实际可用的模型取决于项目渠道配置。首次调用前，请用自己的 Key 查询可用模型。"}</p>
-            <RequestExample model={model} />
+            <RequestExample model={model} origin={origin} />
           </section>
           <div className="detailActions">
             {accountOnly ? null : onKeys ? <button className="button" onClick={onKeys}><KeyRound size={17} />{enterprise ? "查看项目 Key" : "管理 API Key"}</button>

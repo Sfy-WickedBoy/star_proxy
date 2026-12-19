@@ -94,10 +94,10 @@ def video_ip_binding_enabled(row: dict | sqlite3.Row) -> bool:
     return bool(row["operator_networks"] and row["toc_account_id"] is None and not row["ark_video_safety_required"])
 
 
-def _authenticate_key(
+def _bearer_identity(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None,
-) -> ApiPrincipal:
+) -> dict:
     if not credentials or credentials.scheme.lower() != "bearer":
         raise ApiError("请使用 Authorization: Bearer <API_KEY>", 401, "missing_api_key")
     database: Database = request.app.state.database
@@ -109,6 +109,19 @@ def _authenticate_key(
             request.state.api_key_id = known["id"]
             request.state.api_project_name = known.get("projectName") or "unbound"
         raise ApiError("API Key 无效或已禁用", 401, "invalid_api_key")
+    return row
+
+
+def _authenticate_key(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+) -> ApiPrincipal:
+    # Only the private studio router can install a verified identity. Normal
+    # /api and /v1 requests always need the original business Bearer key.
+    row = getattr(request.state, "authorized_studio_key", None)
+    if row is None:
+        row = _bearer_identity(request, credentials)
+    database: Database = request.app.state.database
     project_name = (row.get("projectName") or "").strip()
     request.state.api_key_identity = row
     request.state.api_key_id = row["id"]

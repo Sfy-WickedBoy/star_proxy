@@ -42,6 +42,7 @@ from .routers import (
     onboarding,
     openai_compat,
     providers,
+    studio,
     vega,
 )
 from .routers import vega_images, model_rates
@@ -337,6 +338,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(customer_models.router)
     app.include_router(customer_models.public_router)
     app.include_router(customer_wallet.router)
+    app.include_router(studio.router)
     app.include_router(enterprises.router)
     app.include_router(key_requests.router)
     app.include_router(key_access.router)

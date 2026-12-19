@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import type { TocModel } from "./api";
+import { VideoExamples } from "./video-examples";
 import { CopyableId } from "./copy-button";
 import { ArrowRight, X } from "./icons";
 import { capabilityLabels, catalogPricing, displayAmount, modalityLabels, priceLabel, requestLimitLabel, unitLabel } from "./model-catalog";
@@ -14,7 +15,9 @@ type Props = {
 
 function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Omit<Props, "onSelect"> & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const pricing = models.map(catalogPricing);
+  const allVideo = models.every(m => m.modality === "video");
+  const [showVideos, setShowVideos] = useState(false);
+  const pricing = allVideo ? [] : models.map(catalogPricing);
   const metrics = [...new Set(pricing.flatMap((item) => item.prices.map(priceLabel)))];
   useEffect(() => {
     const dialog = ref.current!;
@@ -27,11 +30,14 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
     <dialog ref={ref} aria-labelledby="compare-title" className="comparisonDialog"
       onCancel={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <header>
-        <div><h2 id="compare-title">模型对比</h2><p>请按相同单位比较人民币单价。官方参考价不参与结算。</p></div>
+        <div><h2 id="compare-title">模型对比</h2>{allVideo ? <div className="segmentGroup" role="group" aria-label="对比内容">
+          <button aria-pressed={!showVideos} onClick={() => setShowVideos(false)}>能力与限制</button>
+          <button aria-pressed={showVideos} onClick={() => setShowVideos(true)}>视频效果</button>
+        </div> : <p>请按相同单位比较人民币单价。官方参考价不参与结算。</p>}</div>
         <button className="button" aria-label="关闭对比" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="compareScroll" role="region" aria-label="模型对比表" tabIndex={0}>
-        <table>
+        {showVideos && allVideo ? <VideoExamples models={models} mode="compare" /> : <table>
           <thead><tr>
             <th scope="col">模型</th>
             {models.map((model) => <th key={model.id} scope="col">
@@ -40,7 +46,7 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
             </th>)}
           </tr></thead>
           <tbody>
-            <tr><th scope="row">价格类型</th>{models.map((model, index) => {
+            {!allVideo && <><tr><th scope="row">价格类型</th>{models.map((model, index) => {
               const item = pricing[index];
               return <td key={model.id} data-model={model.displayName}>
                 {item.kind === "reference" ? <span className="referenceMark">官方参考价 · {item.month}</span>
@@ -56,6 +62,7 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
                   </div>)}</td>;
               })}
             </tr>)}
+            </>}
             <tr><th scope="row">模型 ID</th>{models.map((model) =>
               <td key={model.id} data-model={model.displayName}><CopyableId value={model.id} /></td>)}</tr>
             <tr><th scope="row">类型</th>{models.map((model) =>
@@ -65,7 +72,7 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
             <tr><th scope="row">单次限制</th>{models.map((model) =>
               <td key={model.id} data-model={model.displayName}>{requestLimitLabel(model)}</td>)}</tr>
           </tbody>
-        </table>
+        </table>}
       </div>
     </dialog>
   );
