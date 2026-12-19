@@ -1,0 +1,52 @@
+.publicNav .accountMark { display: inline-grid; place-items: center; width: 23px; height: 23px; background: #fff; color: var(--blue); border-radius: 50%; font-size: .8rem; }
+@media (max-width: 385px) {
+  .publicNav nav { font-size: .875rem; }
+  .publicNav nav .publicButton { padding-inline: 7px; gap: 4px; }
+  .publicNav .accountMark { width: 20px; height: 20px; font-size: .75rem; }
+}
+.studioPage { width: min(1180px, 100% - 2 * var(--gutter)); margin: 0 auto; padding: clamp(24px, 4vw, 52px) 0; }
+.studioPage .pageTitleRow { justify-content: space-between; }
+.studioNav, .clipControls, .clipOptions, .clipPrompt, .studioStart { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.studioNav { gap: 0 clamp(16px, 3vw, 36px); border-bottom: var(--line); margin-bottom: 18px; }
+.studioNav > * { display: inline-flex; align-items: center; min-height: 52px; }
+.studioNav [aria-disabled] { color: #667085; }
+.studioNav a:hover, .studioNav [aria-current], .watchExample { color: var(--blue); }
+.studioNav [aria-current] { font-weight: 650; box-shadow: inset 0 -3px var(--blue); }
+.studioEmpty { display: grid; justify-items: center; text-align: center; gap: 12px; padding: clamp(36px, 6vw, 84px) 0; }
+.studioEmpty svg { color: var(--blue); margin-bottom: 10px; }
+.studioEmpty p, .studioStart p, .clipFacts { color: #475467; }
+.studioStart { justify-content: space-between; gap: 20px; border-top: var(--line); padding-top: 28px; }
+.studioStart p { margin-top: 6px; }
+.watchExample { position: relative; z-index: 2; }
+.videoExamples, .clipSection { display: grid; min-width: 0; gap: 16px; }
+.videoExamples { padding: 24px 0; scroll-margin-top: 18px; }
+.videoExamples select { padding: 8px; border: var(--control); border-radius: 8px; max-width: 100%; }
+.clipPrompt { justify-content: space-between; }
+.clipPrompt p { flex: 1 1 340px; }
+.clipOptions { min-width: 0; border: 0; margin: 0; padding: 0; }
+.clipOptions label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.clipGrid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 18px; }
+.clipGrid figure { margin: 0; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.clipGrid figcaption { font-weight: 650; }
+.clipGrid video { width: 100%; aspect-ratio: 16 / 9; max-height: 520px; background: #101828; border-radius: 10px; }
+.clipFacts { font-size: .9375rem; }
+.clipSwitch { display: none; }
+@media (max-width: 1450px) and (min-width: 761px) {
+  .workspaceHeader { flex-wrap: wrap; gap: 10px; padding-top: 12px; }
+  .workspaceNav { order: 1; width: 100%; min-height: 52px; gap: 4px; flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .clipSwitch { display: flex; gap: 8px; flex-wrap: wrap; }
+  .clipSwitch [aria-pressed="true"] { color: var(--blue); border-color: var(--blue); }
+  .clipGrid[data-active="0"] figure:not(:nth-child(1)), .clipGrid[data-active="1"] figure:not(:nth-child(2)), .clipGrid[data-active="2"] figure:not(:nth-child(3)) { display: none; }
+  .studioNav { font-size: .9375rem; gap: 0 14px; }
+  .studioNav > * { min-height: 46px; }
+  .publicNav { flex-wrap: wrap; padding-block: 12px; }
+  .publicNav nav { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+}
+@media (max-width: 500px) {
+  .studioNav { font-size: .875rem; gap: 0 5px; justify-content: space-between; }
+}
+@media (max-width: 370px) {
+  .studioNav { font-size: .8125rem; gap: 0 4px; }
+}

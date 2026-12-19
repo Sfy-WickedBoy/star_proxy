@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build --configLoader native && node scripts/build-public.mjs",
     "lint": "eslint .",
     "test:unit": "vitest run --configLoader native",
-    "test": "npm run lint && npm run test:unit && npm run build && node --test scripts/check-public.mjs"
+    "test": "npm run lint && npm run test:unit && npm run build && node --test scripts/check-public.mjs scripts/check-catalog.mjs scripts/verify-showcase.mjs"
   },
   "dependencies": {
     "@mingcute/react": "^3.1.0",

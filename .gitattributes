@@ -1,3 +1,6 @@
 # The tokenizer checks the exact bytes packaged by the vendor.
 *.tiktoken -text
 *.sh text eol=lf
+# The workspace and standalone studio compare the shared icon byte for byte.
+toc-portal/public/assets/star-proxy.svg text eol=lf
+user-portal/public/star-proxy.svg text eol=lf

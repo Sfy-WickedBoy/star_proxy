@@ -265,9 +265,10 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         if (LAB / "loopback-only").is_file():
             app.mount("/lab", StaticFiles(directory=LAB, html=True))
         app.mount("/workspace/assets", StaticFiles(directory=DIST / "assets"))
-        pages = {"": "index.html", "models": "models/index.html", "docs": "docs/index.html"}
+        pages = {"": "index.html", "models": "models/index.html", "studio": "studio/index.html", "docs": "docs/index.html"}
 
         @app.get("/workspace")
+        @app.get("/workspace/studio")
         @app.get("/workspace/docs")
         @app.get("/workspace/models")
         def canonical(request: Request):
@@ -276,6 +277,8 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         @app.get("/workspace/{path:path}")
         def workspace(path: str):
             html = (DIST / pages.get(path.rstrip("/"), "app/index.html")).read_text(encoding="utf-8")
+            if path.rstrip("/") == "studio":
+                html = html.replace("<html ", "<html data-local-lab ", 1)
             return HTMLResponse(html.replace("https://api.richbest.cn", origin),
                                 headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 

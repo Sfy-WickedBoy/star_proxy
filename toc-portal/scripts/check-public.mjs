@@ -12,7 +12,7 @@ async function documentFor(file) {
   return new JSDOM(html, { url: origin }).window.document;
 }
 
-for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
+for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]) {
   test(`${path} 不执行 JavaScript 也能读取站名、页面身份和规范地址`, async () => {
     const doc = await documentFor(path.slice("/workspace/".length) + "index.html");
     const meta = (key) => doc.querySelector(`meta[name="${key}"], meta[property="${key}"]`)?.content;
@@ -28,6 +28,7 @@ for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
       assert.ok(brand?.textContent.includes(name));
       assert.equal(brand.querySelector('[lang="en"]')?.textContent, alternateName);
     }
+    assert.equal(doc.querySelector('header a[href="/workspace/studio/"]')?.textContent, "创作空间");
     const blocks = doc.querySelectorAll('script[type="application/ld+json"]');
     assert.equal(blocks.length, 1);
     const schema = JSON.parse(blocks[0].textContent);
@@ -49,7 +50,7 @@ for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/"]) {
 }
 
 test("首页、文档、模型广场和登录工作台只使用同一个双星图标", async () => {
-  for (const file of ["index.html", "docs/index.html", "models/index.html", "app/index.html"]) {
+  for (const file of ["index.html", "docs/index.html", "models/index.html", "studio/index.html", "app/index.html"]) {
     const doc = await documentFor(file);
     const icons = doc.head.querySelectorAll('link[rel~="icon"]');
     assert.equal(icons.length, 1, file);
@@ -60,6 +61,15 @@ test("首页、文档、模型广场和登录工作台只使用同一个双星�
     await readFile(new URL("../dist/assets/star-proxy.svg", import.meta.url)),
     await readFile(new URL("../public/assets/star-proxy.svg", import.meta.url)),
   );
+});
+
+test("独立创作工具的站名和双星图标与主站相同", async () => {
+  const read = name => readFile(new URL(name, import.meta.url), "utf8");
+  const brand = JSON.parse(await read("../../user-portal/src/site-brand.json"));
+  assert.deepEqual(brand, { name, alternateName });
+  assert.equal((await read("../../user-portal/public/star-proxy.svg")).trim(), (await read("../public/assets/star-proxy.svg")).trim());
+  const html = await read("../../user-portal/index.html");
+  assert.ok(html.includes("<title>创作空间｜" + name + "</title>") && html.includes("noindex"));
 });
 
 test("登录和工作台的 HTML 不声明为公开页面", async () => {

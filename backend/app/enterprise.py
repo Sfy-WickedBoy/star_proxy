@@ -1,4 +1,4 @@
-"""Read-only enterprise workspaces. Every grant names an existing project and Key."""
+"""Enterprise queries and membership. Every grant names an existing project and Key."""
 from __future__ import annotations
 
 import sqlite3

@@ -31,7 +31,7 @@ export function VideoIdentifierExample() {
   );
 }
 
-export function RequestExample({ model }: { model?: TocModel }) {
+export function RequestExample({ model, origin = window.location.origin }: { model?: TocModel; origin?: string }) {
   const [preferred, setPreferred] = useState<Endpoint | null>(null);
   const [language, setLanguage] = useState<Language>("Python");
   const [includeIdentifier, setIncludeIdentifier] = useState(false);
@@ -39,7 +39,7 @@ export function RequestExample({ model }: { model?: TocModel }) {
   const mode = preferred && modes.includes(preferred) ? preferred : modes[0];
   const { path } = endpoints[mode];
   const videoIdentity = mode === "video" && supportsVideoIdentifier(model);
-  const sample = requestExample(window.location.origin, model, mode, language, includeIdentifier);
+  const sample = requestExample(origin, model, mode, language, includeIdentifier);
   const media = mode === "image" || mode === "video";
   const setup = {
     Python: `在服务端安装 ${mode === "video" ? "requests" : "openai"}，`,

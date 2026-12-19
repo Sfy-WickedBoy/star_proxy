@@ -53,7 +53,8 @@ it("submits personal Key and credit once and reuses the nonce after network loss
   expect(JSON.parse(String(writes[0].body))).toMatchObject({ amountYuan: "1.25", kind: "personal_key", name: "服务", days: 30 });
 });
 
-it("limits first-time login to the application page, including registration and CSRF", async () => {
+it("keeps first-time applicants on the application page when returning from studio", async () => {
+  window.history.replaceState(null, "", "/workspace/app/?studio=create");
   const user = userEvent.setup();
   clearCustomerSessionState();
   const calls: string[] = [];

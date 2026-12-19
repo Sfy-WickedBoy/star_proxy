@@ -1,6 +1,17 @@
 # 个人与企业工作台客户 API
 
-个人和企业负责人使用客户账户会话访问工作台。模型调用仍使用各项目的业务 Bearer Key。
+个人和企业负责人使用客户账户会话访问工作台。直接接入公开业务 API 时仍使用各项目的业务 Bearer Key。
+
+## 创作空间
+
+在 `/workspace/studio/` 选择视频生成、素材库、模型测试或任务记录后，网站可复用当前登录状态。选择一把业务 Key 即可进入。已勾选企业 Key 的负责人（含已有授权）可直接使用对应 Key，操作包含项目素材读写、模型调用及相应任务的查询和取消。调用消耗所选 Key 的额度。授权不覆盖同项目内未勾选的 Key。
+
+以下接口仅供工作台同源工具使用。访问需要有效客户会话，响应禁止缓存。
+
+- `GET /api/customer/studio/keys` 返回 `accountId` 和 `keys`。每项含 `id`、`name`、脱敏的 `keyPrefix`、来源 `scope`（`personal` 或 `enterprise`）和 `unavailableReason`。本人创建的业务 Key 可附带钱包可用金额 `availableYuan` 与核对标记 `reviewRequired`，企业来源提供项目显示名 `project`。列表不提供完整密钥。
+- 选中后，工具在原操作路径前加 `/api/customer/studio`，例如 `GET /api/customer/studio/api/auth/me`、`GET /api/customer/studio/v1/models`、`POST /api/customer/studio/api/v3/contents/generations/tasks`。每次请求带 `X-Studio-Key-Id` 和当前会话的 `X-CSRF-Token`，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。
+- 每次调用重新确认账号、授权、Key 状态、来源限制和有效期。项目模型权限、项目与 Key 额度及个人钱包预占规则继续生效。可用余额耗尽后仍可查询已提交任务。请求记录关联工作台账号、业务 Key 及项目。
+- 缺少选择返回 `400 studio_key_required`，混用凭据返回 `400 studio_mixed_auth`，未登录或会话过期返回 `401 customer_session_required`，校验失败返回 `403 customer_csrf_failed`，无权使用或已停用返回 `404 studio_key_unavailable`。发生会话变更时清除选择，重新登录或选择后手动继续。不会自动切换到其他 Key 或重放提交。结果 URL 可能过期，请及时保存。
 
 ## 企业工作台
 

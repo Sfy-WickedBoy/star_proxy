@@ -46,7 +46,7 @@ function ProjectPicker({ project, company, grant, update }: {
     {grant && <label className="enterpriseCheck">
       <input type="checkbox" checked={grant.fullProject} disabled={!complete}
         onChange={(event) => update({ ...grant, fullProject: event.target.checked })} />
-      {complete ? "确认该项目仅供本企业使用，开放项目额度和整张月度账单" : "仅显示已选 Key 的用量和记录。整项目授权需选中同一客户的全部 Key。"}
+      {complete ? "确认该项目仅供本企业使用，开放项目额度和整张月度账单" : "可使用已选的有效 Key 并查看其用量和记录。整项目授权需选中同一客户的全部 Key。"}
     </label>}
   </section>;
 }
@@ -108,7 +108,7 @@ function Editor({ data, company, adminApi, close }: {
       </section>
       <section className="obBlock">
         <div className="obRow"><h3>项目与 Key 授权</h3><span>已选 {grants.length} 个项目 · {grants.reduce((n, g) => n + g.keyIds.length, 0)} 把 Key</span></div>
-        <p className="obHint">仅勾选属于这家企业的 Key，包含需要核对历史用量的已注销 Key。新增 Key 需要另行授权。</p>
+        <p className="obHint">负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 仅供核对历史用量。新增 Key 需要另行授权。</p>
         <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号或 Key 名称" value={search} onChange={(e) => setSearch(e.target.value)} />
         {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company}
           grant={grants.find((g) => g.projectName === project.name)} update={update} />)}
@@ -158,7 +158,7 @@ export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
     .some((value) => value.toLowerCase().includes(query.toLowerCase().trim())));
   return <div className="content obCenter enterpriseAdmin">
     <ConsolePageHeading title={editing ? editing.id ? "编辑企业授权" : "新增企业客户" : "企业工作台授权"}
-      description="一个企业邮箱可查看多个项目。企业负责人只能查看获授权的数据。"
+      description="企业负责人可查看授权数据，并在创作空间直接使用已勾选的业务 Key。"
       actions={!editing && <>
         <button className="iconButton" aria-label="刷新企业客户" onClick={() => refresh()} disabled={!problem && !data}><RefreshCw size={16} /></button>
         <button className="primary" onClick={() => setEditing(empty)} disabled={!data}><Plus size={16} />新增企业</button>

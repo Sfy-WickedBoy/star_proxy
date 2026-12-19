@@ -71,13 +71,14 @@ class ApiCallLoggingMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
+        studio = path.startswith(("/api/customer/studio/api/", "/api/customer/studio/v1/"))
         if (scope["type"] != "http" or not path.startswith(("/api/", "/v1/"))
-                or path.startswith(("/api/internal", "/api/customer", "/api/public", "/v1/media/"))):
+                or (not studio and path.startswith(("/api/internal", "/api/customer", "/api/public", "/v1/media/")))):
             await self.app(scope, receive, send)
             return
 
         headers = Headers(scope=scope)
-        if not headers.get("authorization"):
+        if not studio and not headers.get("authorization"):
             await self.app(scope, receive, send)
             return
         started = time.monotonic()
@@ -117,10 +118,12 @@ class ApiCallLoggingMiddleware:
             services = scope["app"].state
             try:
                 state = scope.get("state") or {}
-                key = state.get("api_key_identity") or _known_key_from_authorization(
-                    services.database, headers["authorization"],
-                    rejected=status_code == 401 and state.get("call_error_code") == "invalid_api_key",
-                )
+                key = state.get("api_key_identity")
+                if not key and not studio:
+                    key = _known_key_from_authorization(
+                        services.database, headers["authorization"],
+                        rejected=status_code == 401 and state.get("call_error_code") == "invalid_api_key",
+                    )
                 if key:
                     self._record(scope, services, headers, key, state, status_code,
                                  media_type, request_bytes, response_bytes,
@@ -178,6 +181,9 @@ class ApiCallLoggingMiddleware:
         # Dynamic URL segments, unknown paths and error strings may contain secrets.
         route = scope.get("route")
         template = getattr(route, "path", None) or "[unmatched]"
+        if state.get("authorized_studio_key"):
+            template = template.removeprefix("/api/customer/studio")
+            request["studioAccountId"] = state["toc_principal"].account_id
         method = scope.get("method")
         if method not in ("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"):
             method = "OTHER"

@@ -6,7 +6,7 @@ import { PublicFooter, PublicHeader } from "./public-header";
 import site from "./site-brand.json";
 
 const links = [
-  { icon: Layers3, title: "挑选模型", body: "按厂商和能力筛选，并排对比价格和调用限制。", href: "/workspace/models/" },
+  { icon: Layers3, title: "挑选模型", body: "按厂商和能力筛选，并排对比模型能力和调用限制。", href: "/workspace/models/" },
   { icon: KeyRound, title: "创建 API Key", body: "为不同应用分配密钥，设置访问 IP 和到期时间。", href: "/workspace/app/?view=keys" },
   { icon: BarChart3, title: "核对用量", body: "按模型、Key 或日期查看记录，用请求 ID 定位一次调用。", href: "/workspace/app/?view=usage" },
 ];
@@ -21,10 +21,11 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
         <section className="landingHero">
           <div className="landingHeroCopy">
             <h1>{site.name}</h1>
-            <p>用一套 API 接入文本、图片、视频和音频模型。先比较价格和调用限制，再到工作台创建 API Key、查看用量。</p>
+            <p>用一套 API 接入文本、图片、视频和音频模型。先看生成效果、比较模型能力，再到工作台创建 API Key、查看用量。</p>
             <div className="landingActions">
               <a className="publicButton publicButtonPrimary" href="/workspace/models/">浏览模型 <ArrowRight size={19} /></a>
-              <a className="publicButton publicButtonQuiet" href="/workspace/docs/">阅读 API 文档</a>
+              <a className="publicButton publicButtonQuiet" href="/workspace/studio/">看视频效果</a>
+              <a className="textButton" href="/workspace/docs/">阅读 API 文档</a>
             </div>
           </div>
           <section className="landingRequestCard codeSample" aria-label="查询可用模型的代码示例">
@@ -58,10 +59,10 @@ export function LandingPage({ origin = window.location.origin }: { origin?: stri
           <div className="stepsIntro"><h2 id="landing-faq">接入前常见问题</h2></div>
           <div className="landingAnswers">
             <details>
-              <summary>可以先看价格再注册吗？</summary>
-              <p>可以。创建 API Key 后，可使用 <code>GET /v1/pricing</code> 查询实际项目价格。</p>
-              <a className="textButton" href="/workspace/models/?priced=1&layout=list">
-                在模型广场查看公开价格 <ArrowRight size={18} />
+              <summary>查看视频效果需要登录吗？</summary>
+              <p>公开示例无需登录。登录工作台后，可直接选择已有的业务 Key 生成视频、管理素材或查询任务。</p>
+              <a className="textButton" href="/workspace/studio/">
+                进入创作空间 <ArrowRight size={18} />
               </a>
             </details>
             <details><summary>模型广场里的模型都能直接调用吗？</summary>

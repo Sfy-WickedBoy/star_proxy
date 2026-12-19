@@ -11,8 +11,6 @@ import {
   CircleCheck,
   Clock3,
   Download,
-  Eye,
-  EyeOff,
   Image as ImageIcon,
   KeyRound,
   Layers3,
@@ -24,26 +22,30 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Video,
   WandSparkles,
   X,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import site from "./site-brand.json";
+import { StudioKeyPicker } from "./StudioKeyPicker";
+import { useStudioConnection } from "./use-studio-connection";
 import AssetLibrary from "./AssetLibrary";
 import ModelPlayground from "./ModelPlayground";
 import VideoSafetyField from "./VideoSafetyField";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
 import {
   DEFAULT_MODEL,
+  EMBEDDED as embedded,
+  apiKeyFingerprint,
+  type ToolConnection,
   LOCAL_LAB,
   VIDEO_MODELS,
   assetContentItem,
   assetReferenceLabel,
   assetTypeOf,
-  authenticateApiKey,
   cancelVideoTask,
   generateVideo,
   newVideoRequestKey,
@@ -56,6 +58,7 @@ import {
   VideoIdentifierInputError,
   VideoIdentifierRateLimitError,
   videoTaskErrorMessage,
+  TemporaryReadError,
   type Asset,
   type VideoTask,
 } from "./api";
@@ -85,7 +88,6 @@ type TaskRecord = {
 };
 
 const AssetPromptEditor = lazy(() => import("./AssetPromptEditor"));
-const SESSION_KEY = "avatar-studio:api-key";
 const HISTORY_PREFIX = "avatar-studio:task-ids:v2";
 const ACTIVE_STATUSES = new Set(["queued", "pending", "running", "processing"]);
 const SUCCESS_STATUSES = new Set(["succeeded", "success", "completed", "done"]);
@@ -119,20 +121,11 @@ function readTaskAssets(value: unknown): TaskAsset[] | undefined {
   return assets.length ? assets : undefined;
 }
 
-function apiKeyFingerprint(apiKey: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < apiKey.length; index += 1) {
-    hash ^= apiKey.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-function taskHistoryKey(apiKey: string) {
+function taskHistoryKey(apiKey: ToolConnection) {
   return `${HISTORY_PREFIX}:${apiKeyFingerprint(apiKey)}`;
 }
 
-function readTaskHistory(apiKey: string): TaskRecord[] {
+function readTaskHistory(apiKey: ToolConnection): TaskRecord[] {
   if (!apiKey) return [];
   try {
     const parsed = JSON.parse(localStorage.getItem(taskHistoryKey(apiKey)) || "[]") as unknown;
@@ -170,8 +163,11 @@ function readTaskHistory(apiKey: string): TaskRecord[] {
   }
 }
 
-async function loadPersistentTaskHistory(apiKey: string) {
-  return readTaskHistory(apiKey);
+function readConversation(scope: string, history: TaskRecord[]) {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem("star-studio:conversation:" + scope) || "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => history.some(item => item.id === id)).slice(-20) : [];
+  } catch { return []; }
 }
 
 function taskLabel(status?: string) {
@@ -246,13 +242,19 @@ function StudioDialog({ title, className, action, onClose, children }: {
   );
 }
 
-async function fetchTaskStatuses(ids: string[], apiKey: string) {
+async function fetchTaskStatuses(ids: string[], apiKey: ToolConnection) {
   const results: PromiseSettledResult<VideoTask>[] = [];
   for (let index = 0; index < ids.length; index += TASK_REFRESH_BATCH_SIZE) {
     const batch = ids.slice(index, index + TASK_REFRESH_BATCH_SIZE);
     results.push(...await Promise.allSettled(batch.map((id) => getVideoTask(id, apiKey))));
   }
   return results;
+}
+
+// Only status reads are safe to repeat. Fetch rejects with TypeError when offline.
+function needsReadRetry(results: PromiseSettledResult<VideoTask>[]) {
+  return results.some(result => result.status === "rejected" &&
+    (result.reason instanceof TemporaryReadError || result.reason instanceof TypeError));
 }
 
 function StatusBadge({ status }: { status?: string }) {
@@ -309,7 +311,7 @@ function ResultPanel({ task, busy, onRefresh, onCancel }: {
       </div>
       <div className="resultContent">
         <div className="officialPreview">
-          {outputUrl ? <video src={outputUrl} controls playsInline preload="metadata" poster={lastFrameUrl || undefined} /> : <div className="officialPreviewEmpty">{active ? <LoaderCircle size={32} className="spin" /> : <Video size={32} />}<b>{taskLabel(task.status)}</b><span>{active ? "正在生成视频，请稍候" : "暂时没有可预览的视频"}</span></div>}
+          {outputUrl ? <ResultVideo url={outputUrl} poster={lastFrameUrl} /> : <div className="officialPreviewEmpty">{active ? <LoaderCircle size={32} className="spin" /> : <Video size={32} />}<b>{taskLabel(task.status)}</b><span>{active ? "正在生成视频，请稍候" : "暂时没有可预览的视频"}</span></div>}
         </div>
         <div className="resultMeta">
           <div className="progressHeader"><span>{taskLabel(task.status)}</span><b>{Math.round(progress)}%</b></div>
@@ -439,6 +441,15 @@ function ConversationTaskCard({ record, task, busy, onOpen, onRefresh, onCancel 
   );
 }
 
+function ResultVideo({ url, poster, autoPlay }: { url: string; poster?: string; autoPlay?: boolean }) {
+  const [failed, setFailed] = useState("");
+  return <>
+    <video src={url} controls autoPlay={autoPlay} playsInline preload="metadata" poster={poster || undefined}
+      onError={() => setFailed(url)} onLoadedData={() => setFailed("")} />
+    {failed === url && <p role="alert">视频加载失败，链接可能已过期。请刷新任务状态后重试。</p>}
+  </>;
+}
+
 function VideoDetailView({ record, task, onBack, onRegenerate, onEdit, onRemove }: {
   record: TaskRecord;
   task?: VideoTask;
@@ -461,7 +472,7 @@ function VideoDetailView({ record, task, onBack, onRegenerate, onEdit, onRemove 
           </div>
         </div>
         <div className="videoDetailPlayer">
-          {videoUrl ? <video src={videoUrl} controls autoPlay playsInline preload="metadata" poster={poster || undefined} /> : <div className="officialPreviewEmpty"><LoaderCircle size={34} className="spin" /><b>{taskLabel(status)}</b><span>视频生成完成后将在这里播放</span></div>}
+          {videoUrl ? <ResultVideo url={videoUrl} poster={poster} autoPlay /> : <div className="officialPreviewEmpty"><LoaderCircle size={34} className="spin" /><b>{taskLabel(status)}</b><span>视频生成完成后将在这里播放</span></div>}
         </div>
       </div>
       <aside className="videoDetailSidebar">
@@ -476,24 +487,80 @@ function VideoDetailView({ record, task, onBack, onRegenerate, onEdit, onRemove 
   );
 }
 
+function currentView(): Workspace {
+  if (LOCAL_LAB) return "models";
+  const view = new URLSearchParams(window.location.search).get("view");
+  return workspaceItems.find(item => item.id === view)?.id ?? "create";
+}
+
 function App() {
-  const [workspace, setWorkspace] = useState<Workspace>(LOCAL_LAB ? "models" : "create");
-  const [apiKey, setApiKey] = useState("");
-  const [loginDraft, setLoginDraft] = useState(() => sessionStorage.getItem(SESSION_KEY) || "");
-  const [rememberKey, setRememberKey] = useState(() => Boolean(sessionStorage.getItem(SESSION_KEY)));
-  const [authStatus, setAuthStatus] = useState<"checking" | "signed-out" | "signed-in">(
-    () => sessionStorage.getItem(SESSION_KEY) ? "checking" : "signed-out",
-  );
-  const [loginError, setLoginError] = useState("");
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [showKey, setShowKey] = useState(false);
+  const session = useStudioConnection();
+  const { connected, workspace: owner, disconnect } = session;
+  const [view, setView] = useState<Workspace>(currentView);
+  const [navigation, setNavigation] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    const restore = () => {
+      setView(currentView());
+      setNavigation(n => n + 1);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  function changeView(next: Workspace) {
+    if (!LOCAL_LAB && next !== view) window.history.pushState(null, "", "?view=" + next);
+    setView(next);
+    setNavigation(n => n + 1);
+  }
+  const destination = workspaceItems.find(item => item.id === view)!.label;
+  const choice = connected?.choice;
+  return <div className={connected ? "officialShell" : "loginShell"}>
+    <header className="officialHeader">
+      <a className="officialBrand" href={embedded || LOCAL_LAB ? "/workspace/" : "#main"}
+        onClick={() => { if (!embedded && !LOCAL_LAB && connected) changeView("create"); }}>
+        <img width="32" height="32" src={import.meta.env.BASE_URL + "star-proxy.svg"} alt="" />
+        <b>{site.name}<small lang="en">{site.alternateName}</small></b>
+      </a>
+      {(connected || embedded) && <nav className="officialNav" aria-label="创作空间功能">
+        {embedded && <a href="/workspace/studio/">视频效果</a>}
+        {workspaceItems.filter(({ id }) => !LOCAL_LAB || id === "models").map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => changeView(id)}>
+            {!embedded && <Icon size={18} />}{label}
+          </button>
+        ))}
+      </nav>}
+      <div className="sessionControl">
+        {embedded && <a href="/workspace/app/" title={owner?.name}>
+          {owner && <span className="accountMark" aria-label={"已登录 " + owner.name}>{owner.name[0].toUpperCase()}</span>}返回工作台</a>}
+        {connected && (choice
+          ? <button type="button" disabled={submitting} onClick={disconnect} aria-label={"切换业务 Key，当前为" + choice.name} title={choice.name + " · " + choice.keyPrefix}>
+              <KeyRound size={15} /><span className="keyLabel">{choice.name}</span><span>切换<span className="keySwitchSuffix"> Key</span></span></button>
+          : <button type="button" disabled={submitting} onClick={disconnect} aria-label="退出创作空间"><LogOut size={15} />断开</button>)}
+      </div>
+    </header>
+    {connected ? <Tools key={connected.access.requestScope} connected={connected} setSubmitting={setSubmitting}
+      workspace={view} navigation={navigation} changeView={changeView} /> :
+      <main id="login" className="loginMain"><StudioKeyPicker session={session} destination={destination} view={view} /></main>}
+    <footer className="officialFooter"><span>{site.name} · 创作空间</span><p>素材与视频任务按项目隔离</p></footer>
+  </div>;
+}
+
+function Tools({ workspace, navigation, changeView, connected, setSubmitting }: {
+  setSubmitting: (value: boolean) => void;
+  workspace: Workspace;
+  navigation: number;
+  changeView: (view: Workspace) => void;
+  connected: NonNullable<ReturnType<typeof useStudioConnection>["connected"]>;
+}) {
+  const normalizedKey = connected.access;
+  const [previousNavigation, setPreviousNavigation] = useState(navigation);
   const [prompt, setPrompt] = useState("");
   const [promptDocument, setPromptDocument] = useState("");
   const [mentionedAssetIds, setMentionedAssetIds] = useState<string[]>([]);
   const [selectedAssets, setSelectedAssets] = useState<Asset[]>([]);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [model, setModel] = useState(VIDEO_MODELS[0]?.id || DEFAULT_MODEL);
-  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(false);
+  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(connected.safetyRequired);
   const [safetyIdentifier, setSafetyIdentifier] = useState("");
   const [identifierIssue, setIdentifierIssue] = useState<VideoIdentifierInputError | null>(null);
   const [ratio, setRatio] = useState("16:9");
@@ -504,23 +571,31 @@ function App() {
   const [generationCount, setGenerationCount] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentTask, setCurrentTask] = useState<VideoTask | null>(null);
-  const [taskHistory, setTaskHistory] = useState<TaskRecord[]>([]);
+  const [taskHistory, setTaskHistory] = useState(() => readTaskHistory(normalizedKey));
   const [taskSnapshots, setTaskSnapshots] = useState<Record<string, VideoTask>>({});
-  const [conversationTaskIds, setConversationTaskIds] = useState<string[]>([]);
+  const [conversationTaskIds, setConversationTaskIds] = useState(() => readConversation(normalizedKey.scope, taskHistory));
   const [conversationVersion, setConversationVersion] = useState(0);
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0);
   const [busy, setBusy] = useState<BusyAction>(null);
+  useEffect(() => {
+    if (busy !== "generate") return;
+    setSubmitting(true);
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      setSubmitting(false);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [busy, setSubmitting]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(connected.warning ?? "");
   const errorBanner = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) errorBanner.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
 
-  const normalizedKey = apiKey.trim();
-  const keyValid = authStatus === "signed-in" && Boolean(normalizedKey);
   const hasPrompt = prompt.trim().length >= 2;
   const identifierProblem = identifierIssue?.message || videoIdentifierError(safetyIdentifier);
   const videoSafety = {
@@ -554,12 +629,26 @@ function App() {
   const videoAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const detailReturnTop = useRef(0);
   const showingDetail = Boolean(detailRecord);
+  if (navigation !== previousNavigation) {
+    setPreviousNavigation(navigation);
+    setDetailTaskId(null);
+    setError("");
+    setNotice("");
+  }
+
+  useEffect(() => {
+    try {
+      const key = "star-studio:conversation:" + normalizedKey.scope;
+      if (conversationTaskIds.length) sessionStorage.setItem(key, JSON.stringify(conversationTaskIds.slice(-20)));
+      else sessionStorage.removeItem(key);
+    } catch { /* The active conversation remains available in memory. */ }
+  }, [conversationTaskIds, normalizedKey]);
 
   useLayoutEffect(() => {
     // 确保切换后立即显示新页面，返回视频列表时保留进入详情前的位置。
     window.scrollTo({ top: showingDetail ? 0 : detailReturnTop.current, behavior: "instant" });
     if (!showingDetail) detailReturnTop.current = 0;
-  }, [authStatus, showingDetail, workspace]);
+  }, [showingDetail, workspace]);
 
   function openDetail(id: string) {
     detailReturnTop.current = window.scrollY;
@@ -569,7 +658,8 @@ function App() {
   const persistTaskHistory = useCallback((updater: TaskRecord[] | ((current: TaskRecord[]) => TaskRecord[])) => {
     setTaskHistory((current) => {
       const next = typeof updater === "function" ? updater(current) : updater;
-      if (normalizedKey) localStorage.setItem(taskHistoryKey(normalizedKey), JSON.stringify({ version: 6, items: next }));
+      try { localStorage.setItem(taskHistoryKey(normalizedKey), JSON.stringify({ version: 6, items: next })); }
+      catch { /* A denied or full storage must not interrupt polling. */ }
       return next;
     });
   }, [normalizedKey]);
@@ -611,34 +701,11 @@ function App() {
   }, [updateRecordFromTask]);
 
   useEffect(() => {
-    const storedKey = sessionStorage.getItem(SESSION_KEY)?.trim() || "";
-    if (!storedKey) return undefined;
-    let disposed = false;
-    Promise.all([authenticateApiKey(storedKey), loadPersistentTaskHistory(storedKey)])
-      .then(([session, history]) => {
-        if (disposed) return;
-        setApiKey(storedKey);
-        setArkVideoSafetyRequired(session.arkVideoSafetyRequired === true);
-        setLoginDraft(storedKey);
-        setTaskHistory(history);
-        setAuthStatus("signed-in");
-      })
-      .catch(() => {
-        if (disposed) return;
-        sessionStorage.removeItem(SESSION_KEY);
-        setRememberKey(false);
-        setLoginDraft("");
-        setLoginError("保存的 API Key 已失效，请重新登录");
-        setAuthStatus("signed-out");
-      });
-    return () => { disposed = true; };
-  }, []);
-
-  useEffect(() => {
-    if (workspace !== "create" || !keyValid || !conversationIds) return undefined;
+    if (workspace !== "create" || !conversationIds) return undefined;
     let disposed = false;
     let timer: number | undefined;
     const ids = conversationIds.split("\u0000").filter(Boolean);
+    let retries = 0;
     async function refreshConversation() {
       const activeIds = ids.filter((id) => {
         const status = taskSnapshots[id]?.status || recordsById.get(id)?.status;
@@ -657,19 +724,24 @@ function App() {
         if (ACTIVE_STATUSES.has(task.status.toLowerCase())) hasActive = true;
       }
       if (hasActive) timer = window.setTimeout(refreshConversation, 6000);
+      else if (needsReadRetry(results)) {
+        if (retries++ < 3) timer = window.setTimeout(refreshConversation, 6000 * retries);
+        else setError("暂时无法更新视频进度，请稍后在任务记录中刷新。无需重新生成。");
+      }
     }
     timer = window.setTimeout(refreshConversation, 4000);
     return () => {
       disposed = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [conversationIds, currentTask?.id, keyValid, normalizedKey, recordsById, taskSnapshots, updateRecordFromTask, workspace]);
+  }, [conversationIds, currentTask?.id, normalizedKey, recordsById, taskSnapshots, updateRecordFromTask, workspace]);
 
   useEffect(() => {
-    if (workspace !== "tasks" || !keyValid || !historyIds) return undefined;
+    if (workspace !== "tasks" || !historyIds) return undefined;
     let disposed = false;
     let timer: number | undefined;
     const ids = historyIds.split("\u0000").filter(Boolean);
+    let retries = 0;
     async function refreshAll() {
       await Promise.resolve();
       if (!disposed) setHistoryRefreshing(true);
@@ -695,74 +767,26 @@ function App() {
       }
       setHistoryRefreshing(false);
       if (hasActive) timer = window.setTimeout(refreshAll, 10_000);
+      else if (needsReadRetry(results)) {
+        if (retries++ < 3) timer = window.setTimeout(refreshAll, 10_000 * retries);
+        else setError("暂时无法更新任务记录，请稍后刷新。无需重新生成。");
+      }
     }
     void refreshAll();
     return () => {
       disposed = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [historyIds, historyRefreshToken, keyValid, normalizedKey, persistTaskHistory, workspace]);
+  }, [historyIds, historyRefreshToken, normalizedKey, persistTaskHistory, workspace]);
 
   const handleLibraryMessage = useCallback((message: string, tone: "notice" | "error") => {
     if (tone === "error") { setError(message); setNotice(""); }
     else { setNotice(message); setError(""); }
   }, []);
 
-  async function loginWithApiKey(event: FormEvent) {
-    event.preventDefault();
-    const candidate = loginDraft.trim();
-    if (!candidate.startsWith("vap_live_") || candidate.length <= 12) {
-      setLoginError("请输入完整的 vap_live_ API Key");
-      return;
-    }
-    setLoginBusy(true);
-    setLoginError("");
-    try {
-      const [session, history] = await Promise.all([
-        authenticateApiKey(candidate),
-        loadPersistentTaskHistory(candidate),
-      ]);
-      setApiKey(candidate);
-      setArkVideoSafetyRequired(session.arkVideoSafetyRequired === true);
-      setSafetyIdentifier("");
-      setIdentifierIssue(null);
-      setTaskHistory(history);
-      setSelectedAssets([]);
-      setTaskSnapshots({});
-      setAuthStatus("signed-in");
-      if (rememberKey) sessionStorage.setItem(SESSION_KEY, candidate);
-      else sessionStorage.removeItem(SESSION_KEY);
-    } catch (caught) {
-      setLoginError(caught instanceof Error ? caught.message : "API Key 登录失败");
-      setAuthStatus("signed-out");
-    } finally {
-      setLoginBusy(false);
-    }
-  }
-
-  function logout() {
-    sessionStorage.removeItem(SESSION_KEY);
-    setArkVideoSafetyRequired(false);
-    setSafetyIdentifier("");
-    setIdentifierIssue(null);
-    videoAttempt.current = null;
-    setApiKey("");
-    setLoginDraft("");
-    setRememberKey(false);
-    setAuthStatus("signed-out");
-    setTaskHistory([]);
-    setTaskSnapshots({});
-    setSelectedAssets([]);
-    setWorkspace(LOCAL_LAB ? "models" : "create");
-    startNewConversation();
-  }
-
   function changeWorkspace(next: Workspace) {
     detailReturnTop.current = 0;
-    setWorkspace(next);
-    setDetailTaskId(null);
-    setError("");
-    setNotice("");
+    changeView(next);
   }
 
   function startNewConversation() {
@@ -842,7 +866,6 @@ function App() {
 
   async function createTask() {
     setError("");
-    if (!keyValid) return setError("请先填写有效的业务 API Key");
     if (correctionLabel) return videoSafety.onIssue();
     setNotice("");
     if (!hasPrompt) return setError("请至少输入两个字描述要生成的视频");
@@ -878,7 +901,6 @@ function App() {
   }
 
   async function regenerateTask(record: TaskRecord) {
-    if (!keyValid) return setError("请先填写对应项目的业务 API Key");
     if ((record.assetNames?.length || record.assetName) && !record.assets?.length) {
       return setError("这条旧任务没有保存素材引用，请使用“重新编辑”重新选择素材");
     }
@@ -895,7 +917,7 @@ function App() {
       }, record.assets || []);
       detailReturnTop.current = 0;
       setDetailTaskId(null);
-      setWorkspace("create");
+      changeWorkspace("create");
       setNotice("已按原参数创建新的生成任务");
     } catch (caught) {
       if (caught instanceof VideoIdentifierInputError) {
@@ -909,7 +931,6 @@ function App() {
   }
 
   async function queryTask(taskId: string, select = true) {
-    if (!keyValid) return setError("请先填写对应项目的业务 API Key");
     setBusy("query"); setError("");
     try {
       const task = await getVideoTask(taskId, normalizedKey);
@@ -923,7 +944,7 @@ function App() {
   }
 
   async function cancelTask(task = currentTask) {
-    if (!task?.id || !keyValid) return;
+    if (!task?.id) return;
     setBusy("cancel"); setError("");
     try {
       await cancelVideoTask(task.id, normalizedKey);
@@ -953,7 +974,7 @@ function App() {
     setAssetPickerOpen(false);
     setSettingsOpen(false);
     setDetailTaskId(null);
-    setWorkspace("create");
+    changeWorkspace("create");
     setConversationVersion((value) => value + 1);
   }
 
@@ -985,57 +1006,12 @@ function App() {
     setDetailTaskId(null);
   }
 
-  const brand = <><span className="brandLogoFrame"><img src="/ruichi-logo.jpg" alt="" /></span><b>瑞池创作空间</b></>;
-
-  if (authStatus !== "signed-in") {
-    const checking = authStatus === "checking";
-    return (
-      <div className="loginShell">
-        <header className="officialHeader loginHeader">
-          <a className="officialBrand" href="#login">{brand}</a>
-        </header>
-        <main id="login" className="loginMain">
-          <section className="loginCard" aria-labelledby="login-title">
-            <h1 id="login-title">{checking ? "正在恢复登录" : LOCAL_LAB ? "本机模型测试" : "登录创作空间"}</h1>
-            <p>{checking ? "正在验证当前标签页保存的凭证" : LOCAL_LAB ? "请使用本机工作台生成的测试密钥，勿填生产密钥。" : "请输入当前项目的业务 API Key。"}</p>
-            <form className="loginForm" onSubmit={loginWithApiKey}>
-              <label className="loginKeyLabel" htmlFor="api-key-login">API Key</label>
-              <div className="loginKeyField">
-                <KeyRound size={17} />
-                <input id="api-key-login" type={showKey ? "text" : "password"} value={loginDraft} disabled={checking || loginBusy} onChange={(event) => setLoginDraft(event.target.value)} placeholder="vap_live_..." autoComplete="off" spellCheck={false} />
-                <button type="button" disabled={checking} onClick={() => setShowKey((value) => !value)} aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-              </div>
-              <label className="loginRemember"><input type="checkbox" checked={rememberKey} disabled={checking} onChange={(event) => setRememberKey(event.target.checked)} />在当前标签页保持登录</label>
-              {loginError ? <div className="loginError" role="alert"><CircleAlert size={15} /><span>{loginError}</span></div> : null}
-              <button className="loginButton" type="submit" disabled={checking || loginBusy || !loginDraft.trim()}>{checking || loginBusy ? <LoaderCircle size={18} className="spin" /> : null}{checking ? "验证登录状态" : loginBusy ? "正在登录" : "登录"}</button>
-              <p className="loginSecurityNote"><ShieldCheck size={19} />API Key 仅发送到当前配置的服务端进行验证。</p>
-            </form>
-          </section>
-        </main>
-        <footer className="officialFooter"><span>瑞池创作空间</span><p>素材与视频任务按项目隔离</p></footer>
-      </div>
-    );
-  }
-
   const messages = <>
     {error ? <div ref={errorBanner} className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
     {notice ? <div className="officialMessage success" role="status"><CircleCheck size={19} /><span>{notice}</span><button type="button" aria-label="关闭通知" onClick={() => setNotice("")}><X size={18} /></button></div> : null}
   </>;
 
   return (
-    <div className="officialShell">
-      <header className="officialHeader">
-        <a className="officialBrand" href={LOCAL_LAB ? "/workspace/" : "#main"} onClick={() => { if (!LOCAL_LAB) changeWorkspace("create"); }}>{brand}</a>
-        <nav className="officialNav" aria-label="工作区">
-          {workspaceItems.filter(({ id }) => !LOCAL_LAB || id === "models").map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" aria-current={workspace === id ? "page" : undefined} onClick={() => changeWorkspace(id)}>
-              <Icon size={18} />{label}
-            </button>
-          ))}
-        </nav>
-        <div className="sessionControl"><button type="button" onClick={logout}><LogOut size={15} />退出</button></div>
-      </header>
-
       <main id="main" className={`officialMain ${detailRecord ? "detailMain" : ""}`}>
         {!assetPickerOpen && messages}
 
@@ -1104,7 +1080,7 @@ function App() {
                 </button>
                 {selectedAssets.length && unusedAssetCount ? <span className="unusedAssetNotice">{unusedAssetCount} 个未在描述中点名</span> : null}
                 <button type="button" className="generateButton" onClick={() => void createTask()}
-                  disabled={busy === "generate" || !keyValid || (!correctionLabel && (!hasPrompt || !selectedAssetsReady || prompt.length > 2000))}>
+                  disabled={busy === "generate" || (!correctionLabel && (!hasPrompt || !selectedAssetsReady || prompt.length > 2000))}>
                   {busy === "generate" ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={20} />}
                   {correctionLabel || "生成视频"}
                 </button>
@@ -1129,29 +1105,26 @@ function App() {
             {assetPickerOpen && (
               <StudioDialog className="officialPicker" title="选择参考素材" action={`完成 (${selectedAssets.length}/9)`} onClose={() => setAssetPickerOpen(false)}>
                 {messages}
-                <AssetLibrary apiKey={normalizedKey} apiKeyValid={keyValid} mode="select" selectedAssets={selectedAssets} maxSelection={9} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} />
+                <AssetLibrary apiKey={normalizedKey} apiKeyValid mode="select" selectedAssets={selectedAssets} maxSelection={9} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} />
               </StudioDialog>
             )}
           </div>
         ) : null}
 
-        {workspace === "library" ? <section className="officialSection" aria-labelledby="library-title"><div className="sectionTitleRow"><div><h1 id="library-title">项目素材库</h1><p>按照方舟素材规范上传并管理图片、视频和音频，处理状态以方舟返回结果为准。</p></div></div><AssetLibrary apiKey={normalizedKey} apiKeyValid={keyValid} mode="manage" selectedAssets={selectedAssets} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
+        {workspace === "library" ? <section className="officialSection" aria-labelledby="library-title"><div className="sectionTitleRow"><div><h1 id="library-title">项目素材库</h1><p>按照方舟素材规范上传并管理图片、视频和音频，处理状态以方舟返回结果为准。</p></div></div><AssetLibrary apiKey={normalizedKey} apiKeyValid mode="manage" selectedAssets={selectedAssets} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
 
-        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid={keyValid} videoSafety={videoSafety} /> : null}
+        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid videoSafety={videoSafety} /> : null}
 
         {workspace === "tasks" && !detailRecord ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
-          <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={!keyValid || historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>
-          {!keyValid ? <div className="officialEmpty"><KeyRound size={28} /><b>请先连接服务</b><p>输入业务 API Key 后会自动加载对应项目的任务状态。</p></div> : null}
-          {keyValid && !taskHistory.length ? <div className="officialEmpty"><Video size={30} /><b>还没有视频任务</b><p>创建的视频会自动出现在这里。</p><button type="button" className="primaryButton" onClick={() => changeWorkspace("create")}><Play size={15} />创建视频</button></div> : null}
-          {keyValid && taskHistory.length ? <div className="taskListLayout"><div className="officialTaskList">{taskHistory.map((record) => {
+          <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>
+          {!taskHistory.length ? <div className="officialEmpty"><Video size={30} /><b>还没有视频任务</b><p>创建的视频会自动出现在这里。</p><button type="button" className="primaryButton" onClick={() => changeWorkspace("create")}><Play size={15} />创建视频</button></div> : null}
+          {taskHistory.length ? <div className="taskListLayout"><div className="officialTaskList">{taskHistory.map((record) => {
             const snapshot = taskSnapshots[record.id]; const status = snapshot?.status || record.status; const preview = getLastFrameUrl(snapshot || null) || record.lastFrameUrl; const videoUrl = getVideoUrl(snapshot || null) || record.videoUrl; const assetSummary = record.assetNames?.length ? record.assetNames.join("、") : record.assetName;
             return <article key={record.id} className={`officialTaskCard ${currentTask?.id === record.id ? "selected" : ""}`}><button type="button" className="taskMainButton" aria-pressed={currentTask?.id === record.id} onClick={() => openTask(record)}><span className="taskThumb">{preview ? <img src={preview} alt="" /> : <Video size={22} />}</span><span className="taskSummary"><b>{record.prompt}</b><small>{formatTaskTime(record.createdAt)} · {record.ratio === "adaptive" ? "智能比例" : record.ratio || "16:9"} · {record.durationMode === "smart" ? "智能时长" : `${record.duration || 5}秒`}{assetSummary ? ` · ${assetSummary}` : ""}</small></span><StatusBadge status={status} /></button><div className="taskCardActions"><button type="button" onClick={() => void queryTask(record.id)}><RefreshCw size={14} />刷新</button>{videoUrl ? <button type="button" onClick={() => openDetail(record.id)}><Play size={14} />详情</button> : null}{videoUrl ? <a href={videoUrl} download target="_blank" rel="noreferrer"><Download size={14} />下载</a> : null}<button type="button" className="removeTask" onClick={() => removeTask(record)}><Trash2 size={14} />移除</button></div></article>;
           })}</div><ResultPanel task={currentTask} busy={busy} onRefresh={(id) => void queryTask(id)} onCancel={() => void cancelTask()} /></div> : null}
         </section> : null}
 
       </main>
-      <footer className="officialFooter"><span>瑞池创作空间</span><p>素材与视频任务按项目隔离</p></footer>
-    </div>
   );
 }
 

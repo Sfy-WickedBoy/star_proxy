@@ -296,6 +296,8 @@ def test_enterprise_only_application_session_and_first_key(tmp_path, client_fact
             "/api/customer/models",
             "/api/customer/wallet",
             "/api/customer/enterprise/overview",
+            "/api/customer/studio/keys",
+            "/api/customer/studio/v1/models",
         ):
             assert c.get(path).status_code == 403
         assert c.post(BASE, headers=c.csrf, json=form("credit")).status_code == 403
@@ -329,8 +331,12 @@ def test_enterprise_only_application_session_and_first_key(tmp_path, client_fact
         response = claim(c, approved)
         assert response.status_code == 200, response.text
         assert c.get("/api/customer/enterprise/overview").status_code == 403
+        assert c.get("/api/customer/studio/keys").json()["error"]["code"] == "application_session_limited"
         result = c.post(AUTH + "/login", json=c.user)
         assert result.json()["account"]["enterprise"]["name"] == "映像文化"
+        studio = c.get("/api/customer/studio/keys")
+        assert studio.status_code == 200
+        assert [key["id"] for key in studio.json()["keys"]] == [response.json()["keyId"]]
         detail = c.get("/api/customer/enterprise/project?projectName=drama_prod").json()
         assert not detail["fullProject"] and len(detail["keys"]) == 1
         assert detail["keys"][0]["id"] == response.json()["keyId"]

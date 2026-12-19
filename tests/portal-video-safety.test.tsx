@@ -13,6 +13,7 @@ vi.mock("../user-portal/src/AssetPromptEditor", () => ({
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
   window.localStorage.clear();
   window.sessionStorage.clear();
 });

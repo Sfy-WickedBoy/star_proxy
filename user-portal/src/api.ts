@@ -5,6 +5,68 @@ export const API_BASE_URL = (
 export const LOCAL_LAB = import.meta.env.BASE_URL === "/lab/" && API_BASE_URL === "" &&
   window.location.hostname === "127.0.0.1" && window.location.pathname.startsWith("/lab/");
 
+export const EMBEDDED = import.meta.env.BASE_URL === "/workspace/studio/tools/" && !API_BASE_URL;
+
+export type SelectedKey = { accountId: string; keyId: string; csrfToken: string };
+export type ToolConnection = {
+  scope: string;
+  requestScope: number;
+  close: () => void;
+  send: (path: string, init: RequestInit) => Promise<Response>;
+};
+export type ToolAccess = string | ToolConnection;
+
+function toolFetch(path: string, access: ToolAccess, init: RequestInit) {
+  if (typeof access !== "string") return access.send(path, init);
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${access.trim()}`);
+  return fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: "omit", redirect: "error" });
+}
+
+let requestScope = 0;
+
+// A connection belongs to exactly one selection. A later choice must never
+// replace the key in a pending upload, batch generation or polling loop.
+export function connectTool(access: string | SelectedKey, onExpired: (message: string) => void): ToolConnection {
+  const controller = new AbortController();
+  const scope = typeof access === "string" ? apiKeyFingerprint(access) :
+    `workspace:${encodeURIComponent(access.accountId)}:${encodeURIComponent(access.keyId)}`;
+  return {
+    scope, requestScope: ++requestScope,
+    close: () => {
+      controller.abort();
+      clearCacheForScope(scope);
+    },
+    async send(path, init) {
+      const { signal } = controller;
+      signal.throwIfAborted();
+      const options = { ...init, signal: init.signal ? AbortSignal.any([init.signal, signal]) : signal };
+      let response: Response;
+      if (typeof access === "string") {
+        response = await toolFetch(path, access, options);
+      } else {
+        const headers = new Headers(init.headers);
+        headers.set("X-Studio-Key-Id", access.keyId);
+        headers.set("X-CSRF-Token", access.csrfToken);
+        response = await fetch("/api/customer/studio" + path, {
+          ...options, headers, credentials: "same-origin", cache: "no-store", redirect: "error",
+        });
+      }
+      signal.throwIfAborted();
+      if ([401, 403, 404].includes(response.status)) {
+        const code = (await response.clone().json().catch(() => null))?.error?.code;
+        if (!signal.aborted && (response.status === 401 ||
+            ["studio_key_unavailable", "api_key_ip_denied", "invalid_project_binding", "customer_csrf_failed"].includes(code))) {
+          onExpired(code === "customer_session_required" || code === "customer_csrf_failed"
+            ? "工作台登录状态已变更，请重新连接。"
+            : "当前业务 Key 已失效或访问受限，请重新选择或输入有效的 Key。");
+        }
+      }
+      return response;
+    },
+  };
+}
+
 export const DEFAULT_MODEL = "doubao-seedance-2.0";
 
 export type VideoModelOption = {
@@ -226,7 +288,8 @@ type BrowserCacheEntry<T> = {
   data: T;
 };
 
-function apiKeyFingerprint(apiKey: string) {
+export function apiKeyFingerprint(apiKey: ToolAccess) {
+  if (typeof apiKey !== "string") return apiKey.scope;
   let hash = 2166136261;
   for (let index = 0; index < apiKey.length; index += 1) {
     hash ^= apiKey.charCodeAt(index);
@@ -236,7 +299,7 @@ function apiKeyFingerprint(apiKey: string) {
 }
 
 function browserCacheKey(
-  apiKey: string,
+  apiKey: ToolAccess,
   resource: "groups" | "assets",
   path: string,
 ) {
@@ -272,12 +335,13 @@ function writeBrowserCache<T>(key: string, data: T) {
   }
 }
 
-function invalidateBrowserCache(
-  apiKey: string,
-  resource?: "groups" | "assets",
-) {
+function invalidateBrowserCache(apiKey: ToolAccess, resource?: "groups" | "assets") {
+  clearCacheForScope(apiKeyFingerprint(apiKey), resource);
+}
+
+function clearCacheForScope(fingerprint: string, resource?: "groups" | "assets") {
   if (typeof window === "undefined") return;
-  const scope = `${BROWSER_CACHE_PREFIX}:${apiKeyFingerprint(apiKey)}:`;
+  const scope = `${BROWSER_CACHE_PREFIX}:${fingerprint}:`;
   const prefix = resource ? `${scope}${resource}:` : scope;
   try {
     const removals: string[] = [];
@@ -372,18 +436,19 @@ function requestError(data: unknown, message: string, status: number, requestId?
   return new Error(message + suffix);
 }
 
+export class TemporaryReadError extends Error {}
+
 async function apiRequest<T>(
   path: string,
-  apiKey: string,
+  apiKey: ToolAccess,
   init: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${apiKey.trim()}`);
   headers.set("Accept", "application/json");
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  const response = await toolFetch(path, apiKey, { ...init, headers });
   if (response.status === 204) return undefined as T;
 
   const text = await response.text();
@@ -395,28 +460,26 @@ async function apiRequest<T>(
       data = { message: text };
     }
   }
+  if (!init.method && (response.status === 429 || response.status >= 500)) {
+    throw new TemporaryReadError(errorMessage(data, response.status));
+  }
   if (!response.ok) throw requestError(data, errorMessage(data, response.status), response.status);
   return data as T;
 }
 
 async function relayRequest(
   path: string,
-  apiKey: string,
+  apiKey: ToolAccess,
   init: RequestInit = {},
 ): Promise<RelayApiResult> {
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${apiKey.trim()}`);
   headers.set("Accept", "application/json");
   if (init.body) headers.set("Content-Type", "application/json");
 
   let response: Response;
   let text: string;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers,
-      credentials: "omit",
-    });
+    response = await toolFetch(path, apiKey, { ...init, headers });
     text = await response.text();
   } catch (error) {
     if (init.method === "POST") {
@@ -446,11 +509,13 @@ async function relayRequest(
   };
 }
 
-export function authenticateApiKey(apiKey: string) {
-  return apiRequest<ApiSession>("/api/auth/me", apiKey);
+export async function authenticateApiKey(apiKey: ToolAccess) {
+  const result = await apiRequest<ApiSession>("/api/auth/me", apiKey);
+  if (result?.authenticated !== true || !result.apiKeyId) throw new Error("业务 Key 验证未完成，请重试。");
+  return result;
 }
 
-export async function listRelayModels(apiKey: string): Promise<RelayModel[]> {
+export async function listRelayModels(apiKey: ToolAccess): Promise<RelayModel[]> {
   const result = await relayRequest("/v1/models", apiKey);
   const models = Array.isArray(result.body.data) ? result.body.data : [];
   return models.filter(isRecord).flatMap((item) => {
@@ -487,7 +552,7 @@ export type ProjectPriceBook = {
   prices: Map<string, ProjectPrice[]>;
 };
 
-export async function listRelayPricing(apiKey: string, signal: AbortSignal): Promise<ProjectPriceBook> {
+export async function listRelayPricing(apiKey: ToolAccess, signal: AbortSignal): Promise<ProjectPriceBook> {
   const { body } = await relayRequest("/v1/pricing", apiKey, { signal });
   if (body.currency !== "CNY" || body.tax_inclusive !== false || !Array.isArray(body.data)
     || typeof body.billing_enabled !== "boolean") throw new Error("无法识别当前项目价目");
@@ -511,7 +576,7 @@ export async function listRelayPricing(apiKey: string, signal: AbortSignal): Pro
 }
 
 export function testRelayText(
-  apiKey: string, model: string, prompt: string,
+  apiKey: ToolAccess, model: string, prompt: string,
   options: { responses?: boolean; image?: string } = {},
 ) {
   if (options.responses) {
@@ -535,7 +600,7 @@ export function testRelayText(
 }
 
 export function testRelayTranslation(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   text: string,
   targetLanguage: string,
@@ -590,7 +655,7 @@ function chatStreamDelta(event: UnknownRecord): string {
 }
 
 export async function testRelayTextStream(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   prompt: string,
   options: RelayTextStreamOptions = {},
@@ -601,14 +666,12 @@ export async function testRelayTextStream(
         { type: "text", text: prompt },
       ]
     : prompt;
-  const response = await fetch(`${API_BASE_URL}/v1/chat/completions`, {
+  const response = await toolFetch("/v1/chat/completions", apiKey, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey.trim()}`,
       Accept: "text/event-stream",
       "Content-Type": "application/json",
     },
-    credentials: "omit",
     signal: options.signal,
     body: JSON.stringify({
       model,
@@ -708,7 +771,7 @@ export async function testRelayTextStream(
 }
 
 export function testRelayImage(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   prompt: string,
   idempotencyKey: string,
@@ -728,7 +791,7 @@ export function testRelayImage(
 }
 
 export function testRelayEmbedding(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   input: string,
 ) {
@@ -739,18 +802,16 @@ export function testRelayEmbedding(
 }
 
 export async function testRelaySpeech(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   input: string,
   voice: string,
 ): Promise<RelayApiResult> {
-  const response = await fetch(`${API_BASE_URL}/v1/audio/speech`, {
+  const response = await toolFetch("/v1/audio/speech", apiKey, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey.trim()}`,
       "Content-Type": "application/json",
     },
-    credentials: "omit",
     body: JSON.stringify({ model, input, voice, response_format: "mp3" }),
   });
   if (!response.ok) {
@@ -785,7 +846,7 @@ export async function testRelaySpeech(
 }
 
 export function testRelayTranscription(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   url: string,
   idempotencyKey: string,
@@ -797,7 +858,7 @@ export function testRelayTranscription(
   });
 }
 
-export function getRelayTranscription(apiKey: string, taskId: string) {
+export function getRelayTranscription(apiKey: ToolAccess, taskId: string) {
   return relayRequest(
     `/v1/audio/transcriptions/${encodeURIComponent(taskId)}`,
     apiKey,
@@ -805,7 +866,7 @@ export function getRelayTranscription(apiKey: string, taskId: string) {
 }
 
 export function testRelayAudioGeneration(
-  apiKey: string,
+  apiKey: ToolAccess,
   model: string,
   prompt: string,
 ) {
@@ -816,7 +877,7 @@ export function testRelayAudioGeneration(
 }
 
 export function testRelayVideo(
-  apiKey: string,
+  apiKey: ToolAccess,
   payload: { model: string; prompt: string; image?: string; duration?: number; safety_identifier?: string },
   idempotencyKey: string,
 ) {
@@ -842,15 +903,15 @@ export function testRelayVideo(
   });
 }
 
-export function getRelayVideoTask(apiKey: string, taskId: string) {
+export function getRelayVideoTask(apiKey: ToolAccess, taskId: string) {
   return relayRequest(
     `/api/v3/contents/generations/tasks/${encodeURIComponent(taskId)}`,
     apiKey,
   );
 }
 
-async function apiRead<T>(path: string, apiKey: string): Promise<T> {
-  const cacheKey = `${apiKey}\u0000${path}`;
+async function apiRead<T>(path: string, apiKey: ToolAccess): Promise<T> {
+  const cacheKey = `${typeof apiKey === "string" ? apiKey : apiKey.requestScope}\u0000${path}`;
   const existing = inFlightReads.get(cacheKey);
   if (existing) return existing as Promise<T>;
   const request = apiRequest<T>(path, apiKey);
@@ -1012,7 +1073,7 @@ export function normalizeAssets(
 }
 
 export async function listAssetGroups(
-  apiKey: string,
+  apiKey: ToolAccess,
   options: { pageNumber?: number; pageSize?: number; name?: string } = {},
 ) {
   const { pageNumber, pageSize, path } = assetGroupsListPath(options);
@@ -1023,7 +1084,7 @@ export async function listAssetGroups(
 }
 
 export function readCachedAssetGroups(
-  apiKey: string,
+  apiKey: ToolAccess,
   options: { pageNumber?: number; pageSize?: number; name?: string } = {},
 ) {
   const { path } = assetGroupsListPath(options);
@@ -1033,7 +1094,7 @@ export function readCachedAssetGroups(
 }
 
 export async function createAssetGroup(
-  apiKey: string,
+  apiKey: ToolAccess,
   name: string,
   description = "",
 ) {
@@ -1064,7 +1125,7 @@ export async function createAssetGroup(
 }
 
 export async function updateAssetGroup(
-  apiKey: string,
+  apiKey: ToolAccess,
   groupId: string,
   name: string,
   description: string,
@@ -1081,7 +1142,7 @@ export async function updateAssetGroup(
   return result;
 }
 
-export async function deleteAssetGroup(apiKey: string, groupId: string) {
+export async function deleteAssetGroup(apiKey: ToolAccess, groupId: string) {
   const result = await apiRequest<unknown>(
     `/api/asset-group/delete?${queryString({ groupId })}`,
     apiKey,
@@ -1092,7 +1153,7 @@ export async function deleteAssetGroup(apiKey: string, groupId: string) {
 }
 
 export async function listAssets(
-  apiKey: string,
+  apiKey: ToolAccess,
   groupId: string,
   options: { pageNumber?: number; pageSize?: number; name?: string } = {},
 ) {
@@ -1104,7 +1165,7 @@ export async function listAssets(
 }
 
 export function readCachedAssets(
-  apiKey: string,
+  apiKey: ToolAccess,
   groupId: string,
   options: { pageNumber?: number; pageSize?: number; name?: string } = {},
 ) {
@@ -1114,7 +1175,7 @@ export function readCachedAssets(
   );
 }
 
-export function uploadAssetFile(file: File, apiKey: string) {
+export function uploadAssetFile(file: File, apiKey: ToolAccess) {
   const form = new FormData();
   form.append("file", file);
   return apiRequest<UploadResult>("/api/asset/upload-file", apiKey, {
@@ -1124,7 +1185,7 @@ export function uploadAssetFile(file: File, apiKey: string) {
 }
 
 export async function createAsset(
-  apiKey: string,
+  apiKey: ToolAccess,
   groupId: string,
   upload: UploadResult,
   name?: string,
@@ -1144,7 +1205,7 @@ export async function createAsset(
 }
 
 export async function updateAsset(
-  apiKey: string,
+  apiKey: ToolAccess,
   assetId: string,
   name: string,
 ) {
@@ -1156,7 +1217,7 @@ export async function updateAsset(
   return result;
 }
 
-export async function deleteAsset(apiKey: string, assetId: string) {
+export async function deleteAsset(apiKey: ToolAccess, assetId: string) {
   const result = await apiRequest<unknown>(
     `/api/asset/delete?${queryString({ assetId })}`,
     apiKey,
@@ -1221,7 +1282,7 @@ export function newVideoRequestKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function generateVideo(payload: VideoGeneratePayload, apiKey: string, requestKey = newVideoRequestKey()) {
+export function generateVideo(payload: VideoGeneratePayload, apiKey: ToolAccess, requestKey = newVideoRequestKey()) {
   const {
     metadata: _localMetadata,
     generateAudio,
@@ -1242,7 +1303,7 @@ export function generateVideo(payload: VideoGeneratePayload, apiKey: string, req
 
 export function getVideoTask(
   taskId: string,
-  apiKey: string,
+  apiKey: ToolAccess,
   signal?: AbortSignal,
 ) {
   return apiRequest<VideoTask>(
@@ -1252,7 +1313,7 @@ export function getVideoTask(
   );
 }
 
-export function cancelVideoTask(taskId: string, apiKey: string) {
+export function cancelVideoTask(taskId: string, apiKey: ToolAccess) {
   return apiRequest<void>(
     `/api/v3/contents/generations/tasks/${encodeURIComponent(taskId)}`,
     apiKey,

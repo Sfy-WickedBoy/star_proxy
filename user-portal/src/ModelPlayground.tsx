@@ -22,9 +22,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  type ToolAccess,
   getRelayVideoTask,
   getRelayTranscription,
   listRelayModels,
+  EMBEDDED,
   LOCAL_LAB,
   testRelayImage,
   testRelayEmbedding,
@@ -199,7 +201,7 @@ export default function ModelPlayground({
   apiKeyValid,
   videoSafety,
 }: {
-  apiKey: string;
+  apiKey: ToolAccess;
   apiKeyValid: boolean;
   videoSafety: VideoSafetyInput;
 }) {
@@ -234,7 +236,7 @@ export default function ModelPlayground({
   const otherAttempts = useRef<Record<string, { fingerprint: string; key: string }>>({});
 
   function attemptKey(kind: string, input: unknown) {
-    const fingerprint = JSON.stringify([apiKey, input]);
+    const fingerprint = JSON.stringify(input);
     if (otherAttempts.current[kind]?.fingerprint !== fingerprint) {
       otherAttempts.current[kind] = { fingerprint, key: requestKey(`portal-${kind}`) };
     }
@@ -361,7 +363,7 @@ export default function ModelPlayground({
       } else if (model.modality === "image") {
         // Network failure does not mean the paid generation failed. A manual
         // second click for the same input retrieves the original attempt.
-        const fingerprint = JSON.stringify([apiKey, model.id, prompt.trim(), referenceImage.trim()]);
+        const fingerprint = JSON.stringify([model.id, prompt.trim(), referenceImage.trim()]);
         if (imageAttempt.current?.fingerprint !== fingerprint) {
           imageAttempt.current = { fingerprint, key: requestKey("portal-image") };
         }
@@ -787,11 +789,11 @@ export default function ModelPlayground({
               ) : null}
 
               {needsIdentifier && <VideoSafetyField input={videoSafety} disabled={running} submitLabel={submitLabel} />}
-              <ModelPricing key={revision} apiKey={apiKey} modelId={selectedModel.id} />
+              {!EMBEDDED && <ModelPricing key={revision} apiKey={apiKey} modelId={selectedModel.id} />}
               <div className="modelLabSubmitRow">
                 <span>
                   <KeyRound size={14} />
-                  使用当前登录 Key，不会在页面显示完整密钥
+                  使用当前业务 Key，页面仅显示脱敏信息
                   {supportsTextStream ? (
                     <em>
                       <Radio size={12} />
