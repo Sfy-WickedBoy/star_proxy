@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="06a288eeda6971401ad8738a728944cce6f6a599aa11e40d967e66bc0fde6a47"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="bfb02c555fcb9620c1aef8df5260f13ba171b8cab70c8c858715cfd79bedb540"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -580,7 +580,7 @@ curl &quot;$BASE_URL/api/auth/me&quot; \
   -H &quot;Authorization: Bearer $API_KEY&quot;</code></pre></div>
 <p><strong>验证成功</strong>　响应包含 <code>authenticated=true</code> 和 <code>apiKeyId</code>。详见<a href="#basics">鉴权与通用约定</a>。</p>
 <h3 id="start--查询可用模型和价格" data-step="2">查询可用模型和价格</h3>
-<p>先查询当前 Key 可以调用的模型，再查看 <code>glm-5.2</code> 的人民币税前价目。这两次查询不会触发模型生成。</p>
+<p>先用业务 Key 查询所属项目已开通的模型，再查看 <code>glm-5.2</code> 的人民币税前价目。这两次查询不会触发模型生成。</p>
 <div class="code-block"><div class="code-head"><span>bash</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>curl &quot;$BASE_URL/v1/models&quot; \
   -H &quot;Authorization: Bearer $API_KEY&quot;
 curl &quot;$BASE_URL/v1/pricing?model=glm-5.2&quot; \
@@ -733,7 +733,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><a href="#assets--素材接口概览">素材规格及处理流程</a></td>
 </tr>
 </tbody></table></div>
-<p>使用专用素材账号的业务 Key 仍须获得项目的模型授权。收到 <code>503 asset_account_scope_mismatch</code> 或 <code>503 account_channel_unavailable</code> 时，请联系管理员核对账号和渠道配置。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。</p>
+<p>同一项目的所有有效业务 Key 共享已开通的模型，各自校验 IP 白名单、有效期和额度。<code>safety_identifier</code> 用于视频用户追踪，不能替代来源校验。使用私有素材时，收到 <code>503 asset_account_scope_mismatch</code> 或 <code>422 provider_resource_route_ambiguous</code> 请联系管理员核对账号与渠道归属。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。</p>
 <h2 id="start--接口总览">接口总览</h2>
 <p>素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 <code>503 volc_project_credentials_unavailable</code> 时，请联系管理员核查当前项目的素材访问凭证。收到 <code>502 volc_response_rejected</code> 时，请先核对写入结果，避免重复创建。</p>
 <p>下表路径相对正式 API 根地址。除 <code>GET /health</code> 外，均需携带 <code>Authorization: Bearer &lt;业务 Key&gt;</code>。JSON 请求还需携带 <code>Content-Type: application/json</code>。使用独立会话的<a href="#toc-workspace">个人与企业工作台接口</a>单独列出。</p>
@@ -813,7 +813,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code class="method method-get">GET</code></td>
 <td><code>/v1/models</code></td>
-<td>查询当前业务 Key 可用模型</td>
+<td>查询业务 Key 所属项目的可用模型</td>
 </tr>
 <tr>
 <td><code class="method method-get">GET</code></td>
@@ -1050,7 +1050,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 Accept: application/json</code></pre></div>
 <p>JSON 请求还需携带 <code>Content-Type: application/json</code>。</p>
 <ul>
-<li><strong>项目范围</strong>　业务 Key 已绑定客户项目。服务端根据 Key 确定可用模型与素材范围，请勿在请求中指定 <code>projectName</code>、供应商、渠道、Base URL 或供应商 API Key。</li>
+<li><strong>项目范围</strong>　同一项目的有效业务 Key 共享已开通的模型，每把 Key 单独校验 IP 白名单、有效期和额度。私有素材还会校验素材账号归属。请勿在请求中指定 <code>projectName</code>、供应商、渠道、Base URL 或供应商 API Key。</li>
 <li><strong>密钥安全</strong>　只在服务端保存业务 Key，不要写入网页代码、公开仓库、日志或 URL。</li>
 </ul>
 <h2 id="basics--基础接口">基础接口</h2>
@@ -2544,7 +2544,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 </tbody></table></div>
 <p>请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 <code>YYYY-MM-DD</code>，含起止日。日期倒置返回 <code>422 toc_usage_date_range_invalid</code>。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。</p>
-<p><code>keyId</code> 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。可用模型以项目有效 Key 查询 <code>/v1/models</code> 的结果为准。工作台不提供企业 Key 的创建、轮换或停用权限。</p>
+<p><code>keyId</code> 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 <code>/v1/models</code> 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。工作台不提供企业 Key 的创建、轮换或停用权限。</p>
 <p>只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。<code>statement</code> 为空表示无可见账单。状态有 <code>estimated</code>（本月最近归集的预估）、<code>confirmed</code>（已确认）、<code>paid</code>（已支付）。<code>billing</code> 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 <code>totalYuan</code> 为空，明确零元返回 <code>&quot;0.000000&quot;</code>。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。</p>
 <p>会话失效返回 <code>401 customer_session_required</code>，无企业权限返回 <code>403 enterprise_access_denied</code>。未授权的项目或 Key 与不存在的记录分别统一返回 <code>404 enterprise_project_not_found</code> 或 <code>404 enterprise_key_not_found</code>。账期无效返回 <code>422 billing_month_invalid</code>。</p>
 <h2 id="toc-workspace--游客访问">游客访问</h2>
@@ -5279,6 +5279,7 @@ DELETE /api/v3/contents/generations/tasks/{taskId}</code></pre></div>
 <li><strong>渠道选择</strong>　服务端把别名转换为固定的上游模型 ID，并使用项目绑定渠道的加密凭证请求供应商。客户端不能覆盖真实模型 ID、供应商、渠道、项目或 Base URL。</li>
 </ul>
 <h2 id="videos--视频用户标识">视频用户标识</h2>
+<p><code>safety_identifier</code> 用于视频用户追踪和限流，不能证明调用者身份。请在服务端保存业务 Key、校验应用用户身份，并按 Key 限制公网出口 IP。</p>
 <p>国内 Seedance 的 <code>POST /api/v3/contents/generations/tasks</code> 使用业务 Key 鉴权。是否需要在 JSON 顶层填写 <code>safety_identifier</code> 取决于项目设置。查询和取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
@@ -7315,8 +7316,13 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 <tr>
 <td align="right"><code>503</code></td>
-<td><code>asset_account_scope_mismatch</code> / <code>account_channel_unavailable</code></td>
-<td>专用素材账号与项目不匹配或指定渠道不可用，请联系管理员核对配置</td>
+<td><code>asset_account_scope_mismatch</code></td>
+<td>素材账号与项目不匹配，请联系管理员核对归属</td>
+</tr>
+<tr>
+<td align="right"><code>422</code></td>
+<td><code>provider_resource_route_ambiguous</code></td>
+<td>无法确定私有资源所属渠道，请联系管理员核对资源和项目渠道，或改用可访问的 HTTPS 素材链接</td>
 </tr>
 <tr>
 <td align="right"><code>409</code></td>

@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, Str
 from .database import Database
 from .errors import ApiError
 from .model_rate_limit import rate_policy
-from .network_policy import normalize_networks
+from .network_policy import covers_all_addresses, normalize_networks
 from .onboarding_archive import TXT_PREFIX
 from .provider_relay import ProviderRelay
 from .quota import PROJECT_METRICS
@@ -31,9 +31,7 @@ class AccessPolicy(StrictForm):
     @model_validator(mode="after")
     def check_ips(self):
         self.allowedIps = normalize_networks(self.allowedIps)
-        if (self.mode == "allowlist") != bool(self.allowedIps) or any(
-            entry.endswith("/0") for entry in self.allowedIps
-        ):
+        if (self.mode == "allowlist") != bool(self.allowedIps) or covers_all_addresses(self.allowedIps):
             raise ValueError("指定来源须填写 IP，其他策略不接受地址。全部放行请明确选择不限制 IP")
         return self
 

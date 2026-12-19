@@ -43,6 +43,8 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
   const [busy, setBusy] = useState(false);
   const [rotate, setRotate] = useState(false);
   const [ips, setIps] = useState("");
+  const [confirmUnrestricted, setConfirmUnrestricted] = useState(false);
+  const needsConfirmation = !item.isPersonal && !ips.trim() && !confirmUnrestricted;
   const [labels, setLabels] = useState("");
   const [expiry, setExpiry] = useState("");
   const [password, setPassword] = useState("");
@@ -73,13 +75,13 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
   }, [adminApi, attempt, path]);
 
   function reload() {
-    setPolicy(undefined); setPassword(""); setCustomerRef(""); setRotate(false); setProblem("");
+    setPolicy(undefined); setConfirmUnrestricted(false); setPassword(""); setCustomerRef(""); setRotate(false); setProblem("");
     setAttempt((value) => value + 1);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!policy || !password || busy || (!rotate && !changed)) return;
+    if (!policy || !password || busy || (!rotate && (!changed || needsConfirmation))) return;
     const allowedIps = ips.split(/[\s,，]+/).filter(Boolean);
     if (!rotate && (allowedIps.length > 64 || (ips.trim() && !allowedIps.length))) {
       setProblem("请填写有效的 IP 或 CIDR 网段，最多 64 条。");
@@ -107,6 +109,7 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
         method: rotate ? "POST" : "PUT",
         body: JSON.stringify(rotate ? auth : { ...auth, customerRef: customerRef || undefined,
           videoIpLabels: saveLabels ? videoIpLabels : undefined,
+          confirmUnrestricted: !item.isPersonal && !allowedIps.length ? confirmUnrestricted : undefined,
           allowedIps, expiresAt: expiry ? new Date(expiry).toISOString() : null }),
       });
       if (ref.current?.isConnected) onSaved(rotate ? data.secret as string : undefined);
@@ -136,11 +139,17 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
           </label>)}
         <label>IP 白名单
           <textarea value={ips} spellCheck={false} disabled={busy} rows={3} maxLength={4096}
-            placeholder={"203.0.113.10\n2001:db8::/48"} onChange={(event) => setIps(event.target.value)} />
-          <small>服务器出口 IP 或 CIDR 网段，每行一条。留空表示管理端不限制来源。</small>
+            placeholder={"203.0.113.10\n2001:db8::/48"} onChange={(event) => { setIps(event.target.value); setConfirmUnrestricted(false); }} />
+          <small>服务器出口 IP 或 CIDR 网段，每行一条，最多 64 条。{item.isPersonal
+            ? "留空表示管理端不限制来源。" : "全部放行需留空并确认，不能填写 /0。"}</small>
         </label>
+        {!item.isPersonal && !ips.trim() && <label className="keyIpConsent">
+          <input type="checkbox" required disabled={busy} checked={confirmUnrestricted}
+            onChange={(event) => setConfirmUnrestricted(event.target.checked)} />
+          确认允许任何 IP 使用这把 Key
+        </label>}
         {!item.isPersonal && ips.trim() && (policy.arkVideoSafetyRequired
-          ? <p>项目已设为必填脱敏 ID。若只需凭 Key 调用，请将项目的视频用户标识改为自动补齐。</p>
+          ? <p>项目已设为必填脱敏 ID。国内视频请求通过 IP 白名单校验后，仍需提供用户标识。</p>
           : <div className="videoIpSettings">
             <p>国内视频自动按实际出口 IP 区分来源。不同地址分别绑定，共用出口的用户会共用标识。</p>
             <details open={Boolean(policy.videoIpLabels?.length) || undefined}>
@@ -168,7 +177,7 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
           onClick={() => { setRotate(!rotate); setProblem(""); setPassword(""); }}>
           <RotateCcw size={16} />{rotate ? "取消轮换" : "轮换密钥"}
         </button>}
-        <button type="submit" className="consoleButton consoleButtonPrimary" disabled={busy || !password || (!rotate && !changed)}>
+        <button type="submit" className="consoleButton consoleButtonPrimary" disabled={busy || !password || (!rotate && (!changed || needsConfirmation))}>
           {busy ? "正在处理…" : rotate ? "确认轮换" : "保存设置"}
         </button>
       </div>}

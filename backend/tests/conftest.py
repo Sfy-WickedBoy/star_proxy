@@ -18,6 +18,7 @@ from app.toc_wechat import WechatLogin
 from app.volcengine import VolcengineClient
 
 
+UNRESTRICTED_KEY = {"allowedIps": [], "confirmUnrestricted": True, "currentPassword": "Test-admin-password!2026"}
 ADMIN_HEADERS = {"x-admin-token": "test-admin", "content-type": "application/json"}
 
 
@@ -192,7 +193,7 @@ def create_key(client: TestClient, project_name: str = "drama_prod", name: str =
     response = client.post(
         "/api/internal/apikey/create",
         headers=ADMIN_HEADERS,
-        json={"name": name, "projectName": project_name},
+        json={**UNRESTRICTED_KEY, "name": name, "projectName": project_name},
     )
     assert response.status_code == 201, response.text
     body = response.json()

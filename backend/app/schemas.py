@@ -1,8 +1,9 @@
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, StrictInt, field_validator, model_validator
 
+from .network_policy import normalize_networks
 from .provider_capacity import MAX_CHANNEL_CAPACITY
 
 
@@ -339,9 +340,18 @@ CustomerRef = Annotated[str, Field(pattern=r"^C-[A-Z0-9]{2,24}$")]
 
 
 class ApiKeyCreate(ApiModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     name: str = Field(min_length=1, max_length=100)
     project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
     customer_ref: CustomerRef | None = None
+    current_password: SecretStr = Field(min_length=1, max_length=256)
+    allowed_ips: list[str] = Field(max_length=64)
+    confirm_unrestricted: StrictBool = False
+
+    @field_validator("allowed_ips")
+    @classmethod
+    def validate_ips(cls, values: list[str]) -> list[str]:
+        return normalize_networks(values)
 
 
 class ApiKeyDisable(ApiModel):

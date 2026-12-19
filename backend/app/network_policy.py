@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
+from ipaddress import IPv4Address, IPv6Address, collapse_addresses, ip_address, ip_network
 
 from starlette.datastructures import Headers
 from starlette.types import Scope
+
+from .errors import ApiError
 
 
 def _address(value: str) -> IPv4Address | IPv6Address:
@@ -42,6 +44,24 @@ def normalize_networks(values: list[str]) -> list[str]:
             normalized = str(network)
         result[normalized] = None
     return list(result)
+
+
+def covers_all_addresses(networks: list[str]) -> bool:
+    """Even several narrower CIDRs can allow an entire address family."""
+    parsed = [ip_network(entry) for entry in networks]
+    return any(
+        network.prefixlen == 0
+        for version in (4, 6)
+        for network in collapse_addresses(item for item in parsed if item.version == version)
+    )
+
+
+def require_business_ip_policy(networks: list[str], confirm_unrestricted: bool) -> None:
+    """Only an explicit, unambiguous decision can open a business Key to all sources."""
+    if networks and (confirm_unrestricted or covers_all_addresses(networks)):
+        raise ApiError("请提供有限的出口 IP 或网段。全部放行请单独确认不限制 IP。", 422, "invalid_key_allowlist")
+    if not networks and not confirm_unrestricted:
+        raise ApiError("请填写客户出口 IP，或明确确认允许任何 IP 使用这把 Key", 422, "key_ip_policy_required")
 
 
 @lru_cache(maxsize=512)

@@ -134,8 +134,12 @@ def test_full_flow_secret_redaction_real_policy_and_dedicated_ak(center, caplog)
         assert trusted.get("/api/auth/me", headers=headers).status_code == 200
         assert trusted.get("/api/asset-group/list", headers=headers).status_code == 200
         assert set(item["id"] for item in trusted.get("/v1/models", headers=headers).json()["data"]) == set(ORDER["models"])
-        another = worker.post("/api/internal/apikey/create", json={"projectName": PROJECT, "name": "another"})
-        other_headers = {"Authorization": "Bearer " + another.json()["secret"]}
+        another = worker.post("/api/internal/apikey/create", json={**AUTH, "projectName": PROJECT, "name": "another",
+                                                               "allowedIps": ["198.51.100.1"]})
+        other_headers = {"Authorization": "Bearer " + another.json()["secret"], "X-Real-IP": "198.51.100.1"}
+        assert trusted.get("/v1/models", headers=other_headers).json() == trusted.get("/v1/models", headers=headers).json()
+        assert trusted.get("/v1/models", headers={**other_headers, "X-Real-IP": "203.0.113.2"}).status_code == 403
+        assert trusted.get("/v1/models", headers={**headers, "X-Real-IP": "198.51.100.1"}).status_code == 403
         assert trusted.get("/api/asset-group/list", headers=other_headers).status_code == 200
         center.state.settings.volcengine_onboarding_accounts_json = None
         assert trusted.get("/api/asset-group/list", headers=headers).status_code == 503
@@ -178,7 +182,8 @@ def test_roles_csrf_reauth_pending_guards_and_cancel(center):
     assert owner.post(url + "/channel", json={**center.auth(), "currentPassword": "wrong"}).status_code == 401
     assert owner.post(url + "/channel", json={**AUTH, "totpCode": "------"}).status_code == 401
     assert worker.post(url + "/issue", json=ISSUE).status_code == 409
-    assert worker.post("/api/internal/apikey/create", json={"projectName": PROJECT, "name": "bypass"}).status_code == 409
+    assert worker.post("/api/internal/apikey/create", json={**AUTH, "projectName": PROJECT, "name": "bypass",
+                                                         "allowedIps": ["192.0.2.10"]}).status_code == 409
     with pytest.raises(ApiError):
         center.db.delete_project(PROJECT)
     with pytest.raises(ApiError):

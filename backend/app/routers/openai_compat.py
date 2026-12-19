@@ -118,7 +118,7 @@ def _check_image_rate(request: Request, principal, alias: str, payload: dict, id
 
 @router.get("/models")
 def models(request: Request, principal: PrincipalDependency) -> dict:
-    return {"object": "list", "data": request.app.state.provider_relay.available_models(principal)}
+    return {"object": "list", "data": request.app.state.provider_relay.available_models(principal.project_name)}
 
 
 @router.get("/pricing")
@@ -127,7 +127,7 @@ def pricing(
     principal: PrincipalDependency,
     model: str | None = Query(default=None, min_length=1, max_length=128),
 ) -> dict:
-    available = request.app.state.provider_relay.available_models(principal)
+    available = request.app.state.provider_relay.available_models(principal.project_name)
     return request.app.state.billing.public_rates(principal.project_name, available, model)
 
 

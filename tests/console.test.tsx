@@ -503,7 +503,7 @@ describe("内部控制台", () => {
     expect(screen.queryByText("个人凭证")).not.toBeInTheDocument();
     await user.click(create);
     const dialog = await screen.findByRole("dialog", { name: "生成业务 API Key" });
-    expect(within(dialog).getByRole("combobox")).toHaveValue("business");
+    expect(within(dialog).getByRole("combobox", { name: "绑定项目" })).toHaveValue("business");
     expect(within(dialog).queryByRole("option", { name: /个人工作台/ })).not.toBeInTheDocument();
   });
 
@@ -516,17 +516,50 @@ describe("内部控制台", () => {
     const form = screen.getByRole("dialog", { name: "生成业务 API Key" });
     await user.type(within(form).getByLabelText("Key 名称"), "脚本");
     await user.type(within(form).getByLabelText(/客户编号/), "c-1001");
+    expect(within(form).getByLabelText("来源 IP 策略")).toHaveValue("pending");
+    expect(within(form).getByRole("button", { name: "生成 API Key" })).toBeDisabled();
+    await user.selectOptions(within(form).getByLabelText("来源 IP 策略"), "allowlist");
+    expect(within(form).getByRole("button", { name: "生成 API Key" })).toBeDisabled();
+    await user.type(within(form).getByLabelText("客户服务器公网出口 IP"), "192.0.2.3{enter}2001:db8::/48");
+    await user.type(within(form).getByLabelText("当前管理员密码"), "test-only");
     await user.click(within(form).getByRole("button", { name: "生成 API Key" }));
     const result = await screen.findByRole("dialog", { name: "立即保存 API Key" });
     expect(within(result).getByText("test-only-local")).toBeVisible();
     await user.click(within(result).getByRole("button", { name: "复制 API Key" }));
     expect(await within(result).findByRole("status")).toHaveTextContent("手动复制");
     expect(calls.filter((call) => call.path === "/api/internal/apikey/create")).toHaveLength(1);
-    expect(JSON.parse(String(calls.find((call) => call.path === "/api/internal/apikey/create")?.init?.body))).toMatchObject({ customerRef: "C-1001" });
+    expect(JSON.parse(String(calls.find((call) => call.path === "/api/internal/apikey/create")?.init?.body))).toMatchObject({
+      customerRef: "C-1001", currentPassword: "test-only", allowedIps: ["192.0.2.3", "2001:db8::/48"],
+      confirmUnrestricted: false,
+    });
     await user.click(within(result).getByRole("button", { name: "关闭" }));
     expect(screen.queryByText("test-only-local")).not.toBeInTheDocument();
     expect(JSON.stringify(window.localStorage)).not.toContain("test-only-local");
     expect(JSON.stringify(window.sessionStorage)).not.toContain("test-only-local");
+  });
+
+  it("不限来源必须单独确认，切换策略会撤销之前的确认", async () => {
+    const { calls } = installFetch();
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    await user.click(await screen.findByRole("button", { name: "生成 API Key" }));
+    const form = within(screen.getByRole("dialog", { name: "生成业务 API Key" }));
+    const submit = form.getByRole("button", { name: "生成 API Key" });
+    const mode = form.getByLabelText("来源 IP 策略");
+    await user.type(form.getByLabelText("Key 名称"), "企业服务");
+    await user.selectOptions(mode, "unrestricted");
+    expect(submit).toBeDisabled();
+    await user.click(form.getByRole("checkbox", { name: /确认允许任何 IP/ }));
+    await user.selectOptions(mode, "allowlist");
+    await user.selectOptions(mode, "unrestricted");
+    expect(submit).toBeDisabled();
+    expect(calls.filter((call) => call.path === "/api/internal/apikey/create")).toHaveLength(0);
+    await user.click(form.getByRole("checkbox", { name: /确认允许任何 IP/ }));
+    await user.type(form.getByLabelText("当前管理员密码"), "test-only");
+    await user.click(submit);
+    await screen.findByRole("dialog", { name: "立即保存 API Key" });
+    expect(JSON.parse(String(calls.find((call) => call.path === "/api/internal/apikey/create")?.init?.body)))
+      .toMatchObject({ allowedIps: [], confirmUnrestricted: true });
   });
 
   it("项目直达 Key 目录，支持组合筛选并带入该 Key 的调用日志", async () => {

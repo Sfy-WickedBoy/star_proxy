@@ -117,9 +117,12 @@ describe("业务密钥的访问限制", () => {
     await user.clear(screen.getByLabelText(/IP 白名单/));
     expect(screen.queryByLabelText(/IP 与出口编号/)).toBeNull();
     await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
+    expect(screen.getByRole("button", { name: "保存设置" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /确认允许任何 IP/ }));
     await user.click(screen.getByRole("button", { name: "保存设置" }));
     const body = JSON.parse(String(adminApi.mock.calls[1][1]?.body));
     expect(body.allowedIps).toEqual([]);
+    expect(body.confirmUnrestricted).toBe(true);
     expect(body).not.toHaveProperty("videoIpLabels");
   });
 
@@ -138,6 +141,7 @@ describe("业务密钥的访问限制", () => {
     const { adminApi, onSaved, user } = setup(false, true);
     await user.clear(await screen.findByLabelText(/IP 白名单/));
     expect(screen.getByRole("button", { name: "轮换密钥" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /确认允许任何 IP/ }));
     await user.type(screen.getByLabelText("当前管理员密码"), "test-only");
     await user.click(screen.getByRole("button", { name: "保存设置" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("请重新打开设置");

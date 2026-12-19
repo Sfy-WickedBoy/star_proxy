@@ -3507,6 +3507,23 @@ dialog.modal[open] { display: flex; flex-direction: column; }
   resize: vertical;
 }
 .consoleRoot .keyAccessDialog .consoleDrillLink { justify-self: start; }
+.consoleRoot .stackForm label.keyIpConsent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: #834000;
+  font-size: .94rem;
+}
+.consoleRoot .stackForm .keyIpConsent input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--console-action);
+}
+.consoleRoot .keyNoIpLimit { color: #834000; }
+.consoleRoot .stackForm .obPolicy p { margin: 0; line-height: 1.55; }
 .consoleRoot .keyPolicyActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
 .consoleRoot .videoIpSettings { display: grid; gap: 8px; }
 .consoleRoot .videoIpSettings p { margin: 0; line-height: 1.6; }

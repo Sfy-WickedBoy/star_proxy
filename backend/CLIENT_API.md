@@ -23,7 +23,7 @@ curl "$BASE_URL/api/auth/me" \
 **验证成功**　响应包含 `authenticated=true` 和 `apiKeyId`。详见[鉴权与通用约定](docs/client-api/basics.md)。
 
 ### 查询可用模型和价格
-先查询当前 Key 可以调用的模型，再查看 `glm-5.2` 的人民币税前价目。这两次查询不会触发模型生成。
+先用业务 Key 查询所属项目已开通的模型，再查看 `glm-5.2` 的人民币税前价目。这两次查询不会触发模型生成。
 
 ```bash
 curl "$BASE_URL/v1/models" \
@@ -88,7 +88,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | TokenHub 视频及图片任务 | [Vega Video Lite](docs/client-api/vega.md) · [Vega-Image](docs/client-api/vega-image-vl.md) |
 | 流程与媒体限制 | [素材规格及处理流程](docs/client-api/assets.md#素材接口概览) |
 
-使用专用素材账号的业务 Key 仍须获得项目的模型授权。收到 `503 asset_account_scope_mismatch` 或 `503 account_channel_unavailable` 时，请联系管理员核对账号和渠道配置。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
+同一项目的所有有效业务 Key 共享已开通的模型，各自校验 IP 白名单、有效期和额度。`safety_identifier` 用于视频用户追踪，不能替代来源校验。使用私有素材时，收到 `503 asset_account_scope_mismatch` 或 `422 provider_resource_route_ambiguous` 请联系管理员核对账号与渠道归属。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
 
 ## 接口总览
 素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
@@ -110,7 +110,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | `GET` | `/api/asset/get` | 查询单个素材和状态 |
 | `PUT` | `/api/asset/update` | 修改素材名称 |
 | `DELETE` | `/api/asset/delete` | 删除素材 |
-| `GET` | `/v1/models` | 查询当前业务 Key 可用模型 |
+| `GET` | `/v1/models` | 查询业务 Key 所属项目的可用模型 |
 | `GET` | `/v1/pricing` | 查询当前项目可用模型的税前价目 |
 | `POST` | `/v1/chat/completions` | OpenAI 兼容文本对话，支持 JSON/SSE |
 | `POST` | `/v1/responses` | OpenAI 兼容 Responses，支持 JSON/SSE |

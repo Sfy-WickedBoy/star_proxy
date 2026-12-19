@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -14,7 +14,7 @@ from ..customer_usage import EnterpriseProject, read_usage
 from ..errors import ApiError
 from ..mail_settings import valid_email
 from ..schemas import PROJECT_NAME_PATTERN
-from ..security import ApiPrincipal, BusinessAdminDependency
+from ..security import BusinessAdminDependency
 from ..toc_auth import normalize_email
 from ..toc_model_catalog import public_capabilities
 from .internal import audit_action
@@ -200,12 +200,9 @@ def project(request: Request, project_name: str = Query(alias="projectName", min
     with state.database.connect() as db:
         company, projects = _scope(db, request, project_name)
         data = enterprise.project_detail(db, company["id"], projects[project_name], month, key_id, before, limit)
-    # List public model aliases with the same provider/capability checks as /v1/models.
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    key = next((k for k in data["keys"] if k["status"] == "active"
-                and (not k["effectiveExpiresAt"] or k["effectiveExpiresAt"] > now)), None)
+    # Workspace grants scope usage and billing. Expired or disabled Keys do not revoke project models.
     try:
-        models = state.provider_relay.available_models(ApiPrincipal(key["id"], project_name)) if key else []
+        models = state.provider_relay.available_models(project_name)
         data["models"] = [{"id": item["id"], "displayName": item["display_name"], "modality": item["modality"],
                            "capabilities": public_capabilities(item)}
                           for item in models]

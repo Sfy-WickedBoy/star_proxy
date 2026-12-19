@@ -15,7 +15,9 @@
 
 ### 兼容已有账号映射
 
-`VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅用于保留旧部署中按业务 Key ID 指定的火山账号。受保护配置中的每项包含 `project_name`、`access_key_id` 和 `secret_access_key`，可选 `inference_channel_id` 只能指向同项目可用的方舟渠道。禁止将配置内容写入日志或仓库。项目不匹配或指定渠道不可用时拒绝请求。迁移项目前需核实所有映射对应的主账号、既有素材与任务归属；存在旧映射时迁移返回 409。不要为通过迁移而直接清空配置。
+`VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅用于保留旧部署中按业务 Key ID 指定的火山素材账号。受保护配置中的每项包含 `project_name`、`access_key_id` 和 `secret_access_key`，可选 `inference_channel_id` 仅校验私有素材归属，不能授予模型权限或改写项目路由。禁止将配置内容写入日志或仓库。
+
+升级前核对旧账号、素材、任务和项目模型渠道组。新请求都按项目已启用的模型和渠道组选路。引用 `asset://` 的视频请求必须能唯一确定渠道，且匹配素材账号。渠道不明确或不匹配时返回 `422 provider_resource_route_ambiguous`，素材账号与项目不匹配时返回 `503 asset_account_scope_mismatch`。已提交任务仍按原渠道和凭证版本查询。迁移项目前需核实所有映射对应的主账号、既有素材与任务归属；存在旧映射时迁移返回 409。不要为通过迁移而直接清空配置。
 
 `TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。仅在未配置共享项目且已启用用户名登录时提供仅账户模式。此模式不开放个人 Key 和推理。网关首页重定向到 `/workspace/`，管理员从 `/admin` 进入。
 
@@ -193,6 +195,7 @@ curl https://api.example.com/health
 - `api.richbest.cn` 的 `/api/internal/*` 仅接受管理员 Session 和 CSRF，响应强制禁止缓存；
 - `ADMIN_IP_ALLOWLIST` 在管理登录和会话校验前生效，默认留空。最多 64 个 IPv4、IPv6 或严格 CIDR，英文逗号分隔。超级管理员可从安全管理查看当前来源和生效名单。请保留服务器控制台恢复通道。
 - 应用以直接连接地址为准，仅从 `TRUSTED_PROXY_CIDRS` 内的直连网关接受一条 `X-Real-IP`。网关必须覆盖该头。使用 `uvicorn app.main:app --no-proxy-headers --no-access-log`，后端 8000 端口不对外发布。多级代理需先在入口核实来源和地址重写，避免将所有客户识别为负载均衡器。
+- 普通管理员通过 `POST /api/internal/apikey/create` 签发企业 Key，需 Session、CSRF、`currentPassword`、`projectName`、`name` 和 `allowedIps`，可选 `customerRef`。Key、来源策略和审计在同一事务写入。填写 IP 或 CIDR 数组，禁止用 `/0` 或多个网段覆盖整个 IPv4 或 IPv6 地址空间。允许所有来源须同时传 `allowedIps: []` 和 `confirmUnrestricted: true`，保存空白名单时也须明确确认。升级不改变存量 Key 的来源设置。逐一核对未限制的 Key，确认客户实际出口后再收紧。
 - 普通管理员通过 `GET/PUT /api/internal/apikey/{id}/access` 查询和更新 `allowedIps`、`expiresAt`，写入须附 `revision` 和 `currentPassword`。`POST /api/internal/apikey/{id}/rotate` 仅对启用的企业 Key 开放，要求同样的版本与口令。版本冲突返回 409，刷新后重试。个人 Key 只由本人轮换，用户侧规则无法覆盖管理限制。详见 [客户接口](docs/client-api/toc-workspace.md)。
 - 超级管理员可按 `GET /api/internal/admin/audits?keysOnly=true&limit=100` 查看密钥操作，带上本页末项 ID 作为 `before` 继续。账户安全事件只向本人公开。密钥轮换保留 ID 与历史用量，明文仅在创建和轮换成功时返回一次。
 - Cookie 的 `Secure` 属性在生产必须开启。本地纯 HTTP 验收时才临时设置 `ADMIN_COOKIE_SECURE=false`。

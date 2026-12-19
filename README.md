@@ -41,7 +41,7 @@ Star Proxy 将多家供应商的文本、图片、视频、向量和音频接口
 | 客户视角预览 | 风险告警 |
 |---|---|
 | [![按项目内有效 Key 核对客户可用模型](docs/screenshots/customer-preview.jpg)](docs/screenshots/customer-preview.jpg) | [![密钥使用监测与异常共用告警](docs/screenshots/key-risks.jpg)](docs/screenshots/key-risks.jpg) |
-| 选择项目默认渠道或具体 Key，无需输入完整密钥，预览不会发起推理。 | 查看命中请求、密钥版本和来源网段，核对授权后再处置。 |
+| 按项目预览已开通的模型，无需先签发 Key，预览不会发起推理。 | 查看命中请求、密钥版本和来源网段，核对授权后再处置。 |
 
 [模型价格](docs/screenshots/model-prices.jpg) · [模型限流](docs/screenshots/model-rate-limits.jpg) · [项目与 Key 额度](docs/screenshots/quotas.jpg) · [月度账单](docs/screenshots/billing.jpg) · [ToC 额度](docs/screenshots/toc-wallet.jpg) · [超级管理员](docs/screenshots/README.md#超级管理员)
 
@@ -274,8 +274,8 @@ sk：
 1. 在火山为客户项目创建并授权对应 IAM 用户。在服务器执行 `python3 deploy/volcengine/station.py project-key`，依次输入真实的 `ProjectName`、AK 和 SK。超级管理员在「火山项目凭证」确认启用，普通管理员在「项目」选择该用户对应的资源项目。老项目用「绑定专属凭证」原地迁移，保留业务 Key 和账单。未配置专属主密钥且没有登记记录的旧部署仍可按名称校验。
 2. 超级管理员在「供应商渠道」选中项目，录入上游凭证，按需设置共享 QPS 和最大并发。在「全局模型价目」维护销售价。
 3. 普通管理员进入「项目模型」，筛选「可启用」，确认渠道组、权重及能力后点击「保存并启用」。若显示「缺少渠道」，先核查项目和渠道接入类型。
-4. 在「API Keys」按应用签发业务 Key，按需登记客户编号、来源 IP 和有效期。在「额度与用量」和「模型限流」设置项目及 Key 的限制。有月结需求时再启用项目计费。
-5. 在「项目模型 → 客户视角预览」选中项目内有效的 Key，核对可见模型和公开 ID。完整密钥仅在创建或轮换时显示一次，请安全保存并交付给客户。
+4. 在「API Keys」按应用签发业务 Key，填写调用服务器的公网出口 IP 或 CIDR，输入当前管理员密码确认。确需不限来源时，选择「不限制 IP」并明确确认。客户编号和有效期可按需设置。在「额度与用量」和「模型限流」设置项目及 Key 的限制。有月结需求时再启用项目计费。
+5. 在「项目模型 → 客户视角预览」核对当前项目的可见模型和公开 ID。同一项目的所有有效业务 Key 共享模型权限。完整密钥仅在创建或轮换时显示一次，请安全保存并交付给客户。
 6. 客户先查询可用模型与单价，再按授权范围发起真实请求。请求仍受来源 IP、有效期、额度、渠道健康和实时容量限制。
 
 ### 查询权限与单价
@@ -348,13 +348,15 @@ unset API_KEY
 
 升级后，旧 Key 轮换或注销即失效。日志模块在 30 天内可通过单独的不可逆标记将被拒的调用关联到旧版本。运营人员能区分旧应用未更新和新 Key 的使用记录，旧告警无法停用新版本。
 
-1. 发放前确认允许使用的应用、模型、出口网段和批处理规模，按需设置白名单、有效期、QPS 与项目额度。客户编号只用于归属和检测，不授予模型权限。
+1. 发放前确认项目开通的模型，按应用分别设置 Key 的出口网段、有效期和限额。已有 Key 保留原来源设置。对标有「未限制 IP」的 Key，先跟客户确认固定出口再收紧白名单。客户编号只用于归属和检测，不授予模型权限。
 2. 收到提醒时，先看命中请求、Key 版本、网段与真实用量，再核对客户授权。代理、云服务出口和正常评测都会影响判断，网络和流量特征无法单独证明转售、训练用途或最终操作者身份。
 3. 发现泄露可重新验证管理员密码并停用对应版本。个人密钥由用户自行轮换，已停用时需签发新 Key。未确认前可先核实白名单。处理后记录结果，超级管理员可在安全审计中查看处置操作。
 
 默认仅站内提醒。需要无人值守通知时，配置专用的 HTTPS 接收端和独立签名密钥。规则、通知重试、保留期限、升级与回滚见[风险排查运维说明](backend/DEPLOYMENT.md#业务-key-风险排查)。
 
 ### 国内方舟视频的二级流量标识
+
+`safety_identifier` 用于国内方舟视频的用户追踪和限流，无法验证持有 Key 的人。共用同一公网出口的用户还需由客户应用登录鉴权，业务 Key 应保存在服务端。
 
 普通管理员在 **项目 → 视频用户标识** 设置。新旧项目默认“自动补齐”，每次向国内方舟创建视频时都会带上 `safety_identifier`。客户按[视频用户标识接入说明](backend/docs/client-api/videos.md#视频用户标识)完成改造后，可将对应项目改为“必填”。设置立即作用于该项目的所有业务 Key，包括以后新发的 Key。管理接口为 `PUT /api/internal/project/ark-video-safety`，接收 `projectName` 和布尔值 `required`，需普通管理员 Session 与 CSRF 校验，变更写入审计。
 
@@ -458,4 +460,4 @@ uv run --extra test pytest --cov=app --cov-branch --cov-report=term-missing --co
 
 ## 生产兼容设置
 
-HTTPS 网关首页进入 `/workspace/`，管理控制台入口为 `/admin`。已有部署的 `VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅用于兼容旧业务 Key 映射，迁移前请核对账号归属。`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。详见[部署与迁移说明](backend/DEPLOYMENT.md#兼容已有账号映射)。
+HTTPS 网关首页进入 `/workspace/`，管理控制台入口为 `/admin`。已有部署的 `VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅兼容旧 Key 的素材账号与私有素材归属校验。新推理请求统一按项目渠道组选路，迁移前请核对账号归属。`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。详见[部署与迁移说明](backend/DEPLOYMENT.md#兼容已有账号映射)。

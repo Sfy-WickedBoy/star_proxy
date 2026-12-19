@@ -1,4 +1,4 @@
-"""Single-channel upgrades and deployment-only Ark credential selection."""
+"""Single-channel upgrades and isolation of legacy asset credentials from model permissions."""
 
 import json
 
@@ -74,7 +74,7 @@ def setup_routes(client):
     return relay, key_id, key, sibling_id, sibling, primary["id"], dedicated["id"]
 
 
-def test_separate_asset_signing_and_channel_dispatch(tmp_path):
+def test_separate_asset_signing_and_shared_project_dispatch(tmp_path):
     with relay_client(tmp_path) as client:
         relay, key_id, key, sibling_id, sibling, primary, target = setup_routes(client)
         assert "mock-alt-secret" not in repr(relay.settings)
@@ -98,54 +98,95 @@ def test_separate_asset_signing_and_channel_dispatch(tmp_path):
             assert [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]] == ["glm-5.2"]
             assert client.post("/v1/chat/completions", headers=headers,
                                json={"model": "glm-5.2", "messages": []}).status_code == 200
-        assert signed == dispatched == [True, False]
+        assert signed == [True, False]
+        assert dispatched == [False, False]
         with relay.database.connect() as c:
-            assert dict(c.execute("SELECT api_key_id,channel_id FROM inference_usage")) == {key_id: target, sibling_id: primary}
+            assert dict(c.execute("SELECT api_key_id,channel_id FROM inference_usage")) == {key_id: primary, sibling_id: primary}
             assert c.execute("SELECT channel_id FROM channel_health").fetchone()[0] == primary
-            assert c.execute("SELECT channel_id FROM asset_channel_health").fetchone()[0] == target
+            assert c.execute("SELECT COUNT(*) FROM asset_channel_health").fetchone()[0] == 0
             assert c.execute("SELECT COUNT(*) FROM project_model_channels").fetchone()[0] == 1
             assert not any("mock-alt-secret" in line for line in c.iterdump())
         principal = ApiPrincipal(key_id, "relay_project")
+        # Only editing the project's group can move new calls. Earlier tasks retain
+        # the credential and channel recorded when the supplier accepted them.
+        relay.set_model_channel_group("relay_project", "glm-5.2", [{"channelId": target, "weight": 1}], True, 1, "admin")
         previous = relay.resolve(principal, "glm-5.2")
+        assert previous.channel_id == target
         relay.rotate_channel_secret(target, "mock-rotated-secret", "admin")
         assert relay.resolve(principal, "glm-5.2").credential_id != previous.credential_id
-        relay.settings.volcengine_asset_accounts_json = None
+        relay.set_model_channel_group("relay_project", "glm-5.2", [{"channelId": primary, "weight": 1}], True, 2, "admin")
+        assert relay.resolve(principal, "glm-5.2").channel_id == primary
         pinned = relay._task_route({"model_alias": previous.alias, "credential_id": previous.credential_id,
                                     "channel_id": previous.channel_id, "upstream_model": previous.upstream_model})
         assert pinned.channel_id == target and pinned.secret == previous.secret
 
 
-def test_unavailable_or_foreign_dedicated_account_never_falls_back(tmp_path):
+def test_unavailable_legacy_mapping_does_not_filter_catalog_pricing_or_calls(tmp_path):
     with relay_client(tmp_path) as client:
-        relay, key_id, key, sibling_id, _, primary, target = setup_routes(client)
-        principal = ApiPrincipal(key_id, "relay_project")
+        relay, key_id, key, sibling_id, sibling, primary, target = setup_routes(client)
         relay.set_channel_status(target, False)
-        assert not relay.available_models(principal)
-        assert relay.resolve(ApiPrincipal(sibling_id, "relay_project"), "glm-5.2").channel_id == primary
         create_project(client, "different")
         foreign = relay.create_channel(project_name="different", name="other", provider="volcengine_ark",
                                        config={}, secret="mock-other-secret", actor_id="admin")
+        first = {"Authorization": "Bearer " + key}
+        second = {"Authorization": "Bearer " + sibling}
         for unavailable in (target, foreign["id"], "absent"):
             relay.settings.volcengine_asset_accounts_json = SecretStr(account(key_id, unavailable))
-            with pytest.raises(ApiError) as exc:
-                relay.resolve(principal, "glm-5.2")
-            assert exc.value.code == "account_channel_unavailable"
-            assert relay.channel_health.acquire("relay_project", "glm-5.2", unavailable, account_channel=True) is None
+            for endpoint in ("/v1/models", "/v1/pricing"):
+                listed = client.get(endpoint, headers=first)
+                assert listed.status_code == 200 and "glm-5.2" in listed.text
+                assert listed.json() == client.get(endpoint, headers=second).json()
+            for kid in (key_id, sibling_id):
+                assert relay.resolve(ApiPrincipal(kid, "relay_project"), "glm-5.2").channel_id == primary
+            assert relay.channel_health.acquire("relay_project", "glm-5.2", unavailable) is None
         relay.settings.volcengine_asset_accounts_json = SecretStr(account(key_id, foreign["id"], "different"))
+        principal = ApiPrincipal(key_id, "relay_project")
+        assert relay.resolve(principal, "glm-5.2").channel_id == primary
         with pytest.raises(ApiError) as exc:
-            relay.resolve(principal, "glm-5.2")
+            relay.resolve(principal, "glm-5.2", resource_bound=True)
         assert exc.value.code == "asset_account_scope_mismatch"
         client.app.state.volcengine.transport = httpx.MockTransport(lambda request: pytest.fail("unexpected asset request"))
-        assert client.get("/api/asset-group/list", headers={"Authorization": "Bearer " + key}).status_code == 503
+        assert client.get("/api/asset-group/list", headers=first).status_code == 503
 
 
-def test_dedicated_circuit_breaker_retries_and_permissions(tmp_path):
+def test_legacy_asset_owner_never_overrides_project_channel(tmp_path):
+    with relay_client(tmp_path) as client:
+        relay, key_id, key, sibling_id, sibling, primary, target = setup_routes(client)
+        relay.transport = httpx.MockTransport(lambda request: pytest.fail("mismatched private asset was submitted"))
+        mapped = ApiPrincipal(key_id, "relay_project")
+        regular = ApiPrincipal(sibling_id, "relay_project")
+        model = "doubao-seedance-2.0"
+        for version, (channel, owner, other) in enumerate(((target, mapped, regular), (primary, regular, mapped))):
+            relay.set_model_channel_group("relay_project", model, [{"channelId": channel, "weight": 1}],
+                                          True, version, "admin")
+            for principal in (mapped, regular):
+                assert relay.resolve(principal, model, operation="video").channel_id == channel
+            assert relay.resolve(owner, model, operation="video", resource_bound=True).channel_id == channel
+            with pytest.raises(ApiError) as exc:
+                relay.resolve(other, model, operation="video", resource_bound=True)
+            assert exc.value.code == "provider_resource_route_ambiguous"
+            token = key if other == mapped else sibling
+            rejected = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + token}, json={
+                "model": model, "duration": 4,
+                "content": [{"type": "image_url", "image_url": {"url": "asset://private-image"}, "role": "first_frame"}],
+            })
+            assert rejected.status_code == 422
+            assert rejected.json()["error"]["code"] == "provider_resource_route_ambiguous"
+        with relay.database.connect() as db:
+            assert not db.execute("SELECT 1 FROM inference_tasks").fetchone()
+            assert not db.execute("SELECT 1 FROM inference_usage").fetchone()
+        relay.set_channel_status(primary, False)
+        # An unrelated active legacy channel grants no permission if the actual group is offline.
+        assert not relay.available_models("relay_project")
+        for principal in (mapped, regular):
+            with pytest.raises(ApiError) as exc:
+                relay.resolve(principal, model, operation="video")
+            assert exc.value.code == "model_not_allowed"
+
+
+def test_project_circuit_breaker_and_revocation_apply_to_mapped_and_ordinary_keys(tmp_path):
     with relay_client(tmp_path, model_channel_failure_threshold=1) as client:
         relay, key_id, key, sibling_id, _, primary, target = setup_routes(client)
-        second = relay.create_channel(project_name="relay_project", name="second", provider="volcengine_ark",
-                                      config={}, secret="mock-second-secret", actor_id="admin")
-        members = [{"channelId": x, "weight": 1} for x in (primary, second["id"])]
-        group = relay.set_model_channel_group("relay_project", "glm-5.2", members, True, 1, "admin")
         calls = []
 
         def fail(request):
@@ -155,25 +196,29 @@ def test_dedicated_circuit_breaker_retries_and_permissions(tmp_path):
         relay.transport = httpx.MockTransport(fail)
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
                                json={"model": "glm-5.2", "messages": []})
-        assert response.status_code >= 500 and calls == [True]
-        principal = ApiPrincipal(key_id, "relay_project")
-        with pytest.raises(ApiError) as exc:
-            relay.resolve(principal, "glm-5.2", resilient=True)
-        assert exc.value.code == "model_channels_unavailable"
-        assert relay.resolve(ApiPrincipal(sibling_id, "relay_project"), "glm-5.2", resilient=True).channel_id != target
+        assert response.status_code >= 500 and calls == [False]
+        principals = [ApiPrincipal(kid, "relay_project") for kid in (key_id, sibling_id)]
+        for principal in principals:
+            with pytest.raises(ApiError) as exc:
+                relay.resolve(principal, "glm-5.2", resilient=True)
+            assert exc.value.code == "model_channels_unavailable"
         with relay.database.connect() as c:
-            c.execute("UPDATE asset_channel_health SET cooldown_until=0")
+            c.execute("UPDATE channel_health SET cooldown_until=0")
         health = relay.channel_health
-        probe = health.acquire("relay_project", "glm-5.2", target, account_channel=True)
+        assert health.acquire("relay_project", "glm-5.2", target) is None
+        probe = health.acquire("relay_project", "glm-5.2", primary)
         assert probe.probe_token and health.renew(probe)
         health.success(probe)
-        assert relay.resolve(principal, "glm-5.2", resilient=True).channel_id == target
-        relay.set_model_channel_group("relay_project", "glm-5.2", members, False, group["version"], "admin")
-        assert not relay.available_models(principal)
-        assert health.acquire("relay_project", "glm-5.2", target, account_channel=True) is None
-        with pytest.raises(ApiError) as exc:
-            relay.resolve(principal, "glm-5.2")
-        assert exc.value.code == "model_not_allowed"
+        for principal in principals:
+            assert relay.resolve(principal, "glm-5.2", resilient=True).channel_id == primary
+        relay.set_model_channel_group("relay_project", "glm-5.2", [{"channelId": primary, "weight": 1}],
+                                      False, 1, "admin")
+        assert not relay.available_models("relay_project")
+        assert health.acquire("relay_project", "glm-5.2", primary) is None
+        for principal in principals:
+            with pytest.raises(ApiError) as exc:
+                relay.resolve(principal, "glm-5.2")
+            assert exc.value.code == "model_not_allowed"
 
 
 def test_recovered_coze_mapping_and_input_boundary(tmp_path):

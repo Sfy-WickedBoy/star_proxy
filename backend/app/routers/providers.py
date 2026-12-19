@@ -20,7 +20,7 @@ from ..schemas import (
     ProjectCredentialAction,
     ProjectModelChannelsUpdate,
 )
-from ..security import AdminDependency, ApiPrincipal, BusinessAdminDependency
+from ..security import AdminDependency, BusinessAdminDependency
 
 
 router = APIRouter(prefix="/api/internal", tags=["多供应商模型管理"])
@@ -368,10 +368,8 @@ def preview_project_models(
             ).fetchone()
         if key is None:
             raise ApiError("当前项目没有此可用业务 Key，请重新选择", 404, "preview_key_unavailable")
-    # A blank id cannot match a per-Key account mapping. The project view uses
-    # the ordinary project channels, even before the first Key is issued.
-    scope = ApiPrincipal(id=key_id or "", project_name=canonical)
-    return {"projectName": canonical, "models": request.app.state.provider_relay.available_models(scope)}
+    # Older consoles can still ask about a Key's validity, but it never scopes the catalog.
+    return {"projectName": canonical, "models": request.app.state.provider_relay.available_models(canonical)}
 
 
 @router.put("/project/{project_name}/models")

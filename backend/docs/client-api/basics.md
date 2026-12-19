@@ -13,7 +13,7 @@ Accept: application/json
 
 JSON 请求还需携带 `Content-Type: application/json`。
 
-- **项目范围**　业务 Key 已绑定客户项目。服务端根据 Key 确定可用模型与素材范围，请勿在请求中指定 `projectName`、供应商、渠道、Base URL 或供应商 API Key。
+- **项目范围**　同一项目的有效业务 Key 共享已开通的模型，每把 Key 单独校验 IP 白名单、有效期和额度。私有素材还会校验素材账号归属。请勿在请求中指定 `projectName`、供应商、渠道、Base URL 或供应商 API Key。
 - **密钥安全**　只在服务端保存业务 Key，不要写入网页代码、公开仓库、日志或 URL。
 
 ## 基础接口

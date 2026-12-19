@@ -83,6 +83,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
         </div>
         <span className="catalogMonth">{month && `${month} · `}{enterprise && "公开标价 · "}人民币税前价</span>
       </div>
+      {enterprise && <p className="guestNotice">同一项目的有效业务 Key 共享已开通的模型。调用时会分别校验每把 Key 的 IP 白名单、有效期和额度。</p>}
       <p className="guestNotice">{guest || accountOnly || enterprise ? "优先展示平台公开标价。" : "优先展示项目销售价。"}官方参考价来自标注月份的价目，仅供比较，不参与结算。</p>
       <div className="catalogToolbar">
         <div className="filterChips" role="group" aria-label="筛选模型类型">
@@ -133,7 +134,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
           </div>
           {!results.length ? <div className="emptyPanel">
             <Search size={22} /><b>{models.length ? "没有符合条件的模型" : "平台目录暂未收录模型"}</b>
-            <p>{projectOnly && available.length === 0 ? "当前项目没有可用模型，请联系管理员核对模型和 Key 授权。"
+            <p>{projectOnly && available.length === 0 ? "当前项目没有可用模型，请联系管理员核对项目模型和渠道配置。"
               : models.length ? "试试其他关键词，或清除筛选条件。" : "稍后再来查看模型目录。"}</p>
           </div> : (
             <div ref={grid} id={gridId} className={filters.list ? "modelGrid asList" : "modelGrid"}>

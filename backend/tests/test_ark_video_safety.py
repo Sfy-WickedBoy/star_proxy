@@ -10,7 +10,7 @@ import pytest
 from app.ark_video_safety import resolve_source
 from app.database import Database
 from app.security import ApiPrincipal
-from conftest import ADMIN_HEADERS, create_key, create_project
+from conftest import ADMIN_HEADERS, UNRESTRICTED_KEY, create_key, create_project
 from test_admin_auth import INITIAL_PASSWORD, bootstrap, change_initial_password, login
 from test_key_risk import PASSWORD as OPERATOR_TEST_PASSWORD
 from test_provider_relay import provision, relay_client
@@ -203,7 +203,7 @@ def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stabl
         secrets = [secret, unassigned]
         for i, ref in enumerate(("C-GROUP1", "C-GROUP1", "C-GROUP2")):
             response = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
-                                   json={"projectName": PROJECT, "name": f"app-{i}", "customerRef": ref})
+                                   json={**UNRESTRICTED_KEY, "projectName": PROJECT, "name": f"app-{i}", "customerRef": ref})
             secrets.append(response.json()["secret"])
         for token in secrets:
             assert client.post(TASKS, headers=headers(token, "order"), json=BODY).status_code == 200
@@ -226,7 +226,7 @@ def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stabl
         provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
                   project_name="other")
         other = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
-                            json={"projectName": "other", "name": "same-code", "customerRef": "C-GROUP1"})
+                            json={**UNRESTRICTED_KEY, "projectName": "other", "name": "same-code", "customerRef": "C-GROUP1"})
         for body, previous in [(BODY, values[2]), ({**BODY, "safety_identifier": USER}, scoped[0])]:
             assert client.post(TASKS, headers=headers(other.json()["secret"]), json=body).status_code == 200
             assert submitted[-1]["safety_identifier"] != previous

@@ -222,19 +222,39 @@ class Settings(BaseSettings):
             raise ValueError("火山素材账号配置字段无效")
         return value
 
-    def has_asset_mapping(self, project_name: str) -> bool:
+    def _asset_accounts(self) -> dict[str, dict[str, str]]:
         configured = self.volcengine_asset_accounts_json
-        return bool(configured and any(
-            account["project_name"] == project_name
-            for account in json.loads(configured.get_secret_value()).values()
-        ))
+        return json.loads(configured.get_secret_value()) if configured else {}
 
-    def asset_account_for(self, key_id: str, project_name: str) -> dict[str, str] | None:
-        configured = self.volcengine_asset_accounts_json
-        account = json.loads(configured.get_secret_value()).get(key_id) if configured else None
+    def has_asset_mapping(self, project_name: str) -> bool:
+        return any(account["project_name"] == project_name for account in self._asset_accounts().values())
+
+    @staticmethod
+    def _check_asset_project(account: dict[str, str] | None, project_name: str) -> None:
         if account is not None and account["project_name"] != project_name:
             raise ApiError("素材账号与当前项目不匹配", 503, "asset_account_scope_mismatch")
+
+    def asset_account_for(self, key_id: str, project_name: str) -> dict[str, str] | None:
+        account = self._asset_accounts().get(key_id)
+        self._check_asset_project(account, project_name)
         return account
+
+    def check_asset_channel(self, key_id: str, project_name: str, channel_id: str) -> None:
+        """Validate a private resource against the project route without overriding it."""
+        accounts = self._asset_accounts()
+        if not accounts:
+            return
+        account = accounts.get(key_id)
+        self._check_asset_project(account, project_name)
+        expected = account.get("inference_channel_id") if account else None
+        # Keys on the default account cannot submit assets to a dedicated account either.
+        reserved = any(
+            item["project_name"] == project_name and item.get("inference_channel_id") == channel_id
+            for item in accounts.values()
+        )
+        if (expected and expected != channel_id) or (not expected and reserved):
+            raise ApiError("素材账号与项目模型渠道不匹配，请核对素材归属或改用 HTTP(S) 素材 URL",
+                           422, "provider_resource_route_ambiguous")
 
     @field_validator("system_monitor_path", mode="before")
     @classmethod

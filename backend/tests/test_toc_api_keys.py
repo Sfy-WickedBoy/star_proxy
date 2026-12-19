@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.database import Database
 from app.main import create_app
 from app.security import hash_api_key
+from conftest import UNRESTRICTED_KEY
 
 
 def ready_client(path: Path, client_factory, *, mail_ready: bool = True) -> TestClient:
@@ -222,7 +223,7 @@ def test_admin_cannot_create_a_business_key_for_the_reserved_toc_project(tmp_pat
         response = client.post(
             "/api/internal/apikey/create",
             headers={"X-Admin-Token": "test-admin", "Content-Type": "application/json"},
-            json={"name": "ToB Key", "projectName": "toc_shared"},
+            json={**UNRESTRICTED_KEY, "name": "ToB Key", "projectName": "toc_shared"},
         )
         assert response.status_code == 409
         assert response.json()["error"]["code"] == "toc_shared_project_reserved"

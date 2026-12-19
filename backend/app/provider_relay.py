@@ -577,7 +577,6 @@ class ModelRoute:
     max_qps: int | None = None
     max_concurrency: int | None = None
     capacity_lease: ChannelCapacityLease | None = None
-    account_channel: bool = False
 
 
 class ProviderRelay:
@@ -1310,56 +1309,6 @@ class ProviderRelay:
         )
         return mode
 
-    def _account_routes(
-        self, connection: sqlite3.Connection, principal: ApiPrincipal, rows: list[sqlite3.Row],
-        *, listing: bool = False,
-    ) -> list[sqlite3.Row | dict[str, Any]]:
-        """Substitute only authorized Ark members. Never grant a project a new model."""
-        if not self.settings.volcengine_asset_accounts_json or not any(r["provider"] == "volcengine_ark" for r in rows):
-            return rows
-        account = self.settings.asset_account_for(principal.id, principal.project_name)
-        channel = account.get("inference_channel_id") if account else None
-        if not channel:
-            return rows
-        target = connection.execute(
-            "SELECT c.id AS channel_id,c.name AS channel_name,c.config_json,c.max_qps,c.max_concurrency,"
-            "pc.id AS credential_id,pc.secret_ciphertext FROM provider_channels c "
-            "JOIN provider_credentials pc ON pc.channel_id=c.id AND pc.status='active' "
-            "WHERE c.id=? AND c.project_name=? AND c.provider='volcengine_ark' AND c.status='active' "
-            "AND c.deleted_at IS NULL AND c.legacy_retired_at IS NULL",
-            (channel, principal.project_name),
-        ).fetchone()
-        if target is None:
-            if listing:
-                return [row for row in rows if row["provider"] != "volcengine_ark"]
-            raise ApiError("当前 Key 的火山账号渠道不可用", 503, "account_channel_unavailable")
-        # Multiple source members resolve to one physical channel. Preserve their
-        # combined weight, and account for capacity and health only on the target.
-        routed: list[sqlite3.Row | dict[str, Any]] = []
-        replacements: dict[str, dict[str, Any]] = {}
-        for row in rows:
-            if row["provider"] != "volcengine_ark":
-                routed.append(row)
-                continue
-            alias = row["alias"]
-            if alias in replacements:
-                if not listing:
-                    replacements[alias]["weight"] += row["weight"]
-                continue
-            replacement = {**dict(row), **dict(target), "account_channel": True}
-            if not listing:
-                health = connection.execute(
-                    "SELECT state,cooldown_until,probe_expires_at FROM asset_channel_health "
-                    "WHERE project_name=? AND model_alias=? AND channel_id=?",
-                    (principal.project_name, alias, channel),
-                ).fetchone()
-                replacement.update(health_state=health["state"] if health else None,
-                                   cooldown_until=health["cooldown_until"] if health else None,
-                                   probe_expires_at=health["probe_expires_at"] if health else None)
-            replacements[alias] = replacement
-            routed.append(replacement)
-        return routed
-
     def resolve(
         self, principal: ApiPrincipal, alias: str, *, operation: str | None = None,
         stream: bool = False, multimodal: bool = False,
@@ -1379,7 +1328,7 @@ class ProviderRelay:
                   SELECT m.alias,m.display_name,m.provider AS model_provider,m.modality,m.protocol,m.capabilities_json,
                        m.upstream_model,g.weight,b.routing_mode,c.provider,c.id AS channel_id,c.name AS channel_name,c.config_json,
                          pc.id AS credential_id,pc.secret_ciphertext,c.max_qps,c.max_concurrency,
-                         0 AS account_channel,h.state AS health_state,
+                         h.state AS health_state,
                          h.cooldown_until,h.probe_expires_at,
                          (SELECT COUNT(*) FROM project_model_channels members
                           WHERE members.project_name=b.project_name AND members.model_alias=b.model_alias) AS group_size
@@ -1401,7 +1350,8 @@ class ProviderRelay:
                     "asset://素材绑定原渠道，当前多渠道组无法确认资源归属；请改用HTTP(S)素材URL",
                     422, "provider_resource_route_ambiguous",
                 )
-            rows = self._account_routes(connection, principal, rows)
+            if resource_bound and rows and rows[0]["provider"] == "volcengine_ark":
+                self.settings.check_asset_channel(principal.id, principal.project_name, rows[0]["channel_id"])
         if not rows:
             raise ApiError("当前项目未启用该模型或没有可用渠道", 403, "model_not_allowed")
         candidates: list[tuple[float, ModelRoute]] = []
@@ -1423,7 +1373,6 @@ class ProviderRelay:
                     upstream_model=upstream_model, channel_id=row["channel_id"],
                     channel_name=row["channel_name"], channel_config=config,
                     credential_id=row["credential_id"], secret=secret,
-                    account_channel=bool(row["account_channel"]),
                     max_qps=row["max_qps"], max_concurrency=row["max_concurrency"],
                 )
             except ApiError as error:
@@ -1484,30 +1433,32 @@ class ProviderRelay:
                 candidates = [(weight * snapshot["channels"].get(route.channel_id, {}).get("factor", 1.0), route) for weight, route in candidates]
         return self.channel_capacity.reserve_weighted(candidates, self.routing_random)
 
-    def available_models(self, principal: ApiPrincipal) -> list[dict[str, Any]]:
+    def available_models(self, project_name: str) -> list[dict[str, Any]]:
+        """Project catalog shared by discovery, pricing, the workspace and the admin preview."""
         self.require_enabled()
         meter_active = self._platform_meter_active_now()
         with self.database.connect() as connection:
             rows = connection.execute(
                 """
                 SELECT m.alias,m.display_name,m.modality,m.protocol,m.capabilities_json,m.upstream_model,m.provider AS model_provider,
-                       c.provider,c.id AS channel_id,pc.secret_ciphertext
+                       c.provider,c.id AS channel_id,c.config_json,pc.secret_ciphertext
                 FROM model_catalog m
                 JOIN project_model_bindings b ON b.model_alias=m.alias AND b.project_name=? AND b.enabled=1
                 JOIN project_model_channels g ON g.project_name=b.project_name AND g.model_alias=b.model_alias
                 JOIN provider_channels c ON c.id=g.channel_id AND c.project_name=b.project_name
                   AND c.status='active' AND c.deleted_at IS NULL AND c.legacy_retired_at IS NULL
+                  AND NOT (c.provider='modeltop' AND m.modality='video')
                 JOIN provider_credentials pc ON pc.channel_id=c.id AND pc.status='active'
                 WHERE m.enabled=1 ORDER BY m.alias,c.id
-                """, (principal.project_name,),
+                """, (project_name,),
             ).fetchall()
-            rows = self._account_routes(connection, principal, rows, listing=True)
         grouped: dict[str, list[tuple[Any, dict[str, Any]]]] = {}
         for row in rows:
             try:
                 if row["provider"] == "vega":
                     vega.tokenhub_api_key(self.vault.decrypt(row["secret_ciphertext"]))
-                capabilities = _channel_model(row["alias"], row["provider"], row["upstream_model"], row["capabilities_json"])[1]
+                capabilities = _channel_model(row["alias"], row["provider"], row["upstream_model"],
+                                              row["capabilities_json"], _loaded(row["config_json"], {}))[1]
             except ApiError:
                 continue
             grouped.setdefault(row["alias"], []).append((row, capabilities))
@@ -3080,7 +3031,7 @@ class ProviderRelay:
                 self._release_capacity_reservation(candidate)
                 raise ApiError("该模型不支持图片理解", 422, "model_image_input_unsupported")
             ticket = self.channel_health.acquire(
-                principal.project_name, alias, candidate.channel_id, account_channel=candidate.account_channel,
+                principal.project_name, alias, candidate.channel_id,
             )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
@@ -3166,7 +3117,7 @@ class ProviderRelay:
             route = None
             attempted.add(candidate.channel_id)
             ticket = self.channel_health.acquire(
-                principal.project_name, alias, candidate.channel_id, account_channel=candidate.account_channel,
+                principal.project_name, alias, candidate.channel_id,
             )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
@@ -3988,7 +3939,7 @@ class ProviderRelay:
                 self._release_capacity_reservation(candidate)
                 raise
             ticket = self.channel_health.acquire(
-                principal.project_name, initial.alias, candidate.channel_id, account_channel=candidate.account_channel,
+                principal.project_name, initial.alias, candidate.channel_id,
             )
             if ticket is None:
                 self._release_capacity_reservation(candidate)
@@ -4080,7 +4031,7 @@ class ProviderRelay:
                     raise
             attempted.add(candidate.channel_id)
             ticket = self.channel_health.acquire(
-                principal.project_name, initial.alias, candidate.channel_id, account_channel=candidate.account_channel,
+                principal.project_name, initial.alias, candidate.channel_id,
             )
             if ticket is None:
                 self._release_capacity_reservation(candidate)

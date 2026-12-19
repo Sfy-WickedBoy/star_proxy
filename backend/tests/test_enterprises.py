@@ -323,6 +323,7 @@ def test_rotation_preserves_access_but_customer_assignment_invalidates_grant_and
     assert rotated.json()["keyPrefix"] in {key["keyPrefix"] for key in detail.json()["keys"]}
     result = c.put(path + "/access", headers=ADMIN_HEADERS, json={
         "revision": 1, "customerRef": "C-22", "currentPassword": PASSWORD, "allowedIps": [], "expiresAt": None,
+        "confirmUnrestricted": True,
     })
     assert result.status_code == 200
     assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": c.film}).status_code == 404
@@ -335,7 +336,7 @@ def test_rotation_preserves_access_but_customer_assignment_invalidates_grant_and
     assert data["projects"][0]["keyIds"] == [companion]
 
 
-def test_old_charges_from_transferred_key_prevent_full_billing_and_expired_key_has_no_models(client, monkeypatch):
+def test_old_charges_prevent_full_billing_but_expired_key_does_not_hide_project_models(client):
     c = client
     db = c.app.state.database
     with db.connect() as connection:
@@ -344,14 +345,23 @@ def test_old_charges_from_transferred_key_prevent_full_billing_and_expired_key_h
                 usage_month,billing_month,occurred_at,status)
             VALUES ('history','relay','event',?,'drama_prod','sample','2025-01','2025-01',CURRENT_TIMESTAMP,'rated')
         """, (c.ads,))
-        connection.execute("INSERT INTO api_key_access(key_id,operator_expiry) VALUES (?,1)", (c.film,))
+        connection.execute("UPDATE api_key_access SET operator_expiry=1 WHERE key_id=?", (c.film,))
     result = c.post(ADMIN, headers=ADMIN_HEADERS, json=change(grant(c.film, full=True)))
     assert result.status_code == 409 and result.json()["error"]["code"] == "enterprise_not_exclusive"
     invite(c, grant(c.film))
     activate(c)
-    monkeypatch.setattr(c.app.state.provider_relay, "available_models", lambda _: pytest.fail("Key expired"))
+    relay = c.app.state.provider_relay
+    channel = relay.create_channel(project_name="drama_prod", name="example", provider="volcengine_ark",
+                                   config={}, secret="mock-ark-credential", actor_id="owner")
+    relay.set_model_channel_group("drama_prod", "glm-5.2", [{"channelId": channel["id"], "weight": 1}],
+                                  True, 0, "admin")
     detail = c.get(DETAIL, params={"projectName": "drama_prod"}).json()
-    assert detail["models"] == [] and detail["keys"][0]["effectiveExpiresAt"] == "1970-01-01T00:00:01Z"
+    assert [model["id"] for model in detail["models"]] == ["glm-5.2"]
+    assert detail["keys"][0]["effectiveExpiresAt"] == "1970-01-01T00:00:01Z"
+    assert db.disable_api_key(c.film)
+    disabled = c.get(DETAIL, params={"projectName": "drama_prod", "keyId": c.film}).json()
+    assert disabled["keys"][0]["status"] == "disabled"
+    assert disabled["models"] == detail["models"]
     assert c.get(OVERVIEW).json()["billing"]["totalYuan"] is None
 
 
