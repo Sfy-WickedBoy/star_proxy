@@ -1754,8 +1754,9 @@ def _upgrade_relay_table_constraints(path: Path) -> None:
 class Database:
     REQUEST_LOG_RETENTION_DAYS = 30
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, toc_shared_project_name: str = "") -> None:
         self.path = path
+        self._personal_project = toc_shared_project_name.strip().casefold()
         self._request_logs_pruned_on: str | None = None
 
     def initialize(self) -> None:
@@ -2516,11 +2517,17 @@ class Database:
             self.insert_project(connection, name, display_name, description)
         return {"name": name, "displayName": display_name, "description": description}
 
-    @staticmethod
-    def insert_project(connection: sqlite3.Connection, name: str, display_name: str, description: str) -> None:
+    def insert_project(
+        self, connection: sqlite3.Connection, name: str, display_name: str, description: str,
+        *, volc_credential_id: str | None = None,
+    ) -> None:
+        # Only new enterprise projects opt in. Keep the schema default compatible
+        # with legacy databases and preserve all existing administrator choices.
+        require_video_id = name.casefold() != self._personal_project
         connection.execute(
-            "INSERT INTO projects (name, display_name, description) VALUES (?, ?, ?)",
-            (name, display_name, description),
+            "INSERT INTO projects (name, display_name, description, volc_credential_id, ark_video_safety_required) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (name, display_name, description, volc_credential_id, require_video_id),
         )
 
     def resolve_project_name(self, name: str) -> str | None:

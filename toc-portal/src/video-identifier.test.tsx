@@ -20,17 +20,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("视频接入示例默认按账号补齐，支持查看并复制按用户传入的示例，不调用 API", async () => {
+it("国内视频示例默认展示企业用户标识，支持切换自动补齐和复制，不调用 API", async () => {
   const user = userEvent.setup();
   const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const { container, rerender } = render(<RequestExample model={video} />);
   const sample = () => container.querySelector("pre")?.textContent;
-  expect(screen.getByRole("button", { name: "自动补齐" })).toHaveAttribute("aria-pressed", "true");
-  expect(sample()).not.toContain('"safety_identifier":');
+  expect(screen.getByRole("button", { name: "按用户传入" })).toHaveAttribute("aria-pressed", "true");
+  expect(sample()).toContain('"safety_identifier": "<MASKED_USER_ID>"');
   expect(sample()).toContain("请在请求体顶层补充或核对");
   expect(sample()).toContain("保留原脱敏 ID");
+  await user.click(screen.getByRole("button", { name: "自动补齐" }));
+  expect(sample()).not.toContain('"safety_identifier":');
+  expect(screen.getByText(/按出口 IP 区分来源/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "按用户传入" }));
   expect(sample()).toContain('"safety_identifier": "<MASKED_USER_ID>"');
   await user.click(screen.getByRole("button", { name: "cURL" }));
@@ -85,6 +88,7 @@ it("无需登录即可从现有文档切换补填说明并复制字段，不发�
   render(<DeveloperDocsPage />);
   expect(screen.getByRole("link", { name: "视频用户标识" })).toHaveAttribute("href", "#video-safety");
   expect(screen.getByText("arkVideoSafetyRequired: true")).toBeVisible();
+  expect(screen.getByText(/新建企业项目默认必填，个人工作台默认自动补齐/)).toHaveTextContent("已有项目沿用原设置");
   expect(screen.getByRole("link", { name: "查看视频请求示例与错误处理" }))
     .toHaveAttribute("href", "/docs/client-api.html#videos--视频用户标识");
   const fragment = screen.getByRole("region", { name: "视频请求体字段示例" });

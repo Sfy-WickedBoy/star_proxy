@@ -133,6 +133,7 @@ def test_same_name_projects_route_and_bill_separately_across_restart(tmp_path):
             assert db.upstream_project_name(project) == "drama"
             assert c.post(PROJECT + "/create", headers=ADMIN_HEADERS, json=payload).status_code == 409
         assert local[0].lower() != local[1].lower()
+        assert {p["name"]: p["arkVideoSafetyRequired"] for p in db.list_projects()} == dict.fromkeys(local, True)
         channel = c.app.state.provider_relay.create_channel(
             project_name=local[1], name="studio", provider="volcengine_ark", config={"projectName": "untrusted"},
             secret="mock-model-channel-credential", actor_id="owner",
@@ -276,6 +277,7 @@ def test_legacy_migration_verifies_original_account_preserves_key_and_can_repeat
         assert c.post(PROJECT + "/migrate", headers=ADMIN_HEADERS, json=request).status_code == 200
         db.initialize()
         assert db.list_projects()[0]["displayName"] == "原客户"
+        assert db.list_projects()[0]["arkVideoSafetyRequired"] is False
         assert c.get("/api/asset-group/list", headers={"Authorization": "Bearer " + key}).status_code == 200
         assert cloud.calls[-1] == ("ListAssetGroups", "a", "drama")
         assert not db.delete_project("drama")["deleted"]

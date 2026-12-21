@@ -128,6 +128,7 @@ def test_video_task_uses_locally_measured_output_duration_and_ignores_supplier_u
         headers = {"Authorization": "Bearer " + key}
         created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={
             "model": "doubao-seedance-2.0-mini", "content": [{"type": "text", "text": "ocean"}],
+            "safety_identifier": "artist_17",
             "duration": 5, "resolution": "720p",
         })
         finished = client.get(f"/api/v3/contents/generations/tasks/{created.json()['id']}", headers=headers)

@@ -66,7 +66,8 @@ def test_video_replay_is_rate_limited_after_model_disabled(tmp_path):
         now = [0.0]
         client.app.state.model_rate.limiter = RateLimiter(clock=lambda: now[0])
         headers = {'Authorization': 'Bearer ' + secret, 'Idempotency-Key': 'replay-example'}
-        payload = {'model': 'doubao-seedance-2.0', 'content': [{'type': 'text', 'text': 'hello'}]}
+        payload = {'model': 'doubao-seedance-2.0', 'safety_identifier': 'artist_17',
+                   'content': [{'type': 'text', 'text': 'hello'}]}
         path = '/api/v3/contents/generations/tasks'
         first = client.post(path, headers=headers, json=payload)
         assert first.status_code == 200, first.text
@@ -110,7 +111,9 @@ def test_video_query_uses_separate_bucket_and_preserves_ownership(tmp_path):
         client.app.state.model_rate.limiter = RateLimiter(clock=lambda: 0.0)
         headers = {'Authorization': 'Bearer ' + secret, 'Idempotency-Key': 'query-test'}
         base = '/api/v3/contents/generations/tasks'
-        created = client.post(base, headers=headers, json={'model': 'doubao-seedance-2.0', 'content': [{'type': 'text', 'text': 'x'}]})
+        created = client.post(base, headers=headers, json={
+            'model': 'doubao-seedance-2.0', 'safety_identifier': 'artist_17', 'content': [{'type': 'text', 'text': 'x'}],
+        })
         assert created.status_code == 200, created.text
         path = base + '/' + created.json()['id']
         for _ in range(5):

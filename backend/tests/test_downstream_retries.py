@@ -21,6 +21,7 @@ VIDEO_BODY = {
     "model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
     "content": [{"type": "text", "text": "waves"}],
 }
+ENTERPRISE_VIDEO_BODY = {**VIDEO_BODY, "safety_identifier": "artist_17"}
 IMAGE_BODY = {"model": "doubao-seedream-5.0-pro", "prompt": "waves", "size": "1024x1024"}
 IMAGE_OK = {"data": [{"url": "https://example.test/one.png", "size": "1024x1024"}],
             "usage": {"generated_images": 1}}
@@ -91,9 +92,9 @@ def test_lost_video_response_then_retry(tmp_path, key, expected):
         calls = mock_video(client)
         now = [0.0]
         client.app.state.model_rate.limiter = RateLimiter(clock=lambda: now[0])
-        first = client.post(VIDEO, headers=headers(secret, key), json=VIDEO_BODY)
+        first = client.post(VIDEO, headers=headers(secret, key), json=ENTERPRISE_VIDEO_BODY)
         now[0] = 2.0
-        second = client.post(VIDEO, headers=headers(secret, key), json=VIDEO_BODY)
+        second = client.post(VIDEO, headers=headers(secret, key), json=ENTERPRISE_VIDEO_BODY)
         assert first.status_code == second.status_code == 200
         ids = {first.json()["id"], second.json()["id"]}
         for task_id in ids:
@@ -309,7 +310,7 @@ def test_concurrent_video_retry_releases_unused_channel_slot(tmp_path, monkeypat
         monkeypatch.setattr(relay, "_measure_video_input_metrics", concurrent_measure)
         calls = mock_video(client)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            replies = list(pool.map(lambda _: client.post(VIDEO, headers=headers(secret), json=VIDEO_BODY), range(2)))
+            replies = list(pool.map(lambda _: client.post(VIDEO, headers=headers(secret), json=ENTERPRISE_VIDEO_BODY), range(2)))
         assert [reply.status_code for reply in replies] == [200, 200]
         assert replies[0].json() == replies[1].json() and calls == ["POST"]
         # A new one-slot operation must be possible immediately after both requests finish.

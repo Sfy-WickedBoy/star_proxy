@@ -36,18 +36,26 @@ curl "$BASE_URL/api/auth/me" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-成功响应示例：
+新建企业项目的默认响应示例
 
 ```json
 {
   "authenticated": true,
-  "apiKeyId": "3ee92a25-4dd8-42c6-9af5-b8d74891f870"
+  "apiKeyId": "3ee92a25-4dd8-42c6-9af5-b8d74891f870",
+  "arkVideoSafetyRequired": true
 }
 ```
 
 该接口不会返回客户项目名、供应商凭证或模型渠道信息。
 
-响应包含 `"arkVideoSafetyRequired": true` 时，使用这枚业务 Key 创建国内 Seedance 视频必须传入 [`safety_identifier`](videos.md#视频用户标识)。该字段缺省时可省略标识。设有 IP 白名单的企业 Key 在自动补齐时按实际出口 IP 区分来源，无需额外凭据。
+创建国内 Seedance 视频前，用实际发起请求的 Key 检查返回值。切换项目、换用 Key 或管理员调整设置后请重新查询。
+
+| 成功响应 | 创建视频时怎么填 |
+| --- | --- |
+| `"arkVideoSafetyRequired": true` | 在请求体顶层传入 [`safety_identifier`](videos.md#视频用户标识)。新建企业项目默认必填，配置 IP 白名单后仍须传入。 |
+| 响应中没有 `arkVideoSafetyRequired` | 可省略标识。个人工作台默认按个人账号自动补齐。企业 Key 在自动补齐且有 IP 白名单时按实际出口 IP 区分来源。 |
+
+已有项目保留原设置，增发或轮换 Key 不会改变项目要求。鉴权失败时请先处理错误，不能据此判断标识可省略。
 
 ## 地址与示例约定
 

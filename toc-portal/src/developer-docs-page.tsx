@@ -97,9 +97,10 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
 
           <section id="video-safety" className="docsSection">
             <h2>国内 Seedance 视频用户标识</h2>
-            <p>用业务 Key 调用 <code>GET /api/auth/me</code>。若返回 <code>arkVideoSafetyRequired: true</code>，该项目所有 Key 每次创建视频都要在请求体顶层传入 <code>safety_identifier</code>，包括样片和成片。其他项目和个人账号可由平台自动补齐。</p>
+            <p>新建企业项目默认必填，个人工作台默认自动补齐。已有项目沿用原设置，增发或轮换 Key 不会改变要求。</p>
+            <p>用实际调用的业务 Key 请求 <code>GET /api/auth/me</code>。若返回 <code>arkVideoSafetyRequired: true</code>，创建普通视频、样片和样片转成片时都要在请求体顶层传入 <code>safety_identifier</code>，即使已配置 IP 白名单。鉴权成功且未返回该字段时，可省略标识。</p>
             <VideoIdentifierExample />
-            <p>多人共用 Key 时，由接入方服务端根据当前登录账号取得固定脱敏 ID。每人使用一个值，跨任务和重试保持一致。请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字，避免传入个人信息或密钥。</p>
+            <p>企业后端应根据已验证的登录账号填入固定脱敏 ID，保留账号与标识、任务 ID 的对应关系。不同账号分别分配，同一账号跨任务和重试保持一致。请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字。请勿传入个人信息或密钥。</p>
             <p>收到标识缺失或无效的 422 响应时，在客户端显示 <code>error.message</code>，保留提示词、素材和参数。请核对账号映射，未获得编码时联系平台管理员。补齐后再手动提交。用户被限流时，请保留原 ID，暂停提交。</p>
             <a className="docsWorkspaceLink" href="/docs/client-api.html#videos--视频用户标识">查看视频请求示例与错误处理</a>
           </section>

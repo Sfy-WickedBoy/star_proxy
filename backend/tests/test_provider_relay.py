@@ -1525,6 +1525,7 @@ def test_all_volcengine_video_models_submit_and_refresh(
         headers = {"Authorization": f"Bearer {secret}"}
         payload: dict[str, object] = {
             "model": alias,
+            "safety_identifier": "artist_17",
             "content": [{"type": "text", "text": "sunrise over the sea"}],
             "duration": 5,
         }
@@ -1570,6 +1571,7 @@ def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(
         path = "/api/v3/contents/generations/tasks"
         payload = {
             "model": alias,
+            "safety_identifier": "artist_17",
             "content": [{"type": "text", "text": "sunrise over the sea"}],
             "duration": 4, "resolution": "480p", "ratio": "16:9",
         }
@@ -1733,6 +1735,7 @@ def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(tmp_path:
         }
         payload = {
             "model": "doubao-seedance-2.5",
+            "safety_identifier": "artist_17",
             "content": [
                 {"type": "text", "text": "RichiDrama native request"},
                 {
@@ -1792,6 +1795,7 @@ def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
             headers=headers,
             json={
                 "model": "doubao-seedance-2.0-fast",
+                "safety_identifier": "artist_17",
                 "content": [{"type": "text", "text": "x"}],
                 "duration": 5,
                 "resolution": "1080p",
@@ -1803,6 +1807,7 @@ def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
             headers=headers,
             json={
                 "model": "doubao-seedance-2.0-fast",
+                "safety_identifier": "artist_17",
                 "content": [{"type": "text", "text": "x"}],
                 "duration": 5,
                 "camera_fixed": True,

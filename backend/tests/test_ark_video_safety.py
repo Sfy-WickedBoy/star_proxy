@@ -71,7 +71,7 @@ def test_old_project_migrates_to_compatible_mode_and_preserves_choice(tmp_path):
 
 def test_policy_requires_business_admin_csrf_and_audited_atomic_change(tmp_path, monkeypatch):
     with relay_client(tmp_path) as client:
-        body = {"projectName": PROJECT, "required": True}
+        body = {"projectName": PROJECT, "required": False}
         assert client.put(POLICY, json=body).status_code == 401
         create_project(client, PROJECT)
         db = client.app.state.database
@@ -79,25 +79,38 @@ def test_policy_requires_business_admin_csrf_and_audited_atomic_change(tmp_path,
         assert set_policy(client, "false").status_code == 422
         assert set_policy(client, project="missing").status_code == 404
         assert client.put(POLICY, headers=ADMIN_HEADERS, json={**body, "keyId": "only-one"}).status_code == 422
-        assert db.list_projects()[0]["arkVideoSafetyRequired"] is False
+        assert db.list_projects()[0]["arkVideoSafetyRequired"] is True
         for _ in range(2):
-            changed = set_policy(client, project=PROJECT.upper())
-            assert changed.json() == {"projectName": PROJECT, "arkVideoSafetyRequired": True}
+            changed = set_policy(client, False, project=PROJECT.upper())
+            assert changed.json() == {"projectName": PROJECT, "arkVideoSafetyRequired": False}
         projects = client.get("/api/internal/project/list", headers=ADMIN_HEADERS).json()["projects"]
-        assert projects[0]["arkVideoSafetyRequired"] is True
+        assert projects[0]["arkVideoSafetyRequired"] is False
         with db.connect() as c:
             events = c.execute("SELECT * FROM admin_audit_logs WHERE action='project.ark_video_safety'").fetchall()
         assert len(events) == 1 and events[0]["target_id"] == PROJECT
-        assert json.loads(events[0]["before_json"]) == {"arkVideoSafetyRequired": False}
-        assert json.loads(events[0]["after_json"]) == {"arkVideoSafetyRequired": True}
+        assert json.loads(events[0]["before_json"]) == {"arkVideoSafetyRequired": True}
+        assert json.loads(events[0]["after_json"]) == {"arkVideoSafetyRequired": False}
 
         def failed_audit(**kwargs):
             raise RuntimeError("simulated audit failure")
 
         monkeypatch.setattr(db, "write_admin_audit", failed_audit)
         with pytest.raises(RuntimeError, match="simulated audit failure"):
-            set_policy(client, False)
-        assert db.list_projects()[0]["arkVideoSafetyRequired"] is True
+            set_policy(client, True)
+        assert db.list_projects()[0]["arkVideoSafetyRequired"] is False
+
+
+def test_new_project_defaults_and_existing_choice_survive_restart_and_key_issuance(tmp_path):
+    with relay_client(tmp_path, toc_shared_project_name="Personal") as client:
+        create_project(client, "personal")
+        create_project(client, PROJECT)
+        projects = client.get("/api/internal/project/list", headers=ADMIN_HEADERS).json()["projects"]
+        assert {p["name"]: p["arkVideoSafetyRequired"] for p in projects} == {"personal": False, PROJECT: True}
+        assert set_policy(client, False).status_code == 200
+    with relay_client(tmp_path, toc_shared_project_name="Personal") as client:
+        _, secret = create_key(client, PROJECT, "additional-key")
+        me = client.get("/api/auth/me", headers=headers(secret))
+        assert me.status_code == 200 and "arkVideoSafetyRequired" not in me.json()
 
 
 def test_super_admin_cannot_change_video_policy(tmp_path):
@@ -116,7 +129,7 @@ def test_project_enforcement_covers_every_key_and_idempotency_includes_identifie
         _, other, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
                                 project_name="other")
         submitted = record_submissions(client)
-        assert set_policy(client).status_code == 200
+        assert set_policy(client, False, project="other").status_code == 200
         _, sibling = create_key(client, PROJECT, "new-key")
         assert client.post(TASKS, json=BODY).status_code == 401
         for secret in (key, sibling):
@@ -198,6 +211,7 @@ def test_malformed_identifier_is_never_coerced_logged_or_replaced(tmp_path):
 def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stable(tmp_path):
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
+        assert set_policy(client, False).status_code == 200
         _, unassigned = create_key(client, PROJECT, "old-key")
         submitted = record_submissions(client)
         secrets = [secret, unassigned]
@@ -225,6 +239,7 @@ def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stabl
         assert not set(scoped).intersection([*values, MAPPED_USER])
         provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
                   project_name="other")
+        assert set_policy(client, False, project="other").status_code == 200
         other = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
                             json={**UNRESTRICTED_KEY, "projectName": "other", "name": "same-code", "customerRef": "C-GROUP1"})
         for body, previous in [(BODY, values[2]), ({**BODY, "safety_identifier": USER}, scoped[0])]:
@@ -235,6 +250,7 @@ def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stabl
 def test_secret_rotation_preserves_fallback_and_end_user_identity(tmp_path):
     with relay_client(tmp_path) as client:
         key_id, original, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
+        assert set_policy(client, False).status_code == 200
         submitted = record_submissions(client)
         bodies = (BODY, {**BODY, "safety_identifier": USER})
         for payload in bodies:

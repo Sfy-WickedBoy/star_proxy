@@ -36,7 +36,9 @@ def test_only_authorized_keys_and_never_a_public_authentication_shortcut(client)
     }]
     assert choices.json()["keys"][0]["keyPrefix"].endswith("…")
     assert "unselected" not in choices.text and "key_hash" not in choices.text
-    assert c.get(ME, headers=headers).json() == {"authenticated": True, "apiKeyId": c.film}
+    assert c.get(ME, headers=headers).json() == {
+        "authenticated": True, "apiKeyId": c.film, "arkVideoSafetyRequired": True,
+    }
     assert c.get(ME, headers={"X-Studio-Key-Id": c.film}).status_code == 403
     assert c.get(ME, headers={"X-CSRF-Token": c.cookies["toc_csrf"]}).status_code == 400
     for key in (other, c.ads, "not-a-real-key"):

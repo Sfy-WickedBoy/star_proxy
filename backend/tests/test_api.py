@@ -583,7 +583,7 @@ def test_missing_api_key_is_rejected(tmp_path: Path) -> None:
     assert response.json()["error"]["code"] == "missing_api_key"
 
 
-def test_api_key_login_returns_bound_project(tmp_path: Path) -> None:
+def test_api_key_login_returns_enterprise_video_policy(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path / "test.db"))
     with TestClient(app) as client:
         create_project(client)
@@ -597,6 +597,7 @@ def test_api_key_login_returns_bound_project(tmp_path: Path) -> None:
     assert response.json() == {
         "authenticated": True,
         "apiKeyId": key_id,
+        "arkVideoSafetyRequired": True,
     }
 
 

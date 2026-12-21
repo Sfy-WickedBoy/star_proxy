@@ -24,7 +24,7 @@ export function VideoIdentifierExample() {
       <div className="exampleNotes" role="status">
         {include
           ? <p>将下方字段加入视频请求体顶层。请在服务端把 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。</p>
-          : <p>仅在项目允许自动补齐时省略 safety_identifier，不要传空字符串或 null。多人共用 Key 时，选择“按用户传入”才能区分个人。</p>}
+          : <p>仅在项目允许自动补齐时省略 safety_identifier，不要传空字符串或 null。企业 Key 配有 IP 白名单时按出口 IP 区分来源。多人共用出口时，请先联系管理员将项目改为必填。</p>}
       </div>
       {include && <pre><code>{example}</code></pre>}
     </section>
@@ -34,7 +34,7 @@ export function VideoIdentifierExample() {
 export function RequestExample({ model, origin = window.location.origin }: { model?: TocModel; origin?: string }) {
   const [preferred, setPreferred] = useState<Endpoint | null>(null);
   const [language, setLanguage] = useState<Language>("Python");
-  const [includeIdentifier, setIncludeIdentifier] = useState(false);
+  const [includeIdentifier, setIncludeIdentifier] = useState(true);
   const modes = exampleEndpoints(model);
   const mode = preferred && modes.includes(preferred) ? preferred : modes[0];
   const { path } = endpoints[mode];
@@ -71,8 +71,8 @@ export function RequestExample({ model, origin = window.location.origin }: { mod
       </div>}
       {videoIdentity && <div className="exampleNotes" role="status">
         {includeIdentifier
-          ? <p>请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。同一人每次使用相同值，不同人分别分配。请勿使用姓名、手机号、邮箱或密钥。</p>
-          : <p>默认按个人账号或业务组自动补齐。项目要求必填或需区分多位抽卡师时，切换到“按用户传入”。</p>}
+          ? <p>新建企业项目默认必填。请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前登录账号的固定脱敏 ID。个人工作台默认可选“自动补齐”。</p>
+          : <p>仅当 GET /api/auth/me 鉴权成功且未返回 arkVideoSafetyRequired 时可省略标识。配置了 IP 白名单的企业 Key 此时按出口 IP 区分来源。</p>}
         <p><a href="/workspace/docs/#video-safety">查看标识要求与补填方法</a></p>
       </div>}
       <div className="exampleHeader">

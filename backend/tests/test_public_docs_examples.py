@@ -202,6 +202,7 @@ def test_general_model_examples_use_real_routes(tmp_path, monkeypatch):
                 if payload.get("content", [{}])[0].get("type") == "draft_task":
                     # Execute the documented prerequisite, not a fake local DB row.
                     draft = client.post(TASKS, json={"model":alias, "draft":True, "resolution":"480p",
+                                                    "safety_identifier": payload["safety_identifier"],
                                                     "content":[{"type":"text","text":"A paper boat"}]},
                                         headers={"Authorization":"Bearer " + key})
                     assert draft.status_code == 200
