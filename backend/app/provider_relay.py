@@ -24,6 +24,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Awaitable, Callable
 from urllib.parse import urlsplit
+from weakref import WeakValueDictionary
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -327,8 +328,10 @@ def _secret_hint(secret: str) -> str:
     return f"{stripped[:3]}****{stripped[-4:]}"
 
 
-def _request_hash(operation: str, payload: dict[str, Any]) -> str:
-    canonical = _json({"operation": operation, "payload": payload})
+def _request_hash(operation: str, payload: dict[str, Any], *, legacy: bool = False) -> str:
+    # Object member order may change when a client serializes a retry. Array order matters.
+    canonical = json.dumps({"operation": operation, "payload": payload}, ensure_ascii=False,
+                           separators=(",", ":"), sort_keys=not legacy)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -615,6 +618,7 @@ class ProviderRelay:
         self.media_resources = PlatformMediaResources(database, self.vault)
         self.transport: httpx.AsyncBaseTransport | None = None
         self._image_jobs: set[asyncio.Task] = set()
+        self._video_cancel_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.dynamic_weights = DynamicWeights(database)
 
     def _release_capacity_reservation(self, route: ModelRoute) -> None:
@@ -772,6 +776,16 @@ class ProviderRelay:
                     (uuid.uuid4().hex, task["id"], task["id"], task["api_key_id"],
                      task["project_name"], task["model_alias"], task["channel_id"]),
                 )
+
+    def recover_interrupted_video_submissions(self) -> None:
+        """At single-instance startup, a POST without a saved upstream ID cannot be polled."""
+        with self.database.connect() as connection:
+            connection.execute(
+                "UPDATE inference_tasks SET status='failed',error_code='provider_outcome_unknown',"
+                "error_message='服务重启前的视频提交结果未确认，请联系管理员核对',"
+                "completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP "
+                "WHERE operation='video' AND status IN ('queued','running') AND upstream_task_id IS NULL"
+            )
 
     def _image_job_done(self, job: asyncio.Task) -> None:
         self._image_jobs.discard(job)
@@ -2757,7 +2771,7 @@ class ProviderRelay:
         }
         if idempotency_key:
             existing = self._find_idempotent_task(
-                principal, "transcription", idempotency_key, _request_hash("transcription", normalized)
+                principal, "transcription", idempotency_key, normalized
             )
             if existing:
                 if existing['project_name'] != principal.project_name:
@@ -2783,6 +2797,7 @@ class ProviderRelay:
                     measure_remote_duration, audio_url, "audio", ffprobe_path=self.settings.ffprobe_path
                 )
         except Exception as error:
+            self._release_capacity_reservation(route)
             logger.info("输入音频无法通过平台时长校验")
             raise ApiError("无法读取并测量音频，请提供可访问且有效的音频文件", 422,
                            "audio_measurement_failed") from error
@@ -3402,18 +3417,25 @@ class ProviderRelay:
                     meter_policy_started_at=meter_policy_started_at,
                 )
 
-    def _find_idempotent_task(
-        self, principal: ApiPrincipal, operation: str, idempotency_key: str, request_hash: str
+    def _task_by_key(
+        self, principal: ApiPrincipal, operation: str, idempotency_key: str
     ) -> dict[str, Any] | None:
         with self.database.connect() as connection:
             row = connection.execute(
                 "SELECT * FROM inference_tasks WHERE api_key_id=? AND operation=? AND idempotency_key=?",
                 (principal.id, operation, idempotency_key),
             ).fetchone()
-        if row is None:
+        return dict(row) if row else None
+
+    def _find_idempotent_task(
+        self, principal: ApiPrincipal, operation: str, idempotency_key: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        result = self._task_by_key(principal, operation, idempotency_key)
+        if result is None:
             return None
-        result = dict(row)
-        if result["request_hash"] != request_hash:
+        # Old rows only contain the digest of the original, unsorted JSON.
+        if (result["request_hash"] != _request_hash(operation, payload)
+                and result["request_hash"] != _request_hash(operation, payload, legacy=True)):
             raise ApiError(
                 "同一个Idempotency-Key不能用于不同请求",
                 409,
@@ -3422,6 +3444,23 @@ class ProviderRelay:
         return result
 
     def _create_task(
+        self, principal: ApiPrincipal, route: ModelRoute, operation: str,
+        payload: dict[str, Any], idempotency_key: str | None, *,
+        billing_context: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], bool]:
+        # A competing request can win while we validate or measure input.
+        # Only the owner of the new task will dispatch and consume the slot.
+        created = False
+        try:
+            task, created = self._insert_task(
+                principal, route, operation, payload, idempotency_key, billing_context=billing_context,
+            )
+            return task, created
+        finally:
+            if not created:
+                self._release_capacity_reservation(route)
+
+    def _insert_task(
         self,
         principal: ApiPrincipal,
         route: ModelRoute,
@@ -3431,11 +3470,11 @@ class ProviderRelay:
         *,
         billing_context: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        request_hash = _request_hash(operation, payload)
         if idempotency_key:
-            existing = self._find_idempotent_task(principal, operation, idempotency_key, request_hash)
+            existing = self._find_idempotent_task(principal, operation, idempotency_key, payload)
             if existing:
                 return existing, False
+        request_hash = _request_hash(operation, payload)
         prefix = {"video": "vid", "image": "img", "transcription": "asr"}.get(operation, "tsk")
         task_id = f"{prefix}_{uuid.uuid4().hex}"
         billing_metadata: dict[str, Any] = {}
@@ -3488,7 +3527,7 @@ class ProviderRelay:
             except Exception as error:
                 if idempotency_key and "UNIQUE constraint" in str(error):
                     existing = self._find_idempotent_task(
-                        principal, operation, idempotency_key, request_hash
+                        principal, operation, idempotency_key, payload
                     )
                     if existing:
                         return existing, False
@@ -3761,7 +3800,7 @@ class ProviderRelay:
         if legacy:
             if not legacy["binding_enabled"] or not legacy["model_enabled"]:
                 raise ApiError("当前项目未启用该模型", 403, "model_not_allowed")
-            existing = self._find_idempotent_task(principal, "image", idempotency_key, _request_hash("image", payload))
+            existing = self._find_idempotent_task(principal, "image", idempotency_key, payload)
             if existing is None:
                 raise ApiError("历史生图任务不存在", 404, "image_task_not_found")
         else:
@@ -3769,9 +3808,9 @@ class ProviderRelay:
             if alias in VEGA_IMAGE_MODELS:
                 from .vega_image_relay import VegaImages
                 result = await VegaImages(self).generate(principal, alias, payload, idempotency_key)
-                task = self._find_idempotent_task(principal, "image", idempotency_key, _request_hash("image", payload)) if idempotency_key else None
+                task = self._find_idempotent_task(principal, "image", idempotency_key, payload) if idempotency_key else None
                 return self._platformize_task_response(task["id"], result, "image") if task else result
-            existing = self._find_idempotent_task(principal, "image", idempotency_key, _request_hash("image", payload)) if idempotency_key else None
+            existing = self._find_idempotent_task(principal, "image", idempotency_key, payload) if idempotency_key else None
             if not existing:
                 route = self.resolve(
                     principal, alias, operation="image",
@@ -3783,6 +3822,7 @@ class ProviderRelay:
         else:
             upstream = self._image_upstream_payload(route, payload)
             if len(self._image_jobs) >= self.settings.model_image_max_inflight:
+                self._release_capacity_reservation(route)
                 raise ApiError("生图并发已满，本次尚未提交供应商，请稍后使用相同幂等键重试", 503,
                                "model_capacity_exceeded", details={"outcomeUnknown": False},
                                headers={"Retry-After": "10"})
@@ -3794,9 +3834,9 @@ class ProviderRelay:
             if task["status"] in ACTIVE_TASK_STATUSES:
                 raise ApiError("上次生图仍在处理中；稍后使用相同幂等键查询，不会重新生成", 409,
                                "idempotency_request_in_progress", details={"taskId": task["id"], "automaticRetry": False})
-            if metadata.get("outcomeUnknown") or task.get("error_code") in {
+            if metadata.get("outcomeUnknown", task.get("error_code") in {
                 "provider_response_timeout", "provider_unreachable", "provider_outcome_unknown",
-            }:
+            }):
                 raise ApiError("上次生图结果尚未确认，请联系管理员核对，勿更换幂等键重复付费生成", 409,
                                "idempotency_outcome_unknown", details={"taskId": task["id"], "outcomeUnknown": True})
             raise ApiError("相同幂等请求此前执行失败", 409, "idempotency_request_failed")
@@ -4088,7 +4128,7 @@ class ProviderRelay:
                                    details={"outcomeUnknown": True})
             else:
                 failure = error
-            uncertain = failure.details.get("outcomeUnknown") is True
+            uncertain = failure.details.get("outcomeUnknown", failure.code == "provider_response_invalid")
             with self.database.connect() as connection:
                 connection.execute(
                     "UPDATE inference_tasks SET status='failed',error_code=?,error_message=?,"
@@ -4203,12 +4243,15 @@ class ProviderRelay:
                 result["url"] = result_url
         if task.get("result_format"):
             result["format"] = task["result_format"]
+        metadata = _loaded(task.get("metadata_json"), {})
         if task.get("error_code") or task.get("error_message"):
+            unknown = task.get("error_code") == "provider_outcome_unknown" or (
+                isinstance(metadata, dict) and metadata.get("outcomeUnknown") is True
+            )
             result["error"] = {
                 "code": "video_generation_failed",
-                "message": "视频生成失败",
+                "message": "视频提交结果未确认，请联系管理员核对，勿重复提交" if unknown else "视频生成失败",
             }
-        metadata = _loaded(task.get("metadata_json"), {})
         metadata = seedance_draft.public_metadata(task, metadata if isinstance(metadata, dict) else {})
         if task.get("status") == "succeeded" and isinstance(metadata.get("last_frame_url"), str):
             frame_url = metadata["last_frame_url"]
@@ -4720,7 +4763,7 @@ class ProviderRelay:
         *, acquire_quota=None, request_state=None,
     ) -> dict[str, Any]:
         if idempotency_key:
-            existing = self._find_idempotent_task(principal, "video", idempotency_key, _request_hash("video", payload))
+            existing = self._find_idempotent_task(principal, "video", idempotency_key, payload)
             if existing:
                 if existing['project_name'] != principal.project_name:
                     raise ApiError('视频任务不存在', 404, 'video_task_not_found')
@@ -4788,19 +4831,16 @@ class ProviderRelay:
             platform_input_metrics, has_video_input = await asyncio.to_thread(
                 self._measure_video_input_metrics, route, payload, inherited_video_input,
             )
-            billing_context = {**(billing_context or {}), "containsVideoInput": has_video_input}
-            task, created = self._create_task(principal, route, "video", payload, idempotency_key, billing_context=billing_context)
         except BaseException:
-            # Access can change while media is being checked. Do not
-            # strand an unstarted QPS/concurrency slot on a rejected insert.
             self._release_capacity_reservation(route)
             raise
+        billing_context = {**(billing_context or {}), "containsVideoInput": has_video_input}
+        task, created = self._create_task(principal, route, "video", payload, idempotency_key, billing_context=billing_context)
         if request_state is not None:
             request_state["video_task_id"] = task["id"]
             if not created:
                 request_state["video_task_replayed"] = True
         if not created:
-            self._release_capacity_reservation(route)
             return self._video_public(task)
         if request_state is not None:
             request_state["created_video_task_id"] = task["id"]
@@ -4872,19 +4912,25 @@ class ProviderRelay:
                     "updated_at=CURRENT_TIMESTAMP WHERE id=?",
                     (str(upstream_task_id), provider_id, task["id"]),
                 )
-        except asyncio.CancelledError as error:
-            raise
-        except ApiError as error:
+        except (ApiError, asyncio.CancelledError) as error:
             route = task.get("_selected_route", route)
+            failure = error if isinstance(error, ApiError) else ApiError(
+                "视频提交中断，结果未确认，请联系管理员核对", 503, "provider_outcome_unknown",
+                details={"outcomeUnknown": True},
+            )
+            outcome_unknown = failure.details.get("outcomeUnknown", failure.code in {
+                "provider_response_invalid", "provider_response_timeout", "provider_unreachable",
+            } or (failure.code == "provider_request_failed" and failure.status_code >= 500))
             with self.database.connect() as connection:
                 connection.execute(
                     "UPDATE inference_tasks SET status='failed',error_code=?,error_message=?,"
+                    "metadata_json=?,"
                     "completed_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                    (error.code, error.message, task["id"]),
+                    (failure.code, failure.message, _json({
+                        "platformInputMetrics": stored_input_metrics, "meterVersion": "video-v1",
+                        "outcomeUnknown": outcome_unknown,
+                    }), task["id"]),
                 )
-            outcome_unknown = error.details.get("outcomeUnknown", error.code in {
-                "provider_response_invalid", "provider_response_timeout", "provider_unreachable",
-            })
             if self._is_tokenhub_route(route) and outcome_unknown:
                 self._record_usage(request_id=task["id"], task_id=task["id"], principal=principal,
                                    route=route, status="unknown")
@@ -4948,7 +4994,16 @@ class ProviderRelay:
         return self._ark_video_public(await self.refresh_video(principal, task_id))
 
     async def cancel_ark_video(self, principal: ApiPrincipal, task_id: str) -> None:
+        # Concurrent and sequential retries share the committed cancellation.
+        async with self._video_cancel_locks.setdefault(task_id, asyncio.Lock()):
+            await self._cancel_ark_video_once(principal, task_id)
+
+    async def _cancel_ark_video_once(self, principal: ApiPrincipal, task_id: str) -> None:
         task = self.get_local_task(principal, task_id)
+        if task["status"] == "canceled":
+            return
+        if task["status"] in ACTIVE_TASK_STATUSES and not task.get("upstream_task_id"):
+            raise ApiError("视频仍在提交，请稍后再取消", 409, "idempotency_request_in_progress")
         route = self._task_route(task)
         if route.capabilities.get("cancelSupported") is False:
             raise ApiError("该供应商未开放任务取消接口", 422, "video_cancel_unsupported")

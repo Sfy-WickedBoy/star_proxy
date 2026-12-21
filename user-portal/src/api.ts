@@ -1282,7 +1282,7 @@ export function newVideoRequestKey() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function generateVideo(payload: VideoGeneratePayload, apiKey: ToolAccess, requestKey = newVideoRequestKey()) {
+function videoRequestBody(payload: VideoGeneratePayload) {
   const {
     metadata: _localMetadata,
     generateAudio,
@@ -1290,15 +1290,64 @@ export function generateVideo(payload: VideoGeneratePayload, apiKey: ToolAccess,
     ...nativePayload
   } = payload;
   void _localMetadata;
+  return JSON.stringify({
+    ...nativePayload,
+    generate_audio: generateAudio,
+    return_last_frame: returnLastFrame,
+  });
+}
+
+export function generateVideo(payload: VideoGeneratePayload, apiKey: ToolAccess, requestKey = newVideoRequestKey()) {
   return apiRequest<VideoTask>("/api/v3/contents/generations/tasks", apiKey, {
     method: "POST",
     headers: { "Idempotency-Key": requestKey },
-    body: JSON.stringify({
-      ...nativePayload,
-      generate_audio: generateAudio,
-      return_last_frame: returnLastFrame,
-    }),
+    body: videoRequestBody(payload),
   });
+}
+
+// Keep only the unacknowledged item, in memory and scoped to this conversation.
+export class VideoSubmissions {
+  private pending?: { fingerprint: string; key: string };
+  private sending = false;
+
+  clear() {
+    this.pending = undefined;
+  }
+
+  async submit(
+    payload: VideoGeneratePayload, access: ToolAccess, count: number, action: string,
+    onCreated: (task: VideoTask) => void,
+  ) {
+    if (this.sending) throw new Error("正在提交视频任务，请稍候");
+    const scope = typeof access === "string" ? apiKeyFingerprint(access.trim()) : access.requestScope;
+    const body = videoRequestBody(payload);
+    this.sending = true;
+    try {
+      for (let remaining = count; remaining > 0; remaining -= 1) {
+        // The form reduces its count on a partial success. A manual retry
+        // therefore starts with the same remaining count as the interrupted item.
+        const fingerprint = JSON.stringify([scope, action, remaining, body]);
+        if (this.pending?.fingerprint !== fingerprint) {
+          this.pending = { fingerprint, key: newVideoRequestKey() };
+        }
+        const attempt = this.pending;
+        let task: VideoTask;
+        try {
+          task = await generateVideo(payload, access, attempt.key);
+        } catch (error) {
+          if (this.pending !== attempt) return false;
+          throw error;
+        }
+        if (this.pending !== attempt) return false;
+        if (!task?.id) throw new Error("视频服务未返回任务 ID");
+        this.pending = undefined;
+        onCreated(task);
+      }
+      return true;
+    } finally {
+      this.sending = false;
+    }
+  }
 }
 
 export function getVideoTask(

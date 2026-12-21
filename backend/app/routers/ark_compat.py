@@ -105,6 +105,9 @@ async def create_video_task(
             request_state=request.scope['state'],
         )
     except BaseException as error:
+        # A rate-limited replay cannot reject the original submission.
+        if reservation["replay"]:
+            raise
         task_id = request.app.state.toc_wallet.find_task_id(principal.id, "video", normalized_key)
         if not task_id and isinstance(getattr(error, "details", None), dict):
             task_id = error.details.get("taskId")

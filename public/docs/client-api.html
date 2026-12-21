@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="80ca069e2c2bb4e5e9f44a55962e0817b50188dfb2d481950253e10c7333cb8d"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="ea599921fcf53434508b0ec81d128c14150a9774ffe942e4f012ab520d1bd13a"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -906,7 +906,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>国内 Seedance 视频</strong>　若 <code>GET /api/auth/me</code> 返回 <code>arkVideoSafetyRequired: true</code>，这枚业务 Key 每次创建视频都要在请求体顶层传入 <a href="#videos--视频用户标识"><code>safety_identifier</code></a>。同一抽卡师跨会话、任务和重试均使用相同脱敏 ID。自动补齐且企业 Key 已有 IP 白名单时，只需使用业务 Key，平台按实际出口 IP 自动区分来源。收到校验错误时，请<a href="#videos--客户端如何提醒用户补填">引导用户补填或修正</a>。</li>
 <li><strong>国内 Seedance 输出声音</strong>　先查看 <code>/v1/models</code> 中的 <code>capabilities.generateAudio</code>。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在<a href="#videos--可选字段">创建请求</a>中传入 <code>&quot;generate_audio&quot;: false</code>。</li>
 <li><strong>返回方式</strong>　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，<code>succeeded</code> 表示成功。</li>
-<li><strong>防止重复提交</strong>　创建图片或视频前，请保存 <code>Idempotency-Key</code> 和原始请求。建议用业务记录 ID 构造唯一的幂等键。</li>
+<li><strong>防止重复提交</strong>　创建图片或视频前，请保存 <code>Idempotency-Key</code> 和原始请求。批量发起多个独立任务时，每个请求使用独立的键。恢复原请求时复用原业务 Key、幂等键和请求体。未传幂等键的请求可能重复生成并计费。</li>
 <li><strong>断线恢复</strong>　超时或断线后仍可能生成并扣费，请勿换键或开启 SDK 自动重试。长耗时任务请勿设置 30 秒总超时，见<a href="#errors--等待时间">等待时间与断线恢复</a>。</li>
 </ul>
 <h2 id="start--限流与重试">限流与重试</h2>
@@ -5575,6 +5575,7 @@ with response:
 <p>创建成功只返回中转站任务 ID。</p>
 <div class="code-block"><div class="code-head"><span>json</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>{&quot;id&quot;: &quot;vid_0123456789abcdef&quot;}</code></pre></div>
 <p>相同业务 Key 使用相同 <code>Idempotency-Key</code> 和相同请求体会复用同一任务；同一个键对应不同请求体时返回 <code>409 idempotency_key_conflict</code>。</p>
+<p>提交后如果没有收到响应，按<a href="#errors--幂等与断线恢复">幂等与断线恢复</a>找回任务 ID。服务重启时，已有上游任务 ID 的任务仍可查询。中断时未保存上游 ID 的任务会显示 <code>failed</code> 并提示核对提交结果。此时不能确认上游是否已受理，请勿重新生成。</p>
 <h2 id="videos--seedance-25-draft样片转成片">Seedance 2.5 Draft样片转成片</h2>
 <p>仅适用于国内火山渠道的 <code>doubao-seedance-2.5</code>；以 <code>/v1/models</code> 返回 <code>draft=true</code>、<code>draftToFinal=true</code> 为准。不新增渠道或模型别名，继续使用本页的创建和查询接口。海外 BytePlus、ModelTop、Vega 不支持此流程。</p>
 <h3 id="videos--第一步创建480p样片">第一步：创建480p样片</h3>
@@ -6078,7 +6079,7 @@ request = urllib.request.Request(
 with urllib.request.urlopen(request, timeout=1900) as response:
     print(response.status)  # 204 时无 JSON 响应体</code></pre></div>
 <ul>
-<li><strong>国内 Seedance 和海外 BytePlus</strong>　取消成功返回 <code>204 No Content</code>。平台始终向原任务固定渠道发送取消请求，凭证轮换不会改变渠道。海外上游只允许取消排队中的任务，运行中的任务可能被拒绝取消。</li>
+<li><strong>国内 Seedance 和海外 BytePlus</strong>　平台通过原任务的固定渠道取消，凭证轮换不会改变渠道。取消成功返回 <code>204 No Content</code>。平台已确认取消后，重复取消仍返回 <code>204</code>，不会再次请求上游。任务仍在提交时返回 <code>409 idempotency_request_in_progress</code>，请稍后查询任务再取消。海外上游只允许取消排队中的任务，运行中的任务可能被拒绝取消。</li>
 <li><strong>阿里百炼和 MiniMax</strong>　当前未开放经过本系统验证的取消适配。接口返回 <code>422 video_cancel_unsupported</code>，仍可能在上游执行的任务不会被标记为已取消。</li>
 </ul>
 <h2 id="videos--参数与轮询注意事项">参数与轮询注意事项</h2>
@@ -7415,6 +7416,16 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>幂等键被用于不同请求体</td>
 </tr>
 <tr>
+<td align="right"><code>409</code></td>
+<td><code>idempotency_request_in_progress</code></td>
+<td>原请求仍在处理。请稍后用原键查询，视频提交完成后才能取消</td>
+</tr>
+<tr>
+<td align="right"><code>409</code></td>
+<td><code>idempotency_outcome_unknown</code></td>
+<td>提交结果待核对。请联系管理员，不要换键重发</td>
+</tr>
+<tr>
 <td align="right"><code>429</code></td>
 <td><code>model_rate_limited</code></td>
 <td>Key 的该模型/操作已达到本地 QPS，稍后按 <code>Retry-After</code> 重试</td>
@@ -7727,12 +7738,14 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 }</code></pre></div>
 <p>素材服务的错误可能使用 <code>ResponseMetadata</code> 结构，包括 <code>ResponseMetadata.Error.Code</code>、<code>ResponseMetadata.Error.Message</code> 和 <code>RequestId</code>。排查问题时请保留完整响应以及 <code>RequestId</code>，但不要提供业务 API Key。</p>
 <h2 id="errors--幂等与断线恢复">幂等与断线恢复</h2>
-<p>图片和视频创建支持 <code>Idempotency-Key</code>，长度为 1～128 个字符：</p>
+<p>图片、视频和录音识别任务创建支持 <code>Idempotency-Key</code>，长度为 1～128 个字符。聊天生成和创建素材组等接口没有此项保证，即使携带相同的键，也可能再次执行。请按接口配置重试策略，避免对所有 POST 请求统一重试。</p>
 <ul>
 <li>同一业务 Key、同一操作、相同 Idempotency-Key 和相同请求体：返回已有结果或任务，不重复创建；</li>
 <li>相同 Idempotency-Key 但请求体不同：返回 <code>409 idempotency_key_conflict</code>；</li>
 <li>已有相同图片请求仍在处理中或此前失败：返回 <code>409</code>，避免不确定地重复计费。</li>
 </ul>
+<p>保留原始请求最可靠。新任务比对 JSON 对象时忽略字段顺序，数组顺序仍需保持一致。旧任务可能仍需原来的字段顺序。不要在重试时补填首次请求省略的可选字段。</p>
+<p>个人工作台的图片和视频请求必须带幂等键。已有任务的重试被限流或提示仍在处理时，原任务的预占继续有效。首次请求在创建任务前被限流，稍后重试时会重新校验余额。视频重放返回的任务 ID 只用于查询，请以查询结果为准。若提示提交结果未确认，请保留请求 ID、任务 ID 和调用时间，联系管理员核对。</p>
 <h3 id="errors--渠道故障隔离与自动切换">渠道故障隔离与自动切换</h3>
 <p>渠道连续发生可归因于上游的故障时会暂时退出选路；默认连续 3 次后冷却 60 秒，这两项可由服务方配置。冷却到期后，至多一个正常业务请求会试探该渠道，成功后恢复参与加权选路。客户参数、权限和业务校验错误不会计入渠道故障。</p>
 <p>服务端仅在连接阶段且能确认上游尚未受理时，才会在同一逻辑请求内选择另一个同项目、能力兼容且健康的渠道，一次最多尝试 3 个不同渠道。供应商返回的 HTTP 401、429、5xx 通常计入渠道故障，但不会据此重发。明确针对视频用户标识的 <code>429 safety_identifier_rate_limited</code> 及客户业务 Key 鉴权失败不计入渠道故障。读取或写入超时、供应商已可能处理、结果未知、流式响应已向客户端输出内容时均不会切换，避免重复创建任务或计费。已绑定样片、渠道专属资源和历史任务仍使用其原渠道及凭证版本。</p>

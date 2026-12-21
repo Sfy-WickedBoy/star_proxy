@@ -126,6 +126,8 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 
 相同业务 Key 使用相同 `Idempotency-Key` 和相同请求体会复用同一任务；同一个键对应不同请求体时返回 `409 idempotency_key_conflict`。
 
+提交后如果没有收到响应，按[幂等与断线恢复](errors.md#幂等与断线恢复)找回任务 ID。服务重启时，已有上游任务 ID 的任务仍可查询。中断时未保存上游 ID 的任务会显示 `failed` 并提示核对提交结果。此时不能确认上游是否已受理，请勿重新生成。
+
 ## Seedance 2.5 Draft样片转成片
 
 仅适用于国内火山渠道的 `doubao-seedance-2.5`；以 `/v1/models` 返回 `draft=true`、`draftToFinal=true` 为准。不新增渠道或模型别名，继续使用本页的创建和查询接口。海外 BytePlus、ModelTop、Vega 不支持此流程。
@@ -339,7 +341,7 @@ curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-- **国内 Seedance 和海外 BytePlus**　取消成功返回 `204 No Content`。平台始终向原任务固定渠道发送取消请求，凭证轮换不会改变渠道。海外上游只允许取消排队中的任务，运行中的任务可能被拒绝取消。
+- **国内 Seedance 和海外 BytePlus**　平台通过原任务的固定渠道取消，凭证轮换不会改变渠道。取消成功返回 `204 No Content`。平台已确认取消后，重复取消仍返回 `204`，不会再次请求上游。任务仍在提交时返回 `409 idempotency_request_in_progress`，请稍后查询任务再取消。海外上游只允许取消排队中的任务，运行中的任务可能被拒绝取消。
 - **阿里百炼和 MiniMax**　当前未开放经过本系统验证的取消适配。接口返回 `422 video_cancel_unsupported`，仍可能在上游执行的任务不会被标记为已取消。
 
 ## 参数与轮询注意事项
