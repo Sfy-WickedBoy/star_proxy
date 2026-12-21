@@ -12,11 +12,12 @@ from app.billing import BillingManager
 from app.database import BUILTIN_MODEL_CATALOG
 from app.errors import ApiError
 from app.provider_relay import ProviderRelay
-from conftest import ADMIN_HEADERS, create_key
+from conftest import create_key
 from test_provider_relay import provision, relay_client
 
 PATH = "/api/v3/contents/generations/tasks"
 MODEL = seedance_draft.MODEL
+USER_ID = "user_ArK-45157"
 CATALOG = next(row for row in BUILTIN_MODEL_CATALOG if row[0] == MODEL)
 
 
@@ -26,7 +27,8 @@ def route():
 
 
 def final_payload(parent="vid_example"):
-    return {"model": MODEL, "content": [{"type": "draft_task", "draft_task": {"id": parent}}], "resolution": "1080p"}
+    return {"model": MODEL, "safety_identifier": USER_ID,
+            "content": [{"type": "draft_task", "draft_task": {"id": parent}}], "resolution": "1080p"}
 
 
 @pytest.fixture
@@ -70,7 +72,8 @@ def make_draft(h, *, video=False, finish=True):
     content = [{"type": "text", "text": "A paper boat crosses a pond"}]
     if video:
         content.append({"type": "video_url", "video_url": {"url": "https://example.com/reference.mp4"}, "role": "reference_video"})
-    response = create(h, {"model": MODEL, "draft": True, "resolution": "480p", "duration": 4, "content": content})
+    response = create(h, {"model": MODEL, "safety_identifier": USER_ID, "draft": True,
+                          "resolution": "480p", "duration": 4, "content": content})
     assert response.status_code == 200, response.text
     task_id = response.json()["id"]
     if finish:
@@ -124,15 +127,13 @@ def test_draft_to_final_customer_flow_persists_billing_and_logs(harness, has_vid
 
 def test_required_identifier_is_supplied_on_both_draft_and_final(harness):
     h = harness
-    response = h.client.put("/api/internal/project/ark-video-safety", headers=ADMIN_HEADERS,
-                            json={"projectName": "relay_project", "required": True})
-    assert response.status_code == 200, response.text
-    identity = {"safety_identifier": "user_ArK-45157"}
+    identity = {"safety_identifier": USER_ID}
     draft = {"model": MODEL, "content": [{"type": "text", "text": "a boat"}], "resolution": "480p", "draft": True}
     assert create(h, draft).json()["error"]["code"] == "safety_identifier_required"
     parent = create(h, {**draft, **identity}).json()["id"]
     assert h.client.get(PATH + "/" + parent, headers=h.headers).json()["status"] == "succeeded"
     final = final_payload(parent)
+    del final["safety_identifier"]
     assert create(h, final, "final").json()["error"]["code"] == "safety_identifier_required"
     assert create(h, {**final, **identity}, "final").status_code == 200
     values = [item["body"]["safety_identifier"] for item in h.submitted.values()]
@@ -275,7 +276,7 @@ def test_public_capabilities_and_invalid_requests_never_create_supplier_tasks(ha
         {**final_payload(),"content":[{"type":"draft_task","draft_task":{"id":"provider-task-1"}}]},
     ]
     for index, payload in enumerate(invalid):
-        response = create(h, payload, "invalid-" + str(index))
+        response = create(h, {**payload, "safety_identifier": USER_ID}, "invalid-" + str(index))
         assert response.status_code == 422, response.text
     assert h.submitted == {}
     with h.client.app.state.database.connect() as c:

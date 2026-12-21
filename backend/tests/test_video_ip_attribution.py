@@ -48,6 +48,7 @@ def shared_key(tmp_path, *, labels=LABELS, **settings):
         TestClient(admin.app, client=("10.1.2.3", 8000))
     ) as gateway:
         key, secret, _ = provision(admin, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
+        assert set_policy(admin, False).status_code == 200
         assert set_ips(admin, key, labels=labels).status_code == 200
         yield admin, gateway, key, secret
 
@@ -55,6 +56,25 @@ def shared_key(tmp_path, *, labels=LABELS, **settings):
 def submit(gateway, token, ip, attempt, **fields):
     return gateway.post(TASKS, headers={**headers(token, attempt), "X-Real-IP": ip},
                         json={**BODY, "model": MODEL, **fields})
+
+
+def test_new_enterprise_requires_distinct_user_identifiers_even_on_one_allowed_ip(tmp_path):
+    with relay_client(tmp_path, trusted_proxy_cidrs="10.1.2.3") as admin, closing(
+        TestClient(admin.app, client=("10.1.2.3", 8000))
+    ) as gateway:
+        key, secret, _ = provision(admin, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
+        assert set_ips(admin, key).json()["arkVideoSafetyRequired"] is True
+        requests = record_submissions(admin)
+        assert submit(gateway, secret, "198.51.100.1", "blocked", safety_identifier="artist_1").status_code == 403
+        missing = submit(gateway, secret, FIRST, "missing")
+        assert missing.status_code == 422 and missing.json()["error"]["code"] == "safety_identifier_required"
+        assert not requests
+        for i, user in enumerate(("artist_1", "artist_2", "artist_1")):
+            task = submit(gateway, secret, FIRST, f"job-{i}", safety_identifier=user)
+            assert task.status_code == 200
+            assert trace(admin, task.json()["id"])[0]["kind"] == "end_user"
+        first, second, repeated = [item["safety_identifier"] for item in requests]
+        assert first == repeated and first != second
 
 
 def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):

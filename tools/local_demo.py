@@ -196,7 +196,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         volcengine_access_key=secrets.token_hex(16), volcengine_secret_key=secrets.token_urlsafe(32),
         volcengine_project_encryption_key=None if persistent else Fernet.generate_key().decode(),
     )
-    database = Database(settings.database_path)
+    database = Database(settings.database_path, toc_shared_project_name=settings.toc_shared_project_name)
     if resume:
         with database.connect() as db:
             verify_deployment_keys(settings, db)

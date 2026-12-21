@@ -266,10 +266,7 @@ class ProjectCredentials:
                 else:
                     collision = db.execute("SELECT 1 FROM projects WHERE name=? COLLATE NOCASE", (name,)).fetchone()
                     local = f"{name[:51]}-{cid[:12]}" if collision else name
-                    db.execute(
-                        "INSERT INTO projects(name,display_name,description,volc_credential_id) VALUES (?,?,?,?)",
-                        (local, display or local, description, cid),
-                    )
+                    self.db.insert_project(db, local, display or local, description, volc_credential_id=cid)
                 project = dict(db.execute(
                     "SELECT name,display_name AS displayName,description FROM projects WHERE name=?", (local,)
                 ).fetchone())

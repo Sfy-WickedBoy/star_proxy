@@ -147,9 +147,10 @@ def test_current_schema_upgrade_preserves_channels_credentials_and_history(tmp_p
     path = tmp_path / "existing.db"
     with sqlite3.connect(path) as connection:
         connection.executescript(SCHEMA.replace("'byteplus_modelark',", ""))
+        connection.execute("INSERT INTO projects(name, display_name) VALUES ('existing', 'Existing')")
     database = Database(path)
     database.initialize()
-    database.create_project("existing", "Existing", "")
+    assert database.list_projects()[0]["arkVideoSafetyRequired"] is False
     database.create_api_key("old-key", "Existing key", "test", "test-hash", "existing")
     with database.connect() as connection:
         connection.execute(

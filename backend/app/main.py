@@ -106,7 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if "multi_provider_enabled" in resolved.model_fields_set:
             logging.getLogger(__name__).warning("MULTI_PROVIDER_ENABLED 已废弃且不再控制模型中转，请检查项目模型权限")
-        database = Database(resolved.database_path)
+        database = Database(resolved.database_path, toc_shared_project_name=resolved.toc_shared_project_name)
         database.initialize()
         app.state.toc_login = LoginSettingsStore(database, resolved)
         app.state.toc_auth = TocAuthService(database, resolved)

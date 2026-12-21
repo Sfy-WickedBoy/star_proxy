@@ -167,7 +167,7 @@ def test_legacy_asset_owner_never_overrides_project_channel(tmp_path):
             assert exc.value.code == "provider_resource_route_ambiguous"
             token = key if other == mapped else sibling
             rejected = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + token}, json={
-                "model": model, "duration": 4,
+                "model": model, "duration": 4, "safety_identifier": "artist_17",
                 "content": [{"type": "image_url", "image_url": {"url": "asset://private-image"}, "role": "first_frame"}],
             })
             assert rejected.status_code == 422

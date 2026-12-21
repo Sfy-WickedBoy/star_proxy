@@ -11565,7 +11565,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.5`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，已有项目沿用原设置。以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。必填时由服务端传入当前账号的固定脱敏 ID（1～64 位），配置 IP 白名单后也要传。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～30 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -11743,7 +11743,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.5" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，已有项目沿用原设置。以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。必填时由服务端传入当前账号的固定脱敏 ID（1～64 位），配置 IP 白名单后也要传。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p、1080p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -11863,7 +11863,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0-fast`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，已有项目沿用原设置。以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。必填时由服务端传入当前账号的固定脱敏 ID（1～64 位），配置 IP 白名单后也要传。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
@@ -11983,7 +11983,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-fast" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedance-2.0-mini`，最长 128 个字符 |
 | `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
-| `safety_identifier` | 按项目和 Key 要求 | 必填项目使用当前抽卡师的固定脱敏 ID，1～64 位。企业 Key 在自动补齐且有白名单时按实际出口 IP 绑定，可省略。详见[视频用户标识](videos.md#视频用户标识) |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，已有项目沿用原设置。以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。必填时由服务端传入当前账号的固定脱敏 ID（1～64 位），配置 IP 白名单后也要传。详见[视频用户标识](videos.md#视频用户标识) |
 | `duration` | 否 | 4～15 秒；支持 -1 智能时长 |
 | `resolution` | 否 | 480p、720p |
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
