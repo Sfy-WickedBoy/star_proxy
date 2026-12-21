@@ -47,8 +47,7 @@ import {
   assetReferenceLabel,
   assetTypeOf,
   cancelVideoTask,
-  generateVideo,
-  newVideoRequestKey,
+  VideoSubmissions,
   getLastFrameUrl,
   getVideoTask,
   getVideoUrl,
@@ -626,7 +625,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     return record ? [record] : [];
   }), [conversationTaskIds, recordsById]);
   const detailRecord = detailTaskId ? recordsById.get(detailTaskId) : undefined;
-  const videoAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const [videoSubmissions] = useState(() => new VideoSubmissions());
+  useEffect(() => () => videoSubmissions.clear(), [videoSubmissions]);
   const detailReturnTop = useRef(0);
   const showingDetail = Boolean(detailRecord);
   if (navigation !== previousNavigation) {
@@ -790,6 +790,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   }
 
   function startNewConversation() {
+    videoSubmissions.clear();
     setConversationTaskIds([]);
     setCurrentTask(null);
     setPrompt("");
@@ -835,7 +836,9 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     };
   }
 
-  async function submitVideoTask(metadata: Partial<TaskRecord>, sourceAssets: TaskAsset[]) {
+  async function submitVideoTasks(
+    metadata: Partial<TaskRecord>, sourceAssets: TaskAsset[], action: string, onCreated?: () => void,
+  ) {
     const modelId = metadata.model || DEFAULT_MODEL;
     const identifier = requiresVideoIdentifier(modelId, arkVideoSafetyRequired) ? safetyIdentifier : undefined;
     if (identifier !== undefined && identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
@@ -851,20 +854,15 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
       generateAudio: metadata.generateAudio !== false,
       returnLastFrame: false,
     };
-    const fingerprint = JSON.stringify(payload);
-    if (videoAttempt.current?.fingerprint !== fingerprint) {
-      videoAttempt.current = { fingerprint, key: newVideoRequestKey() };
-    }
-    const attempt = videoAttempt.current;
-    const task = await generateVideo(payload, normalizedKey, attempt.key);
-    const normalized = applyTask(task, undefined, metadata);
-    if (!normalized.id) throw new Error("视频服务未返回任务 ID");
-    if (videoAttempt.current === attempt) videoAttempt.current = null;
-    setConversationTaskIds((current) => current.includes(normalized.id) ? current : [...current, normalized.id]);
-    return normalized;
+    return videoSubmissions.submit(payload, normalizedKey, metadata.generationCount ?? 1, action, (task) => {
+      applyTask(task, undefined, metadata);
+      setConversationTaskIds((current) => current.includes(task.id) ? current : [...current, task.id]);
+      onCreated?.();
+    });
   }
 
   async function createTask() {
+    if (busy === "generate") return;
     setError("");
     if (correctionLabel) return videoSafety.onIssue();
     setNotice("");
@@ -876,11 +874,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     setBusy("generate");
     let createdCount = 0;
     try {
-      const metadata = taskMetadata();
-      for (let index = 0; index < generationCount; index += 1) {
-        await submitVideoTask(metadata, selectedAssets);
-        createdCount += 1;
-      }
+      const completed = await submitVideoTasks(taskMetadata(), selectedAssets, "create", () => { createdCount += 1; });
+      if (!completed) return;
       setSettingsOpen(false);
       setNotice(`${createdCount} 个视频任务已加入当前对话，生成状态会自动更新`);
     } catch (caught) {
@@ -889,7 +884,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
         setGenerationCount(remaining);
         if (caught instanceof VideoIdentifierInputError || caught instanceof VideoIdentifierRateLimitError) {
           setNotice(`已成功创建 ${createdCount} 个任务，下次仅提交剩余 ${remaining} 个任务`);
-        } else setNotice(`已成功创建 ${createdCount} 个任务，请先核对其余任务的状态`);
+        } else setNotice(`已成功创建 ${createdCount} 个任务，请先核对其余任务的状态。保持当前参数和剩余数量重试可复用原请求。`);
       }
       if (caught instanceof VideoIdentifierInputError) {
         setSettingsOpen(false);
@@ -901,12 +896,13 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   }
 
   async function regenerateTask(record: TaskRecord) {
+    if (busy === "generate") return;
     if ((record.assetNames?.length || record.assetName) && !record.assets?.length) {
       return setError("这条旧任务没有保存素材引用，请使用“重新编辑”重新选择素材");
     }
     setBusy("generate"); setError(""); setNotice("");
     try {
-      await submitVideoTask({
+      const completed = await submitVideoTasks({
         ...record, id: undefined, createdAt: Date.now(), status: "queued", videoUrl: undefined, lastFrameUrl: undefined,
         model: record.model || DEFAULT_MODEL,
         ratio: record.ratio || "16:9",
@@ -914,7 +910,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
         duration: record.durationMode === "smart" ? undefined : record.duration || 5,
         durationMode: record.durationMode || "seconds",
         generationCount: 1,
-      }, record.assets || []);
+      }, record.assets || [], `regenerate:${record.id}`);
+      if (!completed) return;
       detailReturnTop.current = 0;
       setDetailTaskId(null);
       changeWorkspace("create");
@@ -1000,6 +997,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
 
   function clearTaskHistory() {
     if (!window.confirm("清空当前 API Key 的全部任务记录？已生成的视频文件不会被删除。")) return;
+    videoSubmissions.clear();
     persistTaskHistory([]);
     setConversationTaskIds([]);
     setCurrentTask(null);

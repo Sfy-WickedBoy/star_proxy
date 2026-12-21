@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  generateVideo, requiresVideoIdentifier, testRelayImage, testRelayTextStream, testRelayVideo,
+  VideoSubmissions, generateVideo, requiresVideoIdentifier, testRelayImage, testRelayTextStream, testRelayVideo,
   videoIdentifierError, VideoIdentifierInputError, videoTaskErrorMessage,
 } from "../user-portal/src/api";
 
@@ -75,6 +75,67 @@ describe("客户工具的视频用户标识", () => {
 });
 
 describe("customer generation resilience", () => {
+  const video = {
+    model: "doubao-seedance-2.5", content: [{ type: "text", text: "waves" }],
+    generateAudio: true, returnLastFrame: false,
+  };
+
+  it("resumes the interrupted video only and uses fresh keys for a new batch", async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      if (calls.length === 2) throw new TypeError("connection lost");
+      return Response.json({ id: `vid_${calls.length}` });
+    }));
+    const submissions = new VideoSubmissions();
+    const created: string[] = [];
+    const submit = (count = 2) => submissions.submit(video, "test-key", count, "create", task => created.push(task.id));
+    await expect(submit()).rejects.toThrow();
+    expect(created).toEqual(["vid_1"]);
+    expect(calls).toHaveLength(2);
+    await expect(submit(1)).resolves.toBe(true);
+    expect(created).toEqual(["vid_1", "vid_3"]);
+    await submit();
+    const keys = calls.map(call => new Headers(call.headers).get("Idempotency-Key"));
+    expect(keys).toHaveLength(5);
+    expect(keys.every(key => key && key.length <= 128)).toBe(true);
+    expect(keys[1]).toEqual(keys[2]);
+    expect(new Set(keys).size).toBe(4);
+    expect(calls[1].body).toEqual(calls[2].body);
+    expect(JSON.parse(String(calls[2].body))).toMatchObject({ generate_audio: true, return_last_frame: false });
+  });
+
+  it("scopes an unacknowledged creation to the original tool selection and action", async () => {
+    const keys: (string | null)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      keys.push(new Headers(init.headers).get("Idempotency-Key"));
+      return Response.json({});
+    }));
+    const submissions = new VideoSubmissions();
+    const onCreated = vi.fn();
+    for (const [key, action] of [["one", "create"], ["one", "regenerate:vid_1"], ["two", "regenerate:vid_1"]]) {
+      await expect(submissions.submit(video, key, 1, action, onCreated)).rejects.toThrow("未返回任务 ID");
+    }
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it("rejects double clicks and ignores a late response after leaving a conversation", async () => {
+    let complete!: (response: Response) => void;
+    const fetcher = vi.fn(() => new Promise<Response>(resolve => { complete = resolve; }));
+    vi.stubGlobal("fetch", fetcher);
+    const submissions = new VideoSubmissions();
+    const created = vi.fn();
+    const submit = () => submissions.submit(video, "test-key", 2, "create", created);
+    const first = submit();
+    await expect(submit()).rejects.toThrow("正在提交");
+    submissions.clear();
+    complete(Response.json({ id: "vid_old" }));
+    await expect(first).resolves.toBe(false);
+    expect(created).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("does not abort or automatically replay a slow image request", async () => {
     let finish!: (response: Response) => void;
     const fetcher = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));

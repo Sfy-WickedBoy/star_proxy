@@ -105,10 +105,16 @@ def _payload(value: Any, request: Request) -> dict[str, Any]:
 
 
 def _check_image_rate(request: Request, principal, alias: str, payload: dict, idempotency_key: str | None) -> str:
-    from ..provider_relay import _request_hash
     relay = request.app.state.provider_relay
     relay.require_enabled()
-    existing = relay._find_idempotent_task(principal, 'image', idempotency_key, _request_hash('image', payload)) if idempotency_key else None
+    # ToC applies defaults (e.g. size) after rate limiting. The wallet checks
+    # the original body and the relay checks the normalized body before replay.
+    existing = None
+    if idempotency_key:
+        if request.app.state.toc_wallet.account_for_key(principal.id) is not None:
+            existing = relay._task_by_key(principal, "image", idempotency_key)
+        else:
+            existing = relay._find_idempotent_task(principal, "image", idempotency_key, payload)
     if existing and existing['project_name'] != principal.project_name:
         raise ApiError('生图任务不存在', 404, 'image_task_not_found')
     return request.app.state.model_rate.check(
@@ -302,6 +308,9 @@ async def images_generations(
             principal, alias, payload, idempotency_key
         )
     except BaseException as error:
+        # A 409 from a replay describes this attempt, not the original job.
+        if reservation["replay"]:
+            raise
         task_id = request.app.state.toc_wallet.find_task_id(principal.id, "image", idempotency_key)
         if not task_id and isinstance(getattr(error, "details", None), dict):
             task_id = error.details.get("taskId")

@@ -132,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.provider_relay.model_rate = app.state.model_rate
         app.state.toc_model_catalog = TocModelCatalog(app.state.provider_relay, app.state.billing)
         app.state.provider_relay.recover_interrupted_images()
+        app.state.provider_relay.recover_interrupted_video_submissions()
         VegaResources(app.state.provider_relay).recover_interrupted_creates()
         volcengine = VolcengineClient(resolved, database, vault=app.state.provider_relay.vault)
         app.state.volcengine = volcengine

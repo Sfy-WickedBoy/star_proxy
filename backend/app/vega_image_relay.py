@@ -47,9 +47,8 @@ class VegaImages:
 
     async def create(self, principal, alias, payload, idempotency_key, *, response_mode="async_submit", metric_reference=None):
         if isinstance(idempotency_key, str) and idempotency_key:
-            from .provider_relay import _request_hash
             existing = self.relay._find_idempotent_task(
-                principal, "image", idempotency_key, _request_hash("image", payload)
+                principal, "image", idempotency_key, payload
             )
             if existing:
                 saved = self.local(principal, existing["id"])

@@ -364,7 +364,8 @@ class TocWalletService:
                 raise ApiError("ToC账户或API Key已停用", 401, "toc_key_inactive")
             if idempotency_key is not None:
                 existing = connection.execute(
-                    "SELECT id,model_alias,operation,pricing_snapshot_json FROM toc_usage_reservations "
+                    "SELECT id,model_alias,operation,pricing_snapshot_json,status,provider_task_id "
+                    "FROM toc_usage_reservations "
                     "WHERE account_id=? AND api_key_id=? AND operation=? AND idempotency_key=?",
                     (account_id, api_key_id, operation, idempotency_key),
                 ).fetchone()
@@ -375,10 +376,28 @@ class TocWalletService:
                         or old_snapshot.get("requestHash") != request_hash
                     ):
                         raise ApiError("相同幂等键不能用于不同请求", 409, "idempotency_key_conflict")
-                    return {
-                        "reservationId": existing["id"], "accountId": account_id,
-                        "payload": normalized, "replay": True,
-                    }
+                    if operation not in {"image", "video"} or connection.execute(
+                        "SELECT 1 FROM inference_tasks WHERE api_key_id=? AND operation=? AND idempotency_key=?",
+                        (api_key_id, operation, idempotency_key),
+                    ).fetchone():
+                        return {
+                            "reservationId": existing["id"], "accountId": account_id,
+                            "payload": normalized, "replay": True,
+                        }
+                    # The owner may still be validating input before inserting a task.
+                    # Never let a concurrent retry dispatch against its reservation.
+                    if existing["status"] == "reserved":
+                        raise ApiError("原请求仍在处理中，请稍后使用原幂等键查询", 409,
+                                       "idempotency_request_in_progress")
+                    if existing["status"] != "released" or existing["provider_task_id"]:
+                        raise ApiError("原请求结果尚未确认，请联系管理员核对", 409,
+                                       "idempotency_outcome_unknown", details={"outcomeUnknown": True})
+                    # A pre-dispatch rejection (e.g. local 429) released its funds.
+                    # Retain its ledger and atomically bind the key to a fresh hold.
+                    connection.execute(
+                        "UPDATE toc_usage_reservations SET idempotency_key=NULL WHERE id=?",
+                        (existing["id"],),
+                    )
             existing_request = connection.execute(
                 "SELECT id FROM toc_usage_reservations WHERE source_request_id=?",
                 (request_id,),
@@ -473,17 +492,21 @@ class TocWalletService:
         usage = self._usage_for_reservation(row, task_id)
         if usage is not None and usage["status"] == "succeeded":
             return self._settle_usage(row, usage)
-        if outcome == "rejected":
-            return self._release_reservation(reservation_id)
         if task_id:
             task = self._task(task_id)
             if task is not None:
                 if task["status"] in {"queued", "running"}:
                     return dict(row)
                 if task["status"] in {"failed", "canceled"}:
-                    if task["error_code"] in {"provider_outcome_unknown", "provider_response_timeout", "provider_unreachable"}:
+                    metadata = json.loads(task["metadata_json"] or "{}")
+                    if metadata.get("outcomeUnknown", task["error_code"] in {
+                        "provider_outcome_unknown", "provider_response_timeout", "provider_unreachable",
+                        "provider_task_id_missing", "provider_task_id_invalid",
+                    }):
                         return self._mark_pending(reservation_id, "provider_outcome_unknown")
                     return self._release_reservation(reservation_id)
+        if outcome == "rejected":
+            return self._release_reservation(reservation_id)
         if outcome == "unknown":
             return self._mark_pending(reservation_id, "provider_outcome_unknown")
         if usage is not None:
@@ -547,7 +570,7 @@ class TocWalletService:
     def _task(self, task_id: str) -> sqlite3.Row | None:
         with self.database.connect() as connection:
             return connection.execute(
-                "SELECT status,error_code FROM inference_tasks WHERE id=?", (task_id,)
+                "SELECT status,error_code,metadata_json FROM inference_tasks WHERE id=?", (task_id,)
             ).fetchone()
 
     def _usage_for_reservation(self, reservation: sqlite3.Row, task_id: str | None) -> sqlite3.Row | None:

@@ -198,6 +198,32 @@ it("批量创建中途需要补填时只保留剩余数量，核对后不重复�
   }
 });
 
+it("批量中途遇到网关错误时，原按钮只重发未确认项并复用它的键", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  try {
+    const { user, sends, keys } = await openPortal(false, accepted("vid_first"),
+      rejected("gateway", 502), accepted("vid_second"), accepted("vid_third"));
+    await user.click(button(/720P.*1条/));
+    await user.click(button("3"));
+    await user.click(button("完成"));
+    await user.click(button("生成视频"));
+    await screen.findByRole("alert");
+    expect(button(/720P.*2条/)).toBeVisible();
+    expect(sends).toHaveLength(2);
+    await user.click(button("生成视频"));
+    await screen.findByText(/2 个视频任务已加入当前对话/);
+    expect(sends).toHaveLength(4);
+    expect(sends[2]).toEqual(sends[1]);
+    expect(keys[1]).toBeTruthy();
+    expect(keys[2]).toBe(keys[1]);
+    expect(new Set(keys).size).toBe(3);
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  }
+});
+
 it("历史视频重新生成被拒绝时回到原视频的编辑界面，补填后手动提交", async () => {
   const { user, sends, prompt } = await openPortal(false, accepted("vid_1"),
     rejected("safety_identifier_required"), accepted("vid_2"));
