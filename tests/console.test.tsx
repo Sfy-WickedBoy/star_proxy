@@ -285,13 +285,36 @@ describe("内部控制台", () => {
     const user = userEvent.setup();
     render(<ConsolePage />);
     const dialog = await screen.findByRole("dialog", { name: "登录内部控制台" });
-    const brand = dialog.querySelector(".consoleWordmark");
-    expect(brand).toHaveTextContent(/星辰平台\s*瑞池传媒 · RICH MEDIA/);
-    expect(brand).not.toHaveTextContent(/star-proxy/i);
-    expect(document.querySelector(".consoleBrand .consoleWordmark")).toEqual(brand);
-    expect(within(dialog).getByLabelText("用户名")).toHaveFocus();
+    expect(dialog.querySelector(".platformBrand")).toHaveTextContent(/星辰模型开放平台\s*Star Proxy/);
+    const customerLogin = within(dialog).getByRole("link", { name: "返回工作台登录" });
+    expect(customerLogin).toHaveAttribute("href", "/workspace/app/");
+    const username = within(dialog).getByLabelText("用户名");
+    await waitFor(() => expect(username).toHaveFocus());
     await user.tab({ shift: true });
-    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(customerLogin).toHaveFocus();
+    await user.tab();
+    expect(username).toHaveFocus();
+  });
+
+  it("登录页介绍管理员分工，切换密码可见性不会提交登录", async () => {
+    const { calls } = installFetch();
+    const user = userEvent.setup();
+    render(<ConsolePage />);
+    const intro = await screen.findByRole("region", { name: "控制台简介" });
+    expect(intro).toHaveTextContent("普通管理员");
+    expect(intro).toHaveTextContent("超级管理员");
+    const password = screen.getByLabelText("密码");
+    const submit = screen.getByRole("button", { name: "登录控制台" });
+    expect(password).toHaveAttribute("type", "password");
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText("用户名"), "owner");
+    await user.type(password, "example");
+    expect(submit).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "显示密码" }));
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "隐藏密码" }));
+    expect(password).toHaveAttribute("type", "password");
+    expect(calls.some(({ path }) => path === "/api/internal/auth/login")).toBe(false);
   });
 
   it("普通管理员可查看模型限流", async () => {
@@ -669,7 +692,10 @@ describe("内部控制台", () => {
     const { calls } = installFetch({ role: "super_admin", totpRequired: true });
     const user = await login();
     expect(await screen.findByRole("heading", { name: "超级管理员二次验证" })).toBeInTheDocument();
-    await user.type(screen.getByLabelText("动态验证码或恢复码"), "123456");
+    const code = screen.getByLabelText("动态验证码或恢复码");
+    await waitFor(() => expect(code).toHaveFocus());
+    expect(screen.queryByLabelText("密码")).not.toBeInTheDocument();
+    await user.type(code, "123456");
     await user.click(screen.getByRole("button", { name: "验证并登录" }));
     expect(await screen.findByRole("heading", { name: "超级管理员控制中心" })).toBeInTheDocument();
     expect(screen.getByText("TOTP安全会话")).toBeInTheDocument();
