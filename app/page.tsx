@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { FormEvent, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import AdminLogin from "./admin-login";
 import AdminPanel from "./admin-panel";
 import ProjectBindingDialog from "./project-binding";
 import OnboardingPanel from "./onboarding-panel";
@@ -41,7 +42,7 @@ import ModelRelayPanel from "./model-relay-panel";
 import ModelRateLimitsPanel from "./model-rate-limits-panel";
 import QuotaFields, { quotaDraft, quotaFields, quotaPayload, type QuotaDraft, type QuotaValues } from "./quota-fields";
 import ConsoleShell from "./console-shell";
-import { ConsoleBrand, ConsoleEmptyState, ConsoleMetrics, ConsolePageHeading, ConsoleSectionHeading } from "./console-ui";
+import { ConsoleEmptyState, ConsoleMetrics, ConsolePageHeading, ConsoleSectionHeading } from "./console-ui";
 import { useDialogFocus } from "./use-dialog-focus";
 import DialogBackdrop from "./dialog-backdrop";
 import { CLIENT_DOCS_URL } from "./client-docs-manifest";
@@ -358,7 +359,6 @@ export default function ConsolePage() {
     } catch (caught) {
       if (caught instanceof AdminApiError && caught.code === "admin_totp_required") {
         setAuthStatus("totp_required");
-        setAuthMessage("请输入验证器中的6位动态验证码，也可以使用一次性恢复码");
       } else if (caught instanceof AdminApiError && caught.retryAfter) setAuthMessage(`${caught.message}，请在 ${caught.retryAfter} 秒后重试`);
       else setAuthMessage(caught instanceof Error ? caught.message : "登录失败");
     } finally {
@@ -525,6 +525,24 @@ export default function ConsolePage() {
     }
   }
 
+  if (authStatus === "anonymous" || authStatus === "totp_required") {
+    return (
+      <AdminLogin
+        key={authStatus}
+        credentials={loginForm}
+        onCredentialsChange={setLoginForm}
+        verifying={authStatus === "totp_required"}
+        code={mfaInput}
+        onCodeChange={setMfaInput}
+        onBack={() => clearSession("")}
+        onSubmit={login}
+        busy={loading}
+        message={authMessage}
+        workspaceLoginUrl={process.env.NODE_ENV === "development" ? "http://127.0.0.1:3003/workspace/app/" : "/workspace/app/"}
+      />
+    );
+  }
+
   const businessProjects = projects.filter((project) => !project.isPersonalWorkspace);
   return (
     <ConsoleShell
@@ -587,25 +605,6 @@ export default function ConsolePage() {
         {currentUser?.role !== "super_admin" && tab === "integration" && <IntegrationPanel />}
         {isAdminSection(tab) && currentUser?.role === "super_admin" && <AdminPanel key={tab} section={tab} currentUser={currentUser} adminApi={adminApi} onRestored={(message) => clearSession(message)} onUserChanged={setCurrentUser} />}
       {authStatus === "checking" && <div className="modalBackdrop"><div className="unlockCard authChecking"><LoaderCircle size={27} className="spin" /><h2>正在验证会话</h2><p>请稍候，系统正在确认当前管理员身份。</p></div></div>}
-
-      {authStatus === "anonymous" && <DialogBackdrop><form className="unlockCard loginCard" role="dialog" aria-modal="true" aria-label="登录内部控制台" onSubmit={login}>
-        <ConsoleBrand />
-        <h2>登录内部控制台</h2>
-        <p>请使用分配给你的管理员账号登录。</p>
-        <label>用户名<input type="text" autoComplete="username" required value={loginForm.username} onChange={(event) => setLoginForm({ ...loginForm, username: event.target.value })} placeholder="管理员用户名" /></label>
-        <label>密码<input type="password" autoComplete="current-password" required value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} placeholder="请输入密码" /></label>
-        {authMessage && <div className="formError" role="alert">{authMessage}</div>}
-        <button className="primary wide" disabled={!loginForm.username.trim() || !loginForm.password || loading}>{loading ? <><LoaderCircle size={17} className="spin" />登录中</> : "登录控制台"}</button>
-        <a className="loginSwitch" href={process.env.NODE_ENV === "development" ? "http://127.0.0.1:3003/workspace/app/" : "/workspace/app/"}>返回工作台登录</a>
-      </form></DialogBackdrop>}
-
-      {authStatus === "totp_required" && <DialogBackdrop><form className="unlockCard" role="dialog" aria-modal="true" aria-label="超级管理员二次验证" onSubmit={login}>
-        <span className="lockMark"><Smartphone size={24} /></span><h2>超级管理员二次验证</h2>
-        <p>输入验证器中的6位动态验证码。手机不可用时，可以输入一个尚未使用的恢复码。</p>
-        <label>动态验证码或恢复码<input type="text" autoComplete="one-time-code" required value={mfaInput} onChange={(event) => setMfaInput(event.target.value.trim())} placeholder="6位验证码或恢复码" /></label>
-        {authMessage && <div className="formError" role="alert">{authMessage}</div>}
-        <div className="passwordActions"><button type="button" className="secondary" onClick={() => clearSession("")}>返回</button><button className="primary" disabled={!mfaInput || loading}>{loading ? <><LoaderCircle size={17} className="spin" />验证中</> : "验证并登录"}</button></div>
-      </form></DialogBackdrop>}
 
       {authStatus === "totp_setup_required" && currentUser && <DialogBackdrop><form className="unlockCard totpSetupCard" role="dialog" aria-modal="true" aria-label="绑定TOTP验证器" onSubmit={confirmTotp}>
         <span className="lockMark"><Smartphone size={24} /></span><h2>绑定TOTP验证器</h2>

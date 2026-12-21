@@ -2305,28 +2305,85 @@ dialog.modal[open] { display: flex; flex-direction: column; }
   backdrop-filter: none;
 }
 
-.consoleRootAuth .loginCard { text-align: left; }
-.loginCard .consoleBrandMark { width: 44px; }
-.loginCard .consoleWordmark strong { font-size: 1.375rem; }
-.loginCard .consoleByline { font-size: .8125rem; }
-.consoleRootAuth .loginCard h2 { margin-top: 26px; font-size: 26px; }
-.consoleRootAuth .loginCard .primary { margin-top: 6px; min-height: 48px; }
-.consoleRootAuth .loginCard label { margin-bottom: 20px; }
-.consoleRootAuth .loginSwitch {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  margin-top: 12px;
-  color: var(--console-action);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 .consoleRootAuth .unlockCard {
   width: min(100%, 460px);
   border-radius: 16px;
   box-shadow: var(--console-shadow);
+}
+
+/* Keep sign-in consistent with the public workspace. */
+.adminLogin {
+  width: min(1140px, 100% - 2 * clamp(16px, 5vw, 72px));
+  min-height: 100svh;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  line-height: 1.6;
+}
+.loginHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 80px;
+  border-bottom: 1px solid var(--console-line);
+}
+.loginAudience { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.loginLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(410px, 43vw, 470px);
+  align-items: center;
+  gap: clamp(32px, 6vw, 96px);
+  padding-block: clamp(32px, 6vh, 72px);
+}
+.loginStory h1 { margin-bottom: 20px; font-size: clamp(2.5rem, 4.6vw, 4rem); line-height: 1.22; letter-spacing: -.035em; }
+.loginStory p { font-size: 1.125rem; line-height: 1.8; text-wrap: balance; }
+.loginStory p + p { margin-top: 8px; }
+.loginCard {
+  display: grid;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 36px);
+  border: 1px solid var(--console-line);
+  border-radius: var(--console-radius-large);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 6%);
+}
+.loginCardHead { display: flex; gap: 14px; margin-bottom: 6px; }
+.loginCardHead > span { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--console-line); border-radius: 12px; }
+.loginCardHead h2 { margin-bottom: 4px; font-size: 1.625rem; line-height: 1.3; }
+.loginCard label { font-weight: 600; }
+.loginPassword { display: grid; gap: 7px; }
+.loginInput { position: relative; display: flex; align-items: center; }
+.loginInput > svg { position: absolute; left: 14px; pointer-events: none; }
+.loginInput input { padding-left: 40px; }
+.loginPassword input { padding-right: 46px; }
+.loginInput button { position: absolute; right: 2px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 6px; }
+.loginInput button:hover { color: var(--console-action); }
+.consoleRoot .loginCard input { min-height: 46px; padding-block: 9px; }
+.consoleRoot .loginCard input:focus-visible { outline: 2px solid transparent; }
+.consoleRoot .loginCard .primary { min-height: 48px; border-radius: 8px; }
+.loginCard .passwordActions button { flex: 1; }
+.loginSwitch { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.loginSwitch:hover { color: var(--console-action); }
+@media (max-width: 960px) {
+  .loginLayout { width: min(100%, 520px); margin-inline: auto; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 24px; }
+  .loginStory { order: 1; }
+  .loginStory h1 { display: none; }
+  .loginStory p { font-size: 1rem; }
+}
+@media (max-height: 700px) {
+  .loginHeader { min-height: 64px; }
+  .loginLayout { padding-block: 16px; }
+  .loginCard { gap: 14px; padding-block: 24px; }
+}
+@media (max-width: 600px) {
+  .loginHeader { min-height: 68px; }
+  .loginCard { padding: 0; border: 0; box-shadow: none; }
+  .loginCardHead > span { display: none; }
+  .loginStory { border-top: 1px solid var(--console-line); padding-top: 18px; }
+}
+@media (max-width: 350px) {
+  .loginAudience svg { display: none; }
 }
 
 /* Filters, forms and data tables */
