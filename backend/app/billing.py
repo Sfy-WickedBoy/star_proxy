@@ -25,13 +25,13 @@ from .official_rates import (
     COZE_RATE_SOURCE_URL,
     COZE_RATE_VERSION,
     OFFICIAL_RATES,
-    OFFICIAL_VOLCENGINE_RATES,
-    SEEDANCE_PROMOTIONS,
+    SEEDANCE_DECEMBER_RATES,
     SEEDANCE_SOURCE,
     SEEDANCE_VERSION,
     USD_CNY_FX,
     VOLCENGINE_RATE_SOURCE_URL,
     VOLCENGINE_RATE_VERSION,
+    VOLCENGINE_SEPTEMBER_RATES,
     VOLCENGINE_SPEECH_RATE_SOURCE_URL,
 )
 
@@ -117,6 +117,15 @@ def normalize_resolution(value: Any, width: Any = None, height: Any = None) -> s
         short_edge = min(dimensions)
         return min(VIDEO_RESOLUTIONS, key=lambda item: abs(int(item[:-1]) - short_edge))
     return None
+
+
+def _per_second_resolutions(model: dict[str, Any]) -> tuple[str, ...]:
+    # Preserve older cards. New Ark models also expose their actual resolution
+    # options through the simple per-second price API, including 4k.
+    capabilities = model.get("capabilities") or {}
+    if model.get("provider") == "volcengine_ark" and capabilities.get("billingMetric") == "output_tokens":
+        return tuple(capabilities["resolutions"])
+    return VIDEO_RESOLUTIONS
 
 
 def yuan_to_micros(value: str) -> int:
@@ -249,10 +258,11 @@ class BillingManager:
             values = prices.get("perSecondByResolution") or {}
             if not isinstance(values, dict):
                 raise ApiError("视频单价必须按分辨率填写", 422, "billing_rate_invalid")
+            supported = _per_second_resolutions(model)
             for resolution, value in values.items():
                 normalized = normalize_resolution(resolution)
-                if normalized not in VIDEO_RESOLUTIONS:
-                    raise ApiError("视频分辨率仅支持480p、720p、768p和1080p", 422, "billing_resolution_invalid")
+                if normalized not in supported:
+                    raise ApiError("视频分辨率仅支持" + "、".join(supported), 422, "billing_resolution_invalid")
                 if value is not None:
                     rows.append(("video_second", normalized, 1, yuan_to_micros(str(value))))
         return rows
@@ -332,7 +342,8 @@ class BillingManager:
         elif modality == "audio":
             capabilities = model.get("capabilities") or {}
             raw = ((str(capabilities.get("billingMetric") or "audio_second"), "", int(capabilities.get("billingUnit") or 60)),)
-        elif model["provider"] in {"byteplus_modelark", "modeltop"}:
+        elif (model["provider"] in {"byteplus_modelark", "modeltop"}
+              or model.get("capabilities", {}).get("billingMetric") == "output_tokens"):
             capabilities = model.get("capabilities") or {}
             raw = tuple(
                 ("output_tokens", f"{resolution}:{variant}", TOKEN_UNIT)
@@ -624,7 +635,7 @@ class BillingManager:
                 row["resolution"]: micros_to_yuan(row["unit_price_micros"])
                 for row in rows if row["metric"] == "video_second"
             }
-            prices = {"perSecondByResolution": {resolution: mapped.get(resolution) for resolution in VIDEO_RESOLUTIONS}}
+            prices = {"perSecondByResolution": {res: mapped.get(res) for res in _per_second_resolutions(model)}}
         rules = [
             {
                 "metric": row["metric"],
@@ -659,12 +670,12 @@ class BillingManager:
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
         elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
             official = {"version": COZE_RATE_VERSION, "url": COZE_RATE_SOURCE_URL}
-        elif provider == "volcengine_ark" and alias in SEEDANCE_PROMOTIONS and month >= SEEDANCE_VERSION[:7]:
+        elif provider == "volcengine_ark" and alias in SEEDANCE_DECEMBER_RATES and month >= SEEDANCE_VERSION[:7]:
             official = {"version": SEEDANCE_VERSION, "url": SEEDANCE_SOURCE}
             reference_rows = [row for row in reference_rows if not (
                 row["source"].startswith("system:volcengine:") and row["effective_month"] < SEEDANCE_VERSION[:7]
             )]
-        elif provider == "volcengine_ark":
+        elif provider == "volcengine_ark" and alias in VOLCENGINE_SEPTEMBER_RATES:
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_RATE_SOURCE_URL}
         else:
             official = None

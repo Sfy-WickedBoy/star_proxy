@@ -380,9 +380,12 @@ button:enabled:active { transform: scale(.98); }
 .settingsSection h3 { margin-bottom: 10px; }
 .ratioSettingsGrid, .settingsSegments, .durationStrip, .countSegments { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ratioSettingsGrid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.resolutionSegments { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.resolutionSegments { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
 .countSegments { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .durationStrip { margin-top: 10px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+@media (min-width: 720px) {
+  .durationStrip:has(> :nth-child(13)) { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
 .settingsSection button { min-width: 0; padding: 6px 2px; }
 .settingsSection button.selected, .groupItem.selected, .officialTaskCard.selected, .assetCard.selected, .modelLabModelGrid button.selected {
   border-color: var(--blue);
@@ -741,7 +744,6 @@ button:enabled:active { transform: scale(.98); }
   .officialNav { font-size: .875rem; gap: 0 5px; justify-content: space-between; }
   .officialNav button { gap: 0; }
   .taskCardActions :is(button, a) { padding-inline: 5px; }
-  .resolutionSegments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 370px) {
   .sessionControl button:has(.keyLabel) > svg { display: none; }

@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import ark_coze
+from . import ark_coze, deepseek_flash
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
 
 from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERSION, MODELTOP_RATE_EFFECTIVE_MONTH, MODELTOP_RETIRED_VIDEO_ALIASES
@@ -24,15 +24,25 @@ from .official_rates import (
     COZE_RATE_VERSION,
     COZE_RATES,
     OFFICIAL_BYTEPLUS_RATES,
-    OFFICIAL_VOLCENGINE_RATES,
-    SEEDANCE_PROMOTIONS,
+    SEEDANCE_DECEMBER_RATES,
     SEEDANCE_VERSION,
     VOLCENGINE_RATE_EFFECTIVE_MONTH,
     VOLCENGINE_RATE_VERSION,
+    VOLCENGINE_SEPTEMBER_RATES,
 )
 
 
 SEEDREAM_MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024
+
+ARK_SEEDANCE_VIDEO_CAPABILITIES = {
+    "text": True, "image": True, "video": True, "audio": True, "generateAudio": True,
+    "durationMin": 4, "durationMax": 30, "smartDuration": True, "maxN": 1,
+    "cameraFixed": False, "seed": False, "serviceTiers": ["default"],
+    "audioOnly": True, "returnLastFrame": True, "outputFormats": ["mp4", "mov"],
+    "omniReferenceTaskTypes": ["auto", "reference", "edit", "extend"],
+    "referenceClipMinSeconds": 2, "referenceTotalMaxSeconds": 30, "editSourceMinSeconds": 4,
+    "billingMetric": "output_tokens", "billingUnit": 1_000_000,
+}
 
 BYTEPLUS_SEEDANCE_CAPABILITIES = {
     "text": True, "image": True, "video": True, "audio": True,
@@ -53,7 +63,7 @@ BYTEPLUS_SEEDREAM_CAPABILITIES = {
 
 
 BUILTIN_MODEL_CATALOG = (
-    ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "volcengine_ark", "text", "openai_text", "deepseek-v4-1-flash-261017", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
+    *deepseek_flash.MODELS,
     ("deepseek-v4-pro", "DeepSeek V4 Pro", "volcengine_ark", "text", "openai_text", "deepseek-v4-pro-ga-260813", {"chat": True, "responses": True, "stream": True}),
     ("glm-5.2", "GLM 5.2", "volcengine_ark", "text", "openai_text", "glm-5-2-260617", {"chat": True, "responses": True, "stream": True}),
     ("doubao-seedream-5.0-pro", "Doubao Seedream 5.0 Pro", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-pro-260628", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1}),
@@ -67,6 +77,12 @@ BUILTIN_MODEL_CATALOG = (
     ("doubao-seed-evolving", "Doubao Seed Evolving", "volcengine_ark", "text", "openai_text", "doubao-seed-evolving", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
     ("doubao-seed-character", "Doubao Seed Character", "volcengine_ark", "text", "openai_text", "doubao-seed-character-260628", {"chat": True, "responses": True, "stream": True}),
     ("doubao-seed-translation", "Doubao Seed Translation", "volcengine_ark", "text", "openai_text", "doubao-seed-translation-250915", {"chat": False, "responses": True, "stream": False, "translation": True}),
+    ("doubao-seedance-2.6", "Doubao Seedance 2.6", "volcengine_ark", "video", "async_video",
+     "doubao-seedance-2-6-261215", {**ARK_SEEDANCE_VIDEO_CAPABILITIES, "resolutions": ["720p", "1080p", "4k"],
+                                   "maxImages": 30, "maxVideos": 10, "maxAudios": 10, "maxContent": 51}),
+    ("doubao-seedance-2.5-flash", "Doubao Seedance 2.5 Flash", "volcengine_ark", "video", "async_video",
+     "doubao-seedance-2-5-flash-261115", {**ARK_SEEDANCE_VIDEO_CAPABILITIES, "resolutions": ["480p", "720p"],
+                                         "maxImages": 10, "maxVideos": 5, "maxAudios": 5, "maxContent": 21}),
     ("doubao-seedance-2.5", "Doubao Seedance 2.5", "volcengine_ark", "video", "async_video", "doubao-seedance-2-5-260628", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 30, "smartDuration": True, "resolutions": ["480p", "720p", "1080p"], "maxContent": 50, "maxN": 1, "draft": True, "draftToFinal": True, "draftResolution": "480p", "draftFinalResolution": "1080p", "draftTaskTtlSeconds": 604800, "outputFormats": ["mp4", "mov"]}),
     ("doubao-seedance-2.0", "Doubao Seedance 2.0", "volcengine_ark", "video", "async_video", "doubao-seedance-2-0-260128", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 15, "smartDuration": True, "resolutions": ["480p", "720p", "1080p"], "maxContent": 20, "maxN": 1}),
     ("doubao-seedance-2.0-fast", "Doubao Seedance 2.0 Fast", "volcengine_ark", "video", "async_video", "doubao-seedance-2-0-fast-260128", {"text": True, "image": True, "video": True, "audio": True, "generateAudio": True, "durationMin": 4, "durationMax": 15, "smartDuration": True, "resolutions": ["480p", "720p"], "maxContent": 20, "maxN": 1}),
@@ -2434,7 +2450,7 @@ class Database:
                     connection,
                     actor=f"system:volcengine:{VOLCENGINE_RATE_VERSION}",
                     effective_month=VOLCENGINE_RATE_EFFECTIVE_MONTH,
-                    card={**OFFICIAL_VOLCENGINE_RATES, **SEEDANCE_PROMOTIONS},
+                    card=VOLCENGINE_SEPTEMBER_RATES,
                 )
                 connection.execute(
                     "INSERT INTO app_migrations(id) VALUES (?)", (official_rate_migration,)
@@ -2469,8 +2485,8 @@ class Database:
                 connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (image_vl_migration,))
             _migrate_sales_rate_snapshots(connection)
             _separate_system_reference_rates_from_sales(connection)
-            for alias in SEEDANCE_PROMOTIONS:
-                for metric, dimension, unit, price in OFFICIAL_VOLCENGINE_RATES[alias]:
+            for alias, rules in SEEDANCE_DECEMBER_RATES.items():
+                for metric, dimension, unit, price in rules:
                     connection.execute("""
                         INSERT INTO billing_reference_rates
                             (legacy_rate_id,model_alias,metric,dimension,effective_month,unit_size,unit_price_micros,source)

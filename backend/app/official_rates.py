@@ -165,6 +165,20 @@ OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.0-mini"] = _video_rules({
     "720p": ("23.00", "14.00"),
 })
 
+# The one-time September migration must never backdate newer models or
+# populate their sales rates. December prices are installed as references.
+VOLCENGINE_SEPTEMBER_RATES = {**OFFICIAL_VOLCENGINE_RATES, **SEEDANCE_PROMOTIONS}
+SEEDANCE_DECEMBER_RATES = {
+    **{alias: OFFICIAL_VOLCENGINE_RATES[alias] for alias in SEEDANCE_PROMOTIONS},
+    "doubao-seedance-2.6": _video_rules({
+        "720p": ("70.00", "42.00"), "1080p": ("77.00", "46.00"), "4k": ("31.00", "19.00"),
+    }),
+    "doubao-seedance-2.5-flash": _video_rules({
+        "480p": ("46.00", "28.00"), "720p": ("46.00", "28.00"),
+    }),
+}
+OFFICIAL_VOLCENGINE_RATES.update(SEEDANCE_DECEMBER_RATES)
+
 # ---------------------------------------------------------------------------
 # BytePlus ModelArk (overseas).  Published in USD, stored in CNY.
 # ---------------------------------------------------------------------------

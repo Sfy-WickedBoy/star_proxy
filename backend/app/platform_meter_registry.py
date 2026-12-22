@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
+from . import deepseek_flash
 from .platform_tokenizer import TOKENIZER_VERSION
 from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 
@@ -18,15 +19,16 @@ class MeterRule:
     required_sales_metrics: frozenset[str]
 
 
+_FLASH = (deepseek_flash.COMPAT_ALIAS, *deepseek_flash.RELEASE_DATES)
 _TEXT = (
     "coze-2.2-turbo",
-    "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo",
+    *_FLASH, "deepseek-v4-pro", "glm-5.2", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo",
     "doubao-seed-2.0-pro", "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
     "doubao-seed-character",
 )
 _TEXT_WITH_IMAGES = frozenset({
     "coze-2.2-turbo",
-    "deepseek-v4.1-flash", "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro",
+    *_FLASH, "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro",
     "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
 })
 _IMAGE = (
@@ -36,6 +38,7 @@ _IMAGE = (
     "vega-image-1.0-lite", "vega-image-1.0-flash", "vega-image-1.0-pro",
 )
 _VIDEO = (
+    "doubao-seedance-2.6", "doubao-seedance-2.5-flash",
     "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
     "dreamina-seedance-2.5",
     "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",

@@ -5,7 +5,7 @@ import { ChevronRight, ShieldCheck } from "lucide-react";
 import type { AdminApi } from "./admin-api";
 import QuotaFields, { quotaDraft, quotaPayload } from "./quota-fields";
 import {
-  credentialLabels, endpoint, localTime, quotaLabels, sourceLabel, type Access, type Spec, type TxtInfo, type Workspace,
+  credentialLabels, endpoint, localTime, modelVersion, quotaLabels, sourceLabel, type Access, type Spec, type TxtInfo, type Workspace,
 } from "./onboarding";
 
 export function PolicyFields({ value, onChange, disabled = false }: {
@@ -32,7 +32,7 @@ export function cleanPolicy(value: Access): Access {
   return { ...value, allowedIps: value.allowedIps.map((ip) => ip.trim()).filter(Boolean) };
 }
 
-export function Summary({ spec, supervisor = false }: { spec: Spec; supervisor?: boolean }) {
+export function Summary({ spec, catalog, supervisor = false }: { spec: Spec; catalog: Workspace["models"]; supervisor?: boolean }) {
   return <dl className="obSummary">
     <div><dt>客户</dt><dd>{spec.customerName} · {spec.customerRef}</dd></div>
     <div><dt>火山项目</dt><dd>{spec.projectName}</dd></div>
@@ -40,7 +40,10 @@ export function Summary({ spec, supervisor = false }: { spec: Spec; supervisor?:
     {supervisor && spec.volcengineUsername && <div><dt>火山用户名</dt><dd>{spec.volcengineUsername}</dd></div>}
     <div><dt>Key 名称</dt><dd>{spec.keyName}</dd></div>
     <div><dt>到期时间</dt><dd>{spec.expiresAt ? new Date(spec.expiresAt).toLocaleString("zh-CN") : "长期有效"}</dd></div>
-    <div className="obWide"><dt>开通模型</dt><dd className="obTags">{spec.models.map((model) => <code key={model}>{model}</code>)}</dd></div>
+    <div className="obWide"><dt>开通模型</dt><dd className="obTags">{spec.models.map((model) => {
+      const version = modelVersion(model, catalog);
+      return <span key={model}><code>{model}</code>{version && <small>{version}</small>}</span>;
+    })}</dd></div>
     <div><dt>各模型推理 QPS</dt><dd>{spec.qps ?? "沿用平台设置"}</dd></div>
     <div><dt>来源 IP</dt><dd>{sourceLabel(spec.access)}</dd></div>
     <div className="obWide"><dt>项目额度</dt><dd>{quotaLabels(spec.quotas)}</dd></div>
@@ -48,6 +51,10 @@ export function Summary({ spec, supervisor = false }: { spec: Spec; supervisor?:
 }
 
 const modalities: Record<string, string> = { text: "文本", image: "图片", video: "视频", embedding: "向量", audio: "音频" };
+
+function searchText(value: string) {
+  return value.toLowerCase().replace(/[\s._-]+/g, "");
+}
 
 export default function OnboardingForm({ adminApi, workspace, initial, txt, onClose, onSubmit, busy }: {
   adminApi: AdminApi; workspace: Workspace; initial: Spec; txt?: TxtInfo; busy: boolean;
@@ -66,8 +73,14 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
   const [problem, setProblem] = useState("");
   const project = txt ? txtProject : workspace.references?.find((item) => item.ref === ref)?.projectName ?? "";
   const defaultName = txt ? project : "";
-  const choices = workspace.models.filter((item) => [item.model, item.displayName, modalities[item.modality]]
-    .some((word) => word?.toLowerCase().includes(search.trim().toLowerCase())));
+  // An older import must keep its exact ID unless the operator explicitly changes it.
+  const catalog = workspace.models.filter((item) => !item.compatibilityOnly || initial.models.includes(item.model));
+  const terms = search.trim().split(/\s+/).map(searchText);
+  const choices = catalog.filter((item) => {
+    const words = [item.model, item.displayName, modalities[item.modality] ?? "",
+      item.releaseDate ? "标准版 " + item.releaseDate : ""].map(searchText);
+    return terms.every((term) => words.some((word) => word.includes(term)));
+  });
   const maxQps = Math.min(...workspace.models.filter((item) => models.includes(item.model)).map((item) => item.maxQps));
   const quota = quotaPayload(draft);
   const disabled = checking || busy;
@@ -106,7 +119,7 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
     {preview && <div className="obBlock">
       <h3><ShieldCheck size={19} />核对开通单</h3>
       <p className="obSuccess">火山项目已核对。提交后由普通管理员确认创建本地项目。</p>
-      <Summary spec={preview} supervisor />
+      <Summary spec={preview} catalog={catalog} supervisor />
       <div className="obActions">
         <button className="secondary" disabled={busy} onClick={() => setPreview(undefined)}>返回修改</button>
         <button className="primary" disabled={busy} onClick={() => onSubmit(preview)}>{busy ? "正在提交…" : "提交开通单"}</button>
@@ -138,17 +151,23 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
           {!txt && <p className="obHint">仅使用服务端凭证引用。请勿在名称或文件中填写密码、AK、SK 或方舟密钥。</p>}
         </section>
         <section className="obBlock">
-          <h3>模型权限与限流</h3>
+          <div className="obRow">
+            <h3>模型权限与限流</h3>
+            <span className="obHint">国内方舟 · 共 {catalog.length} 项</span>
+          </div>
           {txt && !models.length && <p className="obWarning">请手动选择至少一个已获授权的方舟模型。</p>}
-          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识或类型搜索" value={search} onChange={(e) => setSearch(e.target.value)} />
+          {catalog.some((item) => item.compatibilityOnly && models.includes(item.model)) &&
+            <p className="obWarning">导入文件包含不带日期的兼容 ID。如需固定版本，请取消勾选兼容 ID，再选择带日期的模型。</p>}
+          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识、版本日期或类型搜索，如 Seedance、视频" value={search} onChange={(e) => setSearch(e.target.value)} />
             <span>已选 {models.length} 项</span></div>
           <div className="obModels">
             {choices.map((item) => <label key={item.model}>
               <input type="checkbox" checked={models.includes(item.model)} onChange={(e) => setModels(e.target.checked ?
                 [...models, item.model] : models.filter((name) => name !== item.model))} />
-              <span>{item.displayName}<small>{modalities[item.modality]} · {item.model}</small></span>
+              <span>{item.displayName}{item.releaseDate && <time dateTime={item.releaseDate}>标准版 · {item.releaseDate}</time>}
+                <small>{modalities[item.modality]} · {item.model}</small></span>
             </label>)}
-            {!choices.length && <p>没有匹配的方舟模型</p>}
+            {!choices.length && <p>{catalog.length ? "没有匹配的方舟模型" : "暂无已启用的国内方舟模型"}</p>}
           </div>
           <div className="obGrid">
             <label>各模型推理 QPS<input name="qps" type="number" min={1} max={Number.isFinite(maxQps) ? maxQps : undefined}
@@ -183,7 +202,7 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
         {problem && <p role="alert" className="obWarning">{problem}</p>}
         <div className="obActions">
           <button type="button" className="secondary" disabled={disabled} onClick={onClose}>取消</button>
-          <button type="submit" className="primary" disabled={disabled || !project || !workspace.models.length || Boolean(txt && !models.length)}>
+          <button type="submit" className="primary" disabled={disabled || !project || !catalog.length || Boolean(txt && !models.length)}>
             {txt ? (busy ? "正在校验并提交…" : "校验并提交开通单") : checking ? "正在核对项目…" : "校验并预览"} <ChevronRight size={16} />
           </button>
         </div>

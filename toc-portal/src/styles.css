@@ -348,6 +348,10 @@ input::placeholder { color: #000; opacity: 1; }
 .statusBadge, .usageStatus, .capabilityTags span { padding: 2px 9px; border-radius: 6px; border: var(--line); }
 .statusBadge.active { font-weight: 600; }
 .modelCard h3 { margin: 14px 0 4px; font-size: 1.375rem; }
+.modelRelease {
+  display: block; width: fit-content; margin-block: 6px 2px; padding: 1px 7px; border-radius: 5px;
+  background: #eaf1ff; color: #1248ac; font-size: .875rem; font-weight: 550; font-variant-numeric: tabular-nums;
+}
 .capabilityTags { margin-block: 12px 18px; }
 .capabilityTags:empty { margin-block: 8px; }
 .modelRates { margin-top: auto; padding-bottom: 14px; font-variant-numeric: tabular-nums; display: grid; gap: 5px; }
@@ -393,6 +397,7 @@ input::placeholder { color: #000; opacity: 1; }
 .comparisonSelection button { display: flex; align-items: center; gap: 8px; border-radius: 8px; border: var(--line); padding: 6px 10px; }
 .comparisonSelection button:hover { border-color: var(--blue); }
 .comparisonSelection span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comparisonSelection time { display: none; }
 .comparisonDialog {
   padding: 0;
   width: min(1140px, 100% - 32px);
@@ -721,6 +726,8 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .comparisonTray { gap: 6px 16px; padding: 10px 12px; flex-wrap: wrap; justify-content: space-between; bottom: 6px; }
   .comparisonSelection { flex-basis: 100%; }
   .comparisonSelection button { flex: 1; gap: 5px; justify-content: space-between; padding: 6px; }
+  .comparisonSelection button:has(time) span { display: none; }
+  .comparisonSelection time { display: inline; font-size: .8125rem; font-variant-numeric: tabular-nums; }
   .compareScroll th:first-child { width: 96px; }
   .compareScroll th, .compareScroll td { padding: 12px; }
   .compareScroll table:has(th:nth-child(3)) { min-width: 518px; }

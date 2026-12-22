@@ -15,7 +15,7 @@ it("旧部署的视频选项不会重新显示已下线的 Seedance 1.0，其他
     vi.resetModules();
     const { VIDEO_MODELS } = await import("../user-portal/src/api");
     expect(VIDEO_MODELS.map(({ id }) => id)).toEqual([
-      "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast",
+      "doubao-seedance-2.5", "doubao-seedance-2.6", "doubao-seedance-2.5-flash", "doubao-seedance-2.0", "doubao-seedance-2.0-fast",
       "doubao-seedance-2.0-mini", "custom-video",
     ]);
   } finally {
@@ -31,6 +31,8 @@ describe("客户工具的视频用户标识", () => {
 
   it("只有项目启用的国内方舟视频要求脱敏 ID，校验时不截断或改写", () => {
     expect(requiresVideoIdentifier(model, true)).toBe(true);
+    expect(requiresVideoIdentifier("doubao-seedance-2.6", true)).toBe(true);
+    expect(requiresVideoIdentifier("doubao-seedance-2.5-flash", true)).toBe(true);
     expect(requiresVideoIdentifier(model, false)).toBe(false);
     for (const other of ["dreamina-seedance-2.5", "doubao-seedance-2-0", "minimax-h3", "unknown"])
       expect(requiresVideoIdentifier(other, true)).toBe(false);

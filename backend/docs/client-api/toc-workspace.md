@@ -140,6 +140,7 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 公开目录和登录后的工作台共用以下模型字段。游客看到公开标价，登录后按所属项目条款展示销售价。
 
 - `id`：客户在模型请求中使用的公开模型 ID；`displayName`、`manufacturer` 和 `modality` 用于展示和筛选。
+- 可选的 `releaseDate` 为固定版本日期，格式为 `YYYY-MM-DD`。`compatibilityOnly=true` 表示沿用已有配置的兼容 ID，没有固定日期。模型广场分开展示 [DeepSeek V4.1 Flash 的两个标准版](models.md#deepseek-v41-flash-版本选择)，企业项目已开通的兼容 ID 也会保留。
 - `capabilities`：平台模型目录公开的能力信息；模型被列入目录不代表当前项目已配置可调用渠道。实际调用仍会检查项目渠道和请求能力。
 - `specifications` 可选，提供模型自身的公开规格，如 `inputTypes`、`resolutions`、`durationMin`、`durationMax`、`formats`、`maxInputImages` 或向量维度 `dimensions`。仅返回目录中已知的字段，个人调用还受 `requestLimits` 限制。
 - `prices` 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价。例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如视频分辨率。显式配置的 `0.000000` 与缺少价目不同。

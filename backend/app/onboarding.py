@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, StrictBool, field_validator, model_validator
 
 from .database import Database
+from .deepseek_flash import release_info
 from .errors import ApiError
 from .model_rate_limit import rate_policy
 from .network_policy import covers_all_addresses, normalize_networks
@@ -112,7 +113,7 @@ def catalog(connection: sqlite3.Connection) -> list[dict]:
     result = []
     for row in rows:
         default, maximum = rate_policy(row["model"], row["modality"], "inference")
-        result.append(dict(row, defaultQps=default, maxQps=maximum))
+        result.append(dict(row, defaultQps=default, maxQps=maximum, **release_info(row["model"])))
     return result
 
 

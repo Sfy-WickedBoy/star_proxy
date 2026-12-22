@@ -9,6 +9,15 @@ const base: Workspace = {
   orders: [], rateEnabled: true, references: [{ ref: "example-account", projectName: "example-film" }],
   models: [{ model: "glm-5.2", displayName: "GLM 5.2", modality: "text", defaultQps: 5, maxQps: 50 }],
 };
+const flash = "deepseek-v4.1-flash";
+const releases = [flash + "-1017", flash + "-1214"];
+const text = { modality: "text", defaultQps: 10, maxQps: 50 };
+const flashCatalog: Workspace = { ...base, models: [
+  ...base.models,
+  { ...text, model: flash, displayName: "DeepSeek V4.1 Flash（兼容 ID）", compatibilityOnly: true },
+  { ...text, model: releases[0], displayName: "DeepSeek V4.1 Flash 1017", releaseDate: "2026-10-17" },
+  { ...text, model: releases[1], displayName: "DeepSeek V4.1 Flash 1214", releaseDate: "2026-12-14" },
+] };
 function order(stage: Order["stage"]): Order {
   return { id: "form-1", spec: template, stage, keyId: null, channelId: null, createdAt: "", updatedAt: "" };
 }
@@ -194,6 +203,74 @@ describe("TXT 开通单", () => {
 });
 
 describe("客户开通中心", () => {
+  it("按日期独立勾选 Flash 两版，预览和提交的模型 ID 与日期一致", async () => {
+    const { adminApi, show, user } = setup();
+    adminApi.mockResolvedValueOnce(flashCatalog).mockImplementation(async (path, init) => {
+      const spec = JSON.parse(init.body);
+      return path === endpoint + "/preview" ? { spec } : { order: { ...order("project"), spec } };
+    });
+    show();
+    await user.upload(await screen.findByLabelText("选择开通单文件"), upload({ ...template, models: [releases[0]] }));
+    const search = await screen.findByLabelText("搜索方舟模型");
+    fireEvent.change(search, { target: { value: "deepseekv4.1flash" } });
+    expect(screen.getAllByRole("checkbox", { name: /Flash/ })).toHaveLength(2);
+    expect(screen.getByRole("checkbox", { name: /Flash 1017.*2026-10-17/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Flash 1214.*2026-12-14/ })).not.toBeChecked();
+    fireEvent.change(search, { target: { value: "Flash 2026-12-14" } });
+    expect(screen.queryByRole("checkbox", { name: /1017/ })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: /1214/ }));
+    await user.click(screen.getByRole("button", { name: /校验并预览/ }));
+    const preview = within((await screen.findByText("核对开通单")).parentElement!);
+    expect(preview.getByText(releases[0]).parentElement).toHaveTextContent("2026-10-17");
+    expect(preview.getByText(releases[1]).parentElement).toHaveTextContent("2026-12-14");
+    await user.click(preview.getByRole("button", { name: "提交开通单" }));
+    const details = within(await screen.findByLabelText("开通单详情"));
+    expect(details.getByText(releases[1]).parentElement).toHaveTextContent("2026-12-14");
+    expect(JSON.parse(adminApi.mock.calls[2][1].body).models).toEqual(releases);
+  });
+
+  it("旧 TXT 明确指定兼容 ID 时提示并保留原选择，不自动改为任一固定版", async () => {
+    const { adminApi, show, user } = setup();
+    adminApi.mockResolvedValueOnce(flashCatalog).mockResolvedValueOnce({
+      ...parsedTxt, spec: { ...parsedTxt.spec, models: [flash] },
+    });
+    show();
+    await user.upload(await screen.findByLabelText("选择开通单 TXT 文件"), txtFile());
+    expect(await screen.findByText(/导入文件包含不带日期的兼容 ID/)).toBeVisible();
+    const compat = screen.getByRole("checkbox", { name: /兼容 ID/ });
+    expect(compat).toBeChecked();
+    for (const name of [/1017/, /1214/]) expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
+    await user.click(compat);
+    expect(screen.queryByText(/导入文件包含不带日期的兼容 ID/)).toBeNull();
+    expect(screen.getByRole("button", { name: "校验并提交开通单" })).toBeDisabled();
+  });
+
+  it("按简写、公开标识或视频类型找到 Seedance 新型号，切换搜索不丢失选择", async () => {
+    const { adminApi, show, user } = setup();
+    const video = { modality: "video", defaultQps: 1, maxQps: 10 };
+    adminApi.mockResolvedValueOnce({ ...base, models: [...base.models,
+      { ...video, model: "doubao-seedance-2.6", displayName: "Doubao Seedance 2.6" },
+      { ...video, model: "doubao-seedance-2.5-flash", displayName: "Doubao Seedance 2.5 Flash" },
+    ] });
+    show();
+    await user.click(await screen.findByRole("button", { name: "新建开通单" }));
+    expect(screen.getByText("国内方舟 · 共 3 项")).toBeVisible();
+    const search = screen.getByLabelText("搜索方舟模型");
+    await user.type(search, "seedance2.6");
+    await user.click(screen.getByRole("checkbox", { name: /Seedance 2\.6/ }));
+    expect(screen.queryByRole("checkbox", { name: /Flash/ })).toBeNull();
+    await user.clear(search);
+    await user.type(search, "2.5-flash");
+    await user.click(screen.getByRole("checkbox", { name: /2\.5 Flash/ }));
+    await user.clear(search);
+    await user.type(search, "视频");
+    expect(screen.getByRole("checkbox", { name: /2\.6/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Flash/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /GLM/ })).toBeNull();
+    expect(screen.getByLabelText("各模型推理 QPS")).toHaveAttribute("max", "10");
+    expect(adminApi).toHaveBeenCalledTimes(1);
+  });
+
   it("模板和表单共用预览，未确认前不提交，上传禁止的字段不会发送请求", async () => {
     const { adminApi, show, user } = setup();
     adminApi.mockResolvedValueOnce(base).mockImplementation(async (path, init) => {
@@ -287,9 +364,10 @@ describe("客户开通中心", () => {
   it("等待 IP 禁止签发，明确放行需再次确认，客户交付只显示一次", async () => {
     const { adminApi, show, user } = setup(false);
     const result = order("complete");
-    result.spec = { ...template, access: { mode: "unrestricted", allowedIps: [] } };
+    const spec = { ...template, models: [...template.models, ...releases] };
+    result.spec = { ...spec, access: { mode: "unrestricted", allowedIps: [] } };
     const secret = "one-time-demo-value";
-    adminApi.mockResolvedValueOnce({ ...base, orders: [order("issue")] }).mockResolvedValueOnce({ order: result, secret });
+    adminApi.mockResolvedValueOnce({ ...flashCatalog, orders: [{ ...order("issue"), spec }] }).mockResolvedValueOnce({ order: result, secret });
     show();
     const submit = await screen.findByRole("button", { name: "确认开通并签发 Key" });
     expect(submit).toBeDisabled();
@@ -307,6 +385,9 @@ describe("客户开通中心", () => {
     const bundle = await navigator.clipboard.readText();
     expect(bundle).toContain(secret);
     expect(bundle).toContain("glm-5.2");
+    expect(bundle).toContain("模型版本 deepseek-v4.1-flash-1017 · 2026-10-17");
+    expect(bundle).toContain("模型版本 deepseek-v4.1-flash-1214 · 2026-12-14");
+    expect(bundle).not.toContain("deepseek-v4-1-flash-26");
     expect(bundle).not.toContain("example-account");
     expect(bundle).not.toContain("example-user");
     await user.click(screen.getByRole("button", { name: /我已保存/ }));

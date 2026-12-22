@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, KeyRound, LoaderCircle, LogOut, ShieldCheck } from "./icons";
 
 import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
+import { listedModel } from "./catalog-filters";
 import { Limits, ProjectLimits } from "./enterprise-workspace";
 import type { Details, Quota } from "./use-enterprise";
 import { CopyButton } from "./copy-button";
@@ -160,8 +161,9 @@ type QuickstartProps = {
   onKeys: () => void;
 };
 
-export function QuickstartPage({ enterprise, accountOnly, models, loading, error, onRetry, onKeys }: QuickstartProps) {
+export function QuickstartPage({ enterprise, accountOnly, models: allModels, loading, error, onRetry, onKeys }: QuickstartProps) {
   const [selection, setSelection] = useState("");
+  const models = allModels.filter(listedModel);
   const authorized = enterprise ? models.filter((item) => item.projectAccess) : [];
   const preferred = authorized.length ? authorized : models;
   const model = models.find((item) => item.id === selection)

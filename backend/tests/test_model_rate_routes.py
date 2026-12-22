@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 from test_provider_relay import provision, relay_client
 from app.model_rate_limit import RateLimiter
@@ -141,22 +142,40 @@ def test_transcription_replay_consumes_inference_tokens(tmp_path, monkeypatch):
         assert len(calls) == 1
 
 
-def test_model_rate_rejection_does_not_consume_existing_qpm_quota(tmp_path):
+@pytest.mark.parametrize("alias,limit", [
+    ("glm-5.2", 5), ("doubao-seedance-2.6", 1), ("doubao-seedance-2.5-flash", 1),
+])
+def test_model_rate_rejection_does_not_consume_existing_qpm_quota(tmp_path, alias, limit):
+    calls = []
+
     def upstream(request):
+        calls.append(request.url.path)
         return httpx.Response(200, json={'id': 'ok', 'choices': []})
+
+    if alias.startswith("doubao-seedance-"):
+        path = "/api/v3/contents/generations/tasks"
+        payload = {"model": alias, "safety_identifier": "mock-artist",
+                   "content": [{"type": "text", "text": "A paper boat."}], "duration": 4}
+    else:
+        path = "/v1/chat/completions"
+        payload = {"model": alias, "messages": []}
     with relay_client(tmp_path, model_rate_enabled=True) as client:
-        _, secret, _ = provision(client, provider='volcengine_ark', alias='glm-5.2', upstream_model='ignored')
+        _, secret, _ = provision(client, provider='volcengine_ark', alias=alias, upstream_model='ignored')
         client.app.state.provider_relay.transport = httpx.MockTransport(upstream)
         client.app.state.model_rate.limiter = RateLimiter(clock=lambda: 0.0)
         with client.app.state.database.connect() as c:
             c.execute("INSERT OR REPLACE INTO project_quotas(project_name,enabled,write_qpm,max_concurrency) VALUES ('relay_project',1,100,2)")
         headers = {'Authorization': 'Bearer ' + secret}
-        for _ in range(6):
-            last = client.post('/v1/chat/completions', headers=headers, json={'model': 'glm-5.2', 'messages': []})
+        for _ in range(limit):
+            assert client.post(path, headers=headers, json=payload).status_code == 200
+        last = client.post(path, headers=headers, json=payload)
         assert last.status_code == 429
+        assert len(calls) == limit
         with client.app.state.database.connect() as c:
-            used = c.execute("SELECT value FROM quota_usage_windows WHERE scope_type='project' AND scope_id='relay_project' AND metric='write_qpm'").fetchone()[0]
-        assert used == 5
+            # Only the QPS clock is fixed. The real QPM clock can cross a minute boundary.
+            used = c.execute("SELECT SUM(value) FROM quota_usage_windows WHERE scope_type='project' "
+                             "AND scope_id='relay_project' AND metric='write_qpm'").fetchone()[0]
+        assert used == limit
 
 
 def test_upstream_429_is_recorded_separately_from_local_rejection(tmp_path):

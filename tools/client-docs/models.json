@@ -1,7 +1,7 @@
 [
   {
-    "id": "deepseek-v4.1-flash",
-    "name": "DeepSeek V4.1 Flash",
+    "id": "deepseek-v4.1-flash-1017",
+    "name": "DeepSeek V4.1 Flash 1017",
     "modality": "text",
     "capabilities": {
       "chat": true,
@@ -10,7 +10,35 @@
       "imageInput": true,
       "vision": true
     },
-    "summary": "文本对话、图片理解",
+    "summary": "2026-10-17 标准版，支持文本对话和图片理解。此 ID 固定使用 1017 版本，项目需单独开通。",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214",
+    "name": "DeepSeek V4.1 Flash 1214",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "responses": true,
+      "stream": true,
+      "imageInput": true,
+      "vision": true
+    },
+    "summary": "2026-12-14 标准版，支持文本对话和图片理解。此 ID 固定使用 1214 版本，项目需单独开通。",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "deepseek-v4.1-flash",
+    "name": "DeepSeek V4.1 Flash（兼容 ID）",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "responses": true,
+      "stream": true,
+      "imageInput": true,
+      "vision": true
+    },
+    "summary": "兼容 ID，沿用项目已有配置，无法保证固定版本。需要指定日期时，请先在 /v1/models 中核对带 1017 或 1214 后缀的 ID。",
     "defaultProvider": "volcengine_ark"
   },
   {
@@ -193,6 +221,103 @@
       "translation": true
     },
     "summary": "文本翻译",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "doubao-seedance-2.6",
+    "name": "Doubao Seedance 2.6",
+    "modality": "video",
+    "capabilities": {
+      "text": true,
+      "image": true,
+      "video": true,
+      "audio": true,
+      "generateAudio": true,
+      "durationMin": 4,
+      "durationMax": 30,
+      "smartDuration": true,
+      "maxN": 1,
+      "cameraFixed": false,
+      "seed": false,
+      "serviceTiers": [
+        "default"
+      ],
+      "audioOnly": true,
+      "returnLastFrame": true,
+      "outputFormats": [
+        "mp4",
+        "mov"
+      ],
+      "omniReferenceTaskTypes": [
+        "auto",
+        "reference",
+        "edit",
+        "extend"
+      ],
+      "referenceClipMinSeconds": 2,
+      "referenceTotalMaxSeconds": 30,
+      "editSourceMinSeconds": 4,
+      "billingMetric": "output_tokens",
+      "billingUnit": 1000000,
+      "resolutions": [
+        "720p",
+        "1080p",
+        "4k"
+      ],
+      "maxImages": 30,
+      "maxVideos": 10,
+      "maxAudios": 10,
+      "maxContent": 51
+    },
+    "summary": "异步视频",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "doubao-seedance-2.5-flash",
+    "name": "Doubao Seedance 2.5 Flash",
+    "modality": "video",
+    "capabilities": {
+      "text": true,
+      "image": true,
+      "video": true,
+      "audio": true,
+      "generateAudio": true,
+      "durationMin": 4,
+      "durationMax": 30,
+      "smartDuration": true,
+      "maxN": 1,
+      "cameraFixed": false,
+      "seed": false,
+      "serviceTiers": [
+        "default"
+      ],
+      "audioOnly": true,
+      "returnLastFrame": true,
+      "outputFormats": [
+        "mp4",
+        "mov"
+      ],
+      "omniReferenceTaskTypes": [
+        "auto",
+        "reference",
+        "edit",
+        "extend"
+      ],
+      "referenceClipMinSeconds": 2,
+      "referenceTotalMaxSeconds": 30,
+      "editSourceMinSeconds": 4,
+      "billingMetric": "output_tokens",
+      "billingUnit": 1000000,
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "maxImages": 10,
+      "maxVideos": 5,
+      "maxAudios": 5,
+      "maxContent": 21
+    },
+    "summary": "异步视频",
     "defaultProvider": "volcengine_ark"
   },
   {

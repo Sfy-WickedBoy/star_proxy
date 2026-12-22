@@ -28,6 +28,7 @@ ARK_VIDEO_FIELDS = {
     "execution_expires_after",
     "safety_identifier",
     "task_type",
+    "omni_reference_task_type",
     "output_format",
     "vega",
 }

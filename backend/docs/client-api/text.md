@@ -43,7 +43,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4.1-flash",
+    "model": "deepseek-v4.1-flash-1214",
     "messages": [{"role": "user", "content": "用一句话介绍杭州"}],
     "stream": true,
     "stream_options": {"include_usage": true}

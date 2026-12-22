@@ -12,7 +12,7 @@ export const languages = ["Python", "cURL", "PowerShell"] as const;
 export type Language = typeof languages[number];
 
 export function supportsVideoIdentifier(model?: TocModel) {
-  return model?.modality === "video" && /^doubao-seedance-(?:2\.5|2\.0(?:-fast|-mini)?|1\.0-pro(?:-fast)?)$/.test(model.id);
+  return model?.modality === "video" && /^doubao-seedance-(?:2\.6|2\.5(?:-flash)?|2\.0(?:-fast|-mini)?|1\.0-pro(?:-fast)?)$/.test(model.id);
 }
 
 export function exampleEndpoints(model?: TocModel): Endpoint[] {

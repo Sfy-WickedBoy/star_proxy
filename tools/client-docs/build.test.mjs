@@ -37,10 +37,19 @@ test('domestic image and video guides describe current Ark models and limits', (
   assert.match(guide, /参考图和生成图合计不超过 15 张/);
   assert.doesNotMatch(guide, /最多 10 张参考图/);
   const videos = ark.filter(item => item.modality === 'video');
-  assert.ok(videos.length);
+  for (const id of ['doubao-seedance-2.6', 'doubao-seedance-2.5-flash']) {
+    const model = videos.find(item => item.id === id);
+    assert.ok(model, id);
+    const videoGuide = modelGuide(model, {});
+    assert.match(videoGuide, /omni_reference_task_type/);
+    assert.doesNotMatch(videoGuide, /Idempotency-Key: seedance-draft/);
+  }
   for (const model of videos) {
     assert.doesNotMatch(model.id, /seedance-1\./);
-    assert.match(modelGuide(model, {}), /不支持 frames/);
+    const videoGuide = modelGuide(model, {});
+    assert.match(videoGuide, /不支持 frames/);
+    const resolution = videoGuide.match(/"resolution":\s*"([^"]+)"/)?.[1];
+    assert.ok(model.capabilities.resolutions.includes(resolution), model.id);
   }
 });
 
@@ -465,6 +474,9 @@ test('模型目录按模型厂商分组并区分相同模型的渠道版本', t 
   const folder = id => document.querySelector('.supplier-folder[data-supplier="' + id + '"]');
   assert.ok(folder('zhipu').querySelector('[data-page="model-glm-5.2"]'));
   assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4.1-flash"]'));
+  for (const version of ['1017', '1214']) {
+    assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4.1-flash-' + version + '"]'));
+  }
   assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4-pro-deepseek"]'));
   assert.ok(folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5"]'));
   assert.ok(!folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5-modeltop"]'));

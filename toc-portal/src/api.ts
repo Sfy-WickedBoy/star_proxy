@@ -134,6 +134,8 @@ type ModelSpecifications = {
 export type TocModel = {
   id: string;
   displayName: string;
+  releaseDate?: string;
+  compatibilityOnly?: boolean;
   manufacturer: string | null;
   modality: "text" | "image" | "video" | "embedding" | "audio";
   capabilities: Record<string, boolean | number>;

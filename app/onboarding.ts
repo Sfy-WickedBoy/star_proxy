@@ -20,9 +20,17 @@ export type Order = {
 export type Workspace = {
   orders: Order[];
   references?: { ref: string; projectName: string }[];
-  models: { model: string; displayName: string; modality: string; defaultQps: number; maxQps: number }[];
+  models: {
+    model: string; displayName: string; modality: string; defaultQps: number; maxQps: number;
+    releaseDate?: string; compatibilityOnly?: boolean;
+  }[];
   rateEnabled: boolean;
 };
+
+export function modelVersion(alias: string, catalog: Workspace["models"]) {
+  const entry = catalog.find((item) => item.model === alias);
+  return entry?.releaseDate ?? (entry?.compatibilityOnly ? "兼容 ID" : "");
+}
 
 export const emptySpec: Spec = {
   customerName: "", customerRef: "", projectName: "", keyName: "", credentialRef: "",

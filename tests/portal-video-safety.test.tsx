@@ -167,6 +167,41 @@ it("视频创建遇到网关错误时复用幂等键，改提示词后使用新�
   expect(keys[2]).not.toBe(keys[0]);
 });
 
+it("按 Seedance 型号选择分辨率和时长，切换时清除不支持的值", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  try {
+    const { user, sends } = await openPortal(true, accepted("vid_flash"));
+    const select = screen.getByLabelText("选择视频模型");
+    set(field(), "artist_test_f");
+    await user.selectOptions(select, "doubao-seedance-2.6");
+    await user.click(button(/720P.*1条/));
+    expect(screen.queryByRole("button", { name: "480P" })).toBeNull();
+    await user.click(button("4K"));
+    await user.click(button("30s"));
+    await user.click(button("完成"));
+    expect(button(/4K.*30秒/)).toBeVisible();
+    await user.selectOptions(select, "doubao-seedance-2.0");
+    expect(button(/720P.*15秒/)).toBeVisible();
+    await user.selectOptions(select, "doubao-seedance-2.5-flash");
+    await user.click(button(/720P.*15秒/));
+    expect(screen.queryByRole("button", { name: "1080P" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "4K" })).toBeNull();
+    await user.click(button("480P"));
+    await user.click(button("30s"));
+    await user.click(button("完成"));
+    expect(sends).toEqual([]);
+    await user.click(button("生成视频"));
+    await screen.findByText(/1 个视频任务已加入当前对话/);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toMatchObject({ model: "doubao-seedance-2.5-flash", duration: 30,
+      resolution: "480p", safety_identifier: "artist_test_f" });
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  }
+});
+
 it("批量创建中途需要补填时只保留剩余数量，核对后不重复创建已成功的视频", async () => {
   // jsdom does not implement the native dialog lifecycle.
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };

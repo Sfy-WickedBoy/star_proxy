@@ -325,7 +325,12 @@ def test_public_pricing_is_project_scoped_discounted_and_filterable(tmp_path: Pa
         assert client.get("/v1/pricing", headers=headers).json()["data"] == []
 
 
-def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("alias", "upstream"), [
+    ("deepseek-v4.1-flash", "deepseek-v4-1-flash-261017"),
+    ("deepseek-v4.1-flash-1017", "deepseek-v4-1-flash-261017"),
+    ("deepseek-v4.1-flash-1214", "deepseek-v4-1-flash-261214"),
+])
+def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: Path, alias: str, upstream: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -352,7 +357,7 @@ def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: P
         _, secret, _ = provision(
             client,
             provider="volcengine_ark",
-            alias="deepseek-v4.1-flash",
+            alias=alias,
             upstream_model="ep-deepseek-v4.1-flash",
         )
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
@@ -361,20 +366,20 @@ def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: P
         chat = client.post(
             "/v1/chat/completions",
             headers=headers,
-            json={"model": "deepseek-v4.1-flash", "messages": [{"role": "user", "content": "hi"}]},
+            json={"model": alias, "messages": [{"role": "user", "content": "hi"}]},
         )
         response = client.post(
             "/v1/responses",
             headers=headers,
-            json={"model": "deepseek-v4.1-flash", "input": "hello"},
+            json={"model": alias, "input": "hello"},
         )
 
         assert chat.status_code == response.status_code == 200
-        assert chat.json()["model"] == response.json()["model"] == "deepseek-v4.1-flash"
+        assert chat.json()["model"] == response.json()["model"] == alias
         assert chat.json()["id"] != "chatcmpl-upstream" and response.json()["id"] != "resp-upstream"
         assert chat.headers["x-request-id"].startswith("req_")
         assert response.headers["x-request-id"].startswith("req_")
-        assert all(json.loads(item.content)["model"] == "deepseek-v4-1-flash-261017" for item in requests)
+        assert [json.loads(item.content)["model"] for item in requests] == [upstream, upstream]
         with client.app.state.database.connect() as connection:
             usage = connection.execute(
                 "SELECT request_id,input_tokens,output_tokens,total_tokens FROM inference_usage ORDER BY created_at"
@@ -385,7 +390,8 @@ def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: P
         ]
 
 
-def test_sse_rewrites_alias_and_does_not_invent_usage(tmp_path: Path) -> None:
+@pytest.mark.parametrize("alias", ["glm-5.2", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214"])
+def test_sse_rewrites_alias_and_does_not_invent_usage(tmp_path: Path, alias: str) -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         body = (
             'data: {"id":"stream-1","model":"ep-real","choices":[{"delta":{"content":"hi"}}]}\n\n'
@@ -397,20 +403,20 @@ def test_sse_rewrites_alias_and_does_not_invent_usage(tmp_path: Path) -> None:
         _, secret, _ = provision(
             client,
             provider="volcengine_ark",
-            alias="glm-5.2",
+            alias=alias,
             upstream_model="ignored-model",
         )
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         result = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "glm-5.2", "messages": [], "stream": True},
+            json={"model": alias, "messages": [], "stream": True},
         )
         with client.app.state.database.connect() as connection:
             usage = dict(connection.execute("SELECT * FROM inference_usage").fetchone())
 
     assert result.status_code == 200
-    assert '"model":"glm-5.2"' in result.text
+    assert f'"model":"{alias}"' in result.text
     assert usage["status"] == "succeeded"
     assert usage["input_tokens"] is usage["output_tokens"] is usage["total_tokens"] is None
 
@@ -1479,6 +1485,8 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
 @pytest.mark.parametrize(
     ("alias", "upstream_model", "image"),
     [
+        ("doubao-seedance-2.6", "doubao-seedance-2-6-261215", None),
+        ("doubao-seedance-2.5-flash", "doubao-seedance-2-5-flash-261115", None),
         ("doubao-seedance-2.5", "doubao-seedance-2-5-260628", None),
         ("doubao-seedance-2.0", "doubao-seedance-2-0-260128", None),
         ("doubao-seedance-2.0-fast", "doubao-seedance-2-0-fast-260128", None),
@@ -1486,8 +1494,11 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
     ],
 )
 def test_all_volcengine_video_models_submit_and_refresh(
-    tmp_path: Path, alias: str, upstream_model: str, image: str | None
+    tmp_path: Path, alias: str, upstream_model: str, image: str | None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from decimal import Decimal
+
+    monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *_args, **_kwargs: Decimal("5"))
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -2337,12 +2348,14 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
 
     expected_existing_aliases = [
         "coze-2.2-turbo",
-        "deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.2",
+        "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
+        "deepseek-v4-pro", "glm-5.2",
         "gpt-image-2", "minimax-h3", "doubao-seedream-5.0-pro",
         "doubao-seedream-4.0",
         "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro", "doubao-seed-2.0-lite",
         "doubao-seed-2.0-mini", "doubao-seed-evolving", "doubao-seed-character",
         "doubao-seed-translation",
+        "doubao-seedance-2.6", "doubao-seedance-2.5-flash",
         "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
         "dreamina-seedance-2.5", "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",
         "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
@@ -2370,6 +2383,8 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
     expected_upstream_models = {
         "coze-2.2-turbo": "coze-2-2-turbo-261215",
         "deepseek-v4.1-flash": "deepseek-v4-1-flash-261017",
+        "deepseek-v4.1-flash-1017": "deepseek-v4-1-flash-261017",
+        "deepseek-v4.1-flash-1214": "deepseek-v4-1-flash-261214",
         "deepseek-v4-pro": "deepseek-v4-pro-ga-260813",
         "glm-5.2": "glm-5-2-260617",
         "gpt-image-2": "gpt-image-2",
@@ -2384,6 +2399,8 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "doubao-seed-evolving": "doubao-seed-evolving",
         "doubao-seed-character": "doubao-seed-character-260628",
         "doubao-seed-translation": "doubao-seed-translation-250915",
+        "doubao-seedance-2.6": "doubao-seedance-2-6-261215",
+        "doubao-seedance-2.5-flash": "doubao-seedance-2-5-flash-261115",
         "doubao-seedance-2.5": "doubao-seedance-2-5-260628",
         "doubao-seedance-2.0": "doubao-seedance-2-0-260128",
         "doubao-seedance-2.0-fast": "doubao-seedance-2-0-fast-260128",

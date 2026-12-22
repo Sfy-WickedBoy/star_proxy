@@ -10,13 +10,14 @@ from .billing import BillingManager, yuan_to_micros
 from .official_rates import OFFICIAL_VOLCENGINE_RATES, SEEDANCE_VERSION
 
 # Rounded-up planning envelopes, not provider measurements. Ark's published
-# 16:9 examples are about 10k, 21.6k and 48.6k tokens/s respectively. Allow for
+# 16:9 examples are about 10k, 21.6k, 48.6k and 194.4k tokens/s. Allow for
 # different aspect ratios, rounding and an extra second. A real overrun is
 # recorded in full and raises an incident. Operators can override per model.
-VIDEO_TOKEN_BUDGET = {"480p": 15_000, "720p": 32_000, "1080p": 72_000}
+VIDEO_TOKEN_BUDGET = {"480p": 15_000, "720p": 32_000, "1080p": 72_000, "4k": 288_000}
 ARK_MEDIA = frozenset({
     "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
-    "doubao-seedance-2.5", "doubao-seedream-4.0", "doubao-seedream-5.0-pro",
+    "doubao-seedance-2.5", "doubao-seedance-2.5-flash", "doubao-seedance-2.6",
+    "doubao-seedream-4.0", "doubao-seedream-5.0-pro",
 })
 UNITS = {
     "text": ("tokens", "request"), "embedding": ("input_tokens", "request"),
@@ -90,7 +91,7 @@ def quote(account, alias: str, operation: str, payload: dict, metadata: dict,
         return None
     variant = "video" if metadata.get("containsVideoInput") else "no_video"
     prices = {dim.split(":")[0]: price for dim, price in rates.items() if dim.endswith(":" + variant)}
-    maximum = 30 if alias == "doubao-seedance-2.5" else 15
+    maximum = metadata.get("durationMax") or (15 if alias.startswith("doubao-seedance-2.0") else 30)
     duration = metadata.get("requestedDuration") or maximum
     resolution = metadata.get("resolution")
     # Also cover legacy inline options and adaptive/smart durations. Video
