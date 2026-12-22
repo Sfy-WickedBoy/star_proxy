@@ -16,6 +16,7 @@ from app.config import Settings
 from app.credential_checks import verify_deployment_keys
 from app.database import Database
 from app.errors import ApiError
+from app.risk_countries import country_index
 from app.toc_login_settings import LoginSettingsStore
 from app.toc_phone import sms_key_matches
 from app.toc_readiness import evaluate_toc_readiness
@@ -65,8 +66,10 @@ def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
         raise ValueError("缺少 Key 版本变更触发器，请检查迁移")
     if not db.execute("SELECT 1 FROM key_risk_state WHERE id=1 AND cursor>=0").fetchone():
         raise ValueError("缺少有效的密钥风险处理进度，请检查数据库")
+    countries = country_index()
     return {
         "scanSeconds": settings.key_risk_scan_seconds,
+        "countryDatabaseVersion": countries.version if countries else None,
         "webhookConfigured": bool(settings.key_risk_webhook_url),
         "unassignedEnterpriseKeys": db.execute(
             "SELECT COUNT(*) FROM api_keys WHERE status='active' AND toc_account_id IS NULL AND customer_ref IS NULL"

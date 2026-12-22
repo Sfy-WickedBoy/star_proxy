@@ -223,6 +223,7 @@ async def _text(
                     request_id=getattr(request.state, "request_id", None)):
                     yield chunk
                 request.state.stream_completed = True
+                request.app.state.key_risk.prompts.capture(request.state.request_id, operation, payload)
             except ApiError as error:
                 stream_error = error
                 # Headers are already sent; return a structured SSE error,
@@ -262,6 +263,7 @@ async def _text(
         )
         raise
     request.app.state.toc_wallet.finish_request(reservation_id)
+    request.app.state.key_risk.prompts.capture(request.state.request_id, operation, payload)
     headers = {"X-Request-Id": request_id} if request_id else None
     return JSONResponse(content=data, headers=headers)
 
@@ -342,6 +344,8 @@ async def images_generations(
         raise
     task_id = request.app.state.toc_wallet.find_task_id(principal.id, "image", idempotency_key)
     request.app.state.toc_wallet.finish_request(reservation_id, task_id=task_id)
+    if getattr(request.state, "created_model_task_id", None):
+        request.app.state.key_risk.prompts.capture(request.state.request_id, "image", payload)
     if isinstance(data, dict) and isinstance(data.get("usage"), dict):
         request.state.image_usage = {
             k: v for k, v in data["usage"].items()

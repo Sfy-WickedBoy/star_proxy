@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     key_risk_scan_seconds: int = Field(default=300, ge=30, le=3600)
     key_risk_networks: int = Field(default=5, ge=2, le=10000)
     key_risk_network_calls: int = Field(default=12, ge=2, le=1_000_000)
+    key_risk_normal_countries: str = "CN"
+    key_risk_similar_calls: int = Field(default=20, ge=2, le=256)
+    key_risk_similar_percent: int = Field(default=85, ge=50, le=100)
+    key_risk_similar_minutes: int = Field(default=10, ge=1, le=30)
     key_risk_denials: int = Field(default=8, ge=2, le=1_000_000)
     key_risk_burst_calls: int = Field(default=60, ge=2, le=1_000_000)
     key_risk_burst_tokens: int = Field(default=60_000, ge=1)
@@ -48,6 +52,14 @@ class Settings(BaseSettings):
     key_risk_daily_hours: int = Field(default=6, ge=2, le=24)
     key_risk_webhook_url: str = Field(default="", repr=False)
     key_risk_webhook_secret: SecretStr | None = None
+
+    @field_validator("key_risk_normal_countries")
+    @classmethod
+    def validate_risk_countries(cls, value: str) -> str:
+        countries = [code.strip() for code in value.split(",")]
+        if len(countries) > 250 or any(not re.fullmatch(r"[A-Za-z]{2}", code) for code in countries):
+            raise ValueError("正常出口地区请使用逗号分隔的两位地区代码，例如 CN,SG")
+        return ",".join(dict.fromkeys(code.upper() for code in countries))
 
     @model_validator(mode="after")
     def validate_key_risk_webhook(self):

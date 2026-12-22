@@ -17,9 +17,12 @@ async def create_image_task(request: Request, principal: ModelPrincipalDependenc
     payload = _payload(raw, request)
     alias = _check_image_rate(request, principal, payload["model"], payload, idempotency_key)
     await acquire_model_quota(request, principal)
-    return await VegaImages(request.app.state.provider_relay).create(
+    result = await VegaImages(request.app.state.provider_relay).create(
         principal, alias, payload, idempotency_key, request_state=request.scope["state"]
     )
+    if getattr(request.state, "created_model_task_id", None):
+        request.app.state.key_risk.prompts.capture(request.state.request_id, "image", payload)
+    return result
 
 
 @router.get("/{task_id}")

@@ -454,6 +454,8 @@ async def restore_backup(
         actor=principal.username,
         source_ip=_request_ip(request),
     )
+    # A restored cursor must never be matched against pre-restore prompts.
+    request.app.state.key_risk.reset_detectors()
     _clear_auth_cookies(response, request)
     return result
 

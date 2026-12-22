@@ -3655,6 +3655,7 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .consoleRoot .auditRow :is(code, small, b) { overflow-wrap: anywhere; }
 
 /* Business Key monitoring */
+.riskCenter .consolePageActions { flex-shrink: 0; }
 .consoleRoot .riskNotice,
 .consoleRoot .riskMonitor,
 .consoleRoot .riskActions,

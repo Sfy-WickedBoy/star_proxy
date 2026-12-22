@@ -39,6 +39,71 @@ function setup(active = true, handler?: AdminApi) {
 }
 
 describe("密钥使用监测", () => {
+  it("展示异常 IP 地区、成功和被拒次数，核对来源网段并筛选", async () => {
+    const { user, onLogs, adminApi } = setup(true, async (url) => url.endsWith("/summary") ? {
+      ...summary, geography: { version: "2026-12", normalCountries: ["CN", "SG"], total: 37, identified: 31, failures: 0 },
+      similarity: { minutes: 5, minSamples: 12, minPercent: 88, failures: 0, evictions: 0 },
+    } : {
+      items: [{ ...incident, rule: "unexpected_country", evidence: {
+        ...incident.evidence, windowMinutes: 0, examples: undefined, geoVersion: "2026-12",
+        country: "US", network: "8.8.8.0/24", calls: 5, successfulCalls: 3, denials: 1, statusCode: 403,
+      } }], total: 1,
+    });
+    expect(await screen.findByText(/美国（US） · 8.8.8.0/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "IP Geolocation by DB-IP" })).toHaveAttribute("href", "https://db-ip.com/");
+    await user.click(screen.getByRole("button", { name: "巡检记录" }));
+    expect(screen.getByText(/正常出口地区/)).toHaveTextContent("中国大陆（CN）、新加坡（SG）");
+    expect(screen.getByText(/共检查 37 条请求/)).toHaveTextContent("已识别其中 31 条的出口地区");
+    expect(screen.getByText(/向量仅在本机内存/)).toHaveTextContent("5 分钟内达到 12 次、相似度至少 88%");
+    await user.selectOptions(screen.getByLabelText("告警类型"), "unexpected_country");
+    await user.click(await screen.findByRole("button", { name: /查看告警 #27，异常 IP 地区/ }));
+    expect(adminApi.mock.calls.some(([url]) => url.includes("rule=unexpected_country"))).toBe(true);
+    expect(screen.getByText(/访问被拒 1 次/)).toHaveTextContent("成功 3 次，访问被拒 1 次，其他 1 次。最近一次返回 HTTP 403");
+    expect(screen.getByText(/本规则仅提醒管理员/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "查看命中请求" }));
+    expect(onLogs.mock.calls[0][0].incident.requestId).toBe("req_example");
+  });
+
+  it("按实际窗口展示相似请求，按贡献 Key 钻取，不把提醒当作训练结论", async () => {
+    const { user, onLogs } = setup(true, async (url) => url.endsWith("/summary") ? summary : {
+      items: [{ ...incident, rule: "similar_requests", evidence: {
+        ...incident.evidence, windowMinutes: 3, examples: undefined, kind: "video", samples: 20, minSamples: 20,
+        compared: 24, minPercent: 85, meanPercent: 93.4, keyCount: 2,
+        contributors: [{ keyId: "other", prefix: "other…", generation: 1, samples: 8 }],
+      } }], total: 1,
+    });
+    await user.selectOptions(screen.getByLabelText("告警类型"), "similar_requests");
+    const row = await screen.findByRole("button", { name: /查看告警 #27，短时相似请求/ });
+    expect(row).toHaveTextContent("3 分钟");
+    expect(row).toHaveTextContent("20 次相似视频请求");
+    expect(row).toHaveTextContent("平均相似度 93.4%");
+    await user.click(row);
+    expect(screen.getByText(/比对了 24 次视频请求/)).toHaveTextContent("相似度至少 85%");
+    expect(screen.getByText(/不能认定客户在蒸馏/)).toBeVisible();
+    expect(screen.getByText(/排除失败请求/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /other…/ }));
+    expect(onLogs.mock.calls[0][0].apiKeyId).toBe("other");
+  });
+
+  it("地区库不可用、相似度漏检或缓存不足时明确提示", async () => {
+    setup(true, async (url) => url.endsWith("/summary") ? {
+      ...summary, degraded: true, geography: { version: null, normalCountries: ["CN"] },
+      similarity: { minutes: 10, minSamples: 20, minPercent: 85, failures: 2, evictions: 8 },
+    } : { items: [], total: 0 });
+    expect(await screen.findByText(/地区库不可用/)).toBeVisible();
+    expect(screen.getByText(/2 次相似度检测异常/)).toBeVisible();
+    expect(screen.getByText(/提前移除 8 条记录/)).toBeVisible();
+  });
+
+  it("地区库能读取但没有识别出公网出口时提示核对网关", async () => {
+    setup(true, async (url) => url.endsWith("/summary") ? {
+      ...summary, degraded: true,
+      geography: { version: "2026-12", normalCountries: ["CN"], total: 18, identified: 0, failures: 1 },
+    } : { items: [], total: 0 });
+    expect(await screen.findByText(/尚未识别出公网出口地区/)).toHaveTextContent("请核对网关转发的 IP");
+    expect(screen.getByText(/1 次 IP 地区查询异常/)).toBeVisible();
+  });
+
   it("视频来源限流显示复核恢复范围", async () => {
     const { user } = setup(true, async (url) => url.endsWith("/summary") ? summary : {
       items: [{ ...incident, rule: "video_source", subject: "video:av_demo", limitedAt: 1755000400,
