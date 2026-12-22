@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="703022db117a4785adc0abf3b955c77f7a80038630d24db96e087c166123870c"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="18039a6283edc222c303879dc7a164c0adcb1b4e4032637751d0ac696fa89c22"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -993,7 +993,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>账户冻结</strong>　真实费用超过该请求的预占金额时，平台冻结账户并返回 HTTP 423 <code>toc_wallet_frozen</code>。全部待核对用量结清后才能恢复调用。</li>
 <li><strong>核对结算</strong>　获授权的普通管理员在控制台按成功用量与请求受理时的价目快照核对。余额不足时先发放免费额度再重试。结算需验证当前密码，并追加不可变账本及审计记录。</li>
 </ul>
-<p>注册、会话与 CSRF、模型广场、Key 生命周期、钱包与用量字段、错误响应见 <a href="#toc-workspace">ToC 工作台客户 API</a>。</p>
+<p>个人 <code>GET /api/customer/usage</code> 和企业 <code>GET /api/customer/enterprise/usage</code> 同时返回请求明细与<a href="#toc-workspace--用量统计">用量统计</a>。<code>limit</code> 只限制明细条数。注册、会话与 CSRF、模型广场、Key 生命周期、钱包与错误响应见 <a href="#toc-workspace">ToC 工作台客户 API</a>。</p>
 <h2 id="start--seedancevega-与旧接口">Seedance、Vega 与旧接口</h2>
 <ul>
 <li><strong>Seedance 2.5</strong>　国内 <code>doubao-seedance-2.5</code> 支持 <a href="#videos--seedance-25-draft样片转成片">Draft 样片转成片</a>。通过同一创建接口生成 480p 样片，再引用本站样片 ID 生成 1080p 成片。两次任务分别按平台本地测得的输出视频秒数计量。请先核对 <code>/v1/models</code> 的 <code>draft</code> 能力，BytePlus、ModelTop 和 Vega 不自动支持该流程。</li>
@@ -2562,18 +2562,27 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>GET /api/customer/enterprise/project</code></td>
 <td>必填 <code>projectName</code>，可选 <code>month</code>、<code>keyId</code>、<code>before</code>、<code>limit</code>（默认 25，范围 1 至 100）</td>
-<td><code>keys</code> 仅返回授权 Key 的前缀和状态等信息。另有 <code>models</code>（公开别名、展示名、类型与允许公开的能力）、<code>quota</code>、按模型归集的 <code>usage</code>、最近 30 天内的 <code>logs</code>。使用 <code>nextBefore</code> 作为下一页的 <code>before</code>，为空时已到末页。</td>
+<td><code>keys</code> 仅返回授权 Key 的前缀和状态等信息。另有 <code>models</code>（公开别名、展示名、类型与允许公开的能力）、<code>quota</code>、按模型归集的 <code>usage</code>、按日归集的 <code>dailyUsage</code> 和最近 30 天内的 <code>logs</code>。使用 <code>nextBefore</code> 作为下一页的 <code>before</code>，为空时已到末页。</td>
 </tr>
 <tr>
 <td><code>GET /api/customer/enterprise/usage</code></td>
 <td>必填 <code>projectName</code>，可选 <code>keyId</code>、<code>model</code>、<code>startDate</code>、<code>endDate</code>、<code>limit</code>（默认 100，范围 1 至 200）</td>
-<td><code>usage</code> 和 <code>limit</code>。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。</td>
+<td>返回 <code>usage</code>、<code>limit</code> 和 <code>statistics</code>。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。</td>
 </tr>
 </tbody></table></div>
 <p>请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 <code>YYYY-MM-DD</code>，含起止日。日期倒置返回 <code>422 toc_usage_date_range_invalid</code>。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。</p>
 <p><code>keyId</code> 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 <code>/v1/models</code> 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。企业负责人可申请增发，经管理员批准后领取。轮换与停用仍由管理员操作。</p>
 <p>只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。<code>statement</code> 为空表示无可见账单。状态有 <code>estimated</code>（本月最近归集的预估）、<code>confirmed</code>（已确认）、<code>paid</code>（已支付）。<code>billing</code> 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 <code>totalYuan</code> 为空，明确零元返回 <code>&quot;0.000000&quot;</code>。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。</p>
 <p>会话失效返回 <code>401 customer_session_required</code>，无企业权限返回 <code>403 enterprise_access_denied</code>。未授权的项目或 Key 与不存在的记录分别统一返回 <code>404 enterprise_project_not_found</code> 或 <code>404 enterprise_key_not_found</code>。账期无效返回 <code>422 billing_month_invalid</code>。</p>
+<h2 id="toc-workspace--用量统计">用量统计</h2>
+<p>企业项目接口的 <code>dailyUsage</code> 从北京时间当月 1 日起逐日排列，覆盖整个自然月。每项含 <code>calls</code> 和下列五个用量字段，范围与同一响应的 <code>usage</code> 一致，包含旧版视频的成功用量。日志翻页和条数限制不影响这两份汇总。</p>
+<p>个人 <code>GET /api/customer/usage</code> 和企业 <code>GET /api/customer/enterprise/usage</code> 的 <code>statistics</code> 汇总当前授权范围内全部匹配的请求。<code>keyId</code>、<code>model</code> 和日期条件同时作用于统计和明细，<code>limit</code> 只限制明细。没有匹配请求时，<code>usage</code> 为 <code>[]</code>，<code>statistics</code> 为 <code>null</code>。</p>
+<ul>
+<li><code>startDate</code>、<code>endDate</code> 为统计区间的 UTC 首日和末日。省略的起止日期分别取最早、最晚匹配记录的 UTC 日期。</li>
+<li><code>series</code> 从首日零时开始，按时间升序排列。每项覆盖 <code>intervalHours</code> 小时，末项截至结束日。单日按小时返回 24 项，2 至 31 天按天返回，更长区间将连续日期等宽合并为最多 31 项。没有请求的时段保留，次数为 0。</li>
+<li><code>models</code> 按 <code>model</code> 汇总同一范围的请求。各模型与各时段都返回请求数 <code>requests</code>、成功数 <code>calls</code> 和失败数 <code>failed</code>。其他状态的数量为 <code>requests - calls - failed</code>。</li>
+<li>每项的 <code>tokens</code>、<code>images</code>、<code>videoSeconds</code>、<code>audioSeconds</code>、<code>characters</code> 只合计成功请求已返回的总 Token、生成图片张数、视频秒数、音频秒数和输入字符数。某个指标没有已知值时返回 <code>null</code>，明确返回的零值保留为 0。</li>
+</ul>
 <h2 id="toc-workspace--开通申请与领取">开通申请与领取</h2>
 <p>在工作台的「API Keys」提交申请、查看进度和领取。所有申请接口使用同源客户会话，写操作同时校验 <code>Origin</code> 与 <code>X-CSRF-Token</code>。禁止把密码、凭据或链接填入申请内容。会话不能替代业务 Bearer Key。</p>
 <p><strong>首次接入的企业</strong> 在登录页点「企业首次接入」或「查询企业申请」。在下文所列邮箱认证路径 <code>methods</code>、<code>register</code>、<code>resend-verification</code>、<code>verify-email-code</code>、<code>login</code>、<code>password-reset/request</code> 和 <code>password-reset/complete</code> 后附加 <code>?application=enterprise</code>。<code>methods</code> 只返回 <code>email</code> 布尔值。写请求须带本站 <code>Origin</code>，验证邮箱必须带注册密码。<code>account.applicationOnly=true</code> 表示只允许读取会话、退出及处理本人企业首次申请，不可访问钱包、项目或账单。首次领取后退出，从常规入口重新登录。邮箱验证本身不授予企业权限。</p>
@@ -2988,7 +2997,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td><code class="method method-get">GET</code></td>
 <td><code>/api/customer/usage</code></td>
 <td><code>startDate</code>、<code>endDate</code>（<code>YYYY-MM-DD</code>，含首尾日期）、<code>keyId</code>、<code>model</code>、<code>limit</code>（1–200，默认 100）</td>
-<td>按 UTC 记录时间、所属 Key 和模型筛选真实用量，返回最新记录。</td>
+<td>按 UTC 记录时间、所属 Key 和模型筛选真实用量，返回 <code>usage</code>、<code>limit</code> 和 <code>statistics</code>。</td>
 </tr>
 </tbody></table></div>
 <p>金额和微元均以十进制字符串返回。用量项包含 Key 名称、模型、结果状态、<code>usageStatus</code>、非空的真实计量字段、<code>usageUnit</code>，以及预占状态、预占金额和最终 <code>billedYuan</code>。<code>usageStatus</code> 可为 <code>known</code>、<code>partial</code> 或 <code>unknown</code>；未知计量值及尚未结算的 <code>billedYuan</code> 为 <code>null</code>，不会按零估算。只有存在已结算钱包预占时才返回最终扣款金额。</p>

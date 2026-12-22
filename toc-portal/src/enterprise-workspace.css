@@ -43,7 +43,6 @@
 .usageEntryFacts.projectFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .projectFacts .copyableId { display: flex; margin-top: 2px; max-width: 100%; }
 .projectFacts .copyableId code { white-space: normal; }
-.usageTabs { margin-bottom: 20px; }
 .entLimits .entTags, .entLimits .entMuted, .keyRow .entTags, .keyRow .entMuted { margin-block: 12px; font-size: .9rem; }
 .entLimits .button { margin-top: 18px; }
 .entMuted { display: block; color: #596374; }

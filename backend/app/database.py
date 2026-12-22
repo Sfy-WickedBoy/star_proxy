@@ -1487,6 +1487,8 @@ CREATE INDEX IF NOT EXISTS idx_inference_tasks_project_created
     ON inference_tasks(project_name, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_usage_project_created
     ON inference_usage(project_name, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inference_usage_key_created
+    ON inference_usage(api_key_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_usage_task
     ON inference_usage(task_id) WHERE task_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_billing_rates_lookup

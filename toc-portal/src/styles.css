@@ -481,7 +481,7 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
   gap: 20px;
 }
 .keyWorkspaceGrid { grid-template-columns: minmax(312px, 1fr) minmax(0, 1.7fr); }
-.keyCreateDock, .keyCollection, .walletOverview > div, .usageFilterPanel, .usageStream, .walletLedger, .walletPending,
+.keyCreateDock, .keyCollection, .walletOverview > div, .usageStream, .walletLedger, .walletPending,
 .quickEndpointCard, .quickstartGuide, .securityIdentityCard, .sessionControl {
   min-width: 0;
   padding: var(--inset);
@@ -536,13 +536,26 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .secretDone { margin-top: 16px; width: 100%; }
 
 .walletOverview { margin-bottom: 20px; }
-.walletOverview strong { display: block; font-size: clamp(1.625rem, 2.5vw, 2.125rem); margin-block: 6px; }
+.walletOverview > div { padding-block: 18px; }
+.walletOverview strong { display: block; font-size: clamp(1.5rem, 2.2vw, 2rem); margin-block: 2px; line-height: 1.35; }
 .walletAvailable > span, .walletReserve > span, .verifiedBadge { display: flex; align-items: center; gap: 8px; }
 .walletRule span, .securityBoundary span, .historyList small { display: block; }
-.usagePage { font-variant-numeric: tabular-nums; }
-.usageMainColumn, .usageAside, .quickstartMain { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-.usageFilterPanel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.usageFilterPanel label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.usagePage { --usage-muted: #59667b; font-variant-numeric: tabular-nums; }
+.usagePage .pageTitleRow { margin-bottom: 18px; }
+.usagePage :is(.pageSubtitle, .walletOverview small, .walletRule span, .usageStreamHead p) { color: var(--usage-muted); font-size: .9rem; }
+.usagePage .walletOverview :is(svg, .textButton) { color: var(--blue); }
+.usagePage .walletRule .textButton { min-height: 32px; font-size: .9rem; }
+.usageAside, .quickstartMain { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.usageToolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+.usageToolbar button { font-size: .9rem; }
+.usagePresets .textButton { color: var(--blue); padding-inline: 6px; }
+.usagePresets button:disabled { color: #737d8d; text-decoration: none; }
+.usagePresets .usageExpand, .usageActiveFilters { display: none; }
+.usageFilterPanel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; margin-bottom: 18px; }
+.usageFilterPanel label { min-width: 0; grid-template-columns: auto minmax(0, 1fr); align-items: center; font-size: .9rem; }
+.usageFilterPanel :is(input, select) { min-height: 40px; text-overflow: ellipsis; }
+.usageFilterPanel .pageAlert { margin-bottom: 0; }
+.usageAside:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .usageEntryTitle { margin-top: 12px; }
 .usageEntryFacts, .securityBoundary { display: grid; margin-top: 20px; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; }
 .usageEntryFacts b, .usageEntryFacts i { display: block; font-style: normal; margin-top: 4px; }
@@ -762,6 +775,23 @@ body:has(.keyDialog[open]) { overflow: hidden; }
 @media (max-width: 1300px) {
   .workspaceHeader { flex-wrap: wrap; padding-top: 12px; gap: 10px; }
   .workspaceNav { order: 1; width: 100%; min-height: 52px; gap: 12px; }
+  .usageFilterPanel label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (max-height: 920px), (max-width: 960px) {
+  .usagePresets .usageExpand { display: inline-flex; gap: 4px; }
+  .usageExpand[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .usageFilterPanel[data-expanded="false"] label { display: none; }
+  .usageFilterPanel { margin-bottom: 12px; }
+  .usageFilterPanel[data-expanded="false"]:not(:has(p, .inlineError)) { display: none; }
+  .usageActiveFilters { display: block; color: var(--usage-muted); font-size: .875rem; }
+}
+@media (max-height: 920px) and (min-width: 761px) {
+  .workspaceContent:has(.usagePage) { padding-top: 15px; }
+  .usagePage .pageTitleRow { align-items: center; margin-bottom: 14px; }
+  .usagePage .pageTitleRow > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 18px; }
+  .usagePage h1 { font-size: 2rem; }
+  .walletOverview > div { padding-block: 12px; }
+  .walletOverview { margin-bottom: 14px; }
 }
 @media (max-width: 960px) {
   .landingHero, .authLayout { grid-template-columns: minmax(0, 1fr); gap: 36px; }
@@ -771,6 +801,9 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .keyWorkspaceGrid, .usageBoard, .quickstartCanvas, .securityLayout { grid-template-columns: minmax(0, 1fr); }
   .usageAside, .walletOverview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .walletRule { grid-column: 1 / -1; }
+  .usagePage .walletRule > div { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+  .usagePage .walletRule span { margin-top: 0; }
+  .usageFilterPanel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .docsLayout { grid-template-columns: 152px minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 760px) {
@@ -835,8 +868,25 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .usageEntryFacts > span:first-child { grid-column: 1 / -1; }
   .historyList article { grid-template-columns: auto minmax(0, 1fr); }
   .historyList strong { grid-column: 2; }
-  .usageFilterPanel, .walletOverview { grid-template-columns: minmax(0, 1fr); }
-  .walletOverview { gap: 12px; }
+  .usagePage .pageTitleRow { align-items: center; }
+  .usagePage .pageSubtitle { display: none; }
+  .walletOverview { gap: 10px; margin-bottom: 14px; }
+  .walletOverview > div { padding: 12px; }
+  .walletOverview :is(span, b), .usagePage .walletOverview small { font-size: .825rem; }
+  .walletOverview strong { font-size: 1.25rem; }
+  .walletOverview .walletRule { padding: 8px 12px; }
+  .usagePage .walletRule span { font-size: .825rem; }
+  .usagePresets { width: 100%; gap: 2px 8px; }
+  .usageFilterPanel :is(input, select) { padding-inline: 4px; }
+  .usageToolbar { gap: 8px; margin-bottom: 10px; }
+  .usageToolbar:has(.usageTabs) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .usageToolbar:has(.usageTabs) .usagePresets { display: contents; }
+  .usageToolbar:has(.usageTabs) .usageExpand { grid-row: 1; grid-column: 2; }
+  .usageToolbar .usageTabs { justify-self: start; }
+  .usagePresets .textButton { padding-inline: 0; font-size: .85rem; }
+  .usageToolbar .segmentGroup button { padding-inline: 7px; font-size: .855rem; }
+  .usagePresets .segmentGroup { flex: 1 0 100%; }
+  .usagePresets .segmentGroup button { flex: 1 1 auto; padding-inline: 3px; }
   .quickEndpointCard { align-items: start; flex-direction: column; }
 }
 @media (max-width: 520px) {
@@ -844,6 +894,9 @@ body:has(.keyDialog[open]) { overflow: hidden; }
   .publicNav nav { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 370px) {
+  .usageFilterPanel { grid-template-columns: minmax(0, 1fr); }
+  .usageToolbar .segmentGroup button { padding-inline: 4px; }
+  .usageToolbar .usagePresets .segmentGroup button { padding-inline: 1px; font-size: .8rem; white-space: nowrap; }
   .publicNav nav { font-size: .875rem; gap: 6px; }
   .marketplacePage .pageTitleRow .segmentGroup svg { display: none; }
   .landingActions a { flex: 1 1 100%; }

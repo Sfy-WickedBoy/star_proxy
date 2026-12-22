@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CopyableId } from "./copy-button";
 import { BarChart3, ChevronRight, CircleDollarSign, KeyRound, Layers3, LoaderCircle, LogOut, Refresh, Wallet } from "./icons";
 import { money, timeLabel } from "./portal-utils";
+import { MonthlyModels } from "./usage-charts";
 import { useCustomerData } from "./use-customer-data";
 import type { Details, Enterprise, Overview, Project, Quota } from "./use-enterprise";
 import "./enterprise-workspace.css";
@@ -12,16 +13,9 @@ const quotaLabels: Record<string, string> = {
   dailyUploadFiles: "每日上传文件", dailyUploadBytes: "每日上传字节", totalAssets: "素材总数", totalStorageBytes: "存储总字节",
 };
 type Usage = Details["usage"][number];
-const measures = [
-  ["tokens", "Token"], ["images", "张图"], ["videoSeconds", "秒视频"], ["audioSeconds", "秒音频"], ["characters", "字符"],
-] as const;
 const number = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
 const amount = (value: string | null) => value === null ? "—" : money(value);
 const calls = (rows: Usage[]) => rows.reduce((n, row) => n + row.calls, 0);
-
-function measurements(row: Usage) {
-  return measures.flatMap(([key, label]) => row[key] === null ? [] : [number(row[key]) + " " + label]).join(" · ") || "用量未知";
-}
 
 export function Feedback({ error, retry }: { error: string; retry: () => void }) {
   return error ? <p className="inlineError" role="alert">{error}<button className="textButton" onClick={retry}>重试</button></p>
@@ -140,7 +134,7 @@ export function ProjectOverview({ scope, onBilling }: { scope: Enterprise; onBil
   const project = scope.project!;
   const bill = project.statement;
   return <section className="walletOverview" aria-label="项目用量与账单">
-    <div className="walletAvailable"><span><BarChart3 size={20} />成功调用</span>
+    <div className="walletAvailable"><span><BarChart3 size={20} />月度成功调用</span>
       <strong>{number(calls(project.usage))} 次</strong><small>{scope.month} · 全部授权 Key</small></div>
     <div className="walletReserve"><span><Wallet size={18} />{bill ? statusLabels[bill.status] : "项目账单"}</span>
       <strong>{amount(bill?.totalYuan ?? null)}</strong>
@@ -154,12 +148,6 @@ export function ProjectAside({ data, onKeys }: { data: Details; onKeys: () => vo
   return <aside className="usageAside">
     <section className="walletLedger entLimits"><ProjectLimits data={data} />
       <button className="textButton" onClick={onKeys}>查看 Key 额度 →</button></section>
-    <section className="walletPending"><div className="asideSectionHead"><h2>按模型汇总</h2><p>{data.month} · 全部授权 Key</p></div>
-      {data.usage.length ? <div className="historyList">{data.usage.map((row) =>
-        <article key={row.model}><span className="historyDot"><BarChart3 size={16} /></span>
-          <div><b>{row.model}</b><small>{measurements(row)}</small></div><strong>{number(row.calls)} 次</strong></article>
-      )}</div> : <p className="emptyPanel miniEmpty">所选月份暂无成功调用</p>}
-    </section>
   </aside>;
 }
 
@@ -187,9 +175,7 @@ function Activity({ data, keyId, changeKey, previous, next }: {
         <option value="">全部授权 Key</option>{data.keys.map((key) => <option key={key.id} value={key.id}>{key.name} · {key.keyPrefix}</option>)}
       </select></div>
       <p className="entHint">统计所选月份的成功调用，只汇总已返回的用量。</p>
-      {data.usage.length ? data.usage.map((row) => <div className="entRow entInset" key={row.model}>
-        <b>{row.model}</b><span>{number(row.calls)} 次</span><span>{measurements(row)}</span>
-      </div>) : <p className="emptyPanel miniEmpty">所选月份暂无成功调用</p>}
+      <MonthlyModels models={data.usage} days={data.dailyUsage} month={data.month} />
     </section>
     <section className="entPanel">
       <div className="entHeading"><h2>调用记录</h2><small>仅保留最近 30 天的请求</small></div>

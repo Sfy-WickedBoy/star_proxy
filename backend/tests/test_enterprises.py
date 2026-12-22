@@ -232,8 +232,23 @@ def test_enterprise_request_history_scopes_each_record_and_excludes_wallet_and_c
     dates = dict(params, model="glm-5.2", startDate="2026-05-01", endDate="2026-05-01")
     assert c.get(USAGE, params=dates).json()["usage"] == [first]
     assert c.get(USAGE, params=dict(params, keyId=second)).json()["usage"] == [failed]
-    assert c.get(USAGE, params=dict(params, limit=1)).json()["usage"] == [failed]
-    assert c.get(USAGE, params=dict(params, model="different")).json()["usage"] == []
+    limited = c.get(USAGE, params=dict(params, limit=1)).json()
+    assert limited["usage"] == [failed]
+    stats = limited["statistics"]
+    assert stats["startDate"] == "2026-05-01" and stats["endDate"] == "2026-05-02"
+    assert stats["intervalHours"] == 24
+    assert [(point["requests"], point["calls"], point["failed"], point["tokens"]) for point in stats["series"]] == [
+        (1, 1, 0, 7), (1, 0, 1, None),
+    ]
+    assert stats["models"] == [{"model": "glm-5.2", "requests": 2, "calls": 1, "failed": 1,
+                                "tokens": 7, "images": None, "videoSeconds": None,
+                                "audioSeconds": None, "characters": None}]
+    hourly = c.get(USAGE, params=dates).json()["statistics"]
+    assert hourly["intervalHours"] == 1 and len(hourly["series"]) == 24
+    assert hourly["series"][23]["tokens"] == 7 and hourly["series"][0]["requests"] == 0
+    assert hourly["models"][0]["requests"] == 1
+    assert c.get(USAGE, params=dict(params, keyId=second)).json()["statistics"]["models"][0]["tokens"] is None
+    assert c.get(USAGE, params=dict(params, model="different")).json() == {"usage": [], "limit": 100, "statistics": None}
     assert c.get(USAGE, params={"projectName": "ads"}).json()["usage"] == []
     assert c.get(USAGE, params=dict(params, projectName="unknown")).status_code == 404
     for key in (other, c.ads, "missing"):
@@ -244,10 +259,76 @@ def test_enterprise_request_history_scopes_each_record_and_excludes_wallet_and_c
     assert c.get(USAGE).status_code == 422
     assert c.get("/api/customer/usage", params=params).json()["usage"] == []
     c.app.state.database.bind_api_key_project(c.film, "ads")
-    assert c.get(USAGE, params=params).json()["usage"] == [failed]
+    remaining = c.get(USAGE, params=params).json()
+    assert remaining["usage"] == [failed]
+    assert remaining["statistics"]["models"][0]["requests"] == 1
+    assert remaining["statistics"]["models"][0]["calls"] == 0
     assert c.get(USAGE, params=dict(params, keyId=c.film)).status_code == 404
     assert c.put(url, headers=ADMIN_HEADERS, json=change(revision=2, enabled=False)).status_code == 200
     assert c.get(USAGE, params=params).status_code == 401
+
+
+def test_usage_statistics_cover_every_record_and_only_successful_measurements(client):
+    c = client
+    invite(c, grant(c.film))
+    activate(c)
+    _insert_relay_usage(c.app, c.film, input_tokens=0, output_tokens=0)
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE inference_usage SET created_at='2026-01-01 00:00:00'")
+        db.executemany("""
+            INSERT INTO inference_usage(id,request_id,api_key_id,project_name,model_alias,channel_id,status,
+                total_tokens,generated_images,video_seconds,audio_seconds,input_characters,created_at)
+            VALUES (?,?,?,'drama_prod','deepseek-v4-pro','billing-channel',?,?,?,?,?,?,'2026-02-01 00:15:00')
+        """, [(f"test-{i}", f"req-{i}", c.film, status, None, 1, 2.25, 0.5, 3)
+              for i, status in enumerate(["succeeded"] * 101 + ["failed", "unknown"])])
+    params = {"projectName": "drama_prod", "startDate": "2026-01-01", "endDate": "2026-02-01"}
+    report = c.get(USAGE, params=params).json()
+    assert len(report["usage"]) == 100
+    stats = report["statistics"]
+    assert stats["intervalHours"] == 48 and len(stats["series"]) == 16
+    assert stats["series"][0]["tokens"] == 0
+    assert all(row["requests"] == 0 and row["tokens"] is None for row in stats["series"][1:-1])
+    last = stats["series"][-1]
+    assert last == {"requests": 103, "calls": 101, "failed": 1, "tokens": None,
+                    "images": 101, "videoSeconds": 227.25, "audioSeconds": 50.5, "characters": 303}
+    assert {row["model"] for row in stats["models"]} == {"glm-5.2", "deepseek-v4-pro"}
+    model = c.get(USAGE, params=dict(params, model="deepseek-v4-pro", limit=1)).json()["statistics"]
+    assert model["models"] == [{"model": "deepseek-v4-pro", **last}]
+    assert model["series"][0]["requests"] == 0
+    wide = c.get(USAGE, params=dict(params, endDate="9999-12-31")).json()["statistics"]
+    assert len(wide["series"]) <= 31 and sum(row["requests"] for row in wide["series"]) == 104
+
+
+def test_daily_monthly_totals_share_beijing_boundaries_video_history_and_key_grants(client):
+    c = client
+    second, _ = create_key(c, name="second")
+    foreign, _ = create_key(c, name="private")
+    invite(c, grant(c.film, second))
+    activate(c)
+    for uid in ("before", "start", "next", "failed", "foreign"):
+        _insert_relay_usage(c.app, foreign if uid == "foreign" else c.film, usage_id=uid, input_tokens=1, output_tokens=2)
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE inference_usage SET created_at='2024-01-31 16:00:00'")
+        db.execute("UPDATE inference_usage SET created_at='2024-01-31 15:59:59' WHERE id='before'")
+        db.execute("UPDATE inference_usage SET created_at='2024-02-29 16:00:00' WHERE id='next'")
+        db.execute("UPDATE inference_usage SET status='failed' WHERE id='failed'")
+        for key, task, status in [(second, "ok", "success"), (second, "bad", "failed"), (foreign, "hidden", "succeeded")]:
+            db.execute("""INSERT INTO video_tasks(api_key_id,project_name,task_id,record_json,status,created_at)
+                          VALUES (?,'drama_prod',?,'{}',?,0)""", (key, task, status))
+            db.execute("""INSERT INTO video_usage(api_key_id,project_name,task_id,total_tokens,created_at)
+                          VALUES (?,'drama_prod',?,20,'2024-02-29 15:59:59')""", (key, task))
+    params = {"projectName": "drama_prod", "month": "2024-02"}
+    report = c.get(DETAIL, params=params).json()
+    days = report["dailyUsage"]
+    assert len(days) == 29 and days[0]["tokens"] == 3 and days[-1]["tokens"] == 20
+    assert all(day["calls"] == 0 and day["tokens"] is None for day in days[1:-1])
+    assert sum(day["calls"] for day in days) == sum(row["calls"] for row in report["usage"]) == 2
+    overview = c.get(OVERVIEW, params={"month": "2024-02"}).json()["projects"][0]
+    assert overview["usage"] == report["usage"] and "dailyUsage" not in overview
+    selected = c.get(DETAIL, params=dict(params, keyId=second, before=1)).json()
+    assert selected["dailyUsage"][0]["calls"] == 0 and selected["dailyUsage"][-1]["tokens"] == 20
+    assert selected["usage"][0]["model"] == "视频"
+    assert c.get(DETAIL, params=dict(params, keyId=foreign)).status_code == 404
 
 
 def test_whole_project_billing_and_downgrade_on_unapproved_key(client):

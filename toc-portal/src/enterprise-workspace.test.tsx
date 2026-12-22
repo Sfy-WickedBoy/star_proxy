@@ -8,6 +8,11 @@ import { clearCustomerSessionState } from "./api";
 const account = { id: "client", email: "owner@example.test", enterprise: { id: "corp", name: "星河影业" } };
 const session = { authenticated: true, account, csrfToken: "test-only" };
 const usage = [{ model: "studio-model", calls: 8, tokens: 24, images: null, videoSeconds: null, audioSeconds: null, characters: null }];
+const totals = { ...usage[0], requests: 10, failed: 2 };
+const statistics = {
+  startDate: "2026-12-01", endDate: "2026-12-02", intervalHours: 24, models: [totals],
+  series: [{ ...totals, requests: 9, calls: 7, tokens: 0 }, { ...totals, requests: 1, calls: 1, failed: 0 }],
+};
 const summary = {
   month: "2026-12", currentMonth: "2026-12", billing: { count: 1, pendingCount: 0, totalYuan: "2.000001" },
   projects: [
@@ -34,6 +39,10 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 function detail(name: string) {
   return {
     ...summary.projects.find((project) => project.name === name), month: summary.month,
+    dailyUsage: Array.from({ length: 31 }, (_, day) => {
+      const used = name === "studio" && day === 0;
+      return { calls: used ? 8 : 0, tokens: used ? 24 : null, images: null, videoSeconds: null, audioSeconds: null, characters: null };
+    }),
     keys: [{ name: name + " 服务", id: name + "-key", status: "active", keyPrefix: "masked…", quota: { readQpm: 10 } }],
     models: name === "studio"
       ? [{ id: "studio-model", displayName: "示例模型", modality: "text", capabilities: { chat: true, responses: false } }]
@@ -51,8 +60,10 @@ const api = vi.fn(async (path: string, init?: RequestInit): Promise<Response> =>
   if (url.pathname === "/api/customer/keys") return json({ apiKeys: [] });
   if (url.pathname === "/api/customer/key-requests") return json({ requests: [], unread: 0, hasMore: false });
   if (url.pathname === "/api/customer/security/events") return json({ events: [], hasMore: false });
-  if (url.pathname === "/api/customer/enterprise/usage")
-    return json({ limit: 100, usage: url.searchParams.get("projectName") === "studio" ? [record] : [] });
+  if (url.pathname === "/api/customer/enterprise/usage") {
+    const studio = url.searchParams.get("projectName") === "studio";
+    return json({ limit: 1, usage: studio ? [record] : [], statistics: studio ? statistics : null });
+  }
   if (url.pathname === "/api/customer/enterprise/overview") return json({ ...summary, month: url.searchParams.get("month") || summary.month });
   if (url.pathname === "/api/customer/enterprise/project") return json(detail(url.searchParams.get("projectName")!));
   if (url.pathname === "/api/customer/auth/logout" && init?.method === "POST") return json({});
@@ -156,6 +167,13 @@ it("企业项目沿用 Key 卡片、请求记录和日期筛选，保留原有�
   expect(screen.getByText("10")).toBeVisible();
   await user.click(button("查看 studio 服务 用量"));
   expect(await screen.findByText("request-studio")).toBeVisible();
+  expect(screen.getByRole("region", { name: "用量趋势" })).toHaveTextContent("10 次");
+  expect(screen.getByRole("region", { name: "模型请求记录" })).toHaveTextContent("1 条");
+  await user.click(button("Token"));
+  await user.click(screen.getByRole("button", { name: /^studio-model/ }));
+  expect(await screen.findByText("request-studio")).toBeVisible();
+  expect(screen.getByRole("group", { name: "Token时间柱状图" })).toBeVisible();
+  expect(api.mock.calls.at(-1)?.[0]).toContain("keyId=studio-key&model=studio-model&projectName=studio");
   expect(screen.getByText("0 输入 · 24 输出 Token")).toBeVisible();
   expect(screen.queryByText("实际扣款")).toBeNull();
   expect(screen.queryByText("预占记录")).toBeNull();
@@ -167,8 +185,11 @@ it("企业项目沿用 Key 卡片、请求记录和日期筛选，保留原有�
     url.includes("keyId=studio-key") && url.includes("projectName=studio"))).toBe(true);
   fireEvent.change(screen.getByLabelText("在当前记录中搜索"), { target: { value: "NOT-FOUND" } });
   expect(screen.queryByText("request-studio")).toBeNull();
+  expect(screen.getByRole("region", { name: "用量趋势" })).toHaveTextContent("24 Token");
   await user.click(button("月度用量与调用记录"));
   expect(await screen.findByText("test-request")).toBeVisible();
+  expect(screen.getByRole("group", { name: "成功调用模型对比" })).toHaveTextContent("8 次");
+  expect(screen.getByRole("button", { name: /2026-12-01 北京时间.*成功调用 8 次/ })).toBeVisible();
   expect(screen.getByText("24 Token")).toBeVisible();
   fireEvent.change(screen.getByLabelText("选择月份"), { target: { value: "2026-10" } });
   expect(await screen.findByLabelText("按 Key 筛选")).toHaveValue("studio-key");
@@ -178,6 +199,7 @@ it("企业项目沿用 Key 卡片、请求记录和日期筛选，保留原有�
   await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
   expect(await screen.findByText("没有符合条件的记录")).toBeVisible();
   expect(screen.queryByText("test-request")).toBeNull();
+  expect(screen.queryByRole("region", { name: "用量趋势" })).toBeNull();
   expect(screen.queryByText("studio 服务")).toBeNull();
   expect(api.mock.calls.at(-1)?.[0]).not.toContain("keyId");
   await user.click(button("企业账单"));
@@ -304,13 +326,15 @@ it("切换项目时丢弃上一个项目迟到的用量响应，局部授权不�
   window.history.replaceState(null, "", "/workspace/app/?view=usage");
   render(<App />);
   await waitFor(() => expect(signal).toBeDefined());
+  expect(screen.getByText("正在汇总用量…")).toBeVisible();
   await user.selectOptions(screen.getByLabelText("切换项目"), "commercial");
   expect(await screen.findByText("没有符合条件的记录")).toBeVisible();
   expect(signal?.aborted).toBe(true);
-  done(json({ usage: [record], limit: 100 }));
+  done(json({ usage: [record], limit: 100, statistics }));
   expect(await screen.findByText("未授权整张账单")).toBeVisible();
   expect(screen.getByText(/仅授权部分数据/)).toBeVisible();
   expect(screen.queryByText("request-studio")).toBeNull();
+  expect(screen.queryByRole("region", { name: "按模型汇总" })).toBeNull();
   expect(screen.queryByText("15")).toBeNull();
   expect(screen.queryByText("¥2.000001")).toBeNull();
   noPersonalRequests();

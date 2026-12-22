@@ -1,0 +1,182 @@
+.usageBoard.usageCharts {
+  --usage-failed: #df711d;
+  --usage-other: #79879e;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+.usageCharts > section, .usageChartLoading {
+  min-width: 0;
+  border: var(--line);
+  border-radius: var(--radius);
+  padding: 20px var(--inset);
+}
+.usageChartLoading { margin-bottom: 20px; min-height: 330px; color: var(--usage-muted); }
+.usageChartHead, .usageLegend, .usageLegend span, .usageChartFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.usageChartHead, .usageChartFoot { justify-content: space-between; }
+.usageChartHead { min-height: 38px; }
+.usageChartHead h2 { font-size: 1.25rem; }
+.usageChartHead > span, .usageLegend span, .usageChartFoot, .usageModelRow small {
+  font-size: .875rem;
+  color: var(--usage-muted);
+}
+.usagePage .usageMetricPicker { background: #f1f4f9; border: 0; }
+.usagePage .usageMetricPicker button {
+  min-height: 32px;
+  font-size: .875rem;
+  background: transparent;
+  color: var(--usage-muted);
+}
+.usagePage .usageMetricPicker button:is(:hover, [aria-pressed="true"]) { color: var(--blue); }
+.usagePage .usageMetricPicker button[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 4px #142e591c;
+  font-weight: 600;
+}
+.usageLegend { margin-top: 8px; }
+.usageLegend strong { font-size: 1.625rem; line-height: 1.35; }
+.usageLegend span { gap: 6px; }
+.usageLegend i { height: 9px; width: 9px; border-radius: 3px; background: var(--blue); }
+.usageCharts .usageFailed { background: var(--usage-failed); }
+.usageCharts .usageOther { background: var(--usage-other); }
+
+/* A shared baseline and zero-height tick labels align all values to the grid. */
+.usagePlot {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  height: 164px;
+  margin: 24px 0 38px;
+  color: var(--usage-muted);
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.usageYAxis, .usagePlotGrid { display: flex; flex-direction: column; justify-content: space-between; }
+.usageYAxis { text-align: right; white-space: nowrap; }
+.usageYAxis span { height: 0; line-height: 0; }
+.usagePlotArea { position: relative; }
+.usagePlotGrid { position: absolute; inset: 0; }
+.usagePlotGrid i { height: 0; }
+.usagePlotGrid i::after { content: ""; display: block; border-top: 1px dashed #dee4ee; }
+.usagePlotGrid i:last-child::after { border-top: 1px solid #cbd4e2; }
+.usageColumns { position: absolute; inset: 0; display: flex; }
+.usageColumn {
+  flex: 1;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  background: transparent;
+  color: inherit;
+  border-radius: 5px 5px 0 0;
+}
+.usageColumn[data-active="true"] { background: #155eef0e; }
+.usageColumn:focus-visible { outline-offset: 0; }
+.usageBar {
+  background: var(--blue);
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+  width: min(64%, 44px);
+  min-height: 2px;
+}
+.usageBar i { min-height: 1px; }
+.usageBarLabel { position: absolute; padding-bottom: 3px; white-space: nowrap; font-weight: 600; color: #354965; }
+.usageNoValue { margin-bottom: 2px; font-size: .75rem; }
+.usageXLabel { position: absolute; top: calc(100% + 9px); white-space: nowrap; }
+.usageColumn:first-child .usageXLabel { left: max(0px, 50% - 1.35em); }
+.usageColumn:last-child .usageXLabel { right: max(0px, 50% - 1.35em); }
+.usageColumn[data-active="true"] .usageXLabel { color: var(--blue); font-weight: 600; }
+.usageTooltip {
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(100% - 30px);
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  background: #182742;
+  color: #fff;
+  font-size: .82rem;
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+}
+.usageTooltip span { display: block; }
+.usageChartFoot { gap: 4px 10px; }
+@container (max-width: 480px) {
+  .usageXLabel[data-major="false"] { display: none; }
+  .usageBarLabel { display: none; }
+}
+
+.usageRanking { display: flex; flex-direction: column; }
+.usageRanking .usageModelBars {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #b8c4d8 transparent;
+}
+.usageModelRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 12px;
+  width: 100%;
+  text-align: left;
+  padding-block: 14px;
+  font-size: .95rem;
+}
+.usageModelRow + .usageModelRow { border-top: var(--line); }
+.usageRanking .usageModelRow { row-gap: 4px; padding-block: 7px; line-height: 1.45; }
+.usageRanking .usageModelTrack { height: 6px; }
+.usageModelRow strong { text-align: right; margin-left: auto; }
+.usageModelName { flex: 1 0 42%; min-width: 0; font-weight: 600; }
+button.usageModelRow:is(:hover, :focus-visible, [aria-pressed="true"]) .usageModelName { color: var(--blue); }
+button.usageModelRow:focus-visible { outline-offset: -2px; }
+.usageModelTrack, .usageModelRow small { flex-basis: 100%; }
+.usageModelTrack { background: #eef2f8; height: 8px; border-radius: 4px; }
+.usageModelTrack > span { display: flex; overflow: hidden; height: 100%; min-width: 2px; background: var(--blue); border-radius: inherit; }
+.usageModelTrack i { min-width: 1px; }
+.monthlyModelUsage { padding: 0 var(--inset) 8px; }
+.monthlyModelUsage .usageLegend { margin-top: 0; }
+.monthlyModelUsage h3 { margin-top: 14px; }
+.monthlyModelUsage .usageModelRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, .5fr); gap: 4px 18px; }
+.monthlyModelUsage .usageModelTrack { grid-column: 2; grid-row: 1; align-self: center; height: 14px; }
+.monthlyModelUsage .usageModelRow small { grid-column: 1 / -1; }
+@media (max-height: 820px) and (min-width: 961px) {
+  .usageCharts > section { padding-block: 14px; }
+  .usageRanking .usageModelRow { padding-block: 5px; }
+  .usagePlot { height: 142px; }
+}
+@media (max-width: 960px) {
+  .usageRanking .usageModelBars { flex: auto; max-height: 288px; }
+}
+@media (max-width: 600px) {
+  .usageCharts > section { padding-block: 14px; }
+  .usageCharts .usageChartHead h2 { font-size: 1.1rem; }
+  .usagePlot { height: 140px; gap: 7px; }
+  .usageLegend { gap: 6px 12px; }
+  .usageLegend strong { font-size: 1.25rem; }
+  .usagePage .usageMetricPicker button { padding-inline: 8px; }
+  .usageChartFoot, .usageLegend span { font-size: .8rem; }
+  .monthlyModelUsage .usageModelRow { display: flex; }
+  .monthlyModelUsage .usageModelTrack { height: 8px; }
+}
+@media (max-width: 390px) {
+  .usagePage .usageMetricPicker:has(button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .usageBar, .usageModelTrack > span, .usageLegend i { background: Highlight; forced-color-adjust: none; }
+  .usageCharts .usageFailed { background: CanvasText; }
+  .usageCharts .usageOther { background: GrayText; }
+}

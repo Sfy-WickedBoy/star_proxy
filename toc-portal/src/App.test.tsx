@@ -7,6 +7,7 @@ import { AuthPanel } from "./auth-page";
 import { wechatDestination } from "./wechat-login";
 import { clearCustomerSessionState } from "./api";
 import type { CustomerApiKey, TocModel } from "./api";
+import type { UsageStatistics } from "./usage-charts";
 import doubaoIcon from "./assets/model-icons/doubao.svg?url";
 import zhipuIcon from "./assets/model-icons/zhipu.svg?url";
 import portalStyles from "./styles.css?inline";
@@ -47,6 +48,7 @@ type ApiOptions = {
   models?: typeof sampleModels;
   wallet?: unknown;
   usage?: unknown[];
+  statistics?: UsageStatistics;
   keys?: CustomerApiKey[];
   accountOnly?: boolean;
 };
@@ -118,7 +120,7 @@ function configureApi(options: ApiOptions = {}) {
     if (path === "/api/customer/keys") {
       return jsonResponse({ apiKeys: options.keys ?? [] }, options.keyStatus ?? 200);
     }
-    if (path === "/api/customer/usage") return jsonResponse({ usage: options.usage ?? [], limit: 100 });
+    if (path === "/api/customer/usage") return jsonResponse({ usage: options.usage ?? [], limit: 100, statistics: options.statistics ?? null });
     return jsonResponse({ error: { code: "not_found", message: "未配置的测试接口" } }, 404);
   };
 }
@@ -617,7 +619,12 @@ describe("ToC 工作台", () => {
       ledger: [{ id: "ledger-current", entryType: "grant", amountYuan: "2.00", availableDeltaYuan: "2.00", reservedDeltaYuan: "0.00", reason: "管理员发放", createdAt: "2026-12-01T00:00:00Z" }],
       reservations: [{ id: "reservation-current", apiKeyId: key.id, apiKeyName: key.name, model: "image-example", operation: "image", reservedYuan: "0.60", actualYuan: null, status: "pending_review", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", settledAt: null }],
     };
-    await openWorkspace({ keys: [key], wallet, usage: [usage] });
+    const empty = { requests: 0, calls: 0, failed: 0, tokens: null, images: null, videoSeconds: null, audioSeconds: null, characters: null };
+    const point = { ...empty, requests: 1, calls: 1 };
+    await openWorkspace({ keys: [key], wallet, usage: [usage], statistics: {
+      startDate: "2026-12-01", endDate: "2026-12-01", intervalHours: 1,
+      series: [point, ...Array(23).fill(empty)], models: [{ model: usage.model, ...point }],
+    } });
     await user.click(screen.getByRole("button", { name: "额度与用量" }));
 
     expect((await screen.findAllByText(/管理员发放/)).length).toBeGreaterThan(0);
@@ -627,6 +634,9 @@ describe("ToC 工作台", () => {
     expect(usageRow).toHaveTextContent("已停用 Key");
     expect(usageRow).toHaveTextContent("真实用量未知");
     expect(usageRow).toHaveTextContent("待核对");
+    expect(screen.getByRole("region", { name: "用量趋势" })).toHaveTextContent("1 次");
+    expect(screen.getByRole("region", { name: "按模型汇总" })).not.toHaveTextContent("0 张图");
+    expect(screen.queryByRole("button", { name: "图片" })).toBeNull();
 
     await user.type(screen.getByLabelText("开始日期"), "2026-12-01");
     await user.selectOptions(screen.getByLabelText("API Key"), key.id);

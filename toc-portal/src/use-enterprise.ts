@@ -20,7 +20,7 @@ export type Overview = {
 export type Quota = Record<string, number | null> | null;
 export type Details = {
   name: string; displayName: string; fullProject: boolean; month: string; keys: (CustomerApiKey & { quota: Quota })[];
-  quota: Quota; usage: Usage[]; nextBefore: number | null;
+  quota: Quota; usage: Usage[]; dailyUsage: Omit<Usage, "model">[]; nextBefore: number | null;
   models: (Pick<TocModel, "id" | "displayName" | "modality"> & { capabilities?: TocModel["capabilities"] })[] | null;
   logs: { id: number; keyId: string; requestId: string | null; createdAt: string; action: string;
     model: string | null; statusCode: number; durationMs: number }[];

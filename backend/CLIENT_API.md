@@ -180,7 +180,7 @@ curl "$BASE_URL/v1/chat/completions" \
 - **账户冻结**　真实费用超过该请求的预占金额时，平台冻结账户并返回 HTTP 423 `toc_wallet_frozen`。全部待核对用量结清后才能恢复调用。
 - **核对结算**　获授权的普通管理员在控制台按成功用量与请求受理时的价目快照核对。余额不足时先发放免费额度再重试。结算需验证当前密码，并追加不可变账本及审计记录。
 
-注册、会话与 CSRF、模型广场、Key 生命周期、钱包与用量字段、错误响应见 [ToC 工作台客户 API](docs/client-api/toc-workspace.md)。
+个人 `GET /api/customer/usage` 和企业 `GET /api/customer/enterprise/usage` 同时返回请求明细与[用量统计](docs/client-api/toc-workspace.md#用量统计)。`limit` 只限制明细条数。注册、会话与 CSRF、模型广场、Key 生命周期、钱包与错误响应见 [ToC 工作台客户 API](docs/client-api/toc-workspace.md)。
 
 ## Seedance、Vega 与旧接口
 - **Seedance 2.5**　国内 `doubao-seedance-2.5` 支持 [Draft 样片转成片](docs/client-api/videos.md#seedance-25-draft样片转成片)。通过同一创建接口生成 480p 样片，再引用本站样片 ID 生成 1080p 成片。两次任务分别按平台本地测得的输出视频秒数计量。请先核对 `/v1/models` 的 `draft` 能力，BytePlus、ModelTop 和 Vega 不自动支持该流程。
