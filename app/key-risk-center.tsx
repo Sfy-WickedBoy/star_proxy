@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowRight, Ban, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3,
-  FileSearch, Gauge, Globe2, KeyRound, LockKeyhole, RefreshCw, Search, ShieldAlert, ShieldCheck, X,
+  Copy, FileSearch, Gauge, Globe2, KeyRound, LockKeyhole, RefreshCw, Search, ShieldAlert, ShieldCheck, X,
 } from "lucide-react";
 
 import type { AdminApi } from "./admin-api";
@@ -14,6 +14,8 @@ const path = "/api/internal/key-risks";
 const pageSize = 20;
 const passive = { "X-Console-Poll": "1" };
 const rules = {
+  unexpected_country: { name: "异常 IP 地区", Icon: Globe2, advice: "向客户核对海外办公、云服务器或代理出口。IP 归属只能反映网络出口，无法确认实际操作人的位置。若未经授权，请收紧白名单或轮换 Key。" },
+  similar_requests: { name: "短时相似请求", Icon: Copy, advice: "先核对批量制作排期、模板和重试记录。相似请求也可能来自批量采集，仅凭相似度不能认定客户在蒸馏模型。" },
   video_source: { name: "视频来源异常", Icon: ShieldAlert, advice: "核对脱敏来源与接入方的用户映射。相同来源再次被上游限流后，暂停该来源的新视频提交。" },
   credit_daily: { name: "超出日计划", Icon: Activity, advice: "核对今天已提交的任务、在途金额和客户排期。日计划仅用于提醒。" },
   credit_peak: { name: "短时成本激增", Icon: Gauge, advice: "检查批处理队列、超时重试和幂等键。若是正常高峰，可调整十分钟峰值。" },
@@ -51,11 +53,15 @@ type Summary = {
   intervalSeconds: number; degraded: boolean; webhook: boolean; queued: number;
   failedDeliveries: number; catchingUp: boolean; logGaps: number;
   lagSeconds?: number;
+  geography?: { version: string | null; normalCountries: string[]; total: number; identified: number; failures: number };
+  similarity?: { minutes: number; minSamples: number; minPercent: number; failures: number; evictions: number };
   checksLastDay?: { scheduled: number; manual: number; failures: number; lastFailureAt: number | null };
   history?: Array<{ checkedAt: number; success: boolean; mode: "scheduled" | "manual" | "live";
     scannedKeys: number; scannedSubjects: number; opened: number; logGaps: number }>;
 };
 type Evidence = {
+  country?: string; network?: string; geoVersion?: string; statusCode?: number; successfulCalls?: number;
+  kind?: "text" | "image" | "video"; compared?: number; meanPercent?: number;
   accountId?: string; accountName?: string; amountYuan?: string; thresholdYuan?: string; reason?: string;
   windowMinutes: number; windowStart: number; requestId: string; occurredAt: string;
   model?: string; route: string; errorCode?: string;
@@ -102,7 +108,21 @@ function creditReason(e: Evidence) {
   return "已占用 " + amount;
 }
 
+const regions = new Intl.DisplayNames(["zh-CN"], { type: "region" });
+const kinds = { text: "文本", image: "图片", video: "视频" };
+
+function region(code?: string) {
+  if (!code || !/^[A-Z]{2}$/.test(code)) return "未知地区";
+  return (code === "CN" ? "中国大陆" : regions.of(code) ?? code) + "（" + code + "）";
+}
+
 function headline({ rule, evidence: e }: Incident) {
+  if (rule === "unexpected_country") return <span className="riskSampleCounts">
+    <span>{region(e.country)} · {e.network}</span><span>成功 {e.successfulCalls} / {e.calls} 次</span>
+  </span>;
+  if (rule === "similar_requests") return <span className="riskSampleCounts">
+    <span>{e.samples} 次相似{e.kind && kinds[e.kind]}请求</span><span>平均相似度 {e.meanPercent}%</span>
+  </span>;
   if (rule === "video_source") return "上游已限制该视频来源";
   if (e.accountId) return creditReason(e);
   if (rule === "network_spread") return `${e.networks} 个网段 · ${e.calls} 次成功调用`;
@@ -115,6 +135,13 @@ function headline({ rule, evidence: e }: Incident) {
 }
 
 function explanation({ rule, evidence: e }: Incident) {
+  if (rule === "unexpected_country") {
+    const other = e.calls - (e.successfulCalls ?? 0) - e.denials;
+    return `该版本 Key 从${region(e.country)}的出口发起请求，首次命中即告警。本次告警共 ${e.calls} 次，成功 ${e.successfulCalls} 次，访问被拒 ${e.denials} 次，其他 ${other} 次。最近一次返回 HTTP ${e.statusCode}。`;
+  }
+  if (rule === "similar_requests") {
+    return `近 ${e.windowMinutes} 分钟比对了 ${e.compared} 次${e.kind && kinds[e.kind]}请求，含最新请求共有 ${e.samples} 次相似。其余命中请求与最新请求的平均相似度为 ${e.meanPercent}%。达到 ${e.minSamples} 次、相似度至少 ${e.minPercent}% 时提醒。`;
+  }
   if (rule === "video_source") return "方舟明确返回用户标识限流，其他来源可继续使用。";
   if (e.accountId) {
     const amount = "¥" + Number(e.thresholdYuan).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
@@ -217,6 +244,9 @@ function Detail({ item, onLogs, onAccess, onCredit, onDecide, webhook }: Pick<Pr
       <section>
         <h4>触发依据</h4>
         <p>{explanation(item)}</p>
+        {item.rule === "unexpected_country" && <p>最近出口网段 <code>{e.network}</code> · 地区库 {e.geoVersion}。可在命中请求中核对完整 IP。</p>}
+        {item.rule === "similar_requests" && <p>只比较用户输入的文本片段，排除失败请求、任务查询和幂等回放。异步图片和视频按成功提交统计，任务最终结果可能不同。</p>}
+        {["unexpected_country", "similar_requests"].includes(item.rule) && <p>本规则仅提醒管理员，不会自动限流。</p>}
         {e.examples && <ul aria-label="最近来源网段">{e.examples.map((example) => <li key={example}><code>{example}</code></li>)}</ul>}
         {e.unmeasured > 0 && <p>其中 {e.unmeasured.toLocaleString()} 次用量不完整，未计入单轮样本。</p>}
         {e.contributors && <>
@@ -399,12 +429,12 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
   const frequency = interval && (interval % 60 ? interval + " 秒" : interval / 60 + " 分钟");
   return <section className="content consolePage riskCenter">
     <ConsolePageHeading title="密钥使用监测"
-      description="核对异常共用、批量生成与企业垫付。先提醒下游，异常持续时暂停相应账号的新调用，复核后恢复。"
+      description="异常出口和相似请求仅提醒管理员。展开告警可核对触发依据、限流和授信状态。"
       actions={<button type="button" className="consoleButton consoleButtonPrimary" disabled={scanning}
         onClick={() => void scan()}><RefreshCw className={scanning ? "spin" : ""} size={18} />{scanning ? "排查中…" : "立即排查"}</button>} />
     <ConsoleMetrics items={[
       { label: "待核查", icon: <ShieldAlert size={20} />, value: summary?.pending ?? "—", note: "按规则合并重复告警" },
-      { label: "高优先级", icon: <Activity size={20} />, value: summary?.high ?? "—", note: "异常共用、批量生成或授信风险" },
+      { label: "高优先级", icon: <Activity size={20} />, value: summary?.high ?? "—", note: "含异常出口与相似请求" },
       { label: "近 24 小时活跃 Key", icon: <KeyRound size={20} />, value: summary?.scannedKeys ?? "—",
         note: "含访问被拒的 Key" },
       { label: "上次巡检", icon: <Clock3 size={20} />, value: summary?.lastScanAt ? localTime(summary.lastScanAt, true) : "—",
@@ -417,6 +447,12 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
           <span>{summary.degraded ? "监测或通知异常，请检查服务日志" : summary.catchingUp ? "正在处理新请求" : "后台监测运行中"}</span>
           <span>{summary.webhook ? `Webhook 已启用 · ${summary.queued} 条待发送` : "仅站内告警 · 未配置 Webhook"}</span>
           {summary.logGaps > 0 && <b>本次启动后有 {summary.logGaps} 条日志写入失败</b>}
+          {summary.geography && !summary.geography.version && <b>地区库不可用，暂时无法识别异常 IP 地区</b>}
+          {!!summary.geography?.failures && <b>有 {summary.geography.failures} 次 IP 地区查询异常</b>}
+          {summary.geography?.version && summary.geography.total > 0 && summary.geography.identified === 0 &&
+            <b>尚未识别出公网出口地区，如有公网流量请核对网关转发的 IP</b>}
+          {!!summary.similarity?.failures && <b>本次启动后有 {summary.similarity.failures} 次相似度检测异常</b>}
+          {!!summary.similarity?.evictions && <b>相似度缓存已提前移除 {summary.similarity.evictions} 条记录，可能漏报</b>}
           {(summary.lagSeconds ?? 0) > 60 && <b>最早的待处理日志已等待 {summary.lagSeconds} 秒</b>}
           {summary.failedDeliveries > 0 && <button className="consoleDrillLink" type="button" onClick={() => {
             reset(); setRule(""); setSearch(""); setStatus("failed"); refresh();
@@ -426,6 +462,9 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
         onClick={() => setShowChecks(!showChecks)}>{showChecks ? "收起巡检记录" : "巡检记录"}<ChevronDown size={18} /></button>}
     </div>
     {showChecks && <div className="riskHistory">
+      {summary?.geography && <p>正常出口地区为 {summary.geography.normalCountries.map(region).join("、")}。其他已识别的公网出口首次出现就会提醒。</p>}
+      {summary?.geography && summary.geography.total > 0 && <p>本次启动或恢复以来，共检查 {summary.geography.total.toLocaleString()} 条请求，已识别其中 {summary.geography.identified.toLocaleString()} 条的出口地区。内网、保留地址和未知地区不会触发地区告警。</p>}
+      {summary?.similarity && <p>同一项目内按客户和生成类型比对，{summary.similarity.minutes} 分钟内达到 {summary.similarity.minSamples} 次、相似度至少 {summary.similarity.minPercent}% 时提醒。向量仅在本机内存中保留，重启后重新累计。</p>}
       <h3>最近 8 次排查记录</h3>
       {checks && <p>近 24 小时完成 {checks.scheduled} 次自动巡检、{checks.manual} 次手动排查，记录 {checks.failures} 次故障。
         {checks.lastFailureAt && <b>最近一次故障 {localTime(checks.lastFailureAt)}</b>}</p>}
@@ -471,7 +510,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
                 aria-controls={selected ? `incident-${item.id}` : undefined}
                 onClick={() => setExpanded(selected ? undefined : item.id)}>
                 <span className="riskType"><Icon size={24} /><span>
-                  <b>{name} {item.evidence.windowMinutes > 0 && <span>· {item.rule === "credit_daily" ? "今日" : item.evidence.windowMinutes === 1440 ? "24 小时" : "10 分钟"}</span>}</b>
+                  <b>{name} {item.evidence.windowMinutes > 0 && <span>· {item.rule === "credit_daily" ? "今日" : item.evidence.windowMinutes === 1440 ? "24 小时" : item.evidence.windowMinutes + " 分钟"}</span>}</b>
                   <span>{headline(item)}</span>
                 </span></span>
                 <span className="riskOwner">
@@ -497,6 +536,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
           </footer>
         </>}
     </section>
+    <small>IP 地区库 {summary?.geography?.version ?? ""} · <a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></small>
     {review && <DecisionDialog adminApi={adminApi} review={review} onCancel={() => setReview(undefined)}
       onDone={() => {
         setReview(undefined); setExpanded(undefined); refresh();

@@ -121,6 +121,8 @@ async def create_video_task(
         raise
     request.app.state.toc_wallet.attach_task(reservation_id, str(data["id"]))
     request.state.video_task_id = data["id"]
+    if getattr(request.state, "created_model_task_id", None) == data["id"]:
+        request.app.state.key_risk.prompts.capture(request.state.request_id, "video", payload)
     metadata = data.get("metadata")
     if isinstance(metadata, dict) and metadata.get("draft_task_id"):
         # Verified local reference, including when replaying an idempotent task.

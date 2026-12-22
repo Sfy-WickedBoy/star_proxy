@@ -67,13 +67,25 @@ def test_default_burst_warns_but_monthly_estimate_grows_until_suspension(enterpr
         assert response.status_code == 200
         return response.json()["statement"]["totalYuan"]
 
-    for _ in range(59):
+    for _ in range(19):
         assert generate().status_code == 200
     assert scan(client)["pending"] == 0
     assert generate().status_code == 200
+    assert scan(client)["pending"] == 1
+    similar, = get(client)["items"]
+    assert similar["rule"] == "similar_requests" and similar["evidence"]["samples"] == 20
+    assert similar["evidence"]["meanPercent"] == 100
+    for _ in range(39):
+        response = generate()
+        assert response.status_code == 200 and "X-Account-Risk" not in response.headers
+    assert scan(client)["pending"] == 1
+    assert get(client, rule="bulk_generation")["total"] == 0
+    client.portal.call(client.app.state.key_risk.notify.clear)
+    assert generate().status_code == 200
     # Let the live worker detect the burst without another operator scan.
     client.portal.call(asyncio.wait_for, client.app.state.key_risk.notify.wait(), 8)
-    case, = get(client)["items"]
+    case, = get(client, rule="bulk_generation")["items"]
+    assert get(client)["total"] == 2
     assert case["apiKeyId"] == key_id and case["rule"] == "bulk_generation"
     assert case["severity"] == "high" and case["delivery"] == "off"
     assert case["evidence"]["samples"] == 60 and case["evidence"]["sampleTokens"] == 60_000

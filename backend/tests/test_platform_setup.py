@@ -12,6 +12,7 @@ from app.backup import BackupManager
 from app.database import Database
 from app.errors import ApiError
 from app.provider_relay import CredentialVault
+from app.risk_countries import country_index
 from scripts.platform_setup import main, prepare
 from conftest import build_settings
 
@@ -67,6 +68,7 @@ def test_preflight_reports_coverage_without_opening_incidents_or_exposing_config
     db.create_api_key("k2", "Test", "masked", "assigned", "acct", "C-1234")
     report = prepare(settings, False)
     assert report["keyRisk"] == {
+        "countryDatabaseVersion": country_index().version,
         "scanSeconds": 180, "webhookConfigured": True, "unassignedEnterpriseKeys": 1, "openIncidents": 0,
     }
     assert secret not in str(report) and endpoint not in str(report)

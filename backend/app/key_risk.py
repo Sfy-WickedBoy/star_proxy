@@ -1,7 +1,8 @@
-"""Abuse signals from first-party request metadata, never prompt or output text.
+"""Abuse signals from first-party request metadata and ephemeral vectors.
 
 request_logs is the durable queue. The cursor, the minute counters and any new
 incidents commit together. A stopped process can replay from its last commit.
+Input similarity starts a fresh window after restart. Text is never logged.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import json
 import logging
 import sqlite3
 import time
+from collections import Counter
 from ipaddress import IPv6Address, ip_address, ip_network
 from itertools import groupby
 
@@ -17,6 +19,8 @@ from .config import Settings
 from .database import Database
 from .enterprise_credit import CREDIT_RULES, EnterpriseCredit
 from .maintenance import MaintenanceGate
+from .prompt_similarity import Batch, PromptWindow
+from .risk_countries import country_index
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +34,7 @@ TEXT = {"/v1/chat/completions", "/v1/responses"}
 # Keep investigative and credit-only events out of customer responses.
 LIMITABLE = ("network_spread", "bulk_generation", "split_generation", "sustained_generation", "video_source")
 CUSTOMER_RULES = (*LIMITABLE, "access_denied")
-RULES = (*CUSTOMER_RULES, *CREDIT_RULES)
+RULES = ("unexpected_country", "similar_requests", *CUSTOMER_RULES, *CREDIT_RULES)
 
 
 async def run_db(function, *args):
@@ -121,9 +125,15 @@ def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int,
     subject = video_subject or event["subject"]
     if video_subject:
         scope = video_subject
+    elif rule == "unexpected_country":
+        scope += ":" + evidence["country"]
+    elif rule == "similar_requests":
+        if not subject.startswith("key:"):
+            scope = subject
+        scope += ":" + evidence["kind"]
     project = event["project_name"]
     previous = db.execute("""
-        SELECT id,status,last_log_id,closed_at,closed_through,warned_through FROM key_risk_incidents
+        SELECT id,status,last_log_id,closed_at,closed_through,warned_through,evidence_json FROM key_risk_incidents
         WHERE rule=? AND project_name=? AND scope=? ORDER BY id DESC LIMIT 1
     """, (rule, project, scope)).fetchone()
     if previous:
@@ -133,9 +143,13 @@ def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int,
         # window, only with new evidence that arrived after the decision.
         if not video_subject and previous["closed_at"] and now < previous["closed_at"] + SHORT_MINUTES * 60:
             return False
-    window = DAY_MINUTES if long_window else SHORT_MINUTES
+    window = evidence.get("windowMinutes", DAY_MINUTES if long_window else SHORT_MINUTES)
+    if rule == "unexpected_country" and previous and previous["status"] == "open":
+        prior = json.loads(previous["evidence_json"])
+        for field in ("calls", "successfulCalls", "denials"):
+            evidence[field] += prior.get(field, 0)
     evidence.update(
-        windowMinutes=window, windowStart=(minute-window+1)*60,
+        windowMinutes=window, windowStart=evidence.get("windowStart", (minute-window+1)*60),
         requestId=event["request_id"], occurredAt=event["created_at"],
         route=event["route_template"], model=event["model_alias"], errorCode=event["error_code"],
     )
@@ -226,30 +240,81 @@ def _split_check(db: sqlite3.Connection, settings: Settings, owner: tuple[str, s
     return _incident(db, settings, "split_generation", max(r[latest_field] for r in rows), evidence, minute, now)
 
 
-def consume(database: Database, settings: Settings, now: int, through: int) -> tuple[int, int]:
-    """Advance one bounded batch. The request never waits for this worker."""
+def _prepare_signals(
+    events: list[sqlite3.Row], settings: Settings, prompts: PromptWindow | None,
+) -> tuple[dict[int, list[tuple[str, dict]]], Batch, Counter[str]]:
+    """Do all address lookups and vector comparisons before taking the writer lock."""
+    countries = country_index()
+    normal = set(settings.key_risk_normal_countries.split(","))
+    batch: Batch = {}
+    coverage: Counter[str] = Counter()
+    signals: dict[int, list[tuple[str, dict]]] = {}
+    for event in events:
+        coverage["total"] += 1
+        try:
+            country = countries.country(event["source_ip"]) if countries else None
+        except Exception:
+            # Keep other rules running without logging customer addresses.
+            coverage["failures"] += 1
+            country = None
+        if country:
+            coverage["identified"] += 1
+        if country and country not in normal:
+            signals[event["id"]] = [("unexpected_country", {
+                "country": country, "network": _network(event["source_ip"]),
+                "geoVersion": countries.version, "statusCode": event["status_code"],
+                "calls": 1, "successfulCalls": int(bool(event["success"]) and 200 <= event["status_code"] < 300),
+                "denials": int(event["error_code"] in DENIED and event["status_code"] in (401, 403)),
+                "windowMinutes": 0, "windowStart": event["epoch"],
+            })]
+        if prompts:
+            try:
+                match = prompts.match(event, batch)
+            except Exception:
+                prompts.failures += 1
+                match = None
+            if match:
+                signals.setdefault(event["id"], []).append(("similar_requests", match))
+    return signals, batch, coverage
+
+
+def consume(database: Database, settings: Settings, now: int, through: int,
+            prompts: PromptWindow | None = None, geo_counts: Counter[str] | None = None) -> tuple[int, int]:
+    """Commit a bounded batch only if its starting cursor is still current."""
     with database.connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        cursor = db.execute("SELECT cursor FROM key_risk_state WHERE id=1").fetchone()[0]
-        rows = db.execute("""
-            SELECT r.id,r.api_key_id,r.key_generation,r.project_name,r.key_prefix,r.subject,
-                CAST(strftime('%s',r.created_at) AS INTEGER)/60 AS minute,r.method,r.route_template,
-                r.single_turn,r.success,r.status_code,r.error_code,r.source_ip,u.input_tokens,u.output_tokens
-            FROM request_logs r LEFT JOIN inference_usage u ON r.request_id=u.request_id
-                AND r.project_name=u.project_name AND r.api_key_id=u.api_key_id AND u.status='succeeded'
-            WHERE r.log_type='http' AND r.key_generation IS NOT NULL AND r.id>? AND r.id<=?
-            ORDER BY r.id LIMIT ?
-        """, (cursor, through, BATCH)).fetchall()
-        if not rows:
-            return 0, 0
+        while True:
+            cursor = db.execute("SELECT cursor FROM key_risk_state WHERE id=1").fetchone()[0]
+            rows = db.execute("""
+                SELECT r.id,r.request_id,r.api_key_id,r.key_generation,r.project_name,r.key_prefix,r.subject,
+                    CAST(strftime('%s',r.created_at) AS INTEGER) AS epoch,
+                    CAST(strftime('%s',r.created_at) AS INTEGER)/60 AS minute,r.method,r.route_template,
+                    r.single_turn,r.success,r.status_code,r.error_code,r.source_ip,u.input_tokens,u.output_tokens
+                FROM request_logs r LEFT JOIN inference_usage u ON r.request_id=u.request_id
+                    AND r.project_name=u.project_name AND r.api_key_id=u.api_key_id AND u.status='succeeded'
+                WHERE r.log_type='http' AND r.key_generation IS NOT NULL AND r.id>? AND r.id<=?
+                ORDER BY r.id LIMIT ?
+            """, (cursor, through, BATCH)).fetchall()
+            if not rows:
+                return 0, 0
+            recent = [r for r in rows if r["minute"] is not None and r["minute"] > now // 60 - DAY_MINUTES]
+            signals, batch, coverage = _prepare_signals(recent, settings, prompts)
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("""
+                UPDATE key_risk_state SET cursor=?,last_event_at=? WHERE id=1 AND cursor=?
+            """, (rows[-1]["id"], now, cursor)).rowcount:
+                break
+            # Another scan won. Discard all staged features and counters, then
+            # read the next unprocessed batch from the newly committed cursor.
+            db.rollback()
+
         opened = 0
-        for minute, events in groupby(rows, key=lambda row: row["minute"]):
-            if minute is None or minute <= now // 60 - DAY_MINUTES:
-                continue
+        for minute, events in groupby(recent, key=lambda row: row["minute"]):
             keys = set()
             owners = set()
             for event in events:
                 _accumulate(db, event)
+                for rule, evidence in signals.get(event["id"], ()):
+                    opened += _incident(db, settings, rule, event["id"], evidence, minute, now)
                 keys.add((event["api_key_id"], event["key_generation"]))
                 if event["route_template"] in TEXT and not event["subject"].startswith("key:"):
                     owners.add((event["project_name"], event["subject"]))
@@ -257,8 +322,11 @@ def consume(database: Database, settings: Settings, now: int, through: int) -> t
                 opened += _short_check(db, settings, key, minute, now)
             for owner in sorted(owners):
                 opened += _split_check(db, settings, owner, minute, now)
-        db.execute("UPDATE key_risk_state SET cursor=?,last_event_at=? WHERE id=1", (rows[-1]["id"], now))
-        return len(rows), opened
+    if geo_counts is not None:
+        geo_counts.update(coverage)
+    if prompts and batch:
+        prompts.commit(batch)
+    return len(rows), opened
 
 
 def review(database: Database, settings: Settings, now: int, mode: str = "scheduled",
@@ -348,6 +416,7 @@ class KeyRiskMonitor:
         self._event = asyncio.Event()
         self._lock = asyncio.Lock()
         self.notify = asyncio.Event()
+        self.reset_detectors()
         self.log_gaps = 0
         self.failed = False
         self.delivery_failed = False
@@ -366,6 +435,10 @@ class KeyRiskMonitor:
         db.executemany("""UPDATE key_risk_incidents SET warned_through=?
                           WHERE id=? AND status='open' AND warned_through IS NULL""",
                        [(index, i) for i in ids])
+
+    def reset_detectors(self) -> None:
+        self.prompts = PromptWindow(self.settings)
+        self.geo_counts: Counter[str] = Counter(total=0, identified=0, failures=0)
 
     def wake(self) -> None:
         self._event.set()
@@ -386,12 +459,13 @@ class KeyRiskMonitor:
         async with self._lock:
             mode = "manual" if manual else "scheduled" if full else "live"
             try:
+                self.prompts.expire()
                 through = await run_db(latest, self.database)
                 opened = 0
                 if through:
                     while True:
                         count, new = await run_db(
-                            consume, self.database, self.settings, int(time.time()), through
+                            consume, self.database, self.settings, int(time.time()), through, self.prompts, self.geo_counts
                         )
                         opened += new
                         if new:
@@ -470,11 +544,20 @@ class KeyRiskMonitor:
         stats = dict(row)
         pending_since = stats.pop("oldest_pending")
         lag = max(0, now - pending_since) if pending_since is not None else 0
+        countries = country_index()
         return {
+            "geography": {**self.geo_counts, "version": countries.version if countries else None,
+                          "normalCountries": self.settings.key_risk_normal_countries.split(",")},
+            "similarity": {"minutes": self.settings.key_risk_similar_minutes,
+                           "minSamples": self.settings.key_risk_similar_calls,
+                           "minPercent": self.settings.key_risk_similar_percent,
+                           "failures": self.prompts.failures, "evictions": self.prompts.evictions},
             **stats, "history": [dict(h, success=bool(h["success"])) for h in history],
             "checksLastDay": dict(checks), "lagSeconds": lag,
             "catchingUp": pending_since is not None, "intervalSeconds": interval,
             "webhook": bool(self.settings.key_risk_webhook_url), "logGaps": self.log_gaps,
-            "degraded": bool(late or lag > 60 or self.failed or self.log_gaps or self.delivery_failed or row["failedDeliveries"]
+            "degraded": bool(not countries or self.geo_counts["failures"] or self.prompts.failures
+                             or self.prompts.evictions or late or lag > 60
+                             or self.failed or self.log_gaps or self.delivery_failed or row["failedDeliveries"]
                              or (row["queued"] and not self.settings.key_risk_webhook_url)),
         }
