@@ -53,7 +53,7 @@ curl "$BASE_URL/api/auth/me" \
 | 成功响应 | 创建视频时怎么填 |
 | --- | --- |
 | `"arkVideoSafetyRequired": true` | 在请求体顶层传入 [`safety_identifier`](videos.md#视频用户标识)。新建企业项目默认必填，配置 IP 白名单后仍须传入。 |
-| 响应中没有 `arkVideoSafetyRequired` | 可省略标识。个人工作台默认按个人账号自动补齐。企业 Key 在自动补齐且有 IP 白名单时按实际出口 IP 区分来源。 |
+| 响应中没有 `arkVideoSafetyRequired` | 可省略标识。个人 Key 始终按所属账号识别。企业 Key 传入有效标识时按用户识别，省略时才按[自动补齐规则](videos.md#视频用户标识)处理。 |
 
 已有项目保留原设置，增发或轮换 Key 不会改变项目要求。鉴权失败时请先处理错误，不能据此判断标识可省略。
 

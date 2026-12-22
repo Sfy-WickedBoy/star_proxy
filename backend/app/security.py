@@ -90,8 +90,8 @@ def check_key_access(row: dict | sqlite3.Row, host: str | None) -> None:
             raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
 
 
-def video_ip_binding_enabled(row: dict | sqlite3.Row) -> bool:
-    return bool(row["operator_networks"] and row["toc_account_id"] is None and not row["ark_video_safety_required"])
+def has_enterprise_ip_allowlist(row: dict | sqlite3.Row) -> bool:
+    return bool(row["operator_networks"] and row["toc_account_id"] is None)
 
 
 def _bearer_identity(
@@ -134,9 +134,9 @@ def _authenticate_key(
         id=row["id"], project_name=project_name, customer_ref=row["customer_ref"],
         toc_account_id=row["toc_account_id"], ark_video_safety_required=bool(row["ark_video_safety_required"]),
         onboarding_ref=row["onboarding_ref"],
-        # Use only the address already checked by BOTH allowlists. Explicit
-        # per-user policy and personal accounts retain their existing identity.
-        ark_video_source_ip=canonical_ip(host) if host and video_ip_binding_enabled(row) else None,
+        # Recheck enterprise network access after media probing, even when an
+        # end-user ID is required and the address cannot be the identifier.
+        ark_video_source_ip=canonical_ip(host) if host and has_enterprise_ip_allowlist(row) else None,
     )
 
 

@@ -79,7 +79,8 @@ test('only domestic Ark video guides include a per-user identifier', () => {
     const guide = modelGuide(model, {});
     if (model.provider === 'volcengine_ark') {
       assert.match(guide, /新建企业项目默认必填/, model.id);
-      assert.match(guide, /个人工作台默认自动补齐/, model.id);
+      assert.match(guide, /个人工作台默认自动补齐，始终按个人账号识别/, model.id);
+      assert.match(guide, /用户标识优先于出口 IP/, model.id);
       assert.match(guide, /arkVideoSafetyRequired/, model.id);
       assert.match(guide, /"safety_identifier": "userid-7f2a94bc51e8"/, model.id);
       assert.match(guide, /videos\.md#视频用户标识/, model.id);

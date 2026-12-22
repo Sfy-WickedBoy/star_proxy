@@ -268,7 +268,7 @@ function videoGuide(model) {
     '### 创建示例', curl(path, body, { idempotency: true }),
     '### 请求参数', table([modelField(id),
       [inline('content'), '是', '内容数组，包含文本及模型支持的参考素材'],
-      ...(domesticArk ? [[inline('safety_identifier'), '新建企业项目默认必填', '个人工作台默认自动补齐，已有项目沿用原设置。以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。必填时由服务端传入当前账号的固定脱敏 ID（1～64 位），配置 IP 白名单后也要传。详见[视频用户标识](videos.md#视频用户标识)']] : []),
+      ...(domesticArk ? [[inline('safety_identifier'), '新建企业项目默认必填', '个人工作台默认自动补齐，始终按个人账号识别。已有项目沿用原设置，以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。企业服务端传入当前账号的固定脱敏 ID（1～64 位）时，用户标识优先于出口 IP。必填项目配置了 IP 白名单也要传。详见[视频用户标识](videos.md#视频用户标识)']] : []),
       [inline('duration'), '否', seedance ? caps.durationMin + '～' + caps.durationMax + ' 秒' + (caps.smartDuration ? '；支持 -1 智能时长' : '') : '模型支持的时长，按当前能力和返回校验结果设置'],
       [inline('resolution'), '否', seedance ? caps.resolutions.join('、') : id.startsWith('wan') ? '当前默认 1080P' : '当前默认 768P'],
       [inline('ratio'), '否', '画幅比例，例如 16:9；不使用 aspect_ratio'],

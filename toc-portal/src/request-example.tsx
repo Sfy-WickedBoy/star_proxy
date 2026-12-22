@@ -24,7 +24,7 @@ export function VideoIdentifierExample() {
       <div className="exampleNotes" role="status">
         {include
           ? <p>将下方字段加入视频请求体顶层。请在服务端把 &lt;MASKED_USER_ID&gt; 替换为当前抽卡师的固定脱敏 ID。</p>
-          : <p>仅在项目允许自动补齐时省略 safety_identifier，不要传空字符串或 null。企业 Key 配有 IP 白名单时按出口 IP 区分来源。多人共用出口时，请先联系管理员将项目改为必填。</p>}
+          : <p>仅在项目允许自动补齐时省略 safety_identifier，不要传空字符串或 null。企业 Key 省略标识且管理员配置了 IP 白名单时，按出口 IP 区分来源。多人共用出口时，建议为每个账号传入独立标识。</p>}
       </div>
       {include && <pre><code>{example}</code></pre>}
     </section>
@@ -71,8 +71,8 @@ export function RequestExample({ model, origin = window.location.origin }: { mod
       </div>}
       {videoIdentity && <div className="exampleNotes" role="status">
         {includeIdentifier
-          ? <p>新建企业项目默认必填。请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前登录账号的固定脱敏 ID。个人工作台默认可选“自动补齐”。</p>
-          : <p>仅当 GET /api/auth/me 鉴权成功且未返回 arkVideoSafetyRequired 时可省略标识。配置了 IP 白名单的企业 Key 此时按出口 IP 区分来源。</p>}
+          ? <p>新建企业项目默认必填。请在服务端将 &lt;MASKED_USER_ID&gt; 替换为当前登录账号的固定脱敏 ID。企业传入的有效标识优先于出口 IP。个人工作台默认可选“自动补齐”。</p>
+          : <p>仅当 GET /api/auth/me 鉴权成功且未返回 arkVideoSafetyRequired 时可省略标识。个人 Key 始终按所属账号识别。企业 Key 省略标识且管理员配置了 IP 白名单时，按出口 IP 区分来源。</p>}
         <p><a href="/workspace/docs/#video-safety">查看标识要求与补填方法</a></p>
       </div>}
       <div className="exampleHeader">

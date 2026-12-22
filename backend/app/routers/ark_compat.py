@@ -86,7 +86,7 @@ async def create_video_task(
     # Reject bad identifiers before wallet reservations, rate limits and task creation.
     domestic = alias in ARK_VIDEO_MODELS
     validate_identifier(payload, required=domestic and principal.ark_video_safety_required)
-    if domestic and principal.ark_video_source_ip:
+    if domestic and principal.ark_video_source_ip and "safety_identifier" not in payload:
         # Include rate-limit failures and idempotent replays in the source log.
         request.state.ark_video_source = resolve_source(principal, payload).log_metadata()
     reservation = await reserve_toc_request(

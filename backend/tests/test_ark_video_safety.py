@@ -267,6 +267,30 @@ def test_secret_rotation_preserves_fallback_and_end_user_identity(tmp_path):
         assert len(values) == 4 and values[:2] == values[2:] and values[0] != values[1]
 
 
+def test_personal_identifier_cannot_split_one_account_or_override_validation(tmp_path):
+    with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
+                      toc_cookie_secure=False) as client:
+        _, first, _, second = _configure_toc_video(client)
+        submitted = record_submissions(client)
+        body = {**BODY, "duration": 4, "resolution": "720p"}
+        for index, (token, fields) in enumerate((
+            (first, {}), (first, {"safety_identifier": USER}), (second, {"safety_identifier": "different-user"}),
+        )):
+            response = client.post(TASKS, headers=headers(token, f"job-{index}"), json={**body, **fields})
+            assert response.status_code == 200
+        invalid = client.post(TASKS, headers=headers(first, "bad"), json={**body, "safety_identifier": ""})
+        assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "safety_identifier_invalid"
+        changed = client.post(TASKS, headers=headers(first, "job-1"), json={**body, "safety_identifier": "another"})
+        assert changed.status_code == 409
+        expected = resolve_source(ApiPrincipal("k", "toc_shared", toc_account_id="toc-request-account"), {})
+        assert [item["safety_identifier"] for item in submitted] == [expected.identifier] * 3
+        with client.app.state.database.connect() as db:
+            sources = db.execute("SELECT source_kind,source_hash FROM ark_video_task_sources").fetchall()
+            assert len(sources) == 3 and {s["source_kind"] for s in sources} == {"account"}
+            assert len({s["source_hash"] for s in sources}) == 1
+            assert all(USER not in line and expected.identifier not in line for line in db.iterdump())
+
+
 def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(tmp_path):
     with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
                       toc_cookie_secure=False) as client:

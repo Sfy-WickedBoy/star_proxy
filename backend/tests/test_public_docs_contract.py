@@ -151,10 +151,13 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     billing = _text(ADMIN_BILLING_DOC)
     relay = _text(MODEL_RELAY_DOC)
     richidrama = _text(RICHIDRAMA_DOC)
-    assert "版本：6.9.0" in client
+    assert "版本：6.9.1" in client
     assert "safety_identifier" in ARK_VIDEO_FIELDS
     assert "arkVideoSafetyRequired" in client
-    assert "实际出口 IP" in _text(REFERENCE_ROOT / "videos.md")
+    videos = _text(REFERENCE_ROOT / "videos.md")
+    assert "实际出口 IP" in videos
+    assert "个人 Key 始终按所属账号识别" in videos
+    assert "传入有效 `safety_identifier` 时也优先按用户识别" in videos
     for code in ("safety_identifier_required", "safety_identifier_invalid", "video_source_changed", "safety_identifier_rate_limited"):
         assert code in _text(REFERENCE_ROOT / "errors.md")
     assert "volc_project_credentials_unavailable" in client
