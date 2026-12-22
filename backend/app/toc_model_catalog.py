@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Any
 
 from .billing import BillingManager
+from .deepseek_flash import release_info
 from .provider_relay import ProviderRelay
 
 
@@ -411,6 +412,7 @@ class TocModelCatalog:
                 request_model = raw
             item = {
                 "id": model_id,
+                **release_info(model_id),
                 "displayName": str(model.get("displayName") or model.get("display_name") or model_id),
                 "manufacturer": model.get("manufacturer") if isinstance(model.get("manufacturer"), str) else None,
                 "modality": model.get("modality"),

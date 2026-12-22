@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import publicCatalog from "../catalog.public.json";
 import App from "./App";
 import "./auth-page";
 import { clearCustomerSessionState } from "./api";
@@ -88,6 +89,30 @@ function noPersonalRequests() {
   expect(paths.some((p) => /^\/api\/customer\/(wallet|keys|usage|models)\b/.test(p))).toBe(false);
   expect(paths.some((p) => p.startsWith("/v1/"))).toBe(false);
 }
+it.each(["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214"])(
+  "企业项目仅开通 %s 时，项目可用列表不包含其他版本",
+  async (granted) => {
+    const user = userEvent.setup();
+    const data = publicCatalog.data.filter((item) => item.id.startsWith("deepseek-v4.1-flash"));
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+      const url = new URL(path, window.location.href);
+      if (url.pathname === "/api/public/models") return Promise.resolve(json({ month: catalog.month, data }));
+      if (url.pathname === "/api/customer/enterprise/project") {
+        return Promise.resolve(json({ ...detail("studio"), models: data.filter((item) => item.id === granted) }));
+      }
+      return api(path, init);
+    });
+    render(<App />);
+    const available = await screen.findByRole("button", { name: "项目可用 1" });
+    expect(screen.getAllByRole("link", { name: /Flash (1017|1214) 模型详情/ })).toHaveLength(2);
+    await user.click(available);
+    const links = screen.getAllByRole("link", { name: /Flash.*模型详情/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/workspace/app/models/" + granted);
+    noPersonalRequests();
+  },
+);
+
 it("企业默认进入同一模型广场，筛选、对比、详情和使用范围独立于目录价格", async () => {
   const user = userEvent.setup();
   render(<App />);

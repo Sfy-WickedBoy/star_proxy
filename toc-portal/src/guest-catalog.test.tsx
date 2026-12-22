@@ -1,6 +1,7 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import publicCatalog from "../catalog.public.json";
 import type { TocModel } from "./api";
 import { GuestCatalog } from "./guest-catalog";
 import { catalogPath } from "./public-model-seo";
@@ -12,6 +13,8 @@ const model: TocModel = {
 const snapshot = { month: "2026-12", data: [model] };
 const response = (data: TocModel[]) => new Response(JSON.stringify({ ...snapshot, data }));
 const get = vi.fn<typeof fetch>();
+const flash = "deepseek-v4.1-flash";
+const flashModels = publicCatalog.data.filter((item) => item.id.startsWith(flash));
 
 beforeEach(() => {
   window.history.replaceState({}, "", catalogPath);
@@ -26,6 +29,48 @@ afterEach(() => {
   document.getElementById("public-models")?.remove();
   document.head.innerHTML = "";
   window.history.replaceState({}, "", "/");
+});
+
+it("Flash 标准版可按日期搜索、比较、打开独立详情并复制各自的 ID", async () => {
+  const user = userEvent.setup();
+  get.mockResolvedValueOnce(Response.json({ ...publicCatalog, data: [...flashModels, model] }));
+  render(<GuestCatalog />);
+  const search = await screen.findByLabelText("搜索模型");
+  fireEvent.change(search, { target: { value: "deepseekv4.1flash" } });
+  const versions = [["1017", "2026-10-17"], ["1214", "2026-12-14"]];
+  expect(await screen.findAllByRole("link", { name: /模型详情/ })).toHaveLength(2);
+  for (const [version, date] of versions) {
+    const id = flash + "-" + version;
+    const link = screen.getByRole("link", { name: `DeepSeek V4.1 Flash ${version} 模型详情` });
+    expect(link).toHaveTextContent("标准版 · " + date);
+    expect(link.getAttribute("href")?.split("?")[0]).toBe(catalogPath + id);
+    await user.click(screen.getByRole("button", { name: "复制模型 ID " + id }));
+    expect(await navigator.clipboard.readText()).toBe(id);
+  }
+  await user.click(screen.getByRole("button", { name: "列表" }));
+  for (const [version] of versions) await user.click(screen.getByLabelText("对比 DeepSeek V4.1 Flash " + version));
+  await user.click(screen.getByRole("button", { name: "对比模型（2/3）" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("版本日期")).toBeVisible();
+  for (const [version, date] of versions) {
+    expect(dialog.getByRole("cell", { name: date })).toHaveAttribute("data-model", "DeepSeek V4.1 Flash " + version);
+  }
+  await user.click(dialog.getByRole("button", { name: "关闭对比" }));
+  fireEvent.change(search, { target: { value: "Flash 2026-12-14" } });
+  expect(screen.queryByRole("link", { name: /1017 模型详情/ })).toBeNull();
+  await user.click(screen.getByRole("link", { name: /1214 模型详情/ }));
+  expect(window.location.pathname).toBe(catalogPath + flash + "-1214");
+  expect(screen.getByRole("heading", { name: "DeepSeek V4.1 Flash 1214" })).toBeVisible();
+  expect(screen.getByText("版本日期").parentElement).toHaveTextContent("2026-12-14");
+});
+
+it("原 Flash 详情链接保留兼容 ID 提示，不假定是某个固定版", async () => {
+  window.history.replaceState({}, "", catalogPath + flash);
+  get.mockResolvedValueOnce(Response.json({ ...publicCatalog, data: flashModels }));
+  render(<GuestCatalog />);
+  expect(await screen.findByText("兼容 ID，版本随项目配置而定")).toBeVisible();
+  expect(screen.queryByText("版本日期")).toBeNull();
+  expect(screen.getByRole("button", { name: "复制模型 ID " + flash })).toBeEnabled();
 });
 
 it("读取首屏数据，刷新失败保留可读目录，重试后用最新公开资料替换", async () => {

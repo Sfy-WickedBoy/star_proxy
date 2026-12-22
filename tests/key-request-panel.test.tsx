@@ -106,7 +106,7 @@ it("shows a failed read and retries only the list, then requires a public explan
 });
 
 it("keeps reserved onboarding orders out of the manual issue flow", () => {
-  render(<OrderDetail order={{ id: "on", stage: "issue", awaitingClaim: true, spec: emptySpec, keyId: null, channelId: null,
+  render(<OrderDetail catalog={[]} order={{ id: "on", stage: "issue", awaitingClaim: true, spec: emptySpec, keyId: null, channelId: null,
     createdAt: "2026-12-01", updatedAt: "2026-12-01" }} busy={false} supervisor={false} onAction={vi.fn()} />);
   expect(screen.getByText(/等待负责人领取/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /签发 Key/ })).toBeNull();

@@ -59,13 +59,21 @@ export function validateCatalog(value) {
   assert.ok(!/vap_live_|Bearer\s|(?:^|[^a-z])sk-[\w-]{12,}|-----BEGIN [^"]*PRIVATE KEY/i.test(JSON.stringify(value)), "目录包含疑似凭据");
   const seen = new Set();
   for (const model of value.data) {
-    record(model, "id displayName manufacturer modality capabilities prices catalogSalesPrices referencePrices specifications requestLimits");
+    record(model, "id displayName releaseDate compatibilityOnly manufacturer modality capabilities prices catalogSalesPrices referencePrices specifications requestLimits");
     const id = model.id;
     assert.ok(typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) &&
       !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(id), "无效的模型路径");
     assert.ok(!seen.has(id.toLowerCase()), "模型路径重复");
     seen.add(id.toLowerCase());
     assert.ok(label(model.displayName) && (model.manufacturer === null || label(model.manufacturer)), "模型名称或厂商格式错误");
+    if ("releaseDate" in model) {
+      const date = model.releaseDate;
+      assert.ok(typeof date === "string" && /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
+        new Date(date).toISOString().slice(0, 10) === date, "版本日期格式错误");
+    }
+    if ("compatibilityOnly" in model) {
+      assert.ok(model.compatibilityOnly === true && !model.releaseDate, "兼容 ID 不能声明固定版本");
+    }
     assert.ok(["text", "image", "video", "audio", "embedding"].includes(model.modality), "未知的模型类型");
     checkFeatures(model.capabilities, capabilities);
     if (model.specifications) checkFeatures(model.specifications, specifications);

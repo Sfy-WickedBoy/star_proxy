@@ -32,6 +32,8 @@ test("拒绝项目折扣、私有字段、危险文件名、重复路径、空�
     [{ ...model, prices: [{ ...price, effectivePriceYuan: "1" }] }],
     [{ ...model, prices: [{ ...price, internal_route: "private" }] }],
     [{ ...model, requestLimits: { token: "private" } }], [{ ...model, displayName: "Bearer dummy" }],
+    [{ ...model, releaseDate: "2026-02-30" }], [{ ...model, compatibilityOnly: "yes" }],
+    [{ ...model, releaseDate: "2026-12-14", compatibilityOnly: true }],
   ]) assert.throws(() => validateCatalog({ ...fixture, data }));
 });
 
@@ -57,6 +59,8 @@ async function checkCatalog(directory, catalog, base) {
         if (index) urls.push(base + path);
         assert.equal(doc.querySelector('meta[name="robots"]').content, index ? "index, follow" : "noindex, follow");
         assert.equal(doc.querySelector("h1").textContent, row.displayName);
+        if (row.releaseDate) assert.ok(doc.querySelector(".modelSpecs").textContent.includes(row.releaseDate));
+        if (row.compatibilityOnly) assert.ok(doc.querySelector(".modelSpecs").textContent.includes("兼容 ID"));
         assert.ok(doc.title.includes(row.displayName));
         assert.equal(doc.querySelector('meta[property="og:title"]').content, doc.title);
         assert.equal(doc.querySelector('meta[property="og:url"]').content, base + path);

@@ -57,7 +57,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | 模型系列 | 接口文档 |
 |---|---|
 | GPT Image | [gpt-image-2](docs/client-api/model-reference.md#gpt-image-2) · [2.5 Flare](docs/client-api/model-reference.md#gpt-image-25-flare) · [2.5 Sunburst](docs/client-api/model-reference.md#gpt-image-25-sunburst) |
-| DeepSeek | [V4.1 Flash](docs/client-api/model-reference.md#deepseek-v41-flash) · [V4 Pro](docs/client-api/model-reference.md#deepseek-v4-pro) |
+| DeepSeek | [V4.1 Flash 1017](docs/client-api/model-reference.md#deepseek-v41-flash-1017) · [V4.1 Flash 1214](docs/client-api/model-reference.md#deepseek-v41-flash-1214) · [Flash 兼容 ID](docs/client-api/model-reference.md#deepseek-v41-flash) · [V4 Pro](docs/client-api/model-reference.md#deepseek-v4-pro) |
 | GLM | [GLM 5.2](docs/client-api/model-reference.md#glm-52) |
 | Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |

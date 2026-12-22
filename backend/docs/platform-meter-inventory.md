@@ -27,6 +27,8 @@
 | `deepseek-v4-pro` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `coze-2.2-turbo` | Chat JSON / SSE、Responses JSON / SSE | 文本输入/输出 Token，图片输入按图片数配置 | `text-v2` |
 | `deepseek-v4.1-flash` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
+| `deepseek-v4.1-flash-1017` | Chat JSON / SSE、Responses JSON / SSE | 文本输入/输出 Token，图片输入按图片数配置 | `text-v2` |
+| `deepseek-v4.1-flash-1214` | Chat JSON / SSE、Responses JSON / SSE | 文本输入/输出 Token，图片输入按图片数配置 | `text-v2` |
 | `dola-seedream-5.0-flash` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `dola-seedream-5.0-lite` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `dola-seedream-5.0-pro` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |

@@ -54,7 +54,7 @@ function Inbox({ data, supervisor, busy, selected, onSelect, onAction }: {
         </button>)}
       </div>
     </section>
-    {current ? <OrderDetail key={current.id + current.stage} order={current} busy={busy} supervisor={supervisor}
+    {current ? <OrderDetail key={current.id + current.stage} order={current} catalog={data.models} busy={busy} supervisor={supervisor}
       onAction={(action, payload) => onAction(current, action, payload)} /> :
       <ConsoleEmptyState title="没有匹配的开通单" description="请调整筛选条件或搜索词。" />}
   </div>;
@@ -170,7 +170,7 @@ export default function OnboardingPanel({ adminApi, supervisor, onChanged }: {
     void submit("/import-txt", credentials);
   }
 
-  if (delivery) return <div className="content obCenter"><Delivery {...delivery} close={() => setDelivery(undefined)} /></div>;
+  if (delivery) return <div className="content obCenter"><Delivery {...delivery} catalog={data?.models ?? []} close={() => setDelivery(undefined)} /></div>;
   return <div className="content obCenter">
     <ConsolePageHeading title={editing?.txt ? "核对 TXT 开通单" : editing ? "新建开通单" : "客户开通单"}
       description={editing?.txt ? "请核对客户、项目和模型权限。提交时将校验火山项目。" :
