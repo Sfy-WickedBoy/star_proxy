@@ -219,6 +219,30 @@ button:enabled:active { transform: scale(.98); }
 .officialMessage { padding: 6px 8px 6px 16px; }
 .officialMessage.success { border-left-color: var(--blue); }
 .officialMessage span { flex: 1; }
+.recoveryNotice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 12px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border-left: 3px solid var(--blue);
+  background: rgb(21 94 239 / 5%);
+}
+.recoveryNotice > svg { color: var(--blue); margin-top: 3px; }
+.recoveryNotice span { display: inline-block; margin-left: 10px; font-size: 14px; }
+.recoveryNotice p { margin-top: 4px; font-size: 14px; }
+.recoveryActions { display: flex; flex-wrap: wrap; align-self: center; gap: 4px 10px; }
+.recoveryActions button { min-height: 40px; padding: 0 12px; font-size: 14px; }
+.recoveryActions button:first-child { color: var(--blue); font-weight: 600; }
+.recoveryActions button:last-child { background: transparent; border-color: transparent; }
+.recoveryActions button:hover:not(:disabled) { text-decoration: underline; }
+@media (max-width: 760px) {
+  .recoveryNotice { grid-template-columns: auto minmax(0, 1fr); padding: 12px; gap: 8px; }
+  .recoveryNotice span { display: block; margin-left: 0; }
+  .recoveryActions { grid-column: 2; gap: 4px; }
+  .recoveryActions button { min-height: 44px; padding: 0 9px; }
+}
 .officialEmpty, .libraryEmpty, .libraryLocked, .modelLabResultEmpty, .officialPreviewEmpty, .stageStatus {
   display: grid;
   justify-items: center;

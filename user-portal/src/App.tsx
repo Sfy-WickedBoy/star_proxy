@@ -28,12 +28,13 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import site from "./site-brand.json";
 import { StudioKeyPicker } from "./StudioKeyPicker";
 import { useStudioConnection } from "./use-studio-connection";
 import AssetLibrary from "./AssetLibrary";
 import ModelPlayground from "./ModelPlayground";
+import RecoveryNotice from "./RecoveryNotice";
 import VideoSafetyField from "./VideoSafetyField";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
 import {
@@ -419,6 +420,10 @@ function ConversationTaskCard({ record, task, busy, onOpen, onRefresh, onCancel 
           <video src={videoUrl} muted playsInline preload="metadata" poster={poster || undefined} />
           <span className="openVideoHint"><Play size={18} fill="currentColor" />查看视频详情</span>
         </button>
+      ) : !active && !failed ? (
+        <div className="conversationVideoStage">
+          <div className="stageStatus"><Video size={30} /><b>{taskLabel(status)}</b><small>暂时没有可预览的视频</small></div>
+        </div>
       ) : (
         <div className={`conversationVideoStage ${failed ? "failed" : "running"}`}>
           <span className="stageProgressBadge">{failed ? "生成失败" : `${Math.round(progress)}% 生成中`}</span>
@@ -552,22 +557,29 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   connected: NonNullable<ReturnType<typeof useStudioConnection>["connected"]>;
 }) {
   const normalizedKey = connected.access;
+  const { pending } = connected;
+  const { entries, warning } = useSyncExternalStore(pending.subscribe, pending.snapshot);
+  const recovery = entries.create?.restored ? entries.create : undefined;
+  const draft = recovery?.draft.kind === "create" ? recovery.draft : undefined;
   const [previousNavigation, setPreviousNavigation] = useState(navigation);
-  const [prompt, setPrompt] = useState("");
-  const [promptDocument, setPromptDocument] = useState("");
+  const [prompt, setPrompt] = useState(draft?.prompt ?? "");
+  const [promptDocument, setPromptDocument] = useState(draft?.promptDocument ?? "");
   const [mentionedAssetIds, setMentionedAssetIds] = useState<string[]>([]);
-  const [selectedAssets, setSelectedAssets] = useState<Asset[]>([]);
+  const [selectedAssets, setSelectedAssets] = useState<Asset[]>(draft?.assets ?? []);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
-  const [model, setModel] = useState(VIDEO_MODELS[0]?.id || DEFAULT_MODEL);
-  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(connected.safetyRequired);
+  const [model, setModel] = useState(draft?.model || VIDEO_MODELS[0]?.id || DEFAULT_MODEL);
+  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(
+    connected.safetyRequired || !!draft?.needsIdentifier ||
+      (entries.video?.draft.kind === "video" && entries.video.draft.needsIdentifier),
+  );
   const [safetyIdentifier, setSafetyIdentifier] = useState("");
   const [identifierIssue, setIdentifierIssue] = useState<VideoIdentifierInputError | null>(null);
-  const [ratio, setRatio] = useState("16:9");
-  const [resolution, setResolution] = useState("720p");
-  const [duration, setDuration] = useState("5");
-  const [durationMode, setDurationMode] = useState<"seconds" | "smart">("seconds");
-  const [generateAudio, setGenerateAudio] = useState(true);
-  const [generationCount, setGenerationCount] = useState(1);
+  const [ratio, setRatio] = useState(draft?.ratio ?? "16:9");
+  const [resolution, setResolution] = useState(draft?.resolution ?? "720p");
+  const [duration, setDuration] = useState(String(draft?.duration ?? 5));
+  const [durationMode, setDurationMode] = useState<"seconds" | "smart">(draft && draft.duration == null ? "smart" : "seconds");
+  const [generateAudio, setGenerateAudio] = useState(draft?.generateAudio ?? true);
+  const [generationCount, setGenerationCount] = useState(recovery?.remaining ?? 1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentTask, setCurrentTask] = useState<VideoTask | null>(null);
   const [taskHistory, setTaskHistory] = useState(() => readTaskHistory(normalizedKey));
@@ -615,6 +627,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const needsIdentifier = requiresVideoIdentifier(model, arkVideoSafetyRequired);
   const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const promptEditorRef = useRef<AssetPromptEditorHandle>(null);
+  const composerRef = useRef<HTMLElement>(null);
   const selectedAssetsReady = selectedAssets.every(isAssetActive);
   const unusedAssetCount = selectedAssets.filter((asset) => !mentionedAssetIds.includes(asset.id)).length;
   const historyIds = useMemo(() => taskHistory.map((item) => item.id).join("\u0000"), [taskHistory]);
@@ -625,8 +638,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     return record ? [record] : [];
   }), [conversationTaskIds, recordsById]);
   const detailRecord = detailTaskId ? recordsById.get(detailTaskId) : undefined;
-  const [videoSubmissions] = useState(() => new VideoSubmissions());
-  useEffect(() => () => videoSubmissions.clear(), [videoSubmissions]);
+  const [videoSubmissions] = useState(() => new VideoSubmissions(pending));
+  useEffect(() => () => videoSubmissions.detach(), [videoSubmissions]);
   const detailReturnTop = useRef(0);
   const showingDetail = Boolean(detailRecord);
   if (navigation !== previousNavigation) {
@@ -790,6 +803,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   }
 
   function startNewConversation() {
+    if (recovery && !window.confirm("新对话会放弃上次视频生成的恢复信息，已提交的任务仍会继续。确认新建对话？")) return;
     videoSubmissions.clear();
     setConversationTaskIds([]);
     setCurrentTask(null);
@@ -853,6 +867,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
       resolution: metadata.resolution || "720p",
       generateAudio: metadata.generateAudio !== false,
       returnLastFrame: false,
+      metadata: { prompt: metadata.prompt?.trim() || "", promptDocument: metadata.promptDocument, assets: metadata.assets ?? [] },
     };
     return videoSubmissions.submit(payload, normalizedKey, metadata.generationCount ?? 1, action, (task) => {
       applyTask(task, undefined, metadata);
@@ -874,7 +889,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     setBusy("generate");
     let createdCount = 0;
     try {
-      const completed = await submitVideoTasks(taskMetadata(), selectedAssets, "create", () => { createdCount += 1; });
+      const completed = await submitVideoTasks(taskMetadata(), selectedAssets, draft?.action ?? "create", () => { createdCount += 1; });
       if (!completed) return;
       setSettingsOpen(false);
       setNotice(`${createdCount} 个视频任务已加入当前对话，生成状态会自动更新`);
@@ -955,14 +970,14 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     }
   }
 
-  function editTask(record: TaskRecord) {
+  function editTask(record: Partial<TaskRecord> & { prompt: string }, count = 1) {
     detailReturnTop.current = 0;
     setModel(record.model || DEFAULT_MODEL);
     setRatio(record.ratio || "16:9");
     setResolution(record.resolution || "720p");
     setDuration(String(record.duration || 5));
     setDurationMode(record.durationMode || "seconds");
-    setGenerationCount(1);
+    setGenerationCount(count);
     setGenerateAudio(record.generateAudio !== false);
     setSelectedAssets((record.assets || []) as Asset[]);
     setPrompt(record.prompt);
@@ -996,7 +1011,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   }
 
   function clearTaskHistory() {
-    if (!window.confirm("清空当前 API Key 的全部任务记录？已生成的视频文件不会被删除。")) return;
+    const warning = recovery ? "同时会放弃上次视频生成的恢复信息。" : "";
+    if (!window.confirm(`清空当前 API Key 的全部任务记录？${warning}已生成的视频文件不会被删除。`)) return;
     videoSubmissions.clear();
     persistTaskHistory([]);
     setConversationTaskIds([]);
@@ -1004,7 +1020,16 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     setDetailTaskId(null);
   }
 
+  const recoveryNotice = recovery && draft && <RecoveryNotice attempt={recovery} disabled={busy === "generate"}
+    submitLabel={workspace === "create" ? "生成视频" : undefined}
+    onRestore={() => {
+      editTask({ ...draft, durationMode: draft.duration == null ? "smart" : "seconds" }, recovery.remaining);
+      setError("");
+      window.requestAnimationFrame(() => composerRef.current?.scrollIntoView?.({ block: "nearest" }));
+    }}
+    onDiscard={() => { videoSubmissions.clear(); setError(""); }} />;
   const messages = <>
+    {warning && <div className="officialMessage" role="status"><CircleAlert size={18} /><span>{warning}</span></div>}
     {error ? <div ref={errorBanner} className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
     {notice ? <div className="officialMessage success" role="status"><CircleCheck size={19} /><span>{notice}</span><button type="button" aria-label="关闭通知" onClick={() => setNotice("")}><X size={18} /></button></div> : null}
   </>;
@@ -1029,14 +1054,15 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
                 <h1>{conversationRecords.length ? "创作会话" : "视频生成"}</h1>
                 {!conversationRecords.length && <p>描述画面与动作，或输入 @ 引用素材库中的图片、视频和音频。</p>}
               </div>
-              <button className="secondaryButton" type="button" onClick={startNewConversation}><MessageCirclePlus size={18} />新对话</button>
+              <button className="secondaryButton" type="button" disabled={busy === "generate"} onClick={startNewConversation}><MessageCirclePlus size={18} />新对话</button>
             </div>
+            {recoveryNotice}
             {conversationRecords.length ? <div className="conversationFeed">{conversationRecords.map((record) => {
               const task = taskSnapshots[record.id];
               return <ConversationTaskCard key={record.id} record={record} task={task} busy={busy} onOpen={() => openDetail(record.id)} onRefresh={() => void queryTask(record.id, false)} onCancel={() => void cancelTask(task || { id: record.id, status: record.status || "running" })} />;
             })}</div> : null}
 
-            <section className="generatorCard conversationComposer" aria-label="视频生成输入">
+            <section ref={composerRef} className="generatorCard conversationComposer" aria-label="视频生成输入">
               <div className="generatorInputArea">
                 <div className="selectedAssetRail" aria-label="已选参考素材">
                   {selectedAssets.map((asset, index) => {
@@ -1111,10 +1137,11 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
 
         {workspace === "library" ? <section className="officialSection" aria-labelledby="library-title"><div className="sectionTitleRow"><div><h1 id="library-title">项目素材库</h1><p>按照方舟素材规范上传并管理图片、视频和音频，处理状态以方舟返回结果为准。</p></div></div><AssetLibrary apiKey={normalizedKey} apiKeyValid mode="manage" selectedAssets={selectedAssets} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
 
-        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid videoSafety={videoSafety} /> : null}
+        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid videoSafety={videoSafety} pending={pending} /> : null}
 
         {workspace === "tasks" && !detailRecord ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
           <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>
+          {recoveryNotice}
           {!taskHistory.length ? <div className="officialEmpty"><Video size={30} /><b>还没有视频任务</b><p>创建的视频会自动出现在这里。</p><button type="button" className="primaryButton" onClick={() => changeWorkspace("create")}><Play size={15} />创建视频</button></div> : null}
           {taskHistory.length ? <div className="taskListLayout"><div className="officialTaskList">{taskHistory.map((record) => {
             const snapshot = taskSnapshots[record.id]; const status = snapshot?.status || record.status; const preview = getLastFrameUrl(snapshot || null) || record.lastFrameUrl; const videoUrl = getVideoUrl(snapshot || null) || record.videoUrl; const assetSummary = record.assetNames?.length ? record.assetNames.join("、") : record.assetName;

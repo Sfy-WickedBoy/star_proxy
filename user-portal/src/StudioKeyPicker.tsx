@@ -54,7 +54,7 @@ export function StudioKeyPicker({ session, destination, view }: {
       </button>)}
       {!list.length && <p role="status">{workspace.keys.length ? "没有匹配的 Key" : "暂无业务 Key，请在工作台创建或联系企业管理员授权。"}</p>}
     </div>
-    <p className="loginSecurityNote"><ShieldCheck size={18} />本标签页只记住选择，不需要填写完整密钥。提交生成或模型测试可能产生费用。</p>
+    <p className="loginSecurityNote"><ShieldCheck size={18} />无需填写完整密钥。本标签页会记住选择，并加密暂存待确认的生成和识别请求。提交可能产生费用。</p>
     <div className="studioLinks"><a href="/workspace/app/?view=keys">查看 API Keys</a>
       <button type="button" disabled={busy} onClick={session.retry}>刷新列表</button>
     </div>
@@ -79,7 +79,7 @@ export function StudioKeyPicker({ session, destination, view }: {
       <button className="loginButton" type="submit" disabled={busy || !draft.trim()}>
         {busy ? <><LoaderCircle size={18} className="spin" />正在验证</> : EMBEDDED ? "验证并进入" : "登录"}
       </button>
-      <p className="loginSecurityNote"><ShieldCheck size={19} />共用设备请取消勾选，使用后主动断开连接。</p>
+      <p className="loginSecurityNote"><ShieldCheck size={19} />勾选后可在刷新时恢复待确认的生成和识别请求。共用设备请取消勾选，使用后主动断开连接。</p>
     </form>
     {EMBEDDED && <p className="studioLinks"><a href="/workspace/app/?view=keys">创建 API Key</a><a href="/workspace/studio/">返回视频效果</a></p>}
   </section>;

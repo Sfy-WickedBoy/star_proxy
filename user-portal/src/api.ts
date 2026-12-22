@@ -1,3 +1,5 @@
+import { attemptKey, newRequestId, PendingRequests } from "./pending-requests";
+
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
@@ -1278,9 +1280,7 @@ export function assetContentItem(
   return { type: "image_url", image_url: { url }, role: "reference_image" };
 }
 
-export function newVideoRequestKey() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
-}
+export const newVideoRequestKey = newRequestId;
 
 function videoRequestBody(payload: VideoGeneratePayload) {
   const {
@@ -1305,13 +1305,18 @@ export function generateVideo(payload: VideoGeneratePayload, apiKey: ToolAccess,
   });
 }
 
-// Keep only the unacknowledged item, in memory and scoped to this conversation.
 export class VideoSubmissions {
-  private pending?: { fingerprint: string; key: string };
+  constructor(private readonly pending = new PendingRequests()) {}
   private sending = false;
+  private revision = 0;
+
+  detach() {
+    this.revision += 1;
+  }
 
   clear() {
-    this.pending = undefined;
+    this.detach();
+    this.pending.clear("create");
   }
 
   async submit(
@@ -1319,31 +1324,39 @@ export class VideoSubmissions {
     onCreated: (task: VideoTask) => void,
   ) {
     if (this.sending) throw new Error("正在提交视频任务，请稍候");
-    const scope = typeof access === "string" ? apiKeyFingerprint(access.trim()) : access.requestScope;
-    const body = videoRequestBody(payload);
+    const revision = this.revision;
+    const scope = typeof access === "string" ? apiKeyFingerprint(access.trim()) : access.scope;
+    const identity = JSON.stringify([scope, action, videoRequestBody(payload)]);
     this.sending = true;
     try {
-      for (let remaining = count; remaining > 0; remaining -= 1) {
-        // The form reduces its count on a partial success. A manual retry
-        // therefore starts with the same remaining count as the interrupted item.
-        const fingerprint = JSON.stringify([scope, action, remaining, body]);
-        if (this.pending?.fingerprint !== fingerprint) {
-          this.pending = { fingerprint, key: newVideoRequestKey() };
-        }
-        const attempt = this.pending;
+      let attempt = await this.pending.prepare({
+        kind: "create", action, model: payload.model, prompt: payload.metadata?.prompt ?? "",
+        promptDocument: payload.metadata?.promptDocument, assets: payload.metadata?.assets,
+        ratio: payload.ratio ?? "adaptive", duration: payload.duration,
+        resolution: payload.resolution ?? "720p", generateAudio: payload.generateAudio,
+        needsIdentifier: payload.safety_identifier !== undefined,
+      }, identity, count);
+      while (this.revision === revision && this.pending.current(attempt)) {
         let task: VideoTask;
         try {
-          task = await generateVideo(payload, access, attempt.key);
+          task = await generateVideo(payload, access, attemptKey(attempt));
         } catch (error) {
-          if (this.pending !== attempt) return false;
+          if (this.revision !== revision || !this.pending.current(attempt)) return false;
+          if (error instanceof VideoIdentifierInputError || error instanceof VideoIdentifierRateLimitError)
+            this.pending.clear("create");
           throw error;
         }
-        if (this.pending !== attempt) return false;
-        if (!task?.id) throw new Error("视频服务未返回任务 ID");
-        this.pending = undefined;
+        if (this.revision !== revision || !this.pending.current(attempt)) return false;
+        if (typeof task?.id !== "string" || !task.id.trim()) throw new Error("视频服务未返回任务 ID");
         onCreated(task);
+        const next = await this.pending.acknowledge(attempt);
+        if (!next) return true;
+        attempt = next;
       }
-      return true;
+      return false;
+    } catch (error) {
+      if (this.revision !== revision) return false;
+      throw error;
     } finally {
       this.sending = false;
     }
