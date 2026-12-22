@@ -6,7 +6,7 @@ import uuid
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from . import ark_coze, deepseek_flash
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
@@ -671,10 +671,13 @@ CREATE TABLE IF NOT EXISTS key_risk_incidents (
     closed_by TEXT,
     closed_reason TEXT,
     closed_through INTEGER,
+    warned_through INTEGER,
+    limited_at INTEGER,
     delivery TEXT NOT NULL DEFAULT 'off' CHECK(delivery IN ('off','pending','sent','failed','cancelled')),
     attempts INTEGER NOT NULL DEFAULT 0,
     next_attempt INTEGER
 );
+CREATE INDEX IF NOT EXISTS idx_risk_account ON key_risk_incidents(project_name,subject) WHERE status='open';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_key_risk_open ON key_risk_incidents(rule,project_name,scope) WHERE status='open';
 CREATE INDEX IF NOT EXISTS idx_key_risk_prior ON key_risk_incidents(rule,project_name,scope,id DESC);
 CREATE INDEX IF NOT EXISTS idx_key_risk_scope ON key_risk_incidents(scope,rule,id DESC);
@@ -1938,7 +1941,11 @@ class Database:
                 connection.execute("ALTER TABLE asset_records ADD COLUMN content_type TEXT")
             if "media_metadata_json" not in asset_columns:
                 connection.execute("ALTER TABLE asset_records ADD COLUMN media_metadata_json TEXT")
-            if "closed_reason" not in {row[1] for row in connection.execute("PRAGMA table_info(key_risk_incidents)")}:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(key_risk_incidents)")}
+            for column in ("warned_through", "limited_at"):
+                if column not in columns:
+                    connection.execute(f"ALTER TABLE key_risk_incidents ADD COLUMN {column} INTEGER")
+            if "closed_reason" not in columns:
                 connection.execute("ALTER TABLE key_risk_incidents ADD COLUMN closed_reason TEXT")
             if "ark_video_safety_required" not in {row["name"] for row in connection.execute("PRAGMA table_info(projects)")}:
                 connection.execute(
@@ -3135,6 +3142,7 @@ class Database:
         is_model_call: bool,
         identity: dict[str, Any] | None = None,
         single_turn: bool | None = None,
+        on_logged: Callable[[sqlite3.Connection, int], None] | None = None,
     ) -> bool:
         subject = None
         if identity:
@@ -3187,6 +3195,8 @@ class Database:
                 ),
             )
             if cursor.rowcount:
+                if on_logged:
+                    on_logged(connection, cursor.lastrowid)
                 if is_model_call and not success and model_alias:
                     connection.execute(_CAPTURE_MODEL_FAILURES + " AND l.id=?", (cursor.lastrowid,))
                 connection.execute(

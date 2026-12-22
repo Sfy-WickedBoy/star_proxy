@@ -37,6 +37,7 @@ from .database import Database
 from .dynamic_weights import DynamicWeights
 from .enterprise_credit import EnterpriseCredit, uncertain as credit_uncertain
 from .errors import ApiError
+from .model_rate_limit import check_account_risk
 from .modeltop import MODELTOP_MODELS
 from .platform_text_meter import ChatStreamMeter, ResponsesStreamMeter, TEXT_METER_VERSION, measure_text, normalized_input
 from .platform_tokenizer import TOKENIZER_VERSION, count_segmented_tokens
@@ -4902,6 +4903,10 @@ class ProviderRelay:
                 raise ApiError("样片原渠道不可用于当前模型，请恢复原渠道绑定或重新生成样片", 409, "video_draft_route_changed") from error
             raise
         try:
+            if route.provider == "volcengine_ark":
+                source = resolve_source(principal, metadata).log_metadata()
+                with self.database.connect() as db:
+                    check_account_risk(db, principal, request_state, video_source=source)
             if route.modality != "video":
                 raise ApiError("该模型不支持视频接口", 422, "model_modality_mismatch")
             if self._is_tokenhub_route(route) and not idempotency_key:

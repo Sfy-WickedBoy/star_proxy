@@ -73,13 +73,14 @@ def incidents(
                 COALESCE(k.name,'已删除 Key') AS keyName,
                 CASE WHEN k.status='active' AND k.generation=i.generation
                     AND k.project_name=i.project_name AND i.status='open' THEN 1 ELSE 0 END AS canSuspend,
-                i.status,i.opened_at AS openedAt,i.updated_at AS updatedAt,
+                i.limited_at AS limitedAt,i.warned_through IS NOT NULL AS warned,i.status,i.opened_at AS openedAt,i.updated_at AS updatedAt,
                 i.closed_at AS closedAt,i.closed_by AS closedBy,i.closed_reason AS closedReason,i.evidence_json,
                 i.delivery,i.attempts,i.next_attempt AS nextAttempt
         """ + tables + " ORDER BY i.updated_at DESC,i.id DESC LIMIT ? OFFSET ?", (*params, limit, offset)).fetchall()
     items = []
     for row in rows:
         item = dict(row)
+        item["warned"] = bool(item["warned"])
         item["canSuspend"] = bool(item["canSuspend"])
         item["evidence"] = json.loads(item.pop("evidence_json"))
         items.append(item)
