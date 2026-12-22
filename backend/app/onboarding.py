@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, StrictBool, field_validator, model_validator
 
+from .ark_endpoints import validate_endpoints
 from .database import Database
 from .deepseek_flash import release_info
 from .errors import ApiError
@@ -59,6 +60,7 @@ class OnboardingSpec(StrictForm):
     volcengineUsername: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._@-]{1,64}$")
     keyName: str = Field(min_length=1, max_length=100)
     models: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(min_length=1, max_length=100)
+    arkEndpoints: dict[str, str] = Field(default_factory=dict, max_length=100, repr=False)
     qps: Limit | None = None
     quotas: Quotas = Field(default_factory=Quotas)
     expiresAt: AwareDatetime | None = None
@@ -80,6 +82,12 @@ class OnboardingSpec(StrictForm):
         if len(set(values)) != len(values):
             raise ValueError("同一模型只能选择一次")
         return values
+
+    def stored_json(self) -> str:
+        exclude = {"credentialRef"}
+        if not self.arkEndpoints:
+            exclude.add("arkEndpoints")
+        return self.model_dump_json(exclude=exclude)
 
 
 class Application(OnboardingSpec):
@@ -123,6 +131,7 @@ def check_spec(
     models = {item["model"]: item for item in catalog(connection)}
     if not all(alias in models for alias in spec.models):
         raise ApiError("请选择当前可用的方舟模型", 422, "onboarding_model_invalid")
+    validate_endpoints(spec.arkEndpoints, set(spec.models))
     if spec.qps is not None:
         maximum = min(models[alias]["maxQps"] for alias in spec.models)
         if spec.qps > maximum:
@@ -152,6 +161,7 @@ def view(row: sqlite3.Row, *, supervisor: bool) -> dict:
     archived = row["credential_ref"].startswith(TXT_PREFIX)
     if not supervisor:
         spec.pop("volcengineUsername", None)
+        spec.pop("arkEndpoints", None)
     elif not archived:
         spec["credentialRef"] = row["credential_ref"]
     return {
@@ -218,6 +228,6 @@ def issue_key(
         )
     connection.execute(
         "UPDATE customer_onboardings SET stage='complete',spec_json=?,issued_key_id=?,updated_at=CURRENT_TIMESTAMP "
-        "WHERE id=?", (spec.model_dump_json(), key_id, row["id"])
+        "WHERE id=?", (spec.stored_json(), key_id, row["id"])
     )
     return key_id, secret

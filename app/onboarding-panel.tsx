@@ -195,6 +195,7 @@ export default function OnboardingPanel({ adminApi, supervisor, onChanged }: {
       <div>
         <h3>使用火山账号 TXT 开通</h3>
         <p>每行填一项，支持 UTF-8 或 GBK，最大 64 KiB。选中文件后立即上传并自动填表，缺项可在这里补齐。</p>
+        <p className="obHint">国内 Seedance 接入点可按 <code>seedance2.0-mini：ep-…</code> 逐行填写，支持中英文冒号。若填写了模型列表，只匹配列表中的模型。</p>
         <p className="obHint">提交后加密保留原件，不提供明文下载，本机文件不变。登录地址和密码无需提供，如已填写会随原件保存。未匹配的音频接入点不会自动授权。</p>
       </div>
       <input type="file" accept=".txt" ref={txtInput} hidden aria-label="选择开通单 TXT 文件" onChange={(event) => {

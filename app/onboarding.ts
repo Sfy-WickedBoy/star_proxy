@@ -1,4 +1,5 @@
 import { quotaFields, type QuotaValues } from "./quota-fields";
+import { readArkEndpoints, type ArkEndpoints } from "./ark-endpoints";
 import example from "./customer-onboarding.example.json";
 
 export const endpoint = "/api/internal/onboarding";
@@ -8,6 +9,7 @@ export type Spec = {
   customerName: string; customerRef: string; projectName: string; keyName: string;
   credentialRef?: string; volcengineUsername?: string | null;
   models: string[]; qps: number | null; quotas: QuotaValues;
+  arkEndpoints?: ArkEndpoints;
   access: Access; expiresAt: string | null;
 };
 export type Order = {
@@ -54,8 +56,10 @@ export function txtDraft(result: Record<string, unknown>, workspace: Workspace) 
   }
   const { customerName, customerRef, projectName, keyName, volcengineUsername } = spec;
   const models = spec.models.filter((alias) => workspace.models.some(({ model }) => model === alias));
+  const arkEndpoints = readArkEndpoints(spec.arkEndpoints, models);
   return {
-    spec: { ...emptySpec, customerName, customerRef, projectName, keyName, volcengineUsername, models },
+    spec: { ...emptySpec, customerName, customerRef, projectName, keyName, volcengineUsername, models,
+      ...(Object.keys(arkEndpoints).length ? { arkEndpoints } : {}) },
     txt: { missing, warnings },
   };
 }

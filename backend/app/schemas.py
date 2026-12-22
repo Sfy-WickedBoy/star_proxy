@@ -132,6 +132,15 @@ class AdminProviderChannelRename(ApiModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class AdminArkEndpointsUpdate(ApiModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
+    version: StrictInt = Field(ge=0, le=2**53 - 1)
+    endpoints: dict[str, str] = Field(max_length=100)
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+    totp_code: SecretStr = Field(min_length=6, max_length=6)
+
+
 class AdminProviderChannelCapacityUpdate(ApiModel):
     max_qps: StrictInt | None = Field(default=None, ge=1, le=MAX_CHANNEL_CAPACITY)
     max_concurrency: StrictInt | None = Field(default=None, ge=1, le=MAX_CHANNEL_CAPACITY)

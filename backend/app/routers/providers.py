@@ -1,15 +1,18 @@
+import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Body, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
+from .. import ark_endpoints
 from ..admin_auth import AdminPrincipal
 from ..aliyun_bailian_catalog import ALIYUN_BAILIAN_MODELS
 from ..billing import current_month
 from ..errors import ApiError
 from ..project_credentials import ProjectCredentials
 from ..schemas import (
+    AdminArkEndpointsUpdate,
     AdminProviderChannelCreate,
     AdminProviderChannelCapacityUpdate,
     AdminProviderChannelRename,
@@ -56,6 +59,7 @@ def _audit(
     *,
     before: dict | None = None,
     after: dict | None = None,
+    connection: sqlite3.Connection | None = None,
 ) -> None:
     request.app.state.database.write_admin_audit(
         actor=principal.username,
@@ -67,6 +71,7 @@ def _audit(
         target_id=target_id,
         before=before,
         after=after,
+        connection=connection,
     )
 
 
@@ -176,9 +181,37 @@ def create_provider_channel(
             "secretHint": channel["secretHint"],
             "maxQps": channel["maxQps"],
             "maxConcurrency": channel["maxConcurrency"],
+            **({"endpointModels": sorted(payload.config["arkEndpoints"])} if channel.get("arkEndpointCount") else {}),
         },
     )
     return {"channel": channel}
+
+
+@router.get("/provider/channels/{channel_id}/ark-endpoints")
+def get_ark_endpoints(channel_id: str, request: Request, principal: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    with request.app.state.database.connect() as connection:
+        return ark_endpoints.channel_endpoints(connection, channel_id)
+
+
+@router.put("/provider/channels/{channel_id}/ark-endpoints")
+def update_ark_endpoints(
+    channel_id: str, payload: AdminArkEndpointsUpdate, request: Request, principal: AdminDependency,
+) -> dict:
+    action = "provider.channel.ark_endpoints"
+    _verify_sensitive(request, principal, payload.current_password.get_secret_value(),
+                      payload.totp_code.get_secret_value(), action)
+    with request.app.state.database.connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        changed = ark_endpoints.replace_endpoints(
+            connection, channel_id, payload.project_name, payload.version, payload.endpoints,
+        )
+        result = ark_endpoints.channel_endpoints(connection, channel_id)
+        _audit(request, principal, action, "provider_channel", channel_id, connection=connection,
+               before={"version": payload.version},
+               after={"version": result["version"], "projectName": payload.project_name,
+                      "changedModels": changed, "endpointModels": sorted(payload.endpoints)})
+    return result
 
 
 @router.put("/provider/channels/{channel_id}/capacity")

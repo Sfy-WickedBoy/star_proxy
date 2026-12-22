@@ -15,6 +15,7 @@ import {
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AdminApiError, type AdminApi } from "./admin-api";
+import ArkEndpointDialog from "./ark-endpoint-dialog";
 import DialogBackdrop from "./dialog-backdrop";
 import { manufacturerLabels } from "./model-manufacturer";
 import { getProviderIconPath } from "./model-icon-library";
@@ -44,6 +45,7 @@ type Channel = {
   name: string;
   provider: Provider;
   config: Record<string, string>;
+  arkEndpointCount?: number;
   status: "active" | "disabled";
   maxQps?: number | null;
   maxConcurrency?: number | null;
@@ -170,6 +172,7 @@ export default function ProviderChannelsPanel({
   const [catalog, setCatalog] = useState<ChannelModel[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
   const [catalogChannel, setCatalogChannel] = useState<Channel | null>(null);
+  const [endpointChannel, setEndpointChannel] = useState<Channel | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -528,6 +531,10 @@ export default function ProviderChannelsPanel({
               <p className="providerTestError">{channel.lastTestError}</p>
             )}
             <footer className="providerChannelActions">
+              {channel.provider === "volcengine_ark" && <button type="button" className="secondary"
+                disabled={Boolean(busy) || channel.legacyRetired} onClick={() => setEndpointChannel(channel)}>
+                接入点设置{channel.arkEndpointCount ? " · " + channel.arkEndpointCount : ""}
+              </button>}
               <button
                 className="secondary"
                 onClick={() => {
@@ -599,6 +606,13 @@ export default function ProviderChannelsPanel({
         <ChannelErrorNotice error={modalError} />
         <div className="modalActions"><button type="button" className="secondary" disabled={busy === `capacity-${capacityTarget.id}`} onClick={() => { setCapacityTarget(null); setCapacityForm({ maxQps: "", maxConcurrency: "", currentPassword: "", totpCode: "" }); setModalError(null); }}>取消</button><button type="submit" className="primary" disabled={busy === `capacity-${capacityTarget.id}`}>{busy === `capacity-${capacityTarget.id}` ? <><LoaderCircle size={14} className="spin" />保存中</> : "保存容量"}</button></div>
       </form></section></DialogBackdrop>}
+
+      {endpointChannel && <ArkEndpointDialog channel={endpointChannel} adminApi={adminApi}
+        onClose={() => setEndpointChannel(null)} onSaved={() => {
+          setEndpointChannel(null);
+          setNotice("Seedance 接入点已保存，新任务将按更新后的配置提交。");
+          void load();
+        }} />}
 
       {showCreate && (
         <DialogBackdrop>

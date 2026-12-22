@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import ark_coze, deepseek_flash
+from . import ark_coze, ark_endpoints, deepseek_flash
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -254,6 +254,10 @@ def _channel_model(
 ) -> tuple[str, dict[str, Any]]:
     if alias in deepseek_flash.RELEASE_DATES and provider != "volcengine_ark":
         raise ApiError("固定版本与渠道不兼容", 422, "model_provider_mismatch")
+    if provider == "volcengine_ark" and alias in ark_endpoints.SEEDANCE_MODELS:
+        # Resolve before reserving the task so its effective model is pinned just like the credential.
+        endpoints = (channel_config or {}).get("arkEndpoints", {})
+        return ark_endpoints.validate_endpoints(endpoints).get(alias, upstream), _loaded(capabilities, {})
     if provider == "maxmodel":
         model_capabilities = maxmodel_model_capabilities(alias)
         if model_capabilities is None:
@@ -844,12 +848,17 @@ class ProviderRelay:
 
     def _channel_view(self, row: Any) -> dict[str, Any]:
         result = dict(row)
+        config = _loaded(result.get("config_json"), {})
+        # This view is also used by business admins. Only the dedicated super-admin route returns IDs.
+        endpoints = config.pop("arkEndpoints", {})
+        config.pop("arkEndpointVersion", None)
         return {
             "id": result["id"],
             "projectName": result["project_name"],
             "name": result["name"],
             "provider": result["provider"],
-            "config": _loaded(result.get("config_json"), {}),
+            "config": config,
+            **({"arkEndpointCount": len(endpoints)} if endpoints else {}),
             "status": result["status"],
             "maxQps": result.get("max_qps"),
             "maxConcurrency": result.get("max_concurrency"),
@@ -932,7 +941,13 @@ class ProviderRelay:
         normalized_name = name.strip()
         if not normalized_name or len(normalized_name) > 100:
             raise ApiError("渠道名称长度无效", 422, "provider_channel_name_invalid")
+        endpoints = {}
+        if provider == "volcengine_ark" and isinstance(config, dict) and "arkEndpoints" in config:
+            config = dict(config)
+            endpoints = ark_endpoints.validate_endpoints(config.pop("arkEndpoints"), ark_endpoints.enabled_models(connection))
         normalized_config = self._validate_provider_config(provider, config)
+        if endpoints:
+            normalized_config.update(arkEndpoints=endpoints, arkEndpointVersion=1)
         if provider == "vega":
             vega.tokenhub_api_key(secret)
         # The customer project is already bound to the canonical Volcengine
@@ -1779,7 +1794,9 @@ class ProviderRelay:
                 message = message.replace(vega.tokenhub_api_key(route.secret), "[REDACTED]")
             elif route.provider == "maxmodel":
                 message = message.replace(route.secret, "[REDACTED]")
-            elif route.provider == "volcengine_ark" and route.modality == "video" and echoes_identifier(message):
+            elif route.provider == "volcengine_ark" and route.modality == "video" and (
+                echoes_identifier(message) or ark_endpoints.echoes_endpoint(message)
+            ):
                 message = "视频服务拒绝了该请求"
             raise ApiError(
                 message,
@@ -5286,9 +5303,9 @@ class ProviderRelay:
             error = error_data.get("message")
             error_code_value = str(error_data.get("code") or "provider_task_failed")
             if route.provider == "volcengine_ark":
-                if echoes_identifier(error):
+                if echoes_identifier(error) or ark_endpoints.echoes_endpoint(error):
                     error = "视频生成失败"
-                if echoes_identifier(error_code_value):
+                if echoes_identifier(error_code_value) or ark_endpoints.echoes_endpoint(error_code_value):
                     error_code_value = "provider_task_failed"
                 if "safety_identifier" in usage:
                     usage = {key: value for key, value in usage.items() if key != "safety_identifier"}

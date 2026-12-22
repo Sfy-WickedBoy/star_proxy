@@ -1,0 +1,22 @@
+.modal.arkEndpointDialog { width: min(740px, 100%); }
+.arkEndpointDialog .stackForm { grid-template-columns: minmax(0, 1fr); }
+.arkEndpointDialog p { margin: 0; line-height: 1.55; }
+.arkEndpointDialog input[hidden] { display: none; }
+.arkEndpointIntro, .arkSuggestion { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.arkEndpointIntro strong, .arkEndpointDialog small { display: block; overflow-wrap: anywhere; }
+.arkEndpointDialog small { color: var(--console-muted, #596374); font-weight: 400; font-size: .875rem; }
+.arkEndpointRows { display: grid; min-width: 0; border-block: 1px solid var(--console-line); }
+.arkEndpointRow, .arkAuth { display: grid; gap: 10px 18px; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
+.arkEndpointRow { align-items: center; padding: 12px 0; }
+.arkEndpointRow + .arkEndpointRow { border-top: 1px solid var(--console-line); }
+.arkEndpointRow label, .arkEndpointRow > div, .arkAuth label { min-width: 0; overflow-wrap: anywhere; }
+.arkEndpointRow input { width: 100%; min-width: 0; font: .875rem/1.5 var(--console-mono); }
+.arkEndpointRow[data-edited="true"] small { color: var(--console-action); font-weight: 550; }
+.arkEndpointRow[data-edited="true"] input { border-color: var(--console-action); }
+.arkSuggestion { margin-top: 6px; }
+.arkSuggestion code { font-size: .875rem; overflow-wrap: anywhere; }
+.arkSuggestion .secondary { min-height: 30px; padding: 4px 9px; }
+@media (max-width: 660px) {
+  .arkEndpointRow, .arkAuth { grid-template-columns: minmax(0, 1fr); }
+  .arkEndpointDialog .stackForm { padding: 16px; }
+}

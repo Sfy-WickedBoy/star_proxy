@@ -2,6 +2,12 @@
 
 更新日期：2026-12-22
 
+## 国内 Seedance 自定义接入点
+
+下表中的国内 Seedance 上游模型 ID 是默认目标。仅国内 `volcengine_ark` 渠道支持按公开模型别名指定自定义 Endpoint ID。接入点须在方舟绑定到目录中对应的型号和版本。渠道选择、限额、计费和客户可见模型仍按公开别名处理。任务记录固定提交时选中的渠道、凭证版本和实际提交的 `model`，渠道配置变化不会重定向历史任务。详见[渠道接入点设置](DEPLOYMENT.md#国内-seedance-渠道接入点)。
+
+2026-12-22 经授权对一个自定义接入点直连验证一次，文生视频 480p、4 秒、关闭音频，查询返回 `doubao-seedance-2-0-mini-260615`、`succeeded`，用量 40,594 Token。仅验证该接入点。平台先前以默认 Model ID 发出的同型号请求被方舟拒绝访问，不能据接入点成功推断默认 Model ID 已获授权。平台映射、幂等、隔离和改配后的查询使用 MockTransport 验证。
+
 ## 2026-12-22 DeepSeek V4.1 Flash 两个标准版
 
 按[方舟版本说明](https://console.volcengine.com/ark/region%3Acn-beijing/docs/deepseek-v4-1-flash)和[模型列表](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-list)核对两个标准版。仅带日期的公开 ID 固定版本，只能绑定国内方舟渠道。
