@@ -19,7 +19,7 @@ import {
   Video,
   Network,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   type ToolAccess,
@@ -45,6 +45,8 @@ import {
   type RelayPlatformUsage,
 } from "./api";
 import ModelPricing from "./ModelPricing";
+import RecoveryNotice from "./RecoveryNotice";
+import { attemptKey, type Attempt, type PendingRequests, type TestDraft } from "./pending-requests";
 import VideoSafetyField, { type VideoSafetyInput } from "./VideoSafetyField";
 
 type PlaygroundResult = RelayApiResult & {
@@ -60,10 +62,6 @@ const ACTIVE_VIDEO_STATUSES = new Set([
   "running",
   "processing",
 ]);
-
-function requestKey(prefix: string) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -110,15 +108,15 @@ function responseText(body: Record<string, unknown>) {
 
 function imageSource(body: Record<string, unknown>) {
   const item = record(Array.isArray(body.data) ? body.data[0] : undefined);
-  if (typeof item.url === "string") return item.url;
-  if (typeof item.b64_json === "string")
+  if (typeof item.url === "string" && item.url.trim()) return item.url;
+  if (typeof item.b64_json === "string" && item.b64_json.trim())
     return `data:image/png;base64,${item.b64_json}`;
   return "";
 }
 
 function taskId(body: Record<string, unknown>) {
   const value = body.id ?? body.task_id ?? body.taskId;
-  return typeof value === "string" ? value : "";
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function taskStatus(body: Record<string, unknown>) {
@@ -200,25 +198,32 @@ export default function ModelPlayground({
   apiKey,
   apiKeyValid,
   videoSafety,
+  pending,
 }: {
   apiKey: ToolAccess;
   apiKeyValid: boolean;
   videoSafety: VideoSafetyInput;
+  pending: PendingRequests;
 }) {
+  const { entries } = useSyncExternalStore(pending.subscribe, pending.snapshot);
+  const recovered = [entries.image, entries.video, entries.asr]
+    .filter((entry): entry is Attempt & { draft: TestDraft } => !!entry?.restored && entry.draft.kind !== "create")
+    .sort((a, b) => b.startedAt - a.startedAt);
+  const initial = recovered[0]?.draft;
   const [models, setModels] = useState<RelayModel[]>([]);
-  const [modelId, setModelId] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(true);
+  const [modelId, setModelId] = useState(initial?.model ?? "");
+  const [pickerOpen, setPickerOpen] = useState(!initial);
   const pickerToggle = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [modality, setModality] = useState("");
   const [revision, setRevision] = useState(0);
   const [textMode, setTextMode] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [referenceImage, setReferenceImage] = useState("");
-  const [duration, setDuration] = useState("5");
+  const [prompt, setPrompt] = useState(initial && initial.kind !== "asr" ? initial.prompt : "");
+  const [referenceImage, setReferenceImage] = useState(initial && initial.kind !== "asr" ? initial.image ?? "" : "");
+  const [duration, setDuration] = useState(String(initial?.kind === "video" ? initial.duration ?? 5 : 5));
   const [sourceLanguage, setSourceLanguage] = useState("");
   const [targetLanguage, setTargetLanguage] = useState("en");
-  const [audioUrl, setAudioUrl] = useState("");
+  const [audioUrl, setAudioUrl] = useState(initial?.kind === "asr" ? initial.url : "");
   const [voice, setVoice] = useState("zh_female_vv_uranus_bigtts");
   const [loadingModels, setLoadingModels] = useState(false);
   const [running, setRunning] = useState(false);
@@ -232,15 +237,19 @@ export default function ModelPlayground({
   const [streamingText, setStreamingText] = useState("");
   const streamController = useRef<AbortController | null>(null);
   const requestInFlight = useRef(false);
-  const imageAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
-  const otherAttempts = useRef<Record<string, { fingerprint: string; key: string }>>({});
 
-  function attemptKey(kind: string, input: unknown) {
-    const fingerprint = JSON.stringify(input);
-    if (otherAttempts.current[kind]?.fingerprint !== fingerprint) {
-      otherAttempts.current[kind] = { fingerprint, key: requestKey(`portal-${kind}`) };
-    }
-    return otherAttempts.current[kind].key;
+  function restoreTest(draft: TestDraft) {
+    setQuery("");
+    setModality("");
+    setModelId(draft.model);
+    setPrompt(draft.kind === "asr" ? "" : draft.prompt);
+    setReferenceImage(draft.kind === "asr" ? "" : draft.image ?? "");
+    setAudioUrl(draft.kind === "asr" ? draft.url : "");
+    setDuration(String(draft.kind === "video" ? draft.duration ?? 5 : 5));
+    setResult(null);
+    setStreamingText("");
+    setError("");
+    setPickerOpen(false);
   }
 
   const selectedModel = useMemo(
@@ -259,7 +268,11 @@ export default function ModelPlayground({
       return terms.every((term) => text.includes(term));
     });
   }, [models, modality, query]);
-  const selectionChanged = Boolean(modelId && selectedModel && selectedModel.id !== modelId);
+  const operationChanged = selectedModel && recovered.some(({ draft }) =>
+    draft.model === selectedModel.id && (draft.kind === "asr"
+      ? selectedModel.modality !== "audio" || !selectedModel.capabilities.transcriptions || selectedModel.capabilities.speech
+      : selectedModel.modality !== draft.kind));
+  const selectionChanged = operationChanged || Boolean(modelId && selectedModel && selectedModel.id !== modelId);
   const selectionVisible = filteredModels.some((model) => model.id === selectedModel?.id);
   const isTranslation = selectedModel?.capabilities.translation === true;
   const modes = selectedModel?.modality === "text" && !isTranslation ? [
@@ -327,6 +340,7 @@ export default function ModelPlayground({
     setStreamingText("");
     const startedAt = performance.now();
     const model = selectedModel;
+    let attempt: Attempt | undefined;
     try {
       let response: RelayApiResult;
       if (model.modality === "text") {
@@ -361,22 +375,11 @@ export default function ModelPlayground({
           );
         }
       } else if (model.modality === "image") {
-        // Network failure does not mean the paid generation failed. A manual
-        // second click for the same input retrieves the original attempt.
-        const fingerprint = JSON.stringify([model.id, prompt.trim(), referenceImage.trim()]);
-        if (imageAttempt.current?.fingerprint !== fingerprint) {
-          imageAttempt.current = { fingerprint, key: requestKey("portal-image") };
-        }
-        response = await testRelayImage(
-          apiKey,
-          model.id,
-          prompt.trim(),
-          imageAttempt.current.key,
-          model.capabilities.imageInput === true
-            ? referenceImage.trim() || undefined
-            : undefined,
-        );
-        imageAttempt.current = null;
+        const image = model.capabilities.imageInput === true ? referenceImage.trim() || undefined : undefined;
+        const input = { model: model.id, prompt: prompt.trim(), image };
+        attempt = await pending.prepare({ kind: "image", ...input }, JSON.stringify(input));
+        if (!pending.current(attempt)) return;
+        response = await testRelayImage(apiKey, model.id, input.prompt, attemptKey(attempt), image);
       } else if (model.modality === "embedding") {
         response = await testRelayEmbedding(apiKey, model.id, prompt.trim());
       } else if (model.modality === "audio") {
@@ -388,13 +391,10 @@ export default function ModelPlayground({
             voice.trim(),
           );
         } else if (model.capabilities.transcriptions === true) {
-          response = await testRelayTranscription(
-            apiKey,
-            model.id,
-            audioUrl.trim(),
-            attemptKey("asr", [model.id, audioUrl.trim()]),
-          );
-          delete otherAttempts.current.asr;
+          const input = { model: model.id, url: audioUrl.trim() };
+          attempt = await pending.prepare({ kind: "asr", ...input }, JSON.stringify(input));
+          if (!pending.current(attempt)) return;
+          response = await testRelayTranscription(apiKey, model.id, input.url, attemptKey(attempt));
         } else {
           response = await testRelayAudioGeneration(
             apiKey,
@@ -405,23 +405,23 @@ export default function ModelPlayground({
       } else {
         const parsedDuration = Number(duration);
         const identifier = needsIdentifier ? videoSafety.value : undefined;
-        response = await testRelayVideo(
-          apiKey,
-          {
-            model: model.id,
-            safety_identifier: identifier,
-            prompt: prompt.trim(),
-            image:
-              model.capabilities.image === true
-                ? referenceImage.trim() || undefined
-                : undefined,
-            duration: Number.isFinite(parsedDuration)
-              ? parsedDuration
-              : undefined,
-          },
-          attemptKey("video", [model.id, prompt.trim(), referenceImage.trim(), parsedDuration, identifier]),
+        const input = {
+          model: model.id, prompt: prompt.trim(),
+          image: model.capabilities.image === true ? referenceImage.trim() || undefined : undefined,
+          duration: Number.isFinite(parsedDuration) ? parsedDuration : undefined,
+        };
+        const payload = { ...input, safety_identifier: identifier };
+        attempt = await pending.prepare(
+          { kind: "video", ...input, needsIdentifier: identifier !== undefined }, JSON.stringify(payload),
         );
-        delete otherAttempts.current.video;
+        if (!pending.current(attempt)) return;
+        response = await testRelayVideo(apiKey, payload, attemptKey(attempt));
+      }
+      if (attempt) {
+        if (!pending.current(attempt)) return;
+        if (attempt.draft.kind === "image" ? !imageSource(response.body) : !taskId(response.body))
+          throw new Error("未收到完整结果，请先核对用量。保留原参数重试可沿用同一请求。");
+        await pending.acknowledge(attempt);
       }
       setResult({
         ...response,
@@ -431,11 +431,12 @@ export default function ModelPlayground({
         mode: mode || modelFeatures(model),
       });
     } catch (caught) {
+      if (attempt && pending.current(attempt) &&
+          (caught instanceof VideoIdentifierInputError || caught instanceof VideoIdentifierRateLimitError))
+        pending.clear(attempt.draft.kind);
       if (caught instanceof VideoIdentifierInputError) {
         videoSafety.onIssue(caught);
       } else if (caught instanceof VideoIdentifierRateLimitError) {
-        // The provider explicitly rejected this request. A later manual submission is a new attempt.
-        delete otherAttempts.current.video;
         setError(caught.message);
       } else if (caught instanceof DOMException && caught.name === "AbortError") {
         setError("已停止本次流式生成");
@@ -579,6 +580,10 @@ export default function ModelPlayground({
         </button>
       </div>
 
+      {recovered.map(attempt => <RecoveryNotice key={attempt.batchId} attempt={attempt}
+        disabled={running || refreshing || loadingModels} submitLabel={submitLabel}
+        onRestore={() => restoreTest(attempt.draft)}
+        onDiscard={() => { pending.clear(attempt.draft.kind); setError(""); }} />)}
       {error ? (
         <div ref={errorBanner} className="modelLabError" role="alert">
           {error}
@@ -651,7 +656,9 @@ export default function ModelPlayground({
                   {!filteredModels.length && <p role="status">没有匹配的模型，请更换关键词或清除筛选。</p>}
                 </div>
               </div>
-              {selectionChanged && <p role="status">原模型已不在可用列表中，请重新选定测试模型。</p>}
+              {selectionChanged && <p role="status">{operationChanged
+                ? "原模型的调用方式已变更，暂时无法恢复。请先核对用量。"
+                : "原模型已不在可用列表中，请重新选定测试模型。"}</p>}
               {!selectionChanged && (!pickerOpen || filteredModels.length > 0) && !selectionVisible && <p role="status">当前模型不在筛选结果中。请重新选择模型或清除筛选后再发送。</p>}
               {!selectionChanged && unsupported && <p role="status">该模型没有可用于测试的文本接口。</p>}
               {!selectionChanged && modes.length > 1 && <div className="modelLabModes" role="group" aria-label="文本请求方式">
@@ -818,7 +825,7 @@ export default function ModelPlayground({
                     type="button"
                     className="modelLabRunButton"
                     disabled={
-                      running || refreshing || loadingModels || !selectionVisible || unsupported ||
+                      running || refreshing || loadingModels || selectionChanged || !selectionVisible || unsupported ||
                       !selectedModel || (!correctionLabel && (
                         (!isTranscription && prompt.trim().length < 2) ||
                         (isTranscription && !audioUrl.trim()) ||

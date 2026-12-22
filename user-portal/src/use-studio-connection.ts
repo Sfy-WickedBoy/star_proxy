@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authenticateApiKey, connectTool, EMBEDDED, type ToolConnection } from "./api";
+import { API_BASE_URL, authenticateApiKey, connectTool, EMBEDDED, type ToolConnection } from "./api";
+import { PendingRequests } from "./pending-requests";
 import { clearSelection, hasSelection, readSelection, saveSelection } from "./tab-access";
 
 export type StudioKey = {
@@ -14,7 +15,13 @@ export type StudioKey = {
 };
 
 type Workspace = { id: string; name: string; csrfToken: string; keys: StudioKey[] };
-type Connected = { access: ToolConnection; safetyRequired: boolean; choice?: StudioKey; warning?: string };
+type Connected = {
+  access: ToolConnection;
+  pending: PendingRequests;
+  safetyRequired: boolean;
+  choice?: StudioKey;
+  warning?: string;
+};
 
 function hasWorkspace() {
   if (!EMBEDDED) return false;
@@ -86,11 +93,17 @@ export function useStudioConnection() {
       const session = await authenticateApiKey(access);
       if (signal.aborted) return;
       if (choice && session.apiKeyId !== choice.id) throw new Error("Key 已变更，请刷新后重选。");
-      const saved = remember && await saveSelection(candidate, signal);
+      const saved = remember && await saveSelection(candidate, signal, restoring);
       if (signal.aborted) return;
       if (!remember) clearSelection();
+      // The connection's numeric requestScope changes on reload. Bind drafts
+      // to the revalidated server key ID and selection instead.
+      const scope = JSON.stringify([import.meta.env.BASE_URL, API_BASE_URL, access.scope, session.apiKeyId]);
+      const pending = new PendingRequests(saved ? { scope, signal } : undefined);
+      if (restoring) await pending.restore();
+      if (signal.aborted) return;
       setConnected({
-        access, choice, safetyRequired: session.arkVideoSafetyRequired === true,
+        access, pending, choice, safetyRequired: session.arkVideoSafetyRequired === true,
         warning: remember && !saved ? "浏览器限制了临时存储。本页可继续使用，刷新后需重新连接。" : undefined,
       });
       setPhase("ready");

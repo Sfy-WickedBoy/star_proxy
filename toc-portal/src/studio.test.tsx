@@ -63,7 +63,7 @@ it("创作空间复用工作台会话，恢复标签页后重新确认登录状�
   expect(network).toHaveBeenCalledTimes(2);
 });
 
-it("仅允许返回站内创作工具，退出后清除选择和微信回跳目标", () => {
+it("仅允许返回站内创作工具，退出后清除选择、待确认请求和微信回跳目标", () => {
   for (const view of ["create", "library", "models", "tasks"]) {
     const target = "/workspace/studio/tools/?view=" + view;
     expect(studioDestination("/workspace/app/", "?studio=" + view)).toBe(target);
@@ -75,8 +75,12 @@ it("仅允许返回站内创作工具，退出后清除选择和微信回跳目�
   expect(studioDestination("/workspace/wechat/", "?client_state=bind")).toBeNull();
   sessionStorage.setItem("star-studio:selection:v1", "choice");
   sessionStorage.setItem("avatar-studio:api-key", "legacy");
+  sessionStorage.setItem("star-studio:pending:v1:create", "pending-batch");
+  sessionStorage.setItem("star-studio:pending:v1:image", "pending-image");
+  sessionStorage.setItem("unrelated", "keep");
   forgetStudioSelection();
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(1);
+  expect(sessionStorage.getItem("unrelated")).toBe("keep");
 });
 
 it("题目按模型求交集，不能拼接相似标题或混入目录外模型", () => {
