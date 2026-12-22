@@ -213,7 +213,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 **计量规则**
 
-- 样片和成片分别按平台本地测得的实际输出视频秒数计入客户用量，按 480p 和 1080p 对应价目结算。普通 480p 与 Draft 480p 使用相同的平台计量规则。
+- 样片和成片分别记录各次上游实报的 Token 和平台测得的输出视频秒数。普通 480p 与 Draft 480p 使用相同的平台计量规则。
 - 成片的“有/无输入视频”条件取决于样片最初的参考素材，Draft 本身不额外算作参考视频。
 - 媒体无法安全读取或计量时，平台保留成功结果并标记待核算，不按请求时长代替实际输出。
 
@@ -337,7 +337,8 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
   },
   "usage": {
     "completion_tokens": 1200,
-    "total_tokens": 1200
+    "total_tokens": 1200,
+    "output_video_seconds": 5
   }
 }
 ```
@@ -345,7 +346,8 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 - **查询凭据**　所有渠道都使用星辰平台返回的任务 ID 和创建任务的同一枚业务 Key。同项目的另一枚 Key 也不能读取该任务。不要用本站 ID 直接访问供应商。
 - **任务状态**　`queued` 和 `running` 表示排队中或运行中。`succeeded`、`failed` 和 `cancelled` 分别表示成功、失败和已取消。
 - **保存结果**　成功后的 `content.video_url` 是供应商的 HTTPS URL，域名及签名参数可能可见。有效期由供应商决定，系统不会自动归档到 TOS，请及时下载到自己的媒体存储。
-- **核对用量**　`succeeded` 任务的 `usage` 由平台本地规则生成。Seedance 按安全读取到的实际输出视频时长计量，其他模型按 `/v1/pricing` 公布的指标与维度计价。同一响应中的 `resolution` 用于确定适用价目维度。
+- **核对 Token**　从 `succeeded` 任务的 `usage` 读取上游实报值。Seedance 常见的 `completion_tokens` 表示输出 Token。其他模型也可能使用 `output_tokens`。即使输出与总量相等，缺失的输入仍记为未知，不能相减推算。重复查询同一任务只读取已保存的结果。
+- **核对时长**　`output_video_seconds` 是平台实测的视频时长，可能含小数。时长待核算时，`platform_usage_status` 为 `pending`，仍可读取上游已报告的 Token。请按任务 ID 去重，不要因缺少某项用量而重发生成请求。
 
 各渠道使用上述统一响应结构。客户端只需解析文档列出的字段，忽略供应商可能额外返回的字段。
 

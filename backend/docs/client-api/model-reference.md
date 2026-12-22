@@ -126,7 +126,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -259,7 +259,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -392,7 +392,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -525,7 +525,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -658,7 +658,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -791,7 +791,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -924,7 +924,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1057,7 +1057,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1190,7 +1190,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1323,7 +1323,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1456,7 +1456,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1589,7 +1589,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1722,7 +1722,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1855,7 +1855,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -1988,7 +1988,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2138,7 +2138,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2286,7 +2286,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2409,7 +2409,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2534,7 +2534,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2659,7 +2659,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2769,7 +2769,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -2894,7 +2894,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3002,7 +3002,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3110,7 +3110,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3218,7 +3218,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3353,7 +3353,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3486,7 +3486,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3619,7 +3619,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3752,7 +3752,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -3885,7 +3885,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4018,7 +4018,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4151,7 +4151,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4284,7 +4284,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4417,7 +4417,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4550,7 +4550,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4658,7 +4658,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4791,7 +4791,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4924,7 +4924,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -4993,7 +4993,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -5058,7 +5058,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3840x2160、2160x3840。不能使用 1K/2K 简写。
 
-不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 使用平台本地计量，不依赖供应商 Token 细分。
+不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 中的 Token 及细分字段由上游提供，缺失表示未知。
 
 #### 返回结果
 
@@ -5074,7 +5074,7 @@ size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -5148,7 +5148,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -5215,7 +5215,7 @@ size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3
 
 自定义尺寸边长≤3840，均为16的倍数，宽高比≤3:1，总像素655360～8294400。background 为 auto/opaque/transparent；output_format 为 png/jpeg/webp；仅 JPEG/WebP 可设置整数 output_compression=0..100。
 
-不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 使用平台本地计量，不依赖供应商 Token 细分。
+不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 中的 Token 及细分字段由上游提供，缺失表示未知。
 
 #### 返回结果
 
@@ -5231,7 +5231,7 @@ size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -5298,7 +5298,7 @@ size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3
 
 自定义尺寸边长≤3840，均为16的倍数，宽高比≤3:1，总像素655360～8294400。background 为 auto/opaque/transparent；output_format 为 png/jpeg/webp；仅 JPEG/WebP 可设置整数 output_compression=0..100。
 
-不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 使用平台本地计量，不依赖供应商 Token 细分。
+不接受 image、watermark、style、seed、tools、moderation 等其他渠道字段。原生返回 Base64，usage 中的 Token 及细分字段由上游提供，缺失表示未知。
 
 #### 返回结果
 
@@ -5314,7 +5314,7 @@ size 可选 auto、1024x1024、1536x1024、1024x1536、2048x2048、2048x1152、3
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -5449,7 +5449,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -5582,7 +5582,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -5715,7 +5715,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -5848,7 +5848,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6086,7 +6086,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6219,7 +6219,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6352,7 +6352,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6470,7 +6470,7 @@ curl "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6588,7 +6588,7 @@ curl "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6721,7 +6721,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6854,7 +6854,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -6987,7 +6987,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7105,7 +7105,7 @@ curl "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7238,7 +7238,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7356,7 +7356,7 @@ curl "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7489,7 +7489,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7622,7 +7622,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7755,7 +7755,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -7888,7 +7888,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8021,7 +8021,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8139,7 +8139,7 @@ curl "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8247,7 +8247,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8355,7 +8355,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8427,7 +8427,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -8501,7 +8501,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -8611,7 +8611,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -8680,7 +8680,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -8749,7 +8749,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -9039,7 +9039,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9172,7 +9172,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9305,7 +9305,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9438,7 +9438,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9571,7 +9571,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9704,7 +9704,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9837,7 +9837,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -9945,7 +9945,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -10019,7 +10019,7 @@ quality、style、user 不向该模型转发；negative_prompt 不属于公开�
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -10115,7 +10115,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -10155,7 +10155,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
 | `response_format` | 否 | url 或 b64_json |
 
-使用同一幂等键和请求体恢复结果；图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。usage 按平台本地计量规则返回，不读取 TokenHub usage。
+使用同一幂等键和请求体恢复结果。图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。若上游仅返回 total_tokens，usage 中只记录总 Token，不推算输入或输出。
 #### 请求示例
 
 ```bash
@@ -10265,7 +10265,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -10450,7 +10450,7 @@ curl -N "$BASE_URL/v1/responses" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -10598,7 +10598,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -10746,7 +10746,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -10894,7 +10894,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -11042,7 +11042,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -11190,7 +11190,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -11338,7 +11338,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -11461,7 +11461,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -11527,7 +11527,7 @@ curl "$BASE_URL/v1/responses" \
 
 #### 返回结果
 
-按 Responses 的 `output` 消息读取 `output_text` 内容，不使用 Chat 的 choices 结构。成功响应中的 usage 由平台本地规则生成，不直接透传供应商 usage。
+按 Responses 的 `output` 消息读取 `output_text` 内容。usage 中的 Token 只取上游实报值，未提供的字段省略。
 
 #### 查询模型价格
 
@@ -11656,7 +11656,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 仅能引用当前项目和业务Key下成功且未过期的样片。更换渠道或真实模型后须恢复原绑定或重做样片，渠道禁用时不能新建成片；沿用样片原凭证版本，原凭证已失效时需核对供应商，不自动换渠道重提。
 
-样片与成片分别按平台本地测得的实际输出视频秒数计入客户用量，并按对应分辨率价目结算；成片是否包含输入视频沿用样片最初的参考素材，Draft 本身不另算参考视频。供应商 Token 与费用仅作诊断，不影响客户账单。完整可复制的分步curl见[样片流程](videos.md#seedance-25-draft样片转成片)。
+样片与成片分别记录上游实报 Token 和平台测得的输出视频秒数。成片是否包含输入视频沿用样片最初的参考素材，Draft 本身不另算参考视频。完整可复制的分步 curl 见[样片流程](videos.md#seedance-25-draft样片转成片)。
 
 #### 创建响应
 
@@ -11694,7 +11694,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -11814,7 +11814,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -11934,7 +11934,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12054,7 +12054,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12181,7 +12181,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12308,7 +12308,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12435,7 +12435,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12562,7 +12562,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 #### 取消任务
 
@@ -12667,7 +12667,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -12707,7 +12707,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
 | `response_format` | 否 | url 或 b64_json |
 
-使用同一幂等键和请求体恢复结果；图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。usage 按平台本地计量规则返回，不读取 TokenHub usage。
+使用同一幂等键和请求体恢复结果。图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。若上游仅返回 total_tokens，usage 中只记录总 Token，不推算输入或输出。
 #### 请求示例
 
 ```bash
@@ -12816,7 +12816,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -12856,7 +12856,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
 | `response_format` | 否 | url 或 b64_json |
 
-使用同一幂等键和请求体恢复结果；图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。usage 按平台本地计量规则返回，不读取 TokenHub usage。
+使用同一幂等键和请求体恢复结果。图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。若上游仅返回 total_tokens，usage 中只记录总 Token，不推算输入或输出。
 #### 请求示例
 
 ```bash
@@ -12966,7 +12966,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -13037,7 +13037,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -13075,6 +13075,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-embedding-vision" \
 | `speed` | 否 | 默认 `0`；范围 `-50`～`100` 的整数 |
 
 语音合成成功时直接返回音频二进制，Content-Type 分别为 `audio/mpeg`、`audio/L16` 或 `audio/ogg`，响应头包含 `X-Request-Id`，不要把响应体按 JSON 解析。
+
+输入、输出和总 Token 分别通过 `X-Platform-Usage-Input-Tokens`、`X-Platform-Usage-Output-Tokens` 和 `X-Platform-Usage-Total-Tokens` 返回。每个响应头只在上游报告对应数字时出现。平台统计的文本字符数单独放在 `X-Platform-Usage-Characters`，不会转换为 Token。
 
 语音合成示例（`voice` 必须是当前语音项目已开通的 TTS 2.0 音色 ID）：
 
@@ -13143,7 +13145,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
 
 `GET /v1/audio/transcriptions/{taskId}`
 
-任务状态为 `queued`、`running`、`succeeded` 或 `failed`；成功时响应包含 `text`、可用时的 `duration`，以及平台本地测得的 `usage`。`usage.input_audio_seconds` 是平台按提交时的音频文件测得的时长，不依赖供应商 usage；若平台规则无法完成最终计量，返回 `platform_usage_status: "pending"` 并省略不完整的 `usage`。轮询到 `succeeded` 后读取一次最终用量即可，重复查询不会重复记账；失败任务不产生成功用量。不要将创建返回 `202` 当成识别完成。
+任务状态为 `queued`、`running`、`succeeded` 或 `failed`。成功时读取 `text`、可用时的 `duration` 和 `usage`。其中 `input_audio_seconds` 来自平台对提交文件的测量，Token 字段仅在上游提供时出现。创建返回 `202` 后请检查任务状态，轮询到 `succeeded` 时读取一次最终用量。重复查询不会重复记账，失败任务不产生成功用量。
 
 将创建返回的 `id` 设置为环境变量 `TASK_ID`，使用创建时的同一枚业务 Key 每 5～10 秒查询，直到终态：
 
@@ -13213,7 +13215,7 @@ curl "$BASE_URL/v1/audio/generations" \
 
 响应可能包含供应商 HTTPS `url` 或音频 Base64。URL 的有效期由供应商决定，域名和签名参数可能可见；请及时下载保存。计量读取失败不会影响结果返回，用量可能待核算。音频 Base64 可按原格式解码。本系统不会自动归档媒体。
 
-成功响应的 `usage` 由平台本地规则生成，不透传供应商 usage 或供应商费用。音频生成在可测得输出时长时返回 `usage.input_tokens` 和 `usage.output_audio_seconds`；无法测量时保留生成结果并返回 `platform_usage_status: "pending"`，不返回不完整用量。语音合成 `/v1/audio/speech` 返回原始音频二进制，平台用量和请求 ID 通过 `X-Platform-Usage-*`、`X-Platform-Usage-Status`、`X-Platform-Meter-Version` 和 `X-Platform-Request-Id` 响应头提供；`Content-Type` 与音频格式保持一致。
+音频生成成功时，`usage.output_audio_seconds` 表示平台实测的输出音频时长。无法测量时保留生成结果并返回 `platform_usage_status: "pending"`。无论时长是否可用，Token 字段都只取上游实际返回的数值。
 
 #### 查询模型价格
 
@@ -13321,7 +13323,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -13454,7 +13456,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -13587,7 +13589,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -13720,7 +13722,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -13853,7 +13855,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -13986,7 +13988,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14139,7 +14141,7 @@ quality、style、user 不向该模型转发；negative_prompt 不属于公开�
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -14266,7 +14268,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14374,7 +14376,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14497,7 +14499,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14605,7 +14607,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14713,7 +14715,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14821,7 +14823,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -14929,7 +14931,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15037,7 +15039,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15145,7 +15147,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15253,7 +15255,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15361,7 +15363,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15469,7 +15471,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15577,7 +15579,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15685,7 +15687,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15795,7 +15797,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -15903,7 +15905,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16008,7 +16010,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
 
@@ -16118,7 +16120,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16241,7 +16243,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16349,7 +16351,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16497,7 +16499,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16605,7 +16607,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16753,7 +16755,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -16861,7 +16863,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17009,7 +17011,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17117,7 +17119,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17225,7 +17227,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17358,7 +17360,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17491,7 +17493,7 @@ curl "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17599,7 +17601,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17707,7 +17709,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -17799,7 +17801,7 @@ curl "$BASE_URL/v1/images/generations" \
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -17875,7 +17877,7 @@ quality、style、user 不向该模型转发；negative_prompt 不属于公开�
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -17951,7 +17953,7 @@ quality、style、user 不向该模型转发；negative_prompt 不属于公开�
 }
 ```
 
-URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；usage 由平台本地规则生成，不直接透传供应商 usage。
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
 
 完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
 
@@ -18061,7 +18063,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -18169,7 +18171,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -18277,7 +18279,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -18385,7 +18387,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -18493,7 +18495,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 }
 ```
 
-以上内容与用量为结构示例，不是价格或实际计费承诺。Responses 从 output 中读取文本；字段区别见[读取结果](text.md#读取结果)。
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
 
 #### 查询模型价格
 
@@ -18562,7 +18564,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -18631,7 +18633,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -18700,7 +18702,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -18769,7 +18771,7 @@ curl "$BASE_URL/v1/embeddings" \
 }
 ```
 
-成功用量由平台按固定规则计算；未知供应商用量保持未知，不代表零用量或免费。
+usage 中的 Token 来自上游。未提供的字段省略，不默认返回零输出 Token。
 
 #### 查询模型价格
 
@@ -18864,13 +18866,12 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" -H "Authorization: B
     "last_frame_url": "https://media.example.com/generated/frame.png"
   },
   "usage": {
-    "input_tokens": 12,
     "output_video_seconds": 5
   }
 }
 ```
 
-视频输出时长由平台本地读取成功媒体后测量；无法安全读取时任务仍成功，但 usage 标为 pending 并待核算。客户收到供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定；媒体不会自动保存到 TOS。
+平台测量输出视频时长。无法安全读取时，任务仍成功，platform_usage_status 标为 pending，已收到的 Token 仍会返回。供应商 HTTPS 地址可能含签名参数，请在过期前保存媒体。平台不会自动保存到 TOS。
 
 #### 查询模型价格
 
@@ -18976,7 +18977,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 不接受Data URL。参考图格式和大小由TokenHub校验；像素预设会转换为宽x高，实际尺寸以返回结果为准。
 
-输出张数按平台本地规则计量。客户收到供应商 HTTPS 图片地址；域名和签名参数可能可见，有效期由供应商决定。本站保留已配置的客户销售价；TokenHub供应商成本不沿用云点播价格。
+result.usage 返回平台确认的输出图片数和上游实报的 Token。客户收到供应商 HTTPS 图片地址，域名和签名参数可能可见，有效期由供应商决定。
 
 完整流程见[Vega生图与理解](vega-image-vl.md)。
 
@@ -19084,7 +19085,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 不接受Data URL。参考图格式和大小由TokenHub校验；像素预设会转换为宽x高，实际尺寸以返回结果为准。
 
-输出张数按平台本地规则计量。客户收到供应商 HTTPS 图片地址；域名和签名参数可能可见，有效期由供应商决定。本站保留已配置的客户销售价；TokenHub供应商成本不沿用云点播价格。
+result.usage 返回平台确认的输出图片数和上游实报的 Token。客户收到供应商 HTTPS 图片地址，域名和签名参数可能可见，有效期由供应商决定。
 
 完整流程见[Vega生图与理解](vega-image-vl.md)。
 
@@ -19192,7 +19193,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 不接受Data URL。参考图格式和大小由TokenHub校验；像素预设会转换为宽x高，实际尺寸以返回结果为准。
 
-输出张数按平台本地规则计量。客户收到供应商 HTTPS 图片地址；域名和签名参数可能可见，有效期由供应商决定。本站保留已配置的客户销售价；TokenHub供应商成本不沿用云点播价格。
+result.usage 返回平台确认的输出图片数和上游实报的 Token。客户收到供应商 HTTPS 图片地址，域名和签名参数可能可见，有效期由供应商决定。
 
 完整流程见[Vega生图与理解](vega-image-vl.md)。
 
@@ -19299,7 +19300,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 }
 ```
 
-usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。
 
 公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
 

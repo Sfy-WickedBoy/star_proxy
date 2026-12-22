@@ -1092,6 +1092,19 @@ CREATE TABLE IF NOT EXISTS vega_resources (
     FOREIGN KEY(channel_id) REFERENCES provider_channels(id) ON DELETE RESTRICT,
     FOREIGN KEY(source_task_id) REFERENCES inference_tasks(id) ON DELETE RESTRICT
 );
+-- Keep failed request identities after short-lived HTTP logs expire. These
+-- rows have no metrics and are never used as a source for settlement.
+CREATE TABLE IF NOT EXISTS failed_model_requests (
+    request_id TEXT PRIMARY KEY NOT NULL,
+    task_id TEXT,
+    api_key_id TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    project_name TEXT NOT NULL,
+    model_alias TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_failed_model_requests_task ON failed_model_requests(task_id) WHERE task_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_failed_model_requests_key_created
+    ON failed_model_requests(api_key_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS inference_usage (
     id TEXT PRIMARY KEY,
     request_id TEXT NOT NULL UNIQUE,
@@ -1553,6 +1566,27 @@ def _legacy_price_origin(dimension: str) -> tuple[str, str]:
         if dimension.startswith(source + ":"):
             return source, dimension[len(source) + 1:]
     return "original", dimension
+
+
+# The middleware classifies model creation routes. Preserve only the identity
+# needed to link a rejected submission to its task, or report a pre-task failure.
+_CAPTURE_MODEL_FAILURES = """
+    INSERT OR IGNORE INTO failed_model_requests
+        (request_id,task_id,api_key_id,project_name,model_alias,created_at)
+    SELECT request_id,
+           CASE WHEN json_valid(response_summary_json)
+                THEN json_extract(response_summary_json,'$.taskId') END,
+           api_key_id,project_name,model_alias,created_at
+      FROM request_logs l
+     WHERE log_type='http' AND is_model_call=1 AND method='POST' AND success=0
+       AND request_id IS NOT NULL AND model_alias IS NOT NULL
+       AND EXISTS (SELECT 1 FROM api_keys k WHERE k.id=l.api_key_id AND k.project_name=l.project_name)
+       AND COALESCE(error_code,'') NOT IN ('idempotency_key_conflict','idempotency_request_in_progress',
+                                           'idempotency_request_failed','idempotency_outcome_unknown')
+       AND (CASE WHEN json_valid(request_params_json)
+                 THEN COALESCE(json_extract(request_params_json,'$.videoTaskReplay'),
+                               json_extract(request_params_json,'$.taskReplay')) END) IS NOT 1
+"""
 
 
 def _migrate_sales_rate_snapshots(connection: sqlite3.Connection) -> None:
@@ -2021,6 +2055,16 @@ class Database:
                 "CREATE INDEX IF NOT EXISTS idx_request_logs_http_filters "
                 "ON request_logs(log_type, success, is_model_call, created_at DESC)"
             )
+            # Before pruning, recover failures still present in pre-upgrade logs.
+            if connection.execute(
+                "INSERT OR IGNORE INTO app_migrations(id) VALUES ('failed-model-requests-v1')"
+            ).rowcount:
+                # Old image and ASR logs lack task IDs. Their failed tasks
+                # already appear in history, so do not count the HTTP rows too.
+                connection.execute(_CAPTURE_MODEL_FAILURES + """
+                    AND route_template NOT IN ('/v1/images/generations','/v1/images/tasks',
+                                               '/v1/audio/transcriptions')
+                """)
             connection.execute(
                 "DELETE FROM request_logs WHERE created_at < datetime('now', ?)",
                 (f"-{self.REQUEST_LOG_RETENTION_DAYS} days",),
@@ -3127,6 +3171,8 @@ class Database:
                 ),
             )
             if cursor.rowcount:
+                if is_model_call and not success and model_alias:
+                    connection.execute(_CAPTURE_MODEL_FAILURES + " AND l.id=?", (cursor.lastrowid,))
                 connection.execute(
                     "UPDATE api_call_totals SET requests_total=requests_total+1,"
                     "errors_total=errors_total+? WHERE id=1",

@@ -253,7 +253,8 @@ def test_tokenhub_image_task_create_query_success_and_idempotent_replay(tmp_path
         media_url = succeeded.json()["result"]["data"][0]["url"]
         assert media_url == "https://aigc-image.cos.myqcloud.com/result.png"
         assert succeeded.json()["result"]["usage"]["output_images"] == 1
-        assert succeeded.json()["result"]["usage"]["input_tokens"] != 8
+        assert succeeded.json()["result"]["usage"]["total_tokens"] == 8
+        assert "input_tokens" not in succeeded.json()["result"]["usage"]
         assert len(calls) == 3
         assert calls[1].url.path == f"/v1/wand/vega-images/tasks/image-task-123"
         assert calls[2].url.path == f"/v1/wand/vega-images/tasks/image-task-123"

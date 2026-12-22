@@ -23,6 +23,8 @@
 
 语音合成成功时直接返回音频二进制，Content-Type 分别为 `audio/mpeg`、`audio/L16` 或 `audio/ogg`，响应头包含 `X-Request-Id`，不要把响应体按 JSON 解析。
 
+输入、输出和总 Token 分别通过 `X-Platform-Usage-Input-Tokens`、`X-Platform-Usage-Output-Tokens` 和 `X-Platform-Usage-Total-Tokens` 返回。每个响应头只在上游报告对应数字时出现。平台统计的文本字符数单独放在 `X-Platform-Usage-Characters`，不会转换为 Token。
+
 语音合成示例（`voice` 必须是当前语音项目已开通的 TTS 2.0 音色 ID）：
 
 ```bash
@@ -71,7 +73,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
 
 `GET /v1/audio/transcriptions/{taskId}`
 
-任务状态为 `queued`、`running`、`succeeded` 或 `failed`；成功时响应包含 `text`、可用时的 `duration`，以及平台本地测得的 `usage`。`usage.input_audio_seconds` 是平台按提交时的音频文件测得的时长，不依赖供应商 usage；若平台规则无法完成最终计量，返回 `platform_usage_status: "pending"` 并省略不完整的 `usage`。轮询到 `succeeded` 后读取一次最终用量即可，重复查询不会重复记账；失败任务不产生成功用量。不要将创建返回 `202` 当成识别完成。
+任务状态为 `queued`、`running`、`succeeded` 或 `failed`。成功时读取 `text`、可用时的 `duration` 和 `usage`。其中 `input_audio_seconds` 来自平台对提交文件的测量，Token 字段仅在上游提供时出现。创建返回 `202` 后请检查任务状态，轮询到 `succeeded` 时读取一次最终用量。重复查询不会重复记账，失败任务不产生成功用量。
 
 将创建返回的 `id` 设置为环境变量 `TASK_ID`，使用创建时的同一枚业务 Key 每 5～10 秒查询，直到终态：
 
@@ -123,4 +125,4 @@ curl "$BASE_URL/v1/audio/generations" \
 
 响应可能包含供应商 HTTPS `url` 或音频 Base64。URL 的有效期由供应商决定，域名和签名参数可能可见；请及时下载保存。计量读取失败不会影响结果返回，用量可能待核算。音频 Base64 可按原格式解码。本系统不会自动归档媒体。
 
-成功响应的 `usage` 由平台本地规则生成，不透传供应商 usage 或供应商费用。音频生成在可测得输出时长时返回 `usage.input_tokens` 和 `usage.output_audio_seconds`；无法测量时保留生成结果并返回 `platform_usage_status: "pending"`，不返回不完整用量。语音合成 `/v1/audio/speech` 返回原始音频二进制，平台用量和请求 ID 通过 `X-Platform-Usage-*`、`X-Platform-Usage-Status`、`X-Platform-Meter-Version` 和 `X-Platform-Request-Id` 响应头提供；`Content-Type` 与音频格式保持一致。
+音频生成成功时，`usage.output_audio_seconds` 表示平台实测的输出音频时长。无法测量时保留生成结果并返回 `platform_usage_status: "pending"`。无论时长是否可用，Token 字段都只取上游实际返回的数值。

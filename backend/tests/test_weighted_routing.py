@@ -917,6 +917,7 @@ def test_tokenhub_seedream_idempotency_and_real_usage(tmp_path: Path) -> None:
         conflict = client.post('/v1/images/generations', headers=headers, json={**payload, 'prompt':'dog'})
         assert first.status_code == second.status_code == 200
         assert first.json() == second.json()
+        assert first.json()["usage"] == {"total_tokens": 60000, "input_images": 0, "output_images": 1}
         assert conflict.status_code == 409
         assert len(calls) == 1
         with client.app.state.database.connect() as connection:

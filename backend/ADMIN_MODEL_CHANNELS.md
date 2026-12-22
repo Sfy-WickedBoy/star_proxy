@@ -38,7 +38,7 @@
 
 普通管理员可在草稿账单详情查看 `pendingItems` 中的来源、原因和 `requiredRules`。对可补录的真实用量，`POST /api/internal/billing/statements/{statementId}/pending/{itemId}/resolve` 接受 `currentPassword`、非空 `evidence` 和 `measurements` 数组（每项为 `metric`、`dimension`、十进制字符串 `quantity`）。指标和维度必须属于用量发生账期的销售规则，且每类指标至少填写一项；结果未知的上游操作和价格冲突不能通过补录绕过。操作需要管理员会话、CSRF 和当前密码，原子保存依据及审计；账单随后重新核算，已确认账单不允许修改。
 
-模型用量记录通过 `GET /api/internal/inference/usage` 查询。记录的 `provider` 与 `channelName` 标识实际成功渠道；`platformMeasurement` 在该请求已完成平台计量时包含 `status`、`metrics`、`meterVersion`、`tokenizerVersion`、`method` 和 `pendingReason`。平台计量切换生效后，`platformMeasurement.metrics` 是客户响应及销售账单的共同计量来源；顶层历史 Token/媒体字段和供应商 usage 仅供兼容或诊断，不应据此重算新规则账单。`pending` 表示仍需核对该条平台计量，详情见[计费 API 的平台计量说明](ADMIN_BILLING_API.md#23-平台计量切换与新价目)。
+模型用量记录通过 `GET /api/internal/inference/usage` 查询。`provider` 与 `channelName` 标识实际渠道。核对客户接口的 Token 时，请查看顶层 `inputTokens`、`outputTokens` 和 `totalTokens`。这些字段记录上游实报值，未知为 `null`。`platformMeasurement` 单独保存 `status`、`metrics`、`meterVersion`、`tokenizerVersion`、`method` 和 `pendingReason`。平台计量切换生效后，销售账单使用 `platformMeasurement.metrics`。`pending` 表示仍需核对平台计量，详情见[计费 API 的平台计量说明](ADMIN_BILLING_API.md#23-平台计量切换与新价目)。
 
 `PUT /api/internal/project/{projectName}/models/{model}/channels` 使用读取到的版本更新单个模型：
 

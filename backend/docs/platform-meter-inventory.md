@@ -6,7 +6,7 @@
 
 文本计量候选：平台统一使用 `tiktoken==0.14.0` 与 `o200k_base` 词表，词表 SHA-256 为 `446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d`，规范化规则 `text-v2`（每段最多 1024 个 Unicode 码点，独立计数求和）；词表须随部署提供且校验，实际字段序列化完成后方可启用。各别名使用同一平台计量定义，不宣称其为模型原生 tokenizer。词表及哈希来源：[tiktoken 官方实现](https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py)。
 
-带文本提示的图片、视频和音频操作也使用该 tokenizer 记录文本 Token；对应销售价目是否使用该指标由平台规则明确配置，不能将媒体数或时长伪装成 Token。
+下表描述平台内部计量。带文本提示的图片、视频和音频操作也使用该 tokenizer 记录文本 Token。客户接口只返回上游实报的 Token，不用平台分词结果、媒体数或时长补齐缺失项。内部计量与接口 Token 可能不同，具体字段见[平台用量](../CLIENT_API.md#平台用量)。
 
 | 规则版本 | 已定义的指标与计算 | 销售价维度 |
 | --- | --- | --- |

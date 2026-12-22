@@ -52,7 +52,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 
 - **读取事件**　服务端逐段转发标准 SSE 数据。客户端应逐行处理 `data:` 事件，以正常终止事件判断完成。
 - **处理中断**　只有在尚未送达任何流式内容且确认上游未受理时，服务端才可能安全切换渠道。开始输出后若连接中断，服务端不会自动重放写请求。
-- **读取用量**　平台计量生效后，最终事件中的 `usage` 由本地规则生成。断流或异常不会记为成功用量。
+- **读取用量**　流式 Chat 可通过 `stream_options.include_usage=true` 请求用量。若上游返回 Token，在 `[DONE]` 前读取 `choices: []` 的用量事件。流式 Responses 从 `response.completed` 事件的 `response.usage` 读取。断流或异常不会记为成功用量。
 
 ### 两种接口的请求字段
 
@@ -157,7 +157,7 @@ curl "$BASE_URL/v1/chat/completions" \
 
 两种接口不能混用解析器。流中可能出现错误事件，见[流式错误](errors.md#流式错误)。
 
-**Token 用量**　平台计量生效后，两种协议分别返回稳定的本地用量字段。平台按固定版本的本地规则计算，不依赖供应商是否返回 `usage`。无法计量时标记为待核算，供应商用量细分仅作诊断。
+**Token 用量**　Chat 通常使用 `prompt_tokens` 和 `completion_tokens`，Responses 通常使用 `input_tokens` 和 `output_tokens`。平台保留上游实报的字段名和数值。总量 `total_tokens`、缓存和推理等细分字段均可缺省。上游未提供 Token 时不会用本地分词结果补齐。细分项不能重复加到总量上。
 
 Chat 成功响应结构示例（内容和用量仅为示意）：
 

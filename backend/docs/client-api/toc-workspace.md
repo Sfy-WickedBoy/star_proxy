@@ -27,7 +27,7 @@
 | `GET /api/customer/enterprise/project` | 必填 `projectName`，可选 `month`、`keyId`、`before`、`limit`（默认 25，范围 1 至 100） | `keys` 仅返回授权 Key 的前缀和状态等信息。另有 `models`（公开别名、展示名、类型与允许公开的能力）、`quota`、按模型归集的 `usage`、按日归集的 `dailyUsage` 和最近 30 天内的 `logs`。使用 `nextBefore` 作为下一页的 `before`，为空时已到末页。 |
 | `GET /api/customer/enterprise/usage` | 必填 `projectName`，可选 `keyId`、`model`、`startDate`、`endDate`、`limit`（默认 100，范围 1 至 200） | 返回 `usage`、`limit` 和 `statistics`。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。 |
 
-请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。
+请求明细的日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量。HTTP 调用日志还包含轮询等操作。
 
 `keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 `/v1/models` 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。企业负责人可申请增发，经管理员批准后领取。轮换与停用仍由管理员操作。
 
@@ -45,6 +45,9 @@
 - `series` 从首日零时开始，按时间升序排列。每项覆盖 `intervalHours` 小时，末项截至结束日。单日按小时返回 24 项，2 至 31 天按天返回，更长区间将连续日期等宽合并为最多 31 项。没有请求的时段保留，次数为 0。
 - `models` 按 `model` 汇总同一范围的请求。各模型与各时段都返回请求数 `requests`、成功数 `calls` 和失败数 `failed`。其他状态的数量为 `requests - calls - failed`。
 - 每项的 `tokens`、`images`、`videoSeconds`、`audioSeconds`、`characters` 只合计成功请求已返回的总 Token、生成图片张数、视频秒数、音频秒数和输入字符数。某个指标没有已知值时返回 `null`，明确返回的零值保留为 0。
+
+- 可以识别所属 Key 和模型的同步推理失败、提交失败和已确认失败的任务都计入失败次数。视频、图片和转写在创建任务前被拒也会计入。幂等重放与轮询不会重复计数。提交结果未确认时，`unknown` 归入其他状态。
+- 例如，Mini 提交被拒、Fast 成功各一次，统计为 2 次请求、1 次成功、1 次失败。失败请求不计费。总 Token 只取成功请求中上游实报的总量。
 
 ## 开通申请与领取
 

@@ -118,6 +118,8 @@ def _check_image_rate(request: Request, principal, alias: str, payload: dict, id
             existing = relay._find_idempotent_task(principal, "image", idempotency_key, payload)
     if existing and existing['project_name'] != principal.project_name:
         raise ApiError('生图任务不存在', 404, 'image_task_not_found')
+    if existing:
+        request.state.model_task_replayed = True
     return request.app.state.model_rate.check(
         principal, existing['model_alias'] if existing else alias, 'inference', existing_task=bool(existing), request_state=request.scope['state']
     )
@@ -323,7 +325,7 @@ async def images_generations(
     reservation_id = reservation["reservationId"]
     try:
         data = await request.app.state.provider_relay.generate_image(
-            principal, alias, payload, idempotency_key
+            principal, alias, payload, idempotency_key, request_state=request.scope["state"]
         )
     except BaseException as error:
         # A 409 from a replay describes this attempt, not the original job.
@@ -343,7 +345,8 @@ async def images_generations(
     if isinstance(data, dict) and isinstance(data.get("usage"), dict):
         request.state.image_usage = {
             k: v for k, v in data["usage"].items()
-            if k in {"input_tokens", "output_tokens", "total_tokens", "input_images", "output_images"}
+            if k in {"prompt_tokens", "completion_tokens", "input_tokens", "output_tokens",
+                     "total_tokens", "input_images", "output_images"}
             and type(v) is int and v >= 0
         }
     return JSONResponse(content=data)

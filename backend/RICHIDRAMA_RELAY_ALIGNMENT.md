@@ -277,7 +277,8 @@ RichiDrama 必须保存这个中转站任务 ID，不要保存或猜测真实上
   "duration": 5,
   "content": {
     "video_url": "https://provider.example.com/result.mp4"
-  }
+  },
+  "usage": {"completion_tokens": 1200, "total_tokens": 1200, "output_video_seconds": 5}
 }
 ```
 
@@ -295,6 +296,18 @@ queued → running → succeeded / failed / cancelled
 - 更换 Key 时先停止新任务、等待旧任务结束，再完成切换。
 
 成功视频 URL 可能过期，RichiDrama 应及时下载到自己的媒体存储。
+
+### 7.4 读取生成用量
+
+文本、图片和视频共用[上游实报 Token 的读取规则](CLIENT_API.md#平台用量)。读取同步响应或任务成功结果的 `usage`，按下表保存可用字段。流式 Chat 在 `[DONE]` 前读取用量事件。
+
+| 下游记录 | 取值顺序 |
+|---|---|
+| 输入 Token | `prompt_tokens`，缺失时读 `input_tokens` |
+| 输出 Token | `completion_tokens`，缺失时读 `output_tokens` |
+| 总 Token | 只读 `total_tokens` |
+
+明确返回的 `0` 要保留。字段缺失时保存为空，不用本地分词、媒体时长或其他 Token 字段补齐。上例的输出和总量均为 1200，输入未知。即使平台媒体计量标为 `pending`，仍应保存已返回的 Token。用量不完整时保留生成成功状态，按任务 ID 去重，不要重新提交生成请求。
 
 ## 8. 幂等与重试
 

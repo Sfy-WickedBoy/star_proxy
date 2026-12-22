@@ -11,6 +11,43 @@ from .billing import micros_to_yuan
 from .errors import ApiError
 
 
+# This is a reporting source only. Adding failures to inference_usage would
+# change settlement and recovery, which rely on the absence of a usage row.
+# Apply permissions, date/model filters and pagination to the combined rows.
+_METRICS = (
+    "input_tokens", "cached_input_tokens", "output_tokens", "total_tokens",
+    "generated_images", "video_seconds", "video_width", "video_height",
+    "input_characters", "audio_seconds",
+)
+_NO_USAGE = ", ".join("NULL" for _ in _METRICS)
+_REQUEST_HISTORY = f"""
+    SELECT id,request_id,task_id,api_key_id,project_name,model_alias,status,created_at,
+           {", ".join(_METRICS)}
+      FROM inference_usage
+     WHERE api_key_id IN permitted
+    UNION ALL
+    SELECT 'task:' || t.id,COALESCE(f.request_id,t.id),t.id,t.api_key_id,t.project_name,t.model_alias,
+           CASE WHEN t.error_code='provider_outcome_unknown'
+                     OR (CASE WHEN json_valid(t.metadata_json)
+                              THEN json_extract(t.metadata_json,'$.outcomeUnknown') END)=1
+                THEN 'unknown' ELSE 'failed' END,
+           COALESCE(datetime(t.created_at,'unixepoch'),t.completed_at,t.updated_at),{_NO_USAGE}
+      FROM inference_tasks t
+      LEFT JOIN failed_model_requests f ON f.task_id=t.id AND f.api_key_id=t.api_key_id
+           AND f.project_name=t.project_name AND f.model_alias=t.model_alias
+     WHERE t.status='failed' AND t.operation IN ('video','image','transcription')
+       AND t.api_key_id IN permitted
+       AND NOT EXISTS (SELECT 1 FROM inference_usage u WHERE u.task_id=t.id)
+       AND NOT EXISTS (SELECT 1 FROM inference_usage u WHERE u.request_id IN (t.id,f.request_id))
+    UNION ALL
+    SELECT 'request:' || f.request_id,f.request_id,NULL,f.api_key_id,f.project_name,
+           f.model_alias,'failed',f.created_at,{_NO_USAGE}
+      FROM failed_model_requests f
+     WHERE f.task_id IS NULL AND f.api_key_id IN permitted
+       AND NOT EXISTS (SELECT 1 FROM inference_usage u WHERE u.request_id=f.request_id)
+"""
+
+
 @dataclass(frozen=True)
 class PersonalAccount:
     account_id: str
@@ -89,22 +126,22 @@ def read_usage(
         # The caller verified membership in this same read transaction. Rejoin
         # current grants so a project or a filter alone never grants access.
         extra = ""
-        join = """JOIN enterprise_key_grants g
-                    ON g.key_id=k.id AND g.project_name=k.project_name AND g.project_name=u.project_name"""
+        permitted = """SELECT k.id FROM enterprise_key_grants g
+                       JOIN api_keys k ON k.id=g.key_id AND k.project_name=g.project_name
+                       WHERE g.enterprise_id=? AND g.project_name=? AND k.toc_account_id IS NULL"""
         reservation = ""
-        clauses = ["g.enterprise_id=?", "g.project_name=?", "k.toc_account_id IS NULL"]
         params: list[Any] = [scope.enterprise_id, scope.project_name]
     elif isinstance(scope, PersonalAccount):
         extra = ",r.status AS reservation_status,r.reserved_micro,r.actual_micro"
-        join = ""
+        permitted = "SELECT k.id FROM api_keys k WHERE k.toc_account_id=?"
         reservation = "LEFT JOIN toc_usage_reservations r ON r.usage_id=u.id AND r.account_id=k.toc_account_id"
-        clauses = ["k.toc_account_id=?"]
         params = [scope.account_id]
     else:
         raise TypeError("Missing usage scope")
     if key_id:
-        clauses.append("u.api_key_id=?")
+        permitted += " AND k.id=?"
         params.append(key_id)
+    clauses = []
     if model:
         clauses.append("u.model_alias=?")
         params.append(model)
@@ -115,9 +152,12 @@ def read_usage(
         clauses.append("u.created_at<?")
         params.append((end_date + timedelta(days=1)).isoformat())
     limit = min(max(int(limit), 1), 200)
-    source = f"""FROM inference_usage u JOIN api_keys k ON k.id=u.api_key_id
-                 JOIN model_catalog m ON m.alias=u.model_alias {join}"""
-    where = "WHERE " + " AND ".join(clauses)
+    # Constrain each UNION branch before combining rows, even for accounts
+    # that have no keys. A filter on the outer join alone can scan all tenants.
+    source = f"""FROM (WITH permitted AS ({permitted}) {_REQUEST_HISTORY}) u
+                 JOIN api_keys k ON k.id=u.api_key_id AND k.project_name=u.project_name
+                 JOIN model_catalog m ON m.alias=u.model_alias"""
+    where = "WHERE " + " AND ".join(clauses) if clauses else ""
     rows = db.execute(f"""
         SELECT u.id,u.request_id,u.task_id,u.api_key_id,k.name AS api_key_name,
                u.model_alias,m.modality,u.status,u.input_tokens,u.cached_input_tokens,

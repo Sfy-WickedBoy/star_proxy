@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.9.1 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
+版本：6.10.0 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -156,22 +156,19 @@ curl "$BASE_URL/v1/chat/completions" \
 - **企业授信**　收到 `402 enterprise_credit_exceeded`、`429 enterprise_credit_peak_limited`、`403 enterprise_cost_unconfigured` 或 `503 enterprise_credit_unavailable` 时，请暂停批处理并联系管理员，关闭自动重试。可继续查询或取消已受理的任务。详见[企业授信限制](docs/client-api/errors.md#企业授信限制)。
 
 ## 平台用量
-平台按固定版本的本地规则计算成功响应中的 `usage`。客户接口不返回渠道名称、供应商原始用量或供应商费用。
+**Token 只取本次上游实际返回的数值。** `usage` 中的输入、输出、总量和细分字段均可缺省。上游明确返回的 `0` 会保留，缺失值表示未知。平台不会用本地分词、字段求和或差值补齐 Token，也不会返回渠道名称、供应商费用或私有字段。
 
-| 调用类型 | 用量字段 |
-|---|---|
-| Chat | `prompt_tokens`、`completion_tokens`、`total_tokens` |
-| Responses | `input_tokens`、`output_tokens`、`total_tokens` |
-| Embeddings | 输入、输出和总 Token 数 |
-| 图片、视频、音频 | 图片数、媒体秒数或字符数，可同时包含 Token 数 |
-
+- **输入和输出**　Chat 常用 `prompt_tokens` 和 `completion_tokens`，Responses 常用 `input_tokens` 和 `output_tokens`。各接口均保留上游字段名，同一方向的字段不要相加。
+- **总量**　Embeddings 常见 `prompt_tokens` 和 `total_tokens`。上游只提供 `total_tokens` 时只记总量。没有可返回的指标时，响应可省略整个 `usage`。
+- **媒体指标**　图片、视频和音频可同时返回上游实报的 Token 和平台确认的图片数、媒体秒数或字符数。
 - **读取时机**　流式 Chat 和 Responses 在正常终止事件中返回最终用量，异常或断流不算成功。图片、视频和录音识别异步任务仅在查询状态为 `succeeded` 时返回用量。失败或取消不产生客户账单用量。
-- **待核算**　计量时，服务器仅从允许列表中的域名读取媒体。无法安全读取或计量时，平台仍会返回结果 URL，标记 `platform_usage_status: "pending"`，省略不完整的 `usage` 并转入后台核算。
+- **待核算**　平台仅从允许列表中的域名读取媒体。无法安全读取或计量时，仍返回结果 URL 和已收到的 Token，省略未测得的指标并标记 `platform_usage_status: "pending"`。
 - **媒体保存**　新生成的图片、视频和音频直接返回供应商 HTTPS URL，本站不代理，也不自动保存到 TOS。有效期由供应商决定，请及时下载转存。域名和签名参数可能可见，请勿将完整 URL 写入日志。`/v1/media/{token}` 仅兼容以前发出的短期链接。
-- **语音合成**　音频二进制正文与 `Content-Type` 保持原格式。响应头含 `X-Platform-Request-Id`、`X-Platform-Usage-Status`、`X-Platform-Meter-Version`，计量完成后按规则提供 `X-Platform-Usage-Characters` 和 Token 用量头。
+- **语音合成**　音频二进制正文与 `Content-Type` 保持原格式。响应头含 `X-Platform-Request-Id`、`X-Platform-Usage-Status`、`X-Platform-Meter-Version`。字符数和上游实报的 Token 通过独立的[语音合成响应头](docs/client-api/audio.md#语音合成)提供。
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
 ## ToC 自助工作台账户与会话
+- **请求统计**　个人和企业的[请求明细与统计](docs/client-api/toc-workspace.md#用量统计)包含已确认失败的模型请求。同一任务的幂等重放和轮询不增加请求数。只有成功请求的上游实报用量计入用量合计。
 - **开通申请**　个人可申请 Key 和试用额度。企业首把 Key 用负责人邮箱申请，增发时选择授权项目。通过 `/api/customer/key-requests` 提交或查询，获批后最迟 24 小时内由本人重验身份并一次领取。仅账户模式（`accountOnly: true`）可预申请，直接创建仍返回 `503 toc_workbench_unavailable`。审批模式（`account.keyApprovalRequired=true`）下直接创建返回 `403 key_approval_required`。详见[申请与领取](docs/client-api/toc-workspace.md#开通申请与领取)。
 - **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。
 - **登录与绑定**　在 `/workspace/app/` 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。

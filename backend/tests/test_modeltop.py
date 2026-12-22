@@ -56,8 +56,10 @@ def test_images_protocol_real_usage_billing_idempotency_logs(tmp_path, model):
             log = connection.execute("SELECT request_params_json,response_summary_json FROM request_logs WHERE path='/v1/images/generations' AND status_code=200 AND log_type='http' LIMIT 1").fetchone()
             assert json.loads(log[0])["body"] == {"model": alias}
             assert payload["prompt"] not in log[0] and "aW1hZ2U=" not in log[1]
-            assert json.loads(log[1])["body"]["usage"] == response.json()["usage"]
-            assert response.json()["usage"] == {"input_tokens": 2, "input_images": 0, "output_images": 1, "total_tokens": 2}
+            assert response.json()["usage"] == {**usage, "input_images": 0, "output_images": 1}
+            assert json.loads(log[1])["body"]["usage"] == {
+                "input_tokens": 222, "output_tokens": 4160, "total_tokens": 4382, "input_images": 0, "output_images": 1,
+            }
             assert key not in log[0] + log[1] and "secret-modeltop" not in log[0] + log[1]
         measured, reason = client.app.state.billing._relay_measurements(row)
         assert reason is None and measured == [("input_tokens","modeltop:text",Decimal(28)),("input_tokens","modeltop:image",Decimal(194)),("output_tokens","modeltop:image",Decimal(4160))]
