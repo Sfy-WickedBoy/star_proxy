@@ -40,22 +40,34 @@ export function catalogSearch(filters: CatalogFilters) {
   return params.size ? `?${params.toString()}` : "";
 }
 
+// Preserve the old detail URL and existing project grants without presenting a
+// rolling compatibility ID as another fixed release.
+export function listedModel(model: TocModel) {
+  return !model.compatibilityOnly || model.projectAccess === true;
+}
+
+function compactName(value: string) {
+  return value.toLowerCase().replace(/[\s._-]+/g, "");
+}
+
 export function catalogItem(model: TocModel) {
   const brand = modelBranding(model);
   const vendor = brand?.label || model.manufacturer?.trim() || "其他厂商";
   const capabilities = capabilityLabels(model);
   const features = capabilities.filter((label) => !/\d/.test(label));
-  const searchable = [model.id, model.displayName, vendor, model.manufacturer, modalityLabels[model.modality], ...capabilities]
+  const searchable = [model.id, model.displayName, compactName(model.id), compactName(model.displayName),
+    model.releaseDate && "标准版", model.releaseDate, compactName(model.releaseDate ?? ""),
+    vendor, model.manufacturer, modalityLabels[model.modality], ...capabilities]
     .join(" ").toLocaleLowerCase();
   return { model, brand, vendor, searchable, features };
 }
 
 export function filterCatalog(catalog: ReturnType<typeof catalogItem>[], filters: CatalogFilters) {
-  const terms = filters.query.toLocaleLowerCase().trim().split(/\s+/);
+  const terms = filters.query.toLocaleLowerCase().trim().split(/\s+/).map((term) => [term, compactName(term) || term]);
   return catalog.filter(({ model, vendor, searchable, features }) =>
     (filters.modality === "all" || model.modality === filters.modality) &&
     (!filters.vendor || vendor === filters.vendor) &&
     (!filters.capability || features.includes(filters.capability)) &&
     (!filters.priced || catalogPricing(model).kind !== "unavailable") &&
-    terms.every((term) => searchable.includes(term)));
+    terms.every(([term, compact]) => searchable.includes(term) || searchable.includes(compact)));
 }

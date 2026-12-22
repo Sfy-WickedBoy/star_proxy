@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import ark_coze
+from . import ark_coze, deepseek_flash
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
 
 from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERSION, MODELTOP_RATE_EFFECTIVE_MONTH, MODELTOP_RETIRED_VIDEO_ALIASES
@@ -53,7 +53,7 @@ BYTEPLUS_SEEDREAM_CAPABILITIES = {
 
 
 BUILTIN_MODEL_CATALOG = (
-    ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "volcengine_ark", "text", "openai_text", "deepseek-v4-1-flash-261017", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
+    *deepseek_flash.MODELS,
     ("deepseek-v4-pro", "DeepSeek V4 Pro", "volcengine_ark", "text", "openai_text", "deepseek-v4-pro-ga-260813", {"chat": True, "responses": True, "stream": True}),
     ("glm-5.2", "GLM 5.2", "volcengine_ark", "text", "openai_text", "glm-5-2-260617", {"chat": True, "responses": True, "stream": True}),
     ("doubao-seedream-5.0-pro", "Doubao Seedream 5.0 Pro", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-pro-260628", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1}),

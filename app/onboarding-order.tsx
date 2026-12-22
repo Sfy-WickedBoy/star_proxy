@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { CLIENT_DOCS_URL } from "./client-docs-manifest";
 import { cleanPolicy, PolicyFields, Summary } from "./onboarding-form";
-import { emptySpec, quotaLabels, readyFor, sourceLabel, stageTitles, type Order } from "./onboarding";
+import { emptySpec, modelVersion, quotaLabels, readyFor, sourceLabel, stageTitles, type Order, type Workspace } from "./onboarding";
 
 const steps = ["project", "channel", "issue"] as const;
 const labels = { project: "确认项目", channel: "授权渠道", issue: "签发 Key" };
@@ -20,7 +20,7 @@ export function Progress({ stage }: { stage: Order["stage"] }) {
   </ol>;
 }
 
-export function Delivery({ order, secret, close }: { order: Order; secret: string; close: () => void }) {
+export function Delivery({ order, catalog, secret, close }: { order: Order; catalog: Workspace["models"]; secret: string; close: () => void }) {
   const [status, setStatus] = useState("");
   const { spec } = order;
   const origin = window.location.origin;
@@ -28,6 +28,10 @@ export function Delivery({ order, secret, close }: { order: Order; secret: strin
   const bundle = [
     "API 地址 " + origin, "OpenAI 兼容 Base URL " + origin + "/v1", "API Key " + secret,
     "鉴权方式 Authorization: Bearer <API Key>", "模型 " + spec.models.join("、"),
+    ...spec.models.flatMap((alias) => {
+      const version = modelVersion(alias, catalog);
+      return version ? [`模型版本 ${alias} · ${version}`] : [];
+    }),
     "来源 IP " + sourceLabel(spec.access), "单模型推理 QPS " + (spec.qps ?? "沿用平台设置"),
     "项目额度 " + quotaLabels(spec.quotas), "到期时间 " + (spec.expiresAt ?? "长期有效"), "接入文档 " + docs,
   ].join("\n");
@@ -42,7 +46,7 @@ export function Delivery({ order, secret, close }: { order: Order; secret: strin
       <button className="secondary" onClick={() => void copy(secret, "密钥")}><Copy size={16} />复制密钥</button>
     </div>
     <div className="obHint">业务 API 地址 <b>{origin}</b> · <a href={docs} target="_blank" rel="noreferrer">接入文档</a></div>
-    <Summary spec={spec} />
+    <Summary spec={spec} catalog={catalog} />
     {status && <p role="status">{status}</p>}
     <div className="obActions">
       <button className="secondary" onClick={close}>我已保存，关闭</button>
@@ -51,8 +55,8 @@ export function Delivery({ order, secret, close }: { order: Order; secret: strin
   </section>;
 }
 
-export function OrderDetail({ order, supervisor, busy, onAction }: {
-  order: Order; supervisor: boolean; busy: boolean;
+export function OrderDetail({ order, catalog, supervisor, busy, onAction }: {
+  order: Order; catalog: Workspace["models"]; supervisor: boolean; busy: boolean;
   onAction: (action: string, payload?: Record<string, unknown>) => void;
 }) {
   const { stage, spec } = order;
@@ -100,7 +104,7 @@ export function OrderDetail({ order, supervisor, busy, onAction }: {
       {stage !== "cancelled" && <Progress stage={stage} />}
     </header>
     <div className="obBlock">
-      <Summary spec={spec} supervisor={supervisor} />
+      <Summary spec={spec} catalog={catalog} supervisor={supervisor} />
       <small>开通单号 <code>{order.id}</code></small>
       {supervisor && order.txtArchived && <p className="obSuccess"><ShieldCheck size={16} /> TXT 原件已加密留存</p>}
       {order.keyId && <small>Key ID <code>{order.keyId}</code></small>}

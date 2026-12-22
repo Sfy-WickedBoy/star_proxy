@@ -8,6 +8,8 @@ const qualities: Record<string, string> = { auto: "自动", low: "低", medium: 
 export function modelProfile(model: TocModel) {
   const { capabilities: caps, specifications: specs = {} } = model;
   const facts: [string, string][] = [];
+  if (model.releaseDate) facts.push(["版本日期", model.releaseDate]);
+  if (model.compatibilityOnly) facts.push(["版本", "兼容 ID，版本随项目配置而定"]);
   const routes: [string, string, string][] = [];
   const inputs = specs.inputTypes?.map(type => media[type]).join("、");
   const images = specs.maxInputImages ?? caps.maxInputImages;

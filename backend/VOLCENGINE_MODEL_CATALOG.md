@@ -1,6 +1,19 @@
 # 火山方舟模型目录维护与验收记录
 
-更新日期：2026-12-18
+更新日期：2026-12-22
+
+## 2026-12-22 DeepSeek V4.1 Flash 两个标准版
+
+按[方舟版本说明](https://console.volcengine.com/ark/region%3Acn-beijing/docs/deepseek-v4-1-flash)和[模型列表](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-list)核对两个标准版。仅带日期的公开 ID 固定版本，只能绑定国内方舟渠道。
+
+| 标准版日期 | 公开 ID | 固定上游 ID | 真实验收 |
+|---|---|---|---|
+| 2026-10-17 | `deepseek-v4.1-flash-1017` | `deepseek-v4-1-flash-261017` | 12 月 18 日已通过同一上游版本的纯文本 Chat 验收，本次未重发 |
+| 2026-12-14 | `deepseek-v4.1-flash-1214` | `deepseek-v4-1-flash-261214` | 12 月 22 日纯文本 Chat 返回 HTTP 200，模型 ID 和回答均匹配，输入 8、输出 1、合计 9 Token |
+
+1214 经授权从生产 API 容器只读选取一个已绑定 1017 的有效方舟渠道，直连官方 Chat API 一次。使用非流式纯文本、`reasoning_effort=none` 和 `max_tokens=16`，关闭重试和重定向。未创建平台任务、用量或账单，未部署。真实验收仅覆盖对应渠道的该种请求。Chat、Responses、SSE 和图片理解沿用已接入的协议范围，其余组合使用本地模拟验证。
+
+原 `deepseek-v4.1-flash` 保留为兼容 ID。它在方舟继续指向 1017，在 DeepSeek 直连和 TokenHub 沿用各自不带日期的 ID。[DeepSeek 更新公告](https://api-docs.deepseek.com/zh-cn/news/news261214/)说明直连服务已更新到 1214，不能将兼容 ID 统一视作固定版本。新旧 ID 的授权、限流、价格和用量相互独立，不自动复制。版本定义位于 `backend/app/deepseek_flash.py`。
 
 ## 2026-12-18 国内方舟版本核对
 
@@ -96,7 +109,8 @@ Seedream 4.0 的两个官方版本写法为 `260415` 和 `20260415`，代码固�
 
 | 对外别名 | 固定上游模型 ID | 支持接口 | 响应方式 |
 |---|---|---|---|
-| `deepseek-v4.1-flash` | `deepseek-v4-1-flash-261017` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE、图片输入（仅实测方舟纯文本 Chat） |
+| `deepseek-v4.1-flash-1017`、兼容 ID `deepseek-v4.1-flash` 在方舟的路由 | `deepseek-v4-1-flash-261017` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE、图片输入（仅实测方舟纯文本 Chat） |
+| `deepseek-v4.1-flash-1214` | `deepseek-v4-1-flash-261214` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE、图片输入（仅实测方舟纯文本 Chat） |
 | `deepseek-v4-pro` | `deepseek-v4-pro-ga-260813` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
 | `doubao-seed-evolving` | `doubao-seed-evolving` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
 | `doubao-seed-character` | `doubao-seed-character-260628` | `/v1/chat/completions`、`/v1/responses` | JSON、SSE |
@@ -106,9 +120,7 @@ Seedream 4.0 的两个官方版本写法为 `260415` 和 `20260415`，代码固�
 | `doubao-seedasr-2.0` | `volc.seedasr.auc` | `/v1/audio/transcriptions` | 异步任务 |
 | `doubao-seed-audio-1.0` | `seed-audio-1.0` | `/v1/audio/generations` | 同步 JSON |
 
-模型别名与上游 ID 在 `backend/app/database.py` 中一一固定。管理员只为项目选择供应商渠道并启用模型，客户和管理员都不能在请求中改写上游模型 ID。
-
-DeepSeek V4.1 Flash 官方依据：火山引擎文档当前推荐 `deepseek-v4-1-flash-261017`，并注明支持视觉理解；DeepSeek 官方模型价目把 `deepseek-flash` 映射到 V4.1 Flash-1017，支持 Vision 与 Responses API。详见[火山引擎模型说明](https://docs.volcengine.com/docs/ark/deepseek-v4-1-flash?lang=zh)及[DeepSeek 模型与价格](https://api-docs.deepseek.com/quick_start/pricing/)。本次仅实测方舟非流式纯文本 Chat。DeepSeek 直连和其他能力仍待独立验收。
+方舟的固定映射由 `backend/app/database.py` 汇总。管理员只为项目选择供应商渠道并启用模型，客户和管理员都不能在请求中改写上游模型 ID。
 
 向量模型复用项目的火山方舟渠道。后三个语音模型属于豆包语音产品线，必须创建独立的 `volcengine_speech` 渠道并填写语音技术控制台新建的 API Key；方舟 Key 与语音 Key 不可混用。语音渠道没有免费的鉴权探测接口，控制台“测试”只提示需要真实模型调用，不会为了探测凭证自动产生费用。
 

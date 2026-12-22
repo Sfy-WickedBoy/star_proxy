@@ -1,7 +1,7 @@
 import { type MouseEventHandler, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { AlertCircle, ChevronDown, ChevronRight, Layers3, Menu, Search, X } from "./icons";
 import type { TocModel } from "./api";
-import { catalogItem, catalogSearch, filterCatalog, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
+import { catalogItem, catalogSearch, filterCatalog, listedModel, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
 import { CopyableId } from "./copy-button";
 import { catalogPricing, modalityIcons, modalityLabels, pricePreview } from "./model-catalog";
 import { examplesFor } from "./showcase";
@@ -38,8 +38,9 @@ function PricePreview({ model }: { model: TocModel }) {
   </div>;
 }
 
-export function MarketplacePage({ models, guest = false, accountOnly = false, projectOnly, onProjectOnly, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
+export function MarketplacePage({ models: allModels, guest = false, accountOnly = false, projectOnly, onProjectOnly, month, loading, error, filters, onFilters, onNavigate, selected, onSelect, onRetry }: Props) {
   const modelBase = guest ? "/workspace/models/" : "/workspace/app/models/";
+  const models = useMemo(() => allModels.filter(listedModel), [allModels]);
   const catalog = useMemo(() => models.map(catalogItem), [models]);
   const modalities = [...new Set(models.map((model) => model.modality))];
   const vendors = [...new Set(catalog.map((item) => item.vendor))].sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -103,7 +104,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
       </div>
       <div className="marketTools">
         <div className="searchBox">
-          <Search size={19} /><input aria-label="搜索模型" placeholder="搜索名称、模型 ID 或能力" value={filters.query}
+          <Search size={19} /><input aria-label="搜索模型" placeholder="搜索名称、模型 ID、版本日期或能力" value={filters.query}
             onChange={(event) => change({ query: event.target.value })} />
           {filters.query && <button aria-label="清空搜索" onClick={() => change({ query: "" })}><X size={18} /></button>}
         </div>
@@ -153,6 +154,7 @@ export function MarketplacePage({ models, guest = false, accountOnly = false, pr
                         </span> : catalogPricing(model).kind === "unavailable" && " · 目录收录"}
                       </span>
                       <h3>{model.displayName}</h3>
+                      {model.releaseDate && <time className="modelRelease" dateTime={model.releaseDate}>标准版 · {model.releaseDate}</time>}
                     </a>
                     <CopyableId value={model.id} />
                   </div>

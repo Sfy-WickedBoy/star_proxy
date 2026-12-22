@@ -37,6 +37,8 @@
 .obSummary dt, .obCenter small { display: block; font-size: .875rem; font-weight: 400; }
 .obSummary dd { margin-top: 4px; font-weight: 550; }
 .obTags { gap: 6px; }
+.obTags > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.obTags code, .obModels label > span { min-width: 0; overflow-wrap: anywhere; }
 .obTags code { font: .875rem/1.6 var(--console-mono); padding: 2px 8px; border-radius: 5px; background: #f0f3f8; }
 .obWarning, .obSuccess { padding: 12px 16px; border-radius: 8px; line-height: 1.65; }
 .obWarning { color: #834000; background: #fff6e7; }
@@ -56,6 +58,10 @@
 }
 .obModels input, .obConfirm input { flex: none; width: 17px; height: 17px; }
 .obModels label:has(:checked) { border-color: var(--console-action); background: #f6f9ff; }
+.obModels time {
+  display: inline-block; margin-inline-start: 8px; padding: 1px 6px; border-radius: 5px;
+  font-size: .8125rem; font-variant-numeric: tabular-nums; color: #1248ac; background: #eaf1ff;
+}
 .obInbox { grid-template-columns: minmax(320px, .9fr) minmax(0, 1.65fr); align-items: start; gap: 20px; }
 .obList { overflow: hidden; }
 .obList .obBlock { padding: 18px; }

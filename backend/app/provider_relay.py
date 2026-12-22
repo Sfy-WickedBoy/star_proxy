@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import ark_coze
+from . import ark_coze, deepseek_flash
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -91,8 +91,8 @@ PROVIDERS = {
     "vega",
 }
 ARK_PROVIDERS = frozenset({"volcengine_ark", "byteplus_modelark", "modeltop"})
-DEEPSEEK_MODELS = {"deepseek-v4.1-flash": "deepseek-flash", "deepseek-v4-pro": "deepseek-v4-pro"}
-TOKENHUB_TEXT_MODELS = {"deepseek-v4.1-flash": "deepseek-v4.1-flash", "deepseek-v4-pro": "deepseek-v4-pro", "glm-5.2": "glm-5.2"}
+DEEPSEEK_MODELS = {deepseek_flash.COMPAT_ALIAS: "deepseek-flash", "deepseek-v4-pro": "deepseek-v4-pro"}
+TOKENHUB_TEXT_MODELS = {alias: alias for alias in (deepseek_flash.COMPAT_ALIAS, "deepseek-v4-pro", "glm-5.2")}
 TOKENHUB_SEEDREAM_MODELS = {
     "doubao-seedream-5.0-pro": "seedream-image-v5.0-pro",
     "dola-seedream-5.0-pro": "seedream-image-v5.0-pro",
@@ -252,6 +252,8 @@ def _channel_model(
     alias: str, provider: str, upstream: str, capabilities: str,
     channel_config: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
+    if alias in deepseek_flash.RELEASE_DATES and provider != "volcengine_ark":
+        raise ApiError("固定版本与渠道不兼容", 422, "model_provider_mismatch")
     if provider == "maxmodel":
         model_capabilities = maxmodel_model_capabilities(alias)
         if model_capabilities is None:
@@ -275,7 +277,7 @@ def _channel_model(
         return TOKENHUB_SEEDREAM_MODELS[alias], {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": 30 * 1024 * 1024, "maxN": 1, "outputFormat": True}
     if provider == "deepseek" and alias in DEEPSEEK_MODELS:
         return DEEPSEEK_MODELS[alias], {"chat": True, "responses": True, "stream": True,
-                                      "imageInput": alias == "deepseek-v4.1-flash"}
+                                      "imageInput": alias == deepseek_flash.COMPAT_ALIAS}
     if provider == "modeltop" and alias in MODELTOP_MODELS:
         model = MODELTOP_MODELS[alias]
         return model[5], dict(model[6])
@@ -1578,7 +1580,7 @@ class ProviderRelay:
                 if any(size > maximum_bytes for size in image_data_sizes):
                     return False
             if _contains_file_reference(request) and not (
-                route.provider == "deepseek" and route.alias == "deepseek-v4.1-flash"
+                route.provider == "deepseek" and route.alias == deepseek_flash.COMPAT_ALIAS
             ):
                 return False
             if operation == "responses":
@@ -1599,7 +1601,7 @@ class ProviderRelay:
                         if tool_type == "function":
                             continue
                         if tool_type == "tool_search":
-                            if not (route.provider == "deepseek" and route.alias == "deepseek-v4.1-flash"
+                            if not (route.provider == "deepseek" and route.alias == deepseek_flash.COMPAT_ALIAS
                                     and tool.get("execution") == "client"):
                                 return False
                             continue
@@ -1608,7 +1610,7 @@ class ProviderRelay:
                                 return False
                             continue
                         if tool_type in {"deepseek_web_search", "deepseek_read_url"}:
-                            if route.provider != "deepseek" or route.alias != "deepseek-v4.1-flash":
+                            if route.provider != "deepseek" or route.alias != deepseek_flash.COMPAT_ALIAS:
                                 return False
                             continue
                         if tool_type == "custom" and route.provider == "deepseek" and tool.get("name") == "apply_patch":
@@ -1640,7 +1642,7 @@ class ProviderRelay:
                     deepseek_tools = {"deepseek_web_search", "deepseek_read_url"} & set(tool_types)
                     if deepseek_tools and (
                         route.provider != "deepseek"
-                        or route.alias != "deepseek-v4.1-flash"
+                        or route.alias != deepseek_flash.COMPAT_ALIAS
                         or set(tool_types) - deepseek_tools
                         or "functions" in request
                         or "function_call" in request

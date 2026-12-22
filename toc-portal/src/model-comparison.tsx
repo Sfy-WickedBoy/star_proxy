@@ -65,6 +65,11 @@ function ComparisonDialog({ models, modelBase, search, onNavigate, onClose }: Om
             </>}
             <tr><th scope="row">模型 ID</th>{models.map((model) =>
               <td key={model.id} data-model={model.displayName}><CopyableId value={model.id} /></td>)}</tr>
+            {models.some((model) => model.releaseDate || model.compatibilityOnly) &&
+              <tr><th scope="row">版本日期</th>{models.map((model) =>
+                <td key={model.id} data-model={model.displayName}>
+                  {model.releaseDate ?? (model.compatibilityOnly ? "兼容 ID" : "—")}
+                </td>)}</tr>}
             <tr><th scope="row">类型</th>{models.map((model) =>
               <td key={model.id} data-model={model.displayName}>{modalityLabels[model.modality]}{model.manufacturer && ` · ${model.manufacturer}`}</td>)}</tr>
             <tr><th scope="row">能力</th>{models.map((model) =>
@@ -85,7 +90,7 @@ export function ModelComparison({ models, modelBase, onSelect, search, onNavigat
       <div className="comparisonSelection">
         {models.map((model) => <button type="button" key={model.id} aria-label={`移除 ${model.displayName}`}
           onClick={() => onSelect(models.filter((item) => item.id !== model.id).map((item) => item.id))}>
-          <span>{model.displayName}</span><X size={16} />
+          <span>{model.displayName}</span>{model.releaseDate && <time dateTime={model.releaseDate}>{model.releaseDate}</time>}<X size={16} />
         </button>)}
       </div>
       <button type="button" className="textButton" onClick={() => onSelect([])}>清空</button>

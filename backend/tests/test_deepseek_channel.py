@@ -5,9 +5,11 @@ import sqlite3
 import httpx
 import pytest
 
+from app.billing import current_month
 from app.database import Database, SCHEMA
 from app.errors import ApiError
 from conftest import create_project
+from test_billing import SUPER_ACTOR
 from test_provider_relay import provision, relay_client
 
 
@@ -118,6 +120,53 @@ def test_v41_flash_fresh_catalog_does_not_seed_sales_price_or_legacy_alias(tmp_p
         assert connection.execute("SELECT upstream_model,enabled FROM model_catalog WHERE alias='deepseek-v4.1-flash'").fetchone()[:] == ('deepseek-v4-1-flash-261017',1)
         assert connection.execute("SELECT provider,upstream_model,enabled FROM model_catalog WHERE alias='deepseek-v4-flash'").fetchone()[:] == ('maxmodel','deepseek-v4-flash',1)
         assert connection.execute("SELECT COUNT(*) FROM billing_sales_rates WHERE model_alias='deepseek-v4.1-flash'").fetchone()[0] == 0
+
+
+def test_flash_release_upgrade_preserves_undated_access_and_separate_prices(tmp_path):
+    legacy = "deepseek-v4.1-flash"
+    fixed = (legacy + "-1017", legacy + "-1214")
+    with relay_client(tmp_path) as client:
+        state = client.app.state
+        _, key, _ = provision(client, provider="volcengine_ark", alias=legacy, upstream_model="ignored")
+        state.billing.set_rate(legacy, current_month(), {"inputPerMillionYuan": "2", "outputPerMillionYuan": "4"}, SUPER_ACTOR)
+        with state.database.connect() as connection:
+            connection.execute("DELETE FROM model_catalog WHERE alias IN (?,?)", fixed)
+            connection.execute("UPDATE model_catalog SET display_name='DeepSeek V4.1 Flash' WHERE alias=?", (legacy,))
+        state.database.initialize()
+        state.database.initialize()
+        with state.database.connect() as connection:
+            assert not connection.execute("PRAGMA foreign_key_check").fetchall()
+            assert not connection.execute("SELECT 1 FROM billing_sales_rates WHERE model_alias IN (?,?)", fixed).fetchall()
+        headers = {"Authorization": "Bearer " + key}
+        assert [row["id"] for row in client.get("/v1/models", headers=headers).json()["data"]] == [legacy]
+        state.billing.set_rate(fixed[1], current_month(), {"inputPerMillionYuan": "3", "outputPerMillionYuan": "7"}, SUPER_ACTOR)
+        public = {row["id"]: row for row in client.get("/api/public/models").json()["data"]}
+        assert public[legacy]["compatibilityOnly"] and "releaseDate" not in public[legacy]
+        assert [public[alias]["releaseDate"] for alias in fixed] == ["2026-10-17", "2026-12-14"]
+        assert all("compatibilityOnly" not in public[alias] for alias in fixed)
+        assert {p["listPriceYuan"] for p in public[legacy]["prices"]} == {"2.000000", "4.000000"}
+        assert public[fixed[0]]["prices"] == []
+        assert {p["listPriceYuan"] for p in public[fixed[1]]["prices"]} == {"3.000000", "7.000000"}
+
+
+def test_fixed_flash_releases_reject_rolling_channels(tmp_path):
+    with relay_client(tmp_path) as client:
+        create_project(client, "fixed")
+        relay = client.app.state.provider_relay
+        channels = [
+            relay.create_channel(project_name="fixed", name=provider, provider=provider, config={},
+                                 secret=secret, actor_id="admin")
+            for provider, secret in (("deepseek", "mock-deepseek-secret"), ("vega", json.dumps({"apiKey": "mock-tokenhub-secret"})))
+        ]
+        models = {row["model"]: row for row in relay.project_models("fixed")}
+        for alias in ("deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214"):
+            assert models[alias]["providers"] == ["volcengine_ark"]
+            for channel in channels:
+                with pytest.raises(ApiError) as exc:
+                    relay.set_model_channel_group("fixed", alias, [{"channelId": channel["id"], "weight": 1}],
+                                                  True, models[alias]["version"], "admin")
+                assert exc.value.code == "model_provider_mismatch"
+
 
 @pytest.mark.parametrize('alias', ['deepseek-v4-pro', 'deepseek-v4.1-flash', 'glm-5.2'])
 def test_tokenhub_text_channel_is_opt_in_and_uses_official_api(tmp_path, alias):

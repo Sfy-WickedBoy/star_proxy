@@ -465,6 +465,9 @@ test('模型目录按模型厂商分组并区分相同模型的渠道版本', t 
   const folder = id => document.querySelector('.supplier-folder[data-supplier="' + id + '"]');
   assert.ok(folder('zhipu').querySelector('[data-page="model-glm-5.2"]'));
   assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4.1-flash"]'));
+  for (const version of ['1017', '1214']) {
+    assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4.1-flash-' + version + '"]'));
+  }
   assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4-pro-deepseek"]'));
   assert.ok(folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5"]'));
   assert.ok(!folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5-modeltop"]'));

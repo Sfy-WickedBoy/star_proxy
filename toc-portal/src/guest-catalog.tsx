@@ -26,13 +26,15 @@ const empty: TocModel[] = [];
 // A native disclosure keeps every model reachable even if interactive cards are paged
 // or the visitor has JavaScript disabled.
 function ModelDirectory({ models, onNavigate }: { models: TocModel[]; onNavigate: MouseEventHandler<HTMLAnchorElement> }) {
+  const current = models.filter(item => !item.compatibilityOnly);
+  const compatibility = models.filter(item => item.compatibilityOnly);
   return <details className="modelDirectory">
-    <summary>按类型速查全部 {models.length} 个模型</summary>
-    {Object.entries(modalityLabels).map(([type, label]) => {
-      const group = models.filter(item => item.modality === type);
+    <summary>按类型速查全部 {current.length} 个模型{compatibility.length > 0 && "及兼容 ID"}</summary>
+    {[...Object.entries(modalityLabels), ["compatibility", "兼容 ID"]].map(([type, label]) => {
+      const group = type === "compatibility" ? compatibility : current.filter(item => item.modality === type);
       if (!group.length) return null;
       return <section key={type}>
-        <h2>{label}模型 · {group.length}</h2>
+        <h2>{label}{type !== "compatibility" && "模型"} · {group.length}</h2>
         <ul>{group.map(model => <li key={model.id}>
           <a href={modelPath(model.id)} onClick={onNavigate}>
             <strong>{model.displayName}</strong>

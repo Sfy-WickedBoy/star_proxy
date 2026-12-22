@@ -43,13 +43,21 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 
 `data` 为空不代表业务 Key 无效，而是该 Key 所属项目尚未开通可用模型。客户端应使用返回的 `id` 作为后续请求的 `model`，不要缓存或猜测未返回的模型。如需使用其他模型，请联系管理员为当前项目开通；开通后项目下现有业务 Key 可直接使用，无需重新签发。
 
+### DeepSeek V4.1 Flash 版本选择
+
+需要固定标准版时，使用项目已开通的完整 ID。2026 年 10 月 17 日版为 `deepseek-v4.1-flash-1017`，2026 年 12 月 14 日版为 `deepseek-v4.1-flash-1214`。两个版本分别授权、限流和计价。模型广场可以按 `1017`、`1214` 或完整日期搜索。
+
+原有 `deepseek-v4.1-flash` 是兼容 ID，沿用原配置，无法保证固定版本。开通兼容 ID 不会自动获得两个固定版的权限。切换前请先核对 `/v1/models` 和 `/v1/pricing` 中完全匹配的 ID。
+
 ## 模型与接口对照表
 
 此表列出当前渠道目录中可路由的公开模型。实际能力由本次请求选中的兼容渠道决定；项目是否已开通以 `/v1/models` 为准，模型别名不代表默认项目授权或销售价格。
 
 | 对外模型别名 | 能力 | 发起请求接口 | 响应方式或结果接口 | 独立参考 |
 |---|---|---|---|---|
-| `deepseek-v4.1-flash` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash) |
+| `deepseek-v4.1-flash-1017` | 1017 标准版，文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash-1017) |
+| `deepseek-v4.1-flash-1214` | 1214 标准版，文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash-1214) |
+| `deepseek-v4.1-flash` | 兼容 ID，能力以项目为准 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash) |
 | `deepseek-v4-pro` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v4-pro) |
 | `glm-5.2` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#glm-52) |
 | `doubao-seedream-5.0-pro` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50-pro) |
