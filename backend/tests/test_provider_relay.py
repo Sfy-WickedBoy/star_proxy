@@ -1471,6 +1471,8 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
 @pytest.mark.parametrize(
     ("alias", "upstream_model", "image"),
     [
+        ("doubao-seedance-2.6", "doubao-seedance-2-6-261215", None),
+        ("doubao-seedance-2.5-flash", "doubao-seedance-2-5-flash-261115", None),
         ("doubao-seedance-2.5", "doubao-seedance-2-5-260628", None),
         ("doubao-seedance-2.0", "doubao-seedance-2-0-260128", None),
         ("doubao-seedance-2.0-fast", "doubao-seedance-2-0-fast-260128", None),
@@ -1478,8 +1480,11 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
     ],
 )
 def test_all_volcengine_video_models_submit_and_refresh(
-    tmp_path: Path, alias: str, upstream_model: str, image: str | None
+    tmp_path: Path, alias: str, upstream_model: str, image: str | None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from decimal import Decimal
+
+    monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *_args, **_kwargs: Decimal("5"))
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -2335,6 +2340,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "doubao-seed-2.1-pro", "doubao-seed-2.1-turbo", "doubao-seed-2.0-pro", "doubao-seed-2.0-lite",
         "doubao-seed-2.0-mini", "doubao-seed-evolving", "doubao-seed-character",
         "doubao-seed-translation",
+        "doubao-seedance-2.6", "doubao-seedance-2.5-flash",
         "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
         "dreamina-seedance-2.5", "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",
         "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
@@ -2376,6 +2382,8 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "doubao-seed-evolving": "doubao-seed-evolving",
         "doubao-seed-character": "doubao-seed-character-260628",
         "doubao-seed-translation": "doubao-seed-translation-250915",
+        "doubao-seedance-2.6": "doubao-seedance-2-6-261215",
+        "doubao-seedance-2.5-flash": "doubao-seedance-2-5-flash-261115",
         "doubao-seedance-2.5": "doubao-seedance-2-5-260628",
         "doubao-seedance-2.0": "doubao-seedance-2-0-260128",
         "doubao-seedance-2.0-fast": "doubao-seedance-2-0-fast-260128",

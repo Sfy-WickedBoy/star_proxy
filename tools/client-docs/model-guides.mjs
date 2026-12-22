@@ -262,7 +262,7 @@ function videoGuide(model) {
   const path = '/api/v3/contents/generations/tasks';
   const body = { model: id, ...identity, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }],
     duration: seedance ? 4 : id.startsWith('wan') ? 8 : 6,
-    resolution: seedance ? '480p' : id.startsWith('wan') ? '1080P' : '768P', ratio: '16:9' };
+    resolution: seedance ? caps.resolutions[0] : id.startsWith('wan') ? '1080P' : '768P', ratio: '16:9' };
   const parts = ['### 接口', [inline('POST ' + path), inline('GET ' + path + '/{taskId}'), ...(cancellable ? [inline('DELETE ' + path + '/{taskId}')] : [])].join('\n\n'),
     '创建为异步操作。' + (cancellable ? '支持取消；排队任务可取消，运行中任务可能被拒绝。' : '当前模型渠道不支持取消任务；调用 DELETE 会返回 422 video_cancel_unsupported。'),
     '### 创建示例', curl(path, body, { idempotency: true }),
@@ -276,12 +276,17 @@ function videoGuide(model) {
       [inline('watermark'), '否', '布尔值，按模型能力决定是否支持'],
       ...(caps.draft ? [[inline('draft'), '否', '布尔值；true 开启样片，必须明确指定 resolution=480p；成片须省略或为 false']] : []),
       ...(overseas && caps.seed ? [[inline('seed'), '否', '随机种子；当前渠道接受，具体范围由服务端校验']] : []),
-      ...(overseas && caps.returnLastFrame ? [[inline('return_last_frame'), '否', '布尔值；true 请求返回末帧，结果从 content.last_frame_url 读取']] : []),
+      ...(caps.returnLastFrame ? [[inline('return_last_frame'), '否', '传 true 请求返回末帧，结果从 content.last_frame_url 读取']] : []),
+      ...(caps.omniReferenceTaskTypes ? [[inline('omni_reference_task_type'), '否', caps.omniReferenceTaskTypes.join('、')]] : []),
       ...(overseas ? [[inline('service_tier'), '否', '仅 default'], [inline('execution_expires_after'), '否', '3600～259200 的整数秒'], [inline('task_type'), '否', 't2v 或 i2v']] : []),
       ...(caps.outputFormats ? [[inline('output_format'), '否', caps.outputFormats.join('、')]] : []),
     ]), '### 模型与素材限制'];
   if (seedance) parts.push('ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。');
-  if (overseas) parts.push(
+  if (caps.omniReferenceTaskTypes) parts.push(
+    '最多参考 ' + caps.maxImages + ' 张图片、' + caps.maxVideos + ' 个视频、' + caps.maxAudios + ' 段音频。参考视频和音频每段至少 ' + caps.referenceClipMinSeconds + ' 秒，各类分别合计最多 ' + caps.referenceTotalMaxSeconds + ' 秒。',
+    '首末帧与参考素材不能混用。首帧、首尾帧、编辑和延长使用自适应比例。编辑还需智能时长，目标视频至少 ' + caps.editSourceMinSeconds + ' 秒。',
+    '默认 720p，省略时长时由模型决定，最长 30 秒。不支持 Draft、seed、camera_fixed、task_type 和离线推理。详见[参考模式与参数限制](videos.md#seedance-26-与-25-flash)。');
+  else if (overseas) parts.push(
     '图片最多 ' + caps.maxImages + ' 张，视频最多 ' + caps.maxVideos + ' 个，音频最多 ' + caps.maxAudios + ' 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。',
     '不接受 seed、camera_fixed、frames、draft 或 service_tier=flex。' + (caps.returnLastFrame ? '支持 return_last_frame。' : '不支持 return_last_frame=true。'),
     '素材 ID 不能保证跨渠道复用，优先使用目标模型可访问的 HTTP(S) URL 或允许的 Data URL。');
@@ -302,7 +307,7 @@ function videoGuide(model) {
   parts.push('### 创建响应', json({ id: 'vid_example' }),
     '### 查询结果', fence('bash', 'curl "$BASE_URL' + path + '/$TASK_ID" \\\n  -H "Authorization: Bearer $API_KEY"'),
     '必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。',
-    '### 成功结果示例', json({ id: 'vid_example', model: id, status: 'succeeded', resolution: body.resolution, ratio: '16:9', duration: body.duration, content: { video_url: 'https://media.example.com/generated/video.mp4' }, usage: { output_video_seconds: 5 } }),
+    '### 成功结果示例', json({ id: 'vid_example', model: id, status: 'succeeded', resolution: body.resolution, ratio: '16:9', duration: body.duration, content: { video_url: 'https://media.example.com/generated/video.mp4' }, usage: { output_video_seconds: body.duration } }),
     'usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。');
   if (cancellable) parts.push('### 取消任务', fence('bash', 'curl -X DELETE "$BASE_URL' + path + '/$TASK_ID" \\\n  -H "Authorization: Bearer $API_KEY"'),
     '仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。');

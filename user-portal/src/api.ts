@@ -74,13 +74,18 @@ export const DEFAULT_MODEL = "doubao-seedance-2.0";
 export type VideoModelOption = {
   id: string;
   label: string;
+  resolutions: string[];
+  durationMax: number;
 };
 
+const customVideoLimits = { resolutions: ["480p", "720p", "1080p", "4k"], durationMax: 15 };
 const DEFAULT_VIDEO_MODELS: VideoModelOption[] = [
-  { id: "doubao-seedance-2.5", label: "Doubao-Seedance-2.5" },
-  { id: "doubao-seedance-2.0", label: "Doubao-Seedance-2.0" },
-  { id: "doubao-seedance-2.0-fast", label: "Doubao-Seedance-2.0-Fast" },
-  { id: "doubao-seedance-2.0-mini", label: "Doubao-Seedance-2.0-Mini" },
+  { id: "doubao-seedance-2.5", label: "Doubao-Seedance-2.5", resolutions: ["480p", "720p", "1080p"], durationMax: 30 },
+  { id: "doubao-seedance-2.6", label: "Doubao-Seedance-2.6", resolutions: ["720p", "1080p", "4k"], durationMax: 30 },
+  { id: "doubao-seedance-2.5-flash", label: "Doubao-Seedance-2.5-Flash", resolutions: ["480p", "720p"], durationMax: 30 },
+  { id: "doubao-seedance-2.0", label: "Doubao-Seedance-2.0", resolutions: ["480p", "720p", "1080p"], durationMax: 15 },
+  { id: "doubao-seedance-2.0-fast", label: "Doubao-Seedance-2.0-Fast", resolutions: ["480p", "720p"], durationMax: 15 },
+  { id: "doubao-seedance-2.0-mini", label: "Doubao-Seedance-2.0-Mini", resolutions: ["480p", "720p"], durationMax: 15 },
 ];
 
 const RETIRED_VIDEO_MODELS = new Set([
@@ -108,11 +113,15 @@ function readVideoModels(): VideoModelOption[] {
   const models = new Map(
     DEFAULT_VIDEO_MODELS.map((model) => [model.id, model]),
   );
-  for (const model of configured) models.set(model.id, model);
+  for (const model of configured) models.set(model.id, { ...(models.get(model.id) ?? customVideoLimits), ...model });
   return [...models.values()];
 }
 
 export const VIDEO_MODELS = readVideoModels();
+
+export function videoLimits(id: string) {
+  return VIDEO_MODELS.find((model) => model.id === id) ?? customVideoLimits;
+}
 
 export function requiresVideoIdentifier(modelId: string | undefined, required: boolean) {
   return required && DEFAULT_VIDEO_MODELS.some(({ id }) => id === modelId);

@@ -63,6 +63,8 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-seed-evolving` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-evolving) |
 | `doubao-seed-character` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-character) |
 | `doubao-seed-translation` | 文本对话 | `POST /v1/responses` | JSON | [查看接口](model-reference.md#doubao-seed-translation) |
+| `doubao-seedance-2.6` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-26) |
+| `doubao-seedance-2.5-flash` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-25-flash) |
 | `doubao-seedance-2.5` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-25) |
 | `doubao-seedance-2.0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20) |
 | `doubao-seedance-2.0-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20-fast) |

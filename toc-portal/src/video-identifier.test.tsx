@@ -55,7 +55,7 @@ it("国内视频示例默认展示企业用户标识，支持切换自动补齐�
 });
 
 it("仅国内方舟视频示例支持标识，标识占位符与幂等键独立", () => {
-  for (const version of ["2.5", "2.0", "2.0-fast", "2.0-mini", "1.0-pro", "1.0-pro-fast"]) {
+  for (const version of ["2.6", "2.5-flash", "2.5", "2.0", "2.0-fast", "2.0-mini", "1.0-pro", "1.0-pro-fast"]) {
     const model = { ...video, id: "doubao-seedance-" + version };
     const code = requestExample("https://example.test", model, "video", "cURL", true);
     expect(code).toContain("REQUEST_ID=$(openssl rand -hex 16)");

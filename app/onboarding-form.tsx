@@ -49,6 +49,10 @@ export function Summary({ spec, supervisor = false }: { spec: Spec; supervisor?:
 
 const modalities: Record<string, string> = { text: "文本", image: "图片", video: "视频", embedding: "向量", audio: "音频" };
 
+function searchText(value: string) {
+  return value.toLowerCase().replace(/[\s_-]+/g, "");
+}
+
 export default function OnboardingForm({ adminApi, workspace, initial, txt, onClose, onSubmit, busy }: {
   adminApi: AdminApi; workspace: Workspace; initial: Spec; txt?: TxtInfo; busy: boolean;
   onClose: () => void; onSubmit: (spec: Spec, credentials?: FormData) => void;
@@ -66,8 +70,9 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
   const [problem, setProblem] = useState("");
   const project = txt ? txtProject : workspace.references?.find((item) => item.ref === ref)?.projectName ?? "";
   const defaultName = txt ? project : "";
+  const query = searchText(search);
   const choices = workspace.models.filter((item) => [item.model, item.displayName, modalities[item.modality]]
-    .some((word) => word?.toLowerCase().includes(search.trim().toLowerCase())));
+    .some((word) => word && searchText(word).includes(query)));
   const maxQps = Math.min(...workspace.models.filter((item) => models.includes(item.model)).map((item) => item.maxQps));
   const quota = quotaPayload(draft);
   const disabled = checking || busy;
@@ -138,9 +143,12 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
           {!txt && <p className="obHint">仅使用服务端凭证引用。请勿在名称或文件中填写密码、AK、SK 或方舟密钥。</p>}
         </section>
         <section className="obBlock">
-          <h3>模型权限与限流</h3>
+          <div className="obRow">
+            <h3>模型权限与限流</h3>
+            <span className="obHint">国内方舟 · 共 {workspace.models.length} 项</span>
+          </div>
           {txt && !models.length && <p className="obWarning">请手动选择至少一个已获授权的方舟模型。</p>}
-          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识或类型搜索" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识或类型搜索，如 Seedance、视频" value={search} onChange={(e) => setSearch(e.target.value)} />
             <span>已选 {models.length} 项</span></div>
           <div className="obModels">
             {choices.map((item) => <label key={item.model}>
@@ -148,7 +156,7 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
                 [...models, item.model] : models.filter((name) => name !== item.model))} />
               <span>{item.displayName}<small>{modalities[item.modality]} · {item.model}</small></span>
             </label>)}
-            {!choices.length && <p>没有匹配的方舟模型</p>}
+            {!choices.length && <p>{workspace.models.length ? "没有匹配的方舟模型" : "暂无已启用的国内方舟模型"}</p>}
           </div>
           <div className="obGrid">
             <label>各模型推理 QPS<input name="qps" type="number" min={1} max={Number.isFinite(maxQps) ? maxQps : undefined}

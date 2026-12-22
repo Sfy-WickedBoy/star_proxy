@@ -196,6 +196,103 @@
     "defaultProvider": "volcengine_ark"
   },
   {
+    "id": "doubao-seedance-2.6",
+    "name": "Doubao Seedance 2.6",
+    "modality": "video",
+    "capabilities": {
+      "text": true,
+      "image": true,
+      "video": true,
+      "audio": true,
+      "generateAudio": true,
+      "durationMin": 4,
+      "durationMax": 30,
+      "smartDuration": true,
+      "maxN": 1,
+      "cameraFixed": false,
+      "seed": false,
+      "serviceTiers": [
+        "default"
+      ],
+      "audioOnly": true,
+      "returnLastFrame": true,
+      "outputFormats": [
+        "mp4",
+        "mov"
+      ],
+      "omniReferenceTaskTypes": [
+        "auto",
+        "reference",
+        "edit",
+        "extend"
+      ],
+      "referenceClipMinSeconds": 2,
+      "referenceTotalMaxSeconds": 30,
+      "editSourceMinSeconds": 4,
+      "billingMetric": "output_tokens",
+      "billingUnit": 1000000,
+      "resolutions": [
+        "720p",
+        "1080p",
+        "4k"
+      ],
+      "maxImages": 30,
+      "maxVideos": 10,
+      "maxAudios": 10,
+      "maxContent": 51
+    },
+    "summary": "异步视频",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "doubao-seedance-2.5-flash",
+    "name": "Doubao Seedance 2.5 Flash",
+    "modality": "video",
+    "capabilities": {
+      "text": true,
+      "image": true,
+      "video": true,
+      "audio": true,
+      "generateAudio": true,
+      "durationMin": 4,
+      "durationMax": 30,
+      "smartDuration": true,
+      "maxN": 1,
+      "cameraFixed": false,
+      "seed": false,
+      "serviceTiers": [
+        "default"
+      ],
+      "audioOnly": true,
+      "returnLastFrame": true,
+      "outputFormats": [
+        "mp4",
+        "mov"
+      ],
+      "omniReferenceTaskTypes": [
+        "auto",
+        "reference",
+        "edit",
+        "extend"
+      ],
+      "referenceClipMinSeconds": 2,
+      "referenceTotalMaxSeconds": 30,
+      "editSourceMinSeconds": 4,
+      "billingMetric": "output_tokens",
+      "billingUnit": 1000000,
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "maxImages": 10,
+      "maxVideos": 5,
+      "maxAudios": 5,
+      "maxContent": 21
+    },
+    "summary": "异步视频",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
     "id": "doubao-seedance-2.5",
     "name": "Doubao Seedance 2.5",
     "modality": "video",

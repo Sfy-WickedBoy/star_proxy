@@ -54,6 +54,7 @@ import {
   getVideoUrl,
   isAssetActive,
   requiresVideoIdentifier,
+  videoLimits,
   videoIdentifierError,
   VideoIdentifierInputError,
   VideoIdentifierRateLimitError,
@@ -94,8 +95,6 @@ const SUCCESS_STATUSES = new Set(["succeeded", "success", "completed", "done"]);
 const FAILED_STATUSES = new Set(["failed", "error"]);
 const TASK_REFRESH_BATCH_SIZE = 4;
 const RATIO_OPTIONS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"] as const;
-const RESOLUTION_OPTIONS = ["480p", "720p", "1080p", "4k"] as const;
-const DURATION_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 4);
 
 const workspaceItems: Array<{ id: Workspace; label: string; icon: typeof WandSparkles }> = [
   { id: "create", label: "视频生成", icon: WandSparkles },
@@ -329,6 +328,7 @@ function ResultPanel({ task, busy, onRefresh, onCancel }: {
 }
 
 function VideoSettingsPanel({
+  model,
   ratio,
   resolution,
   duration,
@@ -343,6 +343,7 @@ function VideoSettingsPanel({
   onGenerationCountChange,
   onClose,
 }: {
+  model: string;
   ratio: string;
   resolution: string;
   duration: number;
@@ -357,6 +358,8 @@ function VideoSettingsPanel({
   onGenerationCountChange: (value: number) => void;
   onClose: () => void;
 }) {
+  const { resolutions, durationMax } = videoLimits(model);
+  const durations = Array.from({ length: durationMax - 3 }, (_, index) => index + 4);
   return (
     <StudioDialog className="videoSettingsPopover" title="视频生成设置" action="完成" onClose={onClose}>
       <section className="settingsSection">
@@ -371,13 +374,13 @@ function VideoSettingsPanel({
       <section className="settingsSection">
         <h3>分辨率</h3>
         <div className="settingsSegments resolutionSegments">
-          {RESOLUTION_OPTIONS.map((value) => <button type="button" key={value} className={resolution === value ? "selected" : ""} aria-pressed={resolution === value} onClick={() => onResolutionChange(value)}>{value.toUpperCase()}</button>)}
+          {resolutions.map((value) => <button type="button" key={value} className={resolution === value ? "selected" : ""} aria-pressed={resolution === value} onClick={() => onResolutionChange(value)}>{value.toUpperCase()}</button>)}
         </div>
       </section>
       <section className="settingsSection">
         <h3>视频时长</h3>
         <div className="settingsSegments"><button type="button" className={durationMode === "seconds" ? "selected" : ""} aria-pressed={durationMode === "seconds"} onClick={() => onDurationModeChange("seconds")}>按秒数</button><button type="button" className={durationMode === "smart" ? "selected" : ""} aria-pressed={durationMode === "smart"} onClick={() => onDurationModeChange("smart")}>智能时长</button></div>
-        {durationMode === "seconds" ? <div className="durationStrip">{DURATION_OPTIONS.map((value) => <button type="button" key={value} className={duration === value ? "selected" : ""} aria-pressed={duration === value} onClick={() => onDurationChange(value)}>{value}s</button>)}</div> : <p className="smartDurationNote">由模型根据画面内容自动决定合适时长</p>}
+        {durationMode === "seconds" ? <div className="durationStrip">{durations.map((value) => <button type="button" key={value} className={duration === value ? "selected" : ""} aria-pressed={duration === value} onClick={() => onDurationChange(value)}>{value}s</button>)}</div> : <p className="smartDurationNote">由模型根据画面内容自动决定合适时长</p>}
       </section>
       <section className="settingsSection">
         <h3>输出声音</h3>
@@ -970,12 +973,17 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     }
   }
 
+  function selectVideoModel(id: string, size = resolution, seconds = Number(duration)) {
+    const limits = videoLimits(id);
+    setModel(id);
+    setResolution(limits.resolutions.includes(size) ? size : "720p");
+    setDuration(String(Math.min(limits.durationMax, Math.max(4, seconds))));
+  }
+
   function editTask(record: Partial<TaskRecord> & { prompt: string }, count = 1) {
     detailReturnTop.current = 0;
-    setModel(record.model || DEFAULT_MODEL);
+    selectVideoModel(record.model || DEFAULT_MODEL, record.resolution || "720p", record.duration || 5);
     setRatio(record.ratio || "16:9");
-    setResolution(record.resolution || "720p");
-    setDuration(String(record.duration || 5));
     setDurationMode(record.durationMode || "seconds");
     setGenerationCount(count);
     setGenerateAudio(record.generateAudio !== false);
@@ -1085,7 +1093,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
               <div className="generatorToolbar">
                 <label className="modelPicker">
                   <Video size={18} />
-                  <select aria-label="选择视频模型" title={model} value={model} onChange={(event) => setModel(event.target.value)}>
+                  <select aria-label="选择视频模型" title={model} value={model} onChange={(event) => selectVideoModel(event.target.value)}>
                     {!VIDEO_MODELS.some(({ id }) => id === model) && <option value={model} disabled>{model}</option>}
                     {VIDEO_MODELS.map(({ id, label }) => <option key={id} value={id} title={id}>{label}</option>)}
                   </select>
@@ -1110,6 +1118,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
                 </button>
               </div>
               {settingsOpen ? <VideoSettingsPanel
+                model={model}
                 ratio={ratio}
                 resolution={resolution}
                 duration={Number(duration)}

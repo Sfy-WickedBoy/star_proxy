@@ -45,10 +45,12 @@
 | `422` | `stream_parameter_invalid` | `stream` 不是布尔值 |
 | `422` | `idempotency_key_invalid` | 幂等键为空或超过 128 个字符 |
 | `422` | `video_input_required` / `video_content_invalid` | 视频请求缺少 `content` 或条目格式无效 |
+| `422` | `video_content_limit` / `video_task_type_invalid` | 参考素材数量超限或任务类型无效，核对[型号与参考模式](videos.md#seedance-26-与-25-flash) |
+| `422` | `video_input_measurement_failed` | 无法安全读取或测量参考音视频，请检查媒体地址和格式 |
 | `422` | `safety_identifier_required` | 未创建视频任务。请由服务端[核对账号映射](videos.md#客户端如何提醒用户补填)，在请求体顶层补充 `safety_identifier`。IP 白名单不能免除此要求 |
 | `422` | `safety_identifier_invalid` | 请按照 `error.message` 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务 |
 | `409` | `video_source_changed` | 视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求 |
-| `422` | `video_parameter_unsupported` / `video_duration_invalid` / `video_resolution_invalid` | 当前视频模型不支持请求参数 |
+| `422` | `video_parameter_unsupported` / `video_duration_invalid` / `video_resolution_invalid` | 当前视频模型不支持请求参数，请核对输出时长、参考音视频时长和分辨率 |
 | `422` | `video_cancel_unsupported` | 当前视频供应商未开放经过验证的任务取消适配 |
 | `422` | `route_override_forbidden` | 请求试图覆盖内部路由字段 |
 | `404` | `video_task_not_found` | 任务不存在，或任务不属于当前业务 Key |

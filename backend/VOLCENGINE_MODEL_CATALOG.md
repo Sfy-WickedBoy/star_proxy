@@ -1,6 +1,19 @@
 # 火山方舟模型目录维护与验收记录
 
-更新日期：2026-12-18
+更新日期：2026-12-22
+
+## 2026-12-22 国内 Seedance 2.6 与 2.5 Flash
+
+经授权，在同一个已有 Seedance 绑定的国内方舟渠道上，分别直连上游创建 1 次纯文本视频，按原任务 ID 查询至成功。均为 4 秒、16:9、24 fps、关闭声音、无参考素材。两次查询返回的模型与任务 ID 均匹配，均返回 HTTPS 结果地址。未重提，未创建平台任务或本地账单。
+
+| 公开别名 | 固定上游 ID | 实测分辨率 | 终态 | completion_tokens / total_tokens |
+|---|---|---|---|---|
+| `doubao-seedance-2.6` | `doubao-seedance-2-6-261215` | 720p | succeeded | 87300 / 87300 |
+| `doubao-seedance-2.5-flash` | `doubao-seedance-2-5-flash-261115` | 480p | succeeded | 38830 / 38830 |
+
+真实验收仅覆盖上述模式和该渠道。分辨率、参考素材上限、智能时长与编辑模式按[官方型号说明](https://console.volcengine.com/ark/region%3Acn-beijing/docs/seedance-2-5-and-2-6)及[任务接口](https://console.volcengine.com/ark/region%3Acn-beijing/docs/create-video-generation-task-api)配置，参数边界由 MockTransport 覆盖。两款不继承 2.5 的 Draft 能力。
+
+按[官方刊例价](https://docs.volcengine.com/docs/ark/model-pricing?lang=zh)写入 2026-12 起的供应商参考价，单位为人民币元 / 百万输出 Token。依次列出无视频输入和有视频输入的单价。2.6 的 720p 为 70 / 42，1080p 为 77 / 46，4k 为 31 / 19。2.5 Flash 的 480p 与 720p 均为 46 / 28。升级不会分配项目权限、绑定渠道或设置客户销售价。
 
 ## 2026-12-18 国内方舟版本核对
 

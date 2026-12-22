@@ -4406,8 +4406,22 @@ class ProviderRelay:
             raise ApiError("视频请求必须提供 prompt", 422, "video_input_required")
         return "/video/generations", {"model": route.upstream_model, "prompt": prompt.strip()}
 
+    def _ark_asset_measurement_url(
+        self, route: ModelRoute, project_name: str, kind: str, source: str,
+    ) -> str:
+        # Resolve only for local measurement. Send the original asset ID to Ark.
+        record = self.database.find_asset_by_asset_id(project_name, source.removeprefix("asset://"))
+        if (not record or record["status"] != "active" or record["asset_type"].lower() != kind
+                or record["source_type"] not in {"tos", "external_url"}
+                or not record["source_url"].startswith("https://")):
+            raise ValueError("素材不可用于时长校验")
+        # Route selection checked the caller. A different Key may have registered
+        # this asset using a dedicated account under the same project.
+        self.settings.check_asset_channel(record["api_key_id"], project_name, route.channel_id)
+        return record["source_url"]
+
     def _measure_video_input_metrics(
-        self, route: ModelRoute, payload: dict[str, Any], inherited_video_input: bool = False
+        self, route: ModelRoute, payload: dict[str, Any], project_name: str, inherited_video_input: bool = False,
     ) -> tuple[dict[str, Any], bool]:
         metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
         texts = [str(payload.get("prompt") or "").strip()]
@@ -4431,6 +4445,8 @@ class ProviderRelay:
                 sources = input_media_sources(payload, kind)
                 durations: list[Decimal] = []
                 for source in sources:
+                    if route.provider == "volcengine_ark" and source.startswith("asset://"):
+                        source = self._ark_asset_measurement_url(route, project_name, kind, source)
                     if source.startswith("data:"):
                         duration = measure_base64_duration(
                             source, kind, ffprobe_path=self.settings.ffprobe_path,
@@ -4447,6 +4463,19 @@ class ProviderRelay:
                 logger.info("输入%s媒体无法通过平台时长校验", "音频" if kind == "audio" else "视频")
                 raise ApiError("输入媒体无法安全读取或测量，请检查素材后重试", 422,
                                "video_input_measurement_failed") from error
+            if durations and "referenceTotalMaxSeconds" in capabilities:
+                minimum = capabilities["referenceClipMinSeconds"]
+                maximum = capabilities["referenceTotalMaxSeconds"]
+                if min(durations) < minimum or metrics[metric] > maximum:
+                    media = "音频" if kind == "audio" else "视频"
+                    raise ApiError(f"参考{media}每段至少{minimum}秒，合计最多{maximum}秒", 422,
+                                   "video_duration_invalid")
+                # The model selects the edit target. Shorter clips can still serve as references.
+                if kind == "video" and metadata.get("omni_reference_task_type") == "edit":
+                    edit_minimum = capabilities["editSourceMinSeconds"]
+                    if max(durations) < edit_minimum:
+                        raise ApiError(f"编辑模式至少需要一段{edit_minimum}秒或更长的视频", 422,
+                                       "video_duration_invalid")
         return metrics, has_video_input
 
     def _volcengine_video_submit_payload(
@@ -4460,8 +4489,12 @@ class ProviderRelay:
             "execution_expires_after", "task_type",
             "output_format",
         }
+        omni_task_types = route.capabilities.get("omniReferenceTaskTypes")
         if route.provider == "volcengine_ark":
             allowed_metadata.add("safety_identifier")
+            if omni_task_types:
+                allowed_metadata.remove("task_type")
+                allowed_metadata.add("omni_reference_task_type")
         forbidden = sorted(set(metadata) - allowed_metadata)
         if forbidden:
             raise ApiError(
@@ -4498,9 +4531,13 @@ class ProviderRelay:
             raise ApiError("duration和frames不能同时设置", 422, "video_duration_conflict")
         body: dict[str, Any] = {"model": route.upstream_model, "content": safe_content}
         if duration is not None:
-            if isinstance(duration, bool) or not float(duration).is_integer():
+            try:
+                seconds = float(duration)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ApiError("火山视频时长必须为整数秒", 422, "video_duration_invalid") from error
+            if isinstance(duration, bool) or not seconds.is_integer():
                 raise ApiError("火山视频时长必须为整数秒", 422, "video_duration_invalid")
-            normalized_duration = int(duration)
+            normalized_duration = int(seconds)
             minimum = int(route.capabilities.get("durationMin", 2))
             maximum = int(route.capabilities.get("durationMax", 12))
             smart = bool(route.capabilities.get("smartDuration"))
@@ -4531,9 +4568,24 @@ class ProviderRelay:
             body["resolution"] = resolution
         ratio = metadata.get("ratio")
         if ratio is not None:
-            if ratio not in {"16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"}:
+            if not isinstance(ratio, str) or ratio not in {"16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"}:
                 raise ApiError("视频比例无效", 422, "video_ratio_invalid")
             body["ratio"] = ratio
+        if omni_task_types:
+            roles = {item.get("role") for item in safe_content}
+            task = metadata.get("omni_reference_task_type", "auto")
+            if task not in omni_task_types:
+                raise ApiError("omni_reference_task_type无效", 422, "video_task_type_invalid")
+            if task == "reference" and not roles.intersection({"reference_image", "reference_video", "reference_audio"}):
+                raise ApiError("参考生成需要参考素材", 422, "video_content_invalid")
+            if task in {"edit", "extend"} and "reference_video" not in roles:
+                raise ApiError("编辑或延长视频必须提供参考视频", 422, "video_content_invalid")
+            if (task in {"edit", "extend"} or "first_frame" in roles) and body.get("ratio", "adaptive") != "adaptive":
+                raise ApiError("首末帧、视频编辑或延长仅支持自适应比例", 422, "video_ratio_invalid")
+            if task == "edit" and body.get("duration", -1) != -1:
+                raise ApiError("视频编辑仅支持智能时长", 422, "video_duration_invalid")
+            if "omni_reference_task_type" in metadata:
+                body["omni_reference_task_type"] = task
         generate_audio = metadata.get("generate_audio")
         if generate_audio is not None:
             if not isinstance(generate_audio, bool) or not route.capabilities.get("generateAudio"):
@@ -4565,7 +4617,7 @@ class ProviderRelay:
             body["camera_fixed"] = camera_fixed
         service_tier = metadata.get("service_tier")
         if service_tier is not None:
-            if service_tier not in {"default", "flex"}:
+            if not isinstance(service_tier, str) or service_tier not in {"default", "flex"}:
                 raise ApiError("service_tier无效", 422, "video_service_tier_invalid")
             if service_tier == "flex" and route.alias.startswith("doubao-seedance-2.0"):
                 raise ApiError("Seedance 2.0不支持离线推理", 422, "video_service_tier_invalid")
@@ -4765,13 +4817,13 @@ class ProviderRelay:
                 or set(value) - {"url"}
                 or not isinstance(url, str)
                 or not url.startswith(allowed_prefixes)
-                or role not in roles
+                or not isinstance(role, str) or role not in roles
             ):
                 raise ApiError("火山参考素材条目格式无效", 422, "video_content_invalid")
             safe_content.append({"type": content_type, value_field: {"url": url}, "role": role})
         if route.capabilities.get("imageRequired") and not any(item["type"] == "image_url" for item in safe_content):
             raise ApiError("当前模型必须提供参考图片", 422, "video_image_required")
-        if route.provider in {"byteplus_modelark", "modeltop"}:
+        if all(key in route.capabilities for key in ("maxImages", "maxVideos", "maxAudios")):
             counts = {kind: sum(item["type"] == kind for item in safe_content) for kind in media_fields}
             for kind, limit_name in (("image_url", "maxImages"), ("video_url", "maxVideos"), ("audio_url", "maxAudios")):
                 if counts[kind] > route.capabilities[limit_name]:
@@ -4785,7 +4837,7 @@ class ProviderRelay:
                 role in {"reference_image", "reference_video", "reference_audio"} for role in roles
             ):
                 raise ApiError("首末帧不能与全能参考素材混用", 422, "video_content_invalid")
-            if counts["audio_url"] and not counts["image_url"] and not counts["video_url"] and not route.capabilities["audioOnly"]:
+            if counts["audio_url"] and not counts["image_url"] and not counts["video_url"] and not route.capabilities.get("audioOnly"):
                 raise ApiError("当前模型的参考音频必须搭配参考图片或视频", 422, "video_content_invalid")
         return safe_content
 
@@ -4864,7 +4916,7 @@ class ProviderRelay:
                 billing_context = {"draft": metadata.get("draft", False)}
             inherited_video_input = bool((billing_context or {}).get("containsVideoInput"))
             platform_input_metrics, has_video_input = await asyncio.to_thread(
-                self._measure_video_input_metrics, route, payload, inherited_video_input,
+                self._measure_video_input_metrics, route, payload, principal.project_name, inherited_video_input,
             )
         except BaseException:
             self._release_capacity_reservation(route)

@@ -11538,6 +11538,260 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seed-translation` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `doubao-seedance-2.6`
+
+异步视频
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
+
+#### 接口
+
+`POST /api/v3/contents/generations/tasks`
+
+`GET /api/v3/contents/generations/tasks/{taskId}`
+
+`DELETE /api/v3/contents/generations/tasks/{taskId}`
+
+创建为异步操作。支持取消；排队任务可取消，运行中任务可能被拒绝。
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `doubao-seedance-2.6`，最长 128 个字符 |
+| `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，始终按个人账号识别。已有项目沿用原设置，以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。企业服务端传入当前账号的固定脱敏 ID（1～64 位）时，用户标识优先于出口 IP。必填项目配置了 IP 白名单也要传。详见[视频用户标识](videos.md#视频用户标识) |
+| `duration` | 否 | 4～30 秒；支持 -1 智能时长 |
+| `resolution` | 否 | 720p、1080p、4k |
+| `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
+| `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `omni_reference_task_type` | 否 | auto、reference、edit、extend |
+| `output_format` | 否 | mp4、mov |
+
+#### 创建示例
+
+```bash
+curl "$BASE_URL/api/v3/contents/generations/tasks" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "model": "doubao-seedance-2.6",
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "content": [
+    {
+      "type": "text",
+      "text": "晨光下的海面，镜头缓慢推进"
+    }
+  ],
+  "duration": 4,
+  "resolution": "720p",
+  "ratio": "16:9"
+}'
+```
+
+#### 模型与素材限制
+
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+
+最多参考 30 张图片、10 个视频、10 段音频。参考视频和音频每段至少 2 秒，各类分别合计最多 30 秒。
+
+首末帧与参考素材不能混用。首帧、首尾帧、编辑和延长使用自适应比例。编辑还需智能时长，目标视频至少 4 秒。
+
+默认 720p，省略时长时由模型决定，最长 30 秒。不支持 Draft、seed、camera_fixed、task_type 和离线推理。详见[参考模式与参数限制](videos.md#seedance-26-与-25-flash)。
+
+#### 创建响应
+
+```json
+{
+  "id": "vid_example"
+}
+```
+
+#### 查询结果
+
+```bash
+curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。
+
+#### 成功结果示例
+
+```json
+{
+  "id": "vid_example",
+  "model": "doubao-seedance-2.6",
+  "status": "succeeded",
+  "resolution": "720p",
+  "ratio": "16:9",
+  "duration": 4,
+  "content": {
+    "video_url": "https://media.example.com/generated/video.mp4"
+  },
+  "usage": {
+    "output_video_seconds": 4
+  }
+}
+```
+
+usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+
+#### 取消任务
+
+```bash
+curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。
+
+公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.6" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedance-2.6` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `doubao-seedance-2.5-flash`
+
+异步视频
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
+
+#### 接口
+
+`POST /api/v3/contents/generations/tasks`
+
+`GET /api/v3/contents/generations/tasks/{taskId}`
+
+`DELETE /api/v3/contents/generations/tasks/{taskId}`
+
+创建为异步操作。支持取消；排队任务可取消，运行中任务可能被拒绝。
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `doubao-seedance-2.5-flash`，最长 128 个字符 |
+| `content` | 是 | 内容数组，包含文本及模型支持的参考素材 |
+| `safety_identifier` | 新建企业项目默认必填 | 个人工作台默认自动补齐，始终按个人账号识别。已有项目沿用原设置，以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。企业服务端传入当前账号的固定脱敏 ID（1～64 位）时，用户标识优先于出口 IP。必填项目配置了 IP 白名单也要传。详见[视频用户标识](videos.md#视频用户标识) |
+| `duration` | 否 | 4～30 秒；支持 -1 智能时长 |
+| `resolution` | 否 | 480p、720p |
+| `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
+| `generate_audio` | 否 | 布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声 |
+| `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `omni_reference_task_type` | 否 | auto、reference、edit、extend |
+| `output_format` | 否 | mp4、mov |
+
+#### 创建示例
+
+```bash
+curl "$BASE_URL/api/v3/contents/generations/tasks" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "model": "doubao-seedance-2.5-flash",
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "content": [
+    {
+      "type": "text",
+      "text": "晨光下的海面，镜头缓慢推进"
+    }
+  ],
+  "duration": 4,
+  "resolution": "480p",
+  "ratio": "16:9"
+}'
+```
+
+#### 模型与素材限制
+
+ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。
+
+最多参考 10 张图片、5 个视频、5 段音频。参考视频和音频每段至少 2 秒，各类分别合计最多 30 秒。
+
+首末帧与参考素材不能混用。首帧、首尾帧、编辑和延长使用自适应比例。编辑还需智能时长，目标视频至少 4 秒。
+
+默认 720p，省略时长时由模型决定，最长 30 秒。不支持 Draft、seed、camera_fixed、task_type 和离线推理。详见[参考模式与参数限制](videos.md#seedance-26-与-25-flash)。
+
+#### 创建响应
+
+```json
+{
+  "id": "vid_example"
+}
+```
+
+#### 查询结果
+
+```bash
+curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。
+
+#### 成功结果示例
+
+```json
+{
+  "id": "vid_example",
+  "model": "doubao-seedance-2.5-flash",
+  "status": "succeeded",
+  "resolution": "480p",
+  "ratio": "16:9",
+  "duration": 4,
+  "content": {
+    "video_url": "https://media.example.com/generated/video.mp4"
+  },
+  "usage": {
+    "output_video_seconds": 4
+  }
+}
+```
+
+usage 由平台本地规则生成，并用于销售账单；计价指标和维度以 /v1/pricing 为准。媒体 URL 有效期由供应商决定，成功后请及时下载。无法安全测量的媒体会保留成功结果并待核算。resolution、ratio、duration 等维度仅在响应中提供时出现，尤其 Wan 不保证返回全部维度。
+
+#### 取消任务
+
+```bash
+curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。
+
+公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.5-flash" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedance-2.5-flash` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `doubao-seedance-2.5`
 
 异步视频
@@ -11689,7 +11943,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -11809,7 +12063,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -11929,7 +12183,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -12049,7 +12303,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -12108,7 +12362,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedance-2.0-mini" \
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
 | `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-| `return_last_frame` | 否 | 布尔值；true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
 | `service_tier` | 否 | 仅 default |
 | `execution_expires_after` | 否 | 3600～259200 的整数秒 |
 | `task_type` | 否 | t2v 或 i2v |
@@ -12176,7 +12430,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -12235,7 +12489,7 @@ curl "$BASE_URL/v1/pricing?model=dreamina-seedance-2.5" \
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
 | `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-| `return_last_frame` | 否 | 布尔值；true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
 | `service_tier` | 否 | 仅 default |
 | `execution_expires_after` | 否 | 3600～259200 的整数秒 |
 | `task_type` | 否 | t2v 或 i2v |
@@ -12303,7 +12557,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -12362,7 +12616,7 @@ curl "$BASE_URL/v1/pricing?model=dreamina-seedance-2.0" \
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
 | `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-| `return_last_frame` | 否 | 布尔值；true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
 | `service_tier` | 否 | 仅 default |
 | `execution_expires_after` | 否 | 3600～259200 的整数秒 |
 | `task_type` | 否 | t2v 或 i2v |
@@ -12430,7 +12684,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -12489,7 +12743,7 @@ curl "$BASE_URL/v1/pricing?model=dreamina-seedance-2.0-fast" \
 | `ratio` | 否 | 画幅比例，例如 16:9；不使用 aspect_ratio |
 | `generate_audio` | 否 | 按模型能力决定是否接受，示例中省略 |
 | `watermark` | 否 | 布尔值，按模型能力决定是否支持 |
-| `return_last_frame` | 否 | 布尔值；true 请求返回末帧，结果从 content.last_frame_url 读取 |
+| `return_last_frame` | 否 | 传 true 请求返回末帧，结果从 content.last_frame_url 读取 |
 | `service_tier` | 否 | 仅 default |
 | `execution_expires_after` | 否 | 3600～259200 的整数秒 |
 | `task_type` | 否 | t2v 或 i2v |
@@ -12557,7 +12811,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 4
   }
 }
 ```
@@ -16003,7 +16257,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 8
   }
 }
 ```
@@ -19294,7 +19548,7 @@ curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
     "video_url": "https://media.example.com/generated/video.mp4"
   },
   "usage": {
-    "output_video_seconds": 5
+    "output_video_seconds": 6
   }
 }
 ```
