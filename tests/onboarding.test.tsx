@@ -42,6 +42,28 @@ function txtFile() {
 }
 
 describe("TXT 开通单", () => {
+  it("预选已识别的 Seedance 接入点，取消模型后从提交的配置中一并移除", async () => {
+    const mini = "doubao-seedance-2.0-mini", fast = "doubao-seedance-2.0-fast";
+    const ep1 = "ep-20250101000001-mock1", ep2 = "ep-20250101000002-mock2";
+    const models = [mini, fast].map((model) => ({ ...text, model, displayName: model, modality: "video" }));
+    const { adminApi, user, show } = setup();
+    adminApi.mockResolvedValueOnce({ ...base, models }).mockResolvedValueOnce({
+      ...parsedTxt, spec: { ...parsedTxt.spec, models: [mini, fast], arkEndpoints: { [mini]: ep1, [fast]: ep2 } },
+    }).mockRejectedValueOnce(new Error("未提交"));
+    show();
+    await user.upload(await screen.findByLabelText("选择开通单 TXT 文件"), txtFile());
+    expect(await screen.findByText(ep1)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: /2.0-mini/ })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /2.0-fast/ }));
+    expect(screen.getByText(/已选 1 个自定义接入点/)).toBeVisible();
+    await user.type(screen.getByLabelText("当前超级管理员密码"), "mocked");
+    await user.click(screen.getByRole("button", { name: "校验并提交开通单" }));
+    const spec = JSON.parse(adminApi.mock.calls[2][1].body.get("spec"));
+    expect(spec.models).toEqual([mini]);
+    expect(spec.arkEndpoints).toEqual({ [mini]: ep1 });
+    expect(JSON.stringify(spec)).not.toContain(ep2);
+  });
+
   it("无需凭证引用，按原始文件解析，仅在密码复核后提交，使用同源 Session、CSRF 和固定文件名", async () => {
     const user = userEvent.setup();
     const fetch = vi.spyOn(globalThis, "fetch")

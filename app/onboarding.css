@@ -58,6 +58,9 @@
 }
 .obModels input, .obConfirm input { flex: none; width: 17px; height: 17px; }
 .obModels label:has(:checked) { border-color: var(--console-action); background: #f6f9ff; }
+.obModels .obEndpoint { margin-top: 3px; font-family: var(--console-mono); overflow-wrap: anywhere; }
+.obModels label:has(:checked) .obEndpoint { color: var(--console-action); }
+.obTags small { overflow-wrap: anywhere; }
 .obModels time {
   display: inline-block; margin-inline-start: 8px; padding: 1px 6px; border-radius: 5px;
   font-size: .8125rem; font-variant-numeric: tabular-nums; color: #1248ac; background: #eaf1ff;

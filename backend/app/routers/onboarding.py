@@ -175,7 +175,7 @@ def _save_order(
             "INSERT INTO customer_onboardings(id,project_name,credential_ref,iam_credential_id,spec_json,stage) "
             "VALUES (?,?,?,?,?,'project')",
             (order_id, payload.projectName, ref, verified["id"] if verified else None,
-             payload.model_dump_json(exclude={"credentialRef"})),
+             payload.stored_json()),
         )
         if upload:
             archive_txt(connection, request.app.state.provider_relay.vault, order_id, payload.projectName, *upload)
@@ -311,9 +311,10 @@ def authorize_channel(order_id: str, payload: Authorization, request: Request, a
         account = _registered_account(request, connection, row, require_ark=True)
         if row["linked_project"] != project:
             raise ApiError("项目已变更，请核对开通单", 409, "onboarding_project_changed")
+        spec = OnboardingSpec.model_validate_json(row["spec_json"])
         channel_id = request.app.state.provider_relay.insert_channel(
             connection, project_name=project, name=f"方舟 · {project}", provider="volcengine_ark",
-            config={}, secret=account["ark_api_key"], actor_id=admin.id,
+            config={"arkEndpoints": spec.arkEndpoints}, secret=account["ark_api_key"], actor_id=admin.id,
         )
         # The channel now owns its versioned Ark key. Never consult the archive to rotate it.
         connection.execute("UPDATE customer_onboarding_txt SET ark_ciphertext=NULL WHERE order_id=?", (order_id,))
@@ -321,7 +322,8 @@ def authorize_channel(order_id: str, payload: Authorization, request: Request, a
             "UPDATE customer_onboardings SET stage='issue',channel_id=?,updated_at=CURRENT_TIMESTAMP "
             "WHERE id=?", (channel_id, order_id)
         )
-        _audit(request, connection, admin, order_id, "channel", projectName=project, channelId=channel_id)
+        _audit(request, connection, admin, order_id, "channel", projectName=project, channelId=channel_id,
+               endpointModels=sorted(spec.arkEndpoints))
         return {"order": view(read_order(connection, order_id, "issue"), supervisor=True)}
 
 
@@ -343,7 +345,7 @@ def issue(order_id: str, payload: Issue, request: Request, admin: BusinessAdminD
         _registered_account(request, connection, row, require_ark=False)
         key_id, secret = issue_key(connection, request.app.state.provider_relay, row, spec, payload, admin.id)
         _audit(request, connection, admin, order_id, "issue", keyId=key_id, channelId=row["channel_id"],
-               **spec.model_dump(mode="json", exclude={"volcengineUsername"}))
+               **spec.model_dump(mode="json", exclude={"volcengineUsername", "arkEndpoints"}))
         audit_action(
             request, admin, "apikey.create", "api_key", key_id, connection=connection,
             after={"name": spec.keyName, "projectName": spec.projectName, "status": "active",

@@ -61,6 +61,56 @@ def test_explicit_models_only_exact_matches_and_no_endpoint_ids():
     assert parse_txt(b"Project: Film\nModels: glm-5.2", {MODEL}).warnings == []
 
 
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "gbk"])
+@pytest.mark.parametrize("separator", [":", "："])
+def test_seedance_named_endpoints_with_mixed_separators(encoding, separator):
+    names = ["2.0", "2.0-mini", "2.0-fast", "2.5", "2.6", "2.5-flash"]
+    expected = {f"doubao-seedance-{v}": f"ep-2025010100000{i}-mock{i}" for i, v in enumerate(names)}
+    keys = credentials()
+    lines = ["项目名：Film", "api-key：" + keys["apiKey"], "用户名：demo", "密码：" + secrets.token_hex(8),
+             "登录地址：https://example.invalid/login", "ak：" + keys["ak"], "sk：" + keys["sk"]]
+    for i, (version, ep) in enumerate(zip(names, expected.values())):
+        delim = separator if i == 1 else (":" if i % 2 == 0 else "：")
+        lines.append(f"seedance{version}{delim} {ep}")
+    parsed = parse_txt("\\\r\n".join(lines).encode(encoding), set(expected))
+    assert not parsed.warnings and not parsed.missing
+    assert parsed.spec["models"] == list(expected)
+    assert parsed.spec["arkEndpoints"] == expected
+    assert not any(secret in repr(parsed) or secret in str(parsed.spec) for secret in keys.values())
+    assert not any(ep in repr(parsed) for ep in expected.values())
+    parsed.complete_credentials({}, OnboardingSpec.model_validate(parsed.spec))
+
+
+def test_seedance_endpoints_never_expand_an_explicit_grant_or_guess_an_unknown_model():
+    mini = "doubao-seedance-2.0-mini"
+    fast = "doubao-seedance-2.0-fast"
+    raw = (f"项目名：Film\n模型列表：{mini}\nDoubao Seedance 2.0 Mini: ep-20250101000001-mini1\n"
+           "seedance2.0-fast: ep-20250101000002-fast2\nseedance2.6: ep-20250101000003-new03\n"
+           "seedance9.9: ep-20250101000004-mock4\n接入点: ep-20250101000005-mock5").encode()
+    parsed = parse_txt(raw, {mini, fast})
+    assert parsed.spec["models"] == [mini]
+    assert parsed.spec["arkEndpoints"] == {mini: "ep-20250101000001-mini1"}
+    assert parsed.warnings and "fast2" not in repr(parsed)
+    unlabelled = parse_txt(b"project: Film\nmodels: ep-20250101000001-mini1", {mini})
+    assert not unlabelled.spec["models"] and "arkEndpoints" not in unlabelled.spec
+
+
+@pytest.mark.parametrize(("line", "code"), [
+    ("Doubao-Seedance-2.0-MINI: ep-20250101000002-mock2", "onboarding_txt_duplicate"),
+    ("Seedance 2.0 Fast: ep-20250101000001-mock1", "ark_endpoint_duplicate"),
+    ("seedance2.0-fast：https://example.invalid/ep-20250101000002-mock2", "ark_endpoint_invalid"),
+    ("seedance2.0-fast：ep-20250101000002-mock2/other", "ark_endpoint_invalid"),
+    ("seedance2.0-fast：", "ark_endpoint_invalid"),
+    ("seedance2.0-fast：not-a-credential", "ark_endpoint_invalid"),
+])
+def test_reject_ambiguous_or_invalid_seedance_rows_without_echoing_values(line, code):
+    raw = f"项目：Film\nseedance2.0-mini：ep-20250101000001-mock1\n{line}"
+    with pytest.raises(ApiError) as failure:
+        parse_txt(raw.encode(), {"doubao-seedance-2.0-mini", "doubao-seedance-2.0-fast"})
+    assert failure.value.code == code and "mock1" not in str(failure.value)
+    assert line not in str(failure.value)
+
+
 def test_ordinary_names_are_not_treated_as_key_prefixes():
     parsed = parse_txt(b"Project: spark-film\ncustomerName: mark-test\nkeyName: task-service", {MODEL})
     assert parsed.spec["projectName"] == "spark-film"

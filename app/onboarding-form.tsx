@@ -42,7 +42,10 @@ export function Summary({ spec, catalog, supervisor = false }: { spec: Spec; cat
     <div><dt>到期时间</dt><dd>{spec.expiresAt ? new Date(spec.expiresAt).toLocaleString("zh-CN") : "长期有效"}</dd></div>
     <div className="obWide"><dt>开通模型</dt><dd className="obTags">{spec.models.map((model) => {
       const version = modelVersion(model, catalog);
-      return <span key={model}><code>{model}</code>{version && <small>{version}</small>}</span>;
+      return <span key={model}><code>{model}</code>{version && <small>{version}</small>}
+        {supervisor && model.startsWith("doubao-seedance-") &&
+          <small>{spec.arkEndpoints?.[model] ?? "默认 Model ID"}</small>}
+      </span>;
     })}</dd></div>
     <div><dt>各模型推理 QPS</dt><dd>{spec.qps ?? "沿用平台设置"}</dd></div>
     <div><dt>来源 IP</dt><dd>{sourceLabel(spec.access)}</dd></div>
@@ -80,7 +83,9 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
     const words = [item.model, item.displayName, modalities[item.modality] ?? "",
       item.releaseDate ? "标准版 " + item.releaseDate : ""].map(searchText);
     return terms.every((term) => words.some((word) => word.includes(term)));
-  });
+  }).sort((a, b) => Number(Boolean(initial.arkEndpoints?.[b.model])) - Number(Boolean(initial.arkEndpoints?.[a.model])));
+  const arkEndpoints = Object.fromEntries(Object.entries(initial.arkEndpoints ?? {}).filter(([alias]) => models.includes(alias)));
+  const endpointCount = Object.keys(arkEndpoints).length;
   const maxQps = Math.min(...workspace.models.filter((item) => models.includes(item.model)).map((item) => item.maxQps));
   const quota = quotaPayload(draft);
   const disabled = checking || busy;
@@ -96,6 +101,7 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
       customerName: field("customerName"), customerRef: field("customerRef"), keyName: field("keyName"),
       ...(txt ? {} : { credentialRef: ref }), projectName: project, volcengineUsername: field("volcengineUsername") || null,
       expiresAt: date ? new Date(date).toISOString() : null, models, access: cleanPolicy(access),
+      ...(endpointCount ? { arkEndpoints } : {}),
       qps: field("qps") ? Number(field("qps")) : null, quotas: quota.values,
     };
     setProblem("");
@@ -156,6 +162,9 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
             <span className="obHint">国内方舟 · 共 {catalog.length} 项</span>
           </div>
           {txt && !models.length && <p className="obWarning">请手动选择至少一个已获授权的方舟模型。</p>}
+          {txt && initial.arkEndpoints && <p className="obHint" role="status">
+            已选 {endpointCount} 个自定义接入点。请核对各接入点在方舟绑定的型号和版本，取消勾选的模型不会开通。
+          </p>}
           {catalog.some((item) => item.compatibilityOnly && models.includes(item.model)) &&
             <p className="obWarning">导入文件包含不带日期的兼容 ID。如需固定版本，请取消勾选兼容 ID，再选择带日期的模型。</p>}
           <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识、版本日期或类型搜索，如 Seedance、视频" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -165,7 +174,10 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
               <input type="checkbox" checked={models.includes(item.model)} onChange={(e) => setModels(e.target.checked ?
                 [...models, item.model] : models.filter((name) => name !== item.model))} />
               <span>{item.displayName}{item.releaseDate && <time dateTime={item.releaseDate}>标准版 · {item.releaseDate}</time>}
-                <small>{modalities[item.modality]} · {item.model}</small></span>
+                <small>{modalities[item.modality]} · {item.model}</small>
+                {item.model.startsWith("doubao-seedance-") && <small className="obEndpoint">
+                  {initial.arkEndpoints?.[item.model] ?? "默认 Model ID"}
+                </small>}</span>
             </label>)}
             {!choices.length && <p>{catalog.length ? "没有匹配的方舟模型" : "暂无已启用的国内方舟模型"}</p>}
           </div>
