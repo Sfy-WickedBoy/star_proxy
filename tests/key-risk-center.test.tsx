@@ -32,13 +32,31 @@ function setup(active = true, handler?: AdminApi) {
     if (url.endsWith("/decision")) return { status: "suspended" };
     return { items: [incident], total: 1 };
   }));
-  const props = { active, adminApi, refreshing: false, onOpen: vi.fn(), onLogs: vi.fn(), onAccess: vi.fn(),
+  const props = { active, adminApi, refreshing: false, onOpen: vi.fn(), onLogs: vi.fn(), onAccess: vi.fn(), onCredit: vi.fn(),
     onChanged: vi.fn().mockResolvedValue(undefined) };
   const view = render(<KeyRiskCenter {...props} />);
   return { ...props, ...view, user: userEvent.setup() };
 }
 
 describe("密钥使用监测", () => {
+  it("企业授信告警显示金额，直接进入对应账户并保留查询入口", async () => {
+    const { user, onCredit } = setup(true, async (url) => url.endsWith("/summary") ? summary : {
+      items: [{ ...incident, rule: "credit_blocked", subject: "credit:短片制作", evidence: {
+        ...incident.evidence, accountId: "ec_demo", amountYuan: "5010.5", thresholdYuan: "5000",
+        windowMinutes: 0, reason: "limit",
+      } }], total: 1,
+    });
+    await user.click(await screen.findByRole("button", { name: /查看告警 #27/ }));
+    expect(screen.getByText(/拟占用.*授信上限/)).toHaveTextContent("¥5,010.5");
+    expect(screen.getByText(/既有任务仍可查询和取消/)).toBeVisible();
+    expect(screen.queryByText("req_example")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "查看授信明细" }));
+    expect(onCredit).toHaveBeenCalledWith("ec_demo");
+    await user.click(screen.getByRole("button", { name: "已核实处理" }));
+    expect(screen.getByText(/关闭告警不会释放授信/)).toBeVisible();
+    expect(screen.getByRole("option", { name: "已核对客户回款" })).toBeInTheDocument();
+  });
+
   it("在其他业务页面仅刷新摘要，使用被动轮询并显示快捷入口", async () => {
     const { user, adminApi, onOpen } = setup(false);
     await user.click(await screen.findByRole("button", { name: "查看风险告警" }));

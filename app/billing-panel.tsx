@@ -11,6 +11,7 @@ import {
   ReceiptText,
   RefreshCw,
   Save,
+  ShieldCheck,
   Trash2,
   X,
   Wallet,
@@ -19,6 +20,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
 import BillingCalls from "./billing-calls";
+import EnterpriseCreditPanel from "./enterprise-credit";
 import PlatformRateDrafts from "./platform-rate-drafts";
 import TocWalletAdmin from "./toc-wallet-admin";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -153,15 +155,18 @@ function formatTime(value?: string | null) {
 export default function BillingPanel({
   projects,
   adminApi,
+  initialCreditId,
 }: {
   projects: Project[];
   adminApi: AdminApi;
+  initialCreditId?: string;
 }) {
   const [projectName, setProjectName] = useState(projects[0]?.name || "");
   const [month, setMonth] = useState(monthNow());
-  const [view, setView] = useState<"overview" | "statements" | "toc-wallet">(
-    "overview",
+  const [view, setView] = useState<"overview" | "statements" | "toc-wallet" | "credit">(
+    initialCreditId ? "credit" : "overview",
   );
+  const monthlyView = view === "overview" || view === "statements";
   const [rates, setRates] = useState<Rate[]>([]);
   const [terms, setTerms] = useState<Terms | null>(null);
   const [statement, setStatement] = useState<StatementSummary | null>(null);
@@ -257,9 +262,10 @@ export default function BillingPanel({
 
   useEffect(() => {
     requestSequence.current++;
+    if (!monthlyView) return;
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, monthlyView]);
 
   const usageCsv = "/api/internal/billing/usage.csv?" + new URLSearchParams({ projectName: activeProjectName, month });
   const statementCsv = (id: string) => "/api/internal/billing/statements/" + encodeURIComponent(id) + "/export.csv";
@@ -421,7 +427,7 @@ export default function BillingPanel({
     }
   }
 
-  if (!projects.length && view !== "toc-wallet")
+  if (!projects.length && monthlyView)
     return (
       <div className="content">
         <section className="panel emptyState">
@@ -452,6 +458,14 @@ export default function BillingPanel({
           月度账单
         </button>
         <button
+          className={view === "credit" ? "active" : ""}
+          aria-pressed={view === "credit"}
+          onClick={() => setView("credit")}
+        >
+          <ShieldCheck size={16} />
+          企业授信
+        </button>
+        <button
           className={view === "toc-wallet" ? "active" : ""}
           aria-pressed={view === "toc-wallet"}
           onClick={() => setView("toc-wallet")}
@@ -460,7 +474,7 @@ export default function BillingPanel({
           ToC 额度
         </button>
       </div>
-      {view !== "toc-wallet" && <section className="panel billingHero">
+      {monthlyView && <section className="panel billingHero">
         <div className="billingHeroCopy">
           <div>
             <h2>项目计费账单</h2>
@@ -508,7 +522,7 @@ export default function BillingPanel({
           </a>}
         </div>
       </section>}
-      {error && (
+      {monthlyView && error && (
         <div className="formError billingNotice" role="alert">
           {error}
           <button onClick={() => setError("")} aria-label="关闭">
@@ -516,14 +530,15 @@ export default function BillingPanel({
           </button>
         </div>
       )}
-      {message && (
+      {monthlyView && message && (
         <div className="successBanner billingNotice">
           <CheckCircle2 size={16} />
           {message}
         </div>
       )}
       {view === "toc-wallet" && <TocWalletAdmin adminApi={adminApi} />}
-      {view !== "toc-wallet" && loading ? (
+      {view === "credit" && <EnterpriseCreditPanel adminApi={adminApi} initialId={initialCreditId} />}
+      {monthlyView && loading ? (
         <section className="panel billingLoading">
           <LoaderCircle className="spin" />
           <span>正在归集真实用量…</span>

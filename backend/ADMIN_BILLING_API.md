@@ -1,10 +1,10 @@
 # 瑞池管理端计费账单 API 文档
 
 版本：1.2
-更新日期：2026-09-11
+更新日期：2026-12-21
 默认本地地址：`http://127.0.0.1:8000`
 
-本文档面向内部管理控制台及受信任的运维工具，描述项目计费、模型价目和月度账单接口。这里的接口使用管理员会话，不能使用 `vap_live_*` 业务 API Key 调用；客户查询已开通模型价格应使用公开的 `GET /v1/pricing`。
+本文档面向内部管理控制台及受信任的运维工具，描述项目计费、模型价目、月度账单和[企业授信](#10-企业授信)。这里的接口使用管理员会话，不能使用 `vap_live_*` 业务 API Key 调用。客户查询已开通模型价格应使用公开的 `GET /v1/pricing`。
 
 模型销售价按模型、计量维度和账期统一维护，与接入渠道无关。`referenceRates` 和 `officialSource` 是渠道刊例参考；`migrationConflict` 为待确认的旧价候选，冲突确认前相关用量待核算。销售价修改需密码再认证及审计，历史确认账单不变。真实用量缺失时普通管理员可在草稿账单中补录已核实的数量和依据，接口及权限见 [项目模型渠道组](ADMIN_MODEL_CHANNELS.md)。平台计量切换前的旧记录继续按旧规则结算；切换账期及之后的成功请求改用平台本地计量，详情见下文“平台计量切换与新价目”。
 
@@ -540,3 +540,43 @@ paid（已支付）
 - 本地账单只统计经过本系统且能够归属到项目的真实成功用量；绕过本系统直接调用供应商的消耗不在账单中。
 - 已删除的旧方舟 Key 聚合查询不作为本地收费来源；视频计费只使用中转站记录的供应商真实成功用量。
 - 本文档描述内部对账凭证，不代表税务发票，也不包含在线支付或余额扣费能力。
+
+## 10. 企业授信
+
+路径前缀为 `/api/internal/billing/credits`。仅普通管理员可访问。每次写入需要会话、CSRF 和 JSON 中的 `currentPassword`，写入和审计在同一事务内完成。以下示例略去真实密码。金额单位为元，使用十进制字符串，最多 6 位小数，单个金额不超过 1 亿元。占用和销售账单分开核算。
+
+| 操作 | 相对路径 | 返回内容 |
+|---|---|---|
+| GET | 根路径 | `projects` 列出可选项目、月结状态、客户编号及在用 Key 数量、模型及其计价单位和能否自动估价。另含 `accounts` 和通知是否已配置的 `webhook` |
+| POST | 根路径 | 创建账户，成功返回 201 和含 `id`、`revision` 的账户摘要 |
+| PUT | `/{id}` | 全量替换配置并递增版本，保留原账本和在途快照 |
+| GET | `/{id}/entries?state=all&offset=0&limit=25` | `account`、`total`、`items`。按提交时间倒序，单页 1 至 100 条 |
+| GET | `/{id}/days` | `items` 按北京时间列出含今天在内近 14 天有活动的日期，含 `date`、`requests`、`costYuan`、`pendingYuan` 和 `peakTenMinutesYuan` |
+| POST | `/{id}/entries/{requestId}/resolve` | 处理一笔待核对或线下回款，返回新 `state` |
+
+创建或编辑时使用以下字段。创建传 `revision: 0`，编辑传最近一次查询的版本。账户摘要还返回 `reservedYuan`（含待核对）、`unpaidYuan`、`usedYuan`（含期初）、`availableYuan`、`todayYuan`、`lastTenMinutesYuan`、`reviewCount`。编辑时只提交配置字段。
+
+```json
+{
+  "name": "示例企业",
+  "enabled": false,
+  "limitYuan": "5000",
+  "openingYuan": "0",
+  "dailyPlanYuan": "557",
+  "peakTenMinutesYuan": "50",
+  "throttle": false,
+  "costBps": 10000,
+  "scopes": [{"projectName": "demo", "customerRef": "C-1001"}],
+  "rules": [],
+  "revision": 0,
+  "currentPassword": "<当前管理员密码>"
+}
+```
+
+- `scopes` 最多 200 项。省略 `customerRef` 或传 null 表示整项目，仅覆盖企业 Key。启用时至少选一项，范围不得与其他账户或自身重叠。重叠返回 `409 credit_scope_conflict`，旧版本返回 `409 credit_revision_conflict`。账户名称唯一。
+- 个人工作台的当前共享项目，以及含个人 Key 且没有未注销企业 Key 的历史项目，不列入 `projects`。创建和编辑时指定这些项目均返回 `422 credit_project_invalid`，包括按客户编号指定的范围。尚未签发 Key 的企业项目可预先配置。历史混合项目只统计有效企业 Key，个人 Key 不占用授信。
+- `limitYuan` 允许 0，表示启用后停止新增模型调用。期初金额 `openingYuan` 由运营核实后填写和调整。日计划和峰值须为正，`throttle` 控制预计超过三倍峰值时是否拒绝新请求。提醒线、窗口和采购口径见[部署说明](DEPLOYMENT.md#企业授信与垫付上限)。
+- `costBps` 为 1 至 10000 的整数，仅影响自动参考价。每个自定义 `rules` 项包含 `model`、`unit`、`reserveYuan` 和 `unitPriceYuan`，同一模型只能配置一次。单位以模型返回的 `units` 为准。可按 `image`、`video_second`、`audio_second`、`characters`、`request` 或每百万 `input_tokens`、`output_tokens` 配置。选 `tokens` 时另填 `inputPriceYuan` 作为每百万输入 Token 的单价，可显式为 0，主单价按每百万输出 Token 计。单次预占和主单价须为正。按次计价时预占须覆盖单价，按张计价时系统至少预占请求的最大图片数乘单价。输入输出数量缺失时进入人工核对。
+- 按视频秒计价时预占至少覆盖已知的请求秒数，自动时长或含行内参数时采用可知的模型最大时长。渠道另收的附加费用仍需在单次预占中预留。
+- 明细 `state` 可按 `reserved`、`review`、`unpaid`、`paid`、`released` 筛选。`requestId` 对异步任务为本地任务 ID，`createdAt` 为 Unix 秒。`costYuan` 未核实时为 null。仅对 `review` 可提交 `action: no_charge` 释放或 `action: confirm_cost` 并传正值 `costYuan`。仅在 `canRegisterPayment` 为真且确认到账后可提交 `action: external_payment`。重复或不适用的操作返回 `409 credit_entry_conflict`。这些操作不修改用量或客户账单。
+- 月结通过账单 `mark-paid` 释放其中已计价来源对应的采购成本。按用量关联，跨月或迟到记录沿用实际归属账单。退款、期初占用和未核实的预占不会随月初重置。

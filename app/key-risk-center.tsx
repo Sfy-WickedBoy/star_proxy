@@ -14,6 +14,12 @@ const path = "/api/internal/key-risks";
 const pageSize = 20;
 const passive = { "X-Console-Poll": "1" };
 const rules = {
+  credit_daily: { name: "超出日计划", Icon: Activity, advice: "核对今天已提交的任务、在途金额和客户排期。日计划仅用于提醒。" },
+  credit_peak: { name: "短时成本激增", Icon: Gauge, advice: "检查批处理队列、超时重试和幂等键。若是正常高峰，可调整十分钟峰值。" },
+  credit_limit: { name: "接近授信上限", Icon: ShieldAlert, advice: "请安排回款。入账后在对应月度账单登记支付，未回款金额跨月保留。" },
+  credit_blocked: { name: "企业请求已拦截", Icon: Ban, advice: "检查可用额度和模型采购价。此次请求未提交上游，既有任务仍可查询和取消。" },
+  credit_review: { name: "采购成本需核对", Icon: FileSearch, advice: "请核对供应商账单与任务结果。关闭告警不会释放授信，请到授信明细处理。" },
+  credit_stalled: { name: "预占超过 24 小时", Icon: FileSearch, advice: "在授信明细筛选「在途」，核对任务状态、原渠道与后台回查是否正常。关闭告警不会自动释放占用。" },
   network_spread: { name: "多网段共用", Icon: Globe2, advice: "向客户核对授权应用和出口网段。多地办公和云服务也可能使用多个出口，必要时收紧 IP 白名单。" },
   access_denied: { name: "反复被拒", Icon: LockKeyhole, advice: "核对到期时间、IP 白名单和已下线应用。若密钥可能泄露，先停用并联系持有人。" },
   bulk_generation: { name: "短时批量生成", Icon: Gauge, advice: "核实是否有已报备的批处理或评测任务，结合实际用量和授权范围排查批量采集。" },
@@ -24,6 +30,7 @@ const decisions = { suspend: "停用此 Key", dismiss: "标记误报", resolve: 
 const reasons = {
   authorized_usage: "已授权的批量任务", shared_gateway: "正常办公或共享出口", outdated_client: "旧客户端配置",
   access_tightened: "已收紧访问范围", rotated: "已轮换凭证", client_updated: "已更新客户端", retired: "已停用或注销",
+  cost_verified: "已核对采购成本", payment_verified: "已核对客户回款", production_adjusted: "已调整生产排期",
   possible_leak: "疑似泄露", unauthorized_resale: "已核实未经授权转售",
   unapproved_training: "已核实未经授权训练", pending_review: "暂时停用，待客户核实",
 };
@@ -48,6 +55,7 @@ type Summary = {
     scannedKeys: number; scannedSubjects: number; opened: number; logGaps: number }>;
 };
 type Evidence = {
+  accountId?: string; accountName?: string; amountYuan?: string; thresholdYuan?: string; reason?: string;
   windowMinutes: number; windowStart: number; requestId: string; occurredAt: string;
   model?: string; route: string; errorCode?: string;
   calls: number; minCalls: number; networks: number; minNetworks: number; examples: string[];
@@ -69,6 +77,7 @@ type Props = {
   adminApi: AdminApi; active: boolean; refreshing: boolean;
   onOpen: () => void; onAccess: (id: string) => void; onLogs: (scope: LogScope) => void;
   onChanged: () => Promise<void>;
+  onCredit?: (accountId: string) => void;
 };
 
 function localTime(epoch: number, timeOnly = false) {
@@ -79,10 +88,20 @@ function localTime(epoch: number, timeOnly = false) {
 }
 
 function subject(value: string) {
-  return value.replace(/^account:/, "个人账户 ").replace(/^customer:/, "客户 ").replace(/^key:/, "Key ID ");
+  return value.replace(/^credit:/, "授信账户 ").replace(/^account:/, "个人账户 ").replace(/^customer:/, "客户 ").replace(/^key:/, "Key ID ");
+}
+
+function creditReason(e: Evidence) {
+  if (e.reason === "price_missing") return "缺少可用采购价，已停止本次提交";
+  if (e.reason === "overrun") return "实际采购成本超过预占，已按全额计入";
+  const amount = "¥" + Number(e.amountYuan).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+  if (e.reason === "limit" || e.reason === "throttled") return "拟占用 " + amount + "，已拦截";
+  if (e.reason) return "保留预占 " + amount;
+  return "已占用 " + amount;
 }
 
 function headline({ rule, evidence: e }: Incident) {
+  if (e.accountId) return creditReason(e);
   if (rule === "network_spread") return `${e.networks} 个网段 · ${e.calls} 次成功调用`;
   if (rule === "access_denied") return `${e.denials} 次访问被拒`;
   if (e.trigger === "volume") return `${e.textCalls.toLocaleString()} 次文本调用`;
@@ -93,6 +112,14 @@ function headline({ rule, evidence: e }: Incident) {
 }
 
 function explanation({ rule, evidence: e }: Incident) {
+  if (e.accountId) {
+    const amount = "¥" + Number(e.thresholdYuan).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+    if (e.reason === "overrun") return `实计 ¥${e.amountYuan}，原预占 ${amount}。请检查单次预占是否足够。`;
+    if (rule === "credit_stalled") return `账户中已等待至少 24 小时的请求合计${creditReason(e)}，请核对供应商的执行结果。`;
+    if (rule === "credit_review") return `${creditReason(e)}。供应商结果或用量尚未确认。`;
+    const basis = rule === "credit_daily" ? "当日提醒线" : rule === "credit_peak" ? "十分钟警戒线" : "授信上限";
+    return `${creditReason(e)}。${basis} ${amount}。同一账户下所有项目及 Key 合并统计。`;
+  }
   if (rule === "network_spread") return `至少 ${e.minCalls} 次成功调用且涉及 ${e.minNetworks} 个网段。IPv4 按 /24，IPv6 按 /48 合并。`;
   if (rule === "access_denied") {
     const denial = ({ api_key_ip_denied: "来源 IP 不在白名单内", api_key_expired: "密钥已过期",
@@ -110,6 +137,9 @@ function DecisionDialog({ review, adminApi, onCancel, onDone }: {
   review: Review; adminApi: AdminApi; onCancel: () => void; onDone: () => void;
 }) {
   const { item, action } = review;
+  const options = item.evidence.accountId && action === "resolve"
+    ? (["cost_verified", "payment_verified", "production_adjusted", ...choices.resolve] as const)
+    : choices[action];
   const ref = useRef<HTMLDialogElement>(null);
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
@@ -149,10 +179,11 @@ function DecisionDialog({ review, adminApi, onCancel, onDone }: {
       <p>{action === "suspend" ? "将立即拒绝此 Key 的后续请求。已受理的任务和同一客户的其他 Key 不受影响。"
         : action === "retry" ? "将重新排队发送这条通知。接收端需要按事件编号去重。"
         : "此操作会关闭告警并记录处理人，Key 继续保持原状态。后续异常仍会触发提醒。"}</p>
-      {choices[action].length > 0 && <label>复核原因（可选）
+      {item.evidence.accountId && action === "resolve" && <p>关闭告警不会释放授信。请先在授信明细或月度账单中核对处理。</p>}
+      {options.length > 0 && <label>复核原因（可选）
         <select value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)}>
           <option value="">选择复核原因</option>
-          {choices[action].map((id) => <option key={id} value={id}>{reasons[id]}</option>)}
+          {options.map((id) => <option key={id} value={id}>{reasons[id]}</option>)}
         </select>
       </label>}
       <label>当前管理员密码<input type="password" autoComplete="current-password" maxLength={256} required
@@ -168,7 +199,7 @@ function DecisionDialog({ review, adminApi, onCancel, onDone }: {
   </dialog>;
 }
 
-function Detail({ item, onLogs, onAccess, onDecide, webhook }: Pick<Props, "onLogs" | "onAccess"> & {
+function Detail({ item, onLogs, onAccess, onCredit, onDecide, webhook }: Pick<Props, "onLogs" | "onAccess" | "onCredit"> & {
   item: Incident; onDecide: (action: Decision) => void; webhook: boolean;
 }) {
   const e = item.evidence;
@@ -195,23 +226,25 @@ function Detail({ item, onLogs, onAccess, onDecide, webhook }: Pick<Props, "onLo
         <p>{rules[item.rule].advice}</p>
       </section>
       <section>
-        <h4>{e.contributors ? "最近命中的 Key" : "调用记录"}</h4>
+        <h4>{e.contributors || e.accountId ? "最近命中的 Key" : "调用记录"}</h4>
         <dl>
           <dt>归属</dt><dd>{subject(item.subject)}</dd>
           <dt>Key ID</dt><dd>{item.apiKeyId}</dd>
           <dt>凭证</dt><dd>{item.keyPrefix} · 版本 {item.generation}</dd>
           <dt>首次告警</dt><dd>{localTime(item.openedAt)}</dd>
-          <dt>统计起点</dt><dd>{localTime(e.windowStart)}</dd>
+          {e.windowMinutes > 0 && <><dt>统计起点</dt><dd>{localTime(e.windowStart)}</dd></>}
           <dt>最近命中</dt><dd>{localTime(Date.parse(e.occurredAt.replace(" ", "T") + "Z") / 1000)}</dd>
           <dt>接口</dt><dd>{e.route}{e.model && <> · {e.model}</>}</dd>
           <dt>通知</dt><dd>{deliveries[item.delivery]}{item.attempts > 0 && ` · 已尝试 ${item.attempts} 次`}</dd>
           {item.closedAt && <><dt>处理记录</dt><dd>{item.closedBy} · {localTime(item.closedAt)}</dd></>}
           {item.closedReason && <><dt>复核原因</dt><dd>{reasons[item.closedReason]}</dd></>}
         </dl>
-        <button type="button" className="consoleDrillLink" onClick={() => logs(item.apiKeyId, item.keyPrefix, e.requestId)}>
+        {e.accountId ? (onCredit && <button type="button" className="consoleDrillLink" onClick={() => onCredit(e.accountId!)}>
+          <FileSearch size={18} />查看授信明细<ArrowRight size={17} />
+        </button>) : <button type="button" className="consoleDrillLink" onClick={() => logs(item.apiKeyId, item.keyPrefix, e.requestId)}>
           <FileSearch size={18} />查看命中请求<ArrowRight size={17} />
-        </button>
-        <code>{e.requestId}</code>
+        </button>}
+        {!["limit", "price_missing", "throttled"].includes(e.reason ?? "") && <code>{e.requestId}</code>}
       </section>
     </div>
     <div className="riskActions">
@@ -231,7 +264,7 @@ function Detail({ item, onLogs, onAccess, onDecide, webhook }: Pick<Props, "onLo
   </div>;
 }
 
-export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, onAccess, onLogs, onChanged }: Props) {
+export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, onAccess, onLogs, onCredit, onChanged }: Props) {
   const [summary, setSummary] = useState<Summary>();
   const [unavailable, setUnavailable] = useState(false);
   const [items, setItems] = useState<Incident[]>([]);
@@ -360,12 +393,12 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
   const frequency = interval && (interval % 60 ? interval + " 秒" : interval / 60 + " 分钟");
   return <section className="content consolePage riskCenter">
     <ConsolePageHeading title="密钥使用监测"
-      description="核对异常共用和批量生成。告警仅提供排查线索，系统不会自动停用密钥。"
+      description="核对异常共用、批量生成与企业垫付。告警不会自动停用密钥，已启用的企业授信会限制新调用。"
       actions={<button type="button" className="consoleButton consoleButtonPrimary" disabled={scanning}
         onClick={() => void scan()}><RefreshCw className={scanning ? "spin" : ""} size={18} />{scanning ? "排查中…" : "立即排查"}</button>} />
     <ConsoleMetrics items={[
       { label: "待核查", icon: <ShieldAlert size={20} />, value: summary?.pending ?? "—", note: "按规则合并重复告警" },
-      { label: "高优先级", icon: <Activity size={20} />, value: summary?.high ?? "—", note: "多网段共用或批量生成" },
+      { label: "高优先级", icon: <Activity size={20} />, value: summary?.high ?? "—", note: "异常共用、批量生成或授信风险" },
       { label: "近 24 小时活跃 Key", icon: <KeyRound size={20} />, value: summary?.scannedKeys ?? "—",
         note: "含访问被拒的 Key" },
       { label: "上次巡检", icon: <Clock3 size={20} />, value: summary?.lastScanAt ? localTime(summary.lastScanAt, true) : "—",
@@ -432,7 +465,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
                 aria-controls={selected ? `incident-${item.id}` : undefined}
                 onClick={() => setExpanded(selected ? undefined : item.id)}>
                 <span className="riskType"><Icon size={24} /><span>
-                  <b>{name} <span>· {item.evidence.windowMinutes === 1440 ? "24 小时" : "10 分钟"}</span></b>
+                  <b>{name} {item.evidence.windowMinutes > 0 && <span>· {item.rule === "credit_daily" ? "今日" : item.evidence.windowMinutes === 1440 ? "24 小时" : "10 分钟"}</span>}</b>
                   <span>{headline(item)}</span>
                 </span></span>
                 <span className="riskOwner">
@@ -444,7 +477,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
                 </span>
                 <ChevronDown className="riskArrow" size={22} />
               </button>
-              {selected && <Detail item={item} onAccess={onAccess} onLogs={onLogs} webhook={Boolean(summary?.webhook)}
+              {selected && <Detail item={item} onAccess={onAccess} onLogs={onLogs} onCredit={onCredit} webhook={Boolean(summary?.webhook)}
                 onDecide={(action) => setReview({ item, action })} />}
             </article>;
           })}

@@ -26,6 +26,9 @@ from .official_rates import (
     COZE_RATE_VERSION,
     OFFICIAL_RATES,
     OFFICIAL_VOLCENGINE_RATES,
+    SEEDANCE_PROMOTIONS,
+    SEEDANCE_SOURCE,
+    SEEDANCE_VERSION,
     USD_CNY_FX,
     VOLCENGINE_RATE_SOURCE_URL,
     VOLCENGINE_RATE_VERSION,
@@ -656,6 +659,11 @@ class BillingManager:
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
         elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
             official = {"version": COZE_RATE_VERSION, "url": COZE_RATE_SOURCE_URL}
+        elif provider == "volcengine_ark" and alias in SEEDANCE_PROMOTIONS and month >= SEEDANCE_VERSION[:7]:
+            official = {"version": SEEDANCE_VERSION, "url": SEEDANCE_SOURCE}
+            reference_rows = [row for row in reference_rows if not (
+                row["source"].startswith("system:volcengine:") and row["effective_month"] < SEEDANCE_VERSION[:7]
+            )]
         elif provider == "volcengine_ark":
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_RATE_SOURCE_URL}
         else:
@@ -1744,6 +1752,7 @@ class BillingManager:
 
     def mark_paid(self, statement_id: str, paid_at: str | None, reference: str | None, note: str | None, actor: AdminPrincipal) -> dict[str, Any]:
         with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute("SELECT status FROM billing_statements WHERE id=?", (statement_id,)).fetchone()
             if row is None:
                 raise ApiError("账单不存在", 404, "billing_statement_not_found")
@@ -1760,6 +1769,15 @@ class BillingManager:
                 "updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 (payment_time, actor.id, (reference or "").strip()[:100] or None, (note or "").strip()[:500] or None, statement_id),
             )
+            # The statement may contain late usage from different months and
+            # several customers. Release only the exact source usages it paid.
+            connection.execute("""
+                UPDATE enterprise_credit_entries SET state='paid',updated_at=unixepoch()
+                WHERE state='unpaid' AND usage_id IN (
+                    SELECT source_id FROM billing_usage_items
+                    WHERE source_type='relay' AND status='rated' AND statement_id=?
+                )
+            """, (statement_id,))
         return self.statement(statement_id)
 
     def csv_bytes(self, statement_id: str) -> bytes:

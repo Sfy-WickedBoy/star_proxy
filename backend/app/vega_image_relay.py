@@ -115,6 +115,7 @@ class VegaImages:
                 c.execute("UPDATE inference_tasks SET status='failed',error_code=?,error_message=?,metadata_json=?,"
                           "updated_at=CURRENT_TIMESTAMP,completed_at=CURRENT_TIMESTAMP WHERE id=?",
                           (code, message, json.dumps({"vegaAsync": True, "outcomeUnknown": unknown}), task["id"]))
+                self.relay.credit.failed(c, task["id"], unknown=unknown)
             if unknown:
                 self.relay._record_usage(request_id=task["id"], task_id=task["id"], principal=principal, route=route, status="unknown")
             raise
@@ -175,11 +176,13 @@ class VegaImages:
         progress = result.get("progress", 0)
         progress = min(100, max(0, progress)) if type(progress) is int else 0
         with self.database.connect() as c:
-            c.execute("UPDATE inference_tasks SET status=?,progress=?,metadata_json=?,provider_request_id=?,error_code=?,error_message=?,"
+            changed = c.execute("UPDATE inference_tasks SET status=?,progress=?,metadata_json=?,provider_request_id=?,error_code=?,error_message=?,"
                       "updated_at=CURRENT_TIMESTAMP,completed_at=CASE WHEN ? IN ('succeeded','failed') THEN CURRENT_TIMESTAMP ELSE completed_at END "
                       "WHERE id=? AND status IN ('queued','running')",
                       (result["status"], progress, json.dumps(meta), data.get("request_id"), result.get("error_code"),
                        result.get("error"), result["status"], task_id))
+            if changed.rowcount and result["status"] in ("failed", "canceled"):
+                self.relay.credit.failed(c, task_id)
         task = self.local(principal, task_id)
         if task["status"] == "succeeded":
             self.record_success(principal, task)

@@ -29,7 +29,8 @@ REQUIRED = CORE | {"api_key_access", "toc_accounts", "toc_wallet_accounts", "toc
                    "toc_login_settings", "toc_username_identities", "toc_auth_requests",
                    "toc_wechat_identities", "toc_wechat_openids", "toc_wechat_states",
                    "request_logs", "inference_usage", "key_risk_state", "key_risk_checks", "key_risk_minutes",
-                   "key_risk_networks", "key_risk_incidents", "key_risk_retired"}
+                   "key_risk_networks", "key_risk_incidents", "key_risk_retired",
+                   "enterprise_credit_accounts", "enterprise_credit_scopes", "enterprise_credit_entries"}
 
 
 class ReadOnlyDatabase(Database):
@@ -70,6 +71,41 @@ def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
             "SELECT COUNT(*) FROM api_keys WHERE status='active' AND toc_account_id IS NULL AND customer_ref IS NULL"
         ).fetchone()[0],
         "openIncidents": db.execute("SELECT COUNT(*) FROM key_risk_incidents WHERE status='open'").fetchone()[0],
+    }
+
+
+def check_enterprise_credit(db: sqlite3.Connection) -> dict:
+    """Read-only reconciliation of account counters against the durable ledger."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND "
+                      "name='enterprise_credit_transition' AND tbl_name='enterprise_credit_entries'").fetchone():
+        raise ValueError("缺少企业授信结算触发器，请检查迁移")
+    if db.execute("""
+        SELECT 1 FROM enterprise_credit_accounts a
+        LEFT JOIN enterprise_credit_entries e ON e.account_id=a.id
+        GROUP BY a.id
+        HAVING a.reserved_micros!=SUM(CASE WHEN e.state IN ('reserved','review') THEN e.reserved_micros ELSE 0 END)
+            OR a.unpaid_micros!=SUM(CASE WHEN e.state='unpaid' THEN e.cost_micros ELSE 0 END)
+        LIMIT 1
+    """).fetchone():
+        raise ValueError("企业授信占用与明细不一致，请暂停新增调用并核对账本")
+    return {
+        "enabledAccounts": db.execute(
+            "SELECT COUNT(*) FROM enterprise_credit_accounts WHERE enabled=1"
+        ).fetchone()[0],
+        "pendingReviews": db.execute(
+            "SELECT COUNT(*) FROM enterprise_credit_entries WHERE state='review'"
+        ).fetchone()[0],
+        "unprotectedMonthlyKeys": db.execute("""
+            SELECT COUNT(*) FROM api_keys k WHERE k.status='active' AND k.toc_account_id IS NULL
+            AND (SELECT enabled FROM project_billing_terms WHERE project_name=k.project_name
+                 AND effective_month<=strftime('%Y-%m','now','+8 hours')
+                 ORDER BY effective_month DESC LIMIT 1)=1
+            AND NOT EXISTS (
+                SELECT 1 FROM enterprise_credit_scopes s JOIN enterprise_credit_accounts a ON a.id=s.account_id
+                WHERE s.project_name=k.project_name AND a.enabled=1
+                  AND (s.customer_ref='' OR s.customer_ref=k.customer_ref)
+            )
+        """).fetchone()[0],
     }
 
 
@@ -151,6 +187,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
                 "SELECT name FROM sqlite_master WHERE type IN ('index','trigger')")}:
             raise ValueError("缺少开通申请状态触发器或唯一索引，请检查迁移")
         key_risk = check_key_risk(db, settings)
+        credit = check_enterprise_credit(db)
         if production:
             verify_deployment_keys(settings, db)
         settings = _login_settings(db, settings)
@@ -170,6 +207,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
     readiness = evaluate_toc_readiness(settings, reader)
     return {
         "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts, "keyRisk": key_risk,
+        "enterpriseCredit": credit,
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "enterpriseInvitations": invitations,
