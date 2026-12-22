@@ -858,10 +858,12 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
         <div><strong>{selected.displayName}</strong> <code>{selected.name}</code></div>
         <p>此设置对项目下所有业务 Key 生效，适用于新建视频、样片和样片转成片。查询和取消不受影响。用户标识用于追踪和限流，不能代替 Key 的 IP 白名单或应用登录校验。</p>
         {selected.arkVideoSafetyRequired
-          ? <p>改为自动补齐后，调用方可省略 <code>safety_identifier</code>。没有 IP 白名单时，系统会按个人账号、客户编号或内部 Key ID 生成标识。</p>
+          ? <p>改为自动补齐后，调用方可省略 <code>safety_identifier</code>。传入的值仍会校验格式。</p>
           : <p>改为必填后，客户每次创建任务都要传入 <code>safety_identifier</code>。每位抽卡师使用固定且唯一的脱敏 ID。缺失或格式错误会返回 422，请先确认客户已完成接入。</p>}
-        {!selected.isPersonalWorkspace && <p>多个客户共用项目时，请分别登记客户编号。项目必填时，未登记客户编号的 Key 传入相同 ID 会被视为同一来源。</p>}
-        {!selected.isPersonalWorkspace && <p>选择自动补齐后，设有 IP 白名单的企业 Key 按实际出口 IP 区分视频来源。同一出口的用户会共用标识。</p>}
+        {!selected.isPersonalWorkspace && <p>多个客户共用项目时，请分别登记客户编号。未登记客户编号的 Key 传入相同 ID 会被视为同一来源。</p>}
+        {selected.isPersonalWorkspace
+          ? <p>个人 Key 始终按所属账号识别。更换 Key 或填写不同的有效脱敏 ID，都不会改变个人标识。</p>
+          : <p>企业 Key 传入有效脱敏 ID 时优先按用户识别。自动补齐时若省略 ID，有管理员 IP 白名单的 Key 按出口 IP 区分，否则按客户编号或 Key 区分。</p>}
         {error && <div className="formError" role="alert">{error}</div>}
         <div className="modalActions">
           <button type="button" className="secondary" onClick={() => setSelected(null)} disabled={saving}>取消</button>

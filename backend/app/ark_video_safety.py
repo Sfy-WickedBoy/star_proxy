@@ -9,7 +9,7 @@ from typing import Any
 
 from .database import BUILTIN_MODEL_CATALOG
 from .errors import ApiError
-from .security import ApiPrincipal, check_key_access, video_ip_binding_enabled
+from .security import ApiPrincipal, check_key_access, has_enterprise_ip_allowlist
 
 
 ARK_VIDEO_MODELS = frozenset(
@@ -72,17 +72,19 @@ def resolve_source(principal: ApiPrincipal, metadata: dict[str, Any]) -> ArkVide
     # group identity for a project that requires an end-user identity.
     validate_identifier(metadata, required=principal.ark_video_safety_required)
     user = metadata.get("safety_identifier")
-    if principal.ark_video_source_ip:
-        # Use the exact verified address, never a CIDR, client-supplied ID or
-        # changeable label. Rotation of the bearer secret keeps the Key ID.
+    owner: str | tuple[str, str]
+    if principal.toc_account_id:
+        # Keep the existing personal-account digest even when a client supplies
+        # an identifier. The original body still participates in idempotency.
+        scope, owner, user = "account", principal.toc_account_id, None
+    elif user is None and principal.ark_video_source_ip:
+        # Legacy enterprise clients without an end-user ID retain the exact
+        # verified address mapping. A supplied ID takes precedence across IPs.
         identity = json.dumps([
             "ark-video-ip:v1", principal.project_name, principal.customer_ref,
             principal.id, principal.ark_video_source_ip,
         ], separators=(",", ":"))
         return ArkVideoSource("ip", hashlib.sha256(identity.encode()).hexdigest())
-    owner: str | tuple[str, str]
-    if principal.toc_account_id:
-        scope, owner = "account", principal.toc_account_id
     elif principal.customer_ref:
         # Customer references, like the existing cross-key risk records, are
         # scoped to their project. Unrelated projects can reuse the same code.
@@ -117,13 +119,16 @@ def record_attribution(connection: sqlite3.Connection, task_id: str, principal: 
     ).fetchone()
     ip = principal.ark_video_source_ip
     if (not row or bool(row["ark_video_safety_required"]) != principal.ark_video_safety_required
-            or bool(ip) != video_ip_binding_enabled(row)):
+            or bool(ip) != has_enterprise_ip_allowlist(row)):
         raise ApiError("视频来源配置已变更，请重新核对后提交", 409, "video_source_changed")
     if ip:
         check_key_access(row, ip)
     source = resolve_source(principal, metadata)
+    # A verified address still gates access for an explicit user, but only
+    # IP-attributed tasks carry an address and label in the source ledger.
+    address = (ip, row["label"]) if source.kind == "ip" else (None, None)
     connection.execute(
         """INSERT INTO ark_video_task_sources(task_id,source_kind,source_hash,customer_ref,source_ip,ip_label)
            VALUES (?,?,?,?,?,?)""",
-        (task_id, source.kind, source_hash(source.identifier), principal.customer_ref, ip, row["label"]),
+        (task_id, source.kind, source_hash(source.identifier), principal.customer_ref, *address),
     )

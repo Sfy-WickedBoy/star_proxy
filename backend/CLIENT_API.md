@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.9.0 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
+版本：6.9.1 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -134,7 +134,7 @@ curl "$BASE_URL/v1/chat/completions" \
 - **调用记录**　平台按 Key 记录请求 ID、接口、时间、来源 IP、客户端类型、模型和结果状态，滚动保留 30 天。新调用日志不保存提示词或模型回复正文。异常事件、账单、任务与安全审计另行管理。
 - **请求参数**　使用 `/v1/models` 返回的公开模型 ID。不得在请求中指定 `provider`、供应商 Key、供应商项目名、渠道 ID、Base URL 覆盖值或真实上游模型 ID。
 - **任务归属**　同一项目的 Key 共享模型授权，图片幂等、视频和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。
-- **国内 Seedance 视频**　若 `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true`，企业后端须按登录账号在请求体顶层填入 [`safety_identifier`](docs/client-api/videos.md#视频用户标识)。普通视频、样片和样片转成片都要传，即使已配置 IP 白名单。每个账号使用独立、固定的脱敏 ID。漏传会返回 `422 safety_identifier_required`，请[核对账号映射后再提交](docs/client-api/videos.md#客户端如何提醒用户补填)。
+- **国内 Seedance 视频**　若 `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true`，企业后端须按登录账号在请求体顶层填入 [`safety_identifier`](docs/client-api/videos.md#视频用户标识)。普通视频、样片和样片转成片都要传，即使已配置 IP 白名单。每个账号使用独立、固定的脱敏 ID。即使允许自动补齐，企业传入的有效 ID 也优先于出口 IP。个人 Key 始终按所属账号识别。必填时漏传会返回 `422 safety_identifier_required`，请[核对账号映射后再提交](docs/client-api/videos.md#客户端如何提醒用户补填)。
 - **国内 Seedance 输出声音**　先查看 `/v1/models` 中的 `capabilities.generateAudio`。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在[创建请求](docs/client-api/videos.md#可选字段)中传入 `"generate_audio": false`。
 - **返回方式**　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，`succeeded` 表示成功。
 - **防止重复提交**　创建图片或视频前，请保存 `Idempotency-Key` 和原始请求。批量发起多个独立任务时，每个请求使用独立的键。恢复原请求时复用原业务 Key、幂等键和请求体。未传幂等键的请求可能重复生成并计费。

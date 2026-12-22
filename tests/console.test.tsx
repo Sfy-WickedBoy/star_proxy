@@ -1255,6 +1255,7 @@ describe("内部控制台", () => {
     await open();
     expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("所有业务 Key");
     expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("分别登记客户编号");
+    expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("传入有效脱敏 ID 时优先按用户识别");
     await user.click(screen.getByRole("button", { name: "取消" }));
     expect(calls.some((item) => item.path === path)).toBe(false);
     await open();

@@ -88,6 +88,7 @@ it("无需登录即可从现有文档切换补填说明并复制字段，不发�
   render(<DeveloperDocsPage />);
   expect(screen.getByRole("link", { name: "视频用户标识" })).toHaveAttribute("href", "#video-safety");
   expect(screen.getByText("arkVideoSafetyRequired: true")).toBeVisible();
+  expect(screen.getByText(/个人 Key 始终按所属账号识别/)).toHaveTextContent("企业 Key 传入有效脱敏 ID 时优先按用户识别");
   expect(screen.getByText(/新建企业项目默认必填，个人工作台默认自动补齐/)).toHaveTextContent("已有项目沿用原设置");
   expect(screen.getByRole("link", { name: "查看视频请求示例与错误处理" }))
     .toHaveAttribute("href", "/docs/client-api.html#videos--视频用户标识");
@@ -99,6 +100,7 @@ it("无需登录即可从现有文档切换补填说明并复制字段，不发�
   expect(copy).toHaveBeenCalledWith(expected);
   await user.click(screen.getByRole("button", { name: "自动补齐" }));
   expect(fragment).toHaveTextContent("不要传空字符串或 null");
+  expect(fragment).toHaveTextContent("省略标识且管理员配置了 IP 白名单时");
   expect(fragment.querySelector("pre")).toBeNull();
   expect(screen.queryByRole("button", { name: "复制字段示例" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "按用户传入" }));

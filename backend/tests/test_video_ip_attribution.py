@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import ADMIN_HEADERS, create_key, create_project
@@ -77,6 +78,37 @@ def test_new_enterprise_requires_distinct_user_identifiers_even_on_one_allowed_i
         assert first == repeated and first != second
 
 
+def test_explicit_user_precedes_ip_even_before_enforcement(tmp_path):
+    with shared_key(tmp_path) as (admin, gateway, _, secret):
+        submitted = record_submissions(admin)
+        assert submit(gateway, secret, "198.51.100.1", "blocked", safety_identifier="artist_1").status_code == 403
+        invalid = submit(gateway, secret, FIRST, "bad", safety_identifier="")
+        assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "safety_identifier_invalid"
+        assert not submitted
+        _, sibling = create_key(admin, PROJECT, "another-server")
+        tasks = []
+        for index, (token, ip, user) in enumerate((
+            (secret, FIRST, "artist_1"), (secret, FIRST, "artist_2"),
+            (secret, SECOND, "artist_1"), (sibling, SECOND, "artist_1"),
+        )):
+            response = submit(gateway, token, ip, f"job-{index}", safety_identifier=user)
+            assert response.status_code == 200
+            entry = trace(admin, response.json()["id"])[0]
+            assert entry["kind"] == "end_user" and entry["sourceIp"] is None and entry["ipLabel"] is None
+            tasks.append(entry)
+        first, other, moved, another_key = [item["safety_identifier"] for item in submitted]
+        assert first == moved == another_key and first != other
+        assert len({task["fingerprint"] for task in tasks}) == 2
+        assert {r["taskId"] for r in trace(admin, first)} == {tasks[i]["taskId"] for i in (0, 2, 3)}
+        assert submit(gateway, secret, FIRST, "job-0", safety_identifier="artist_2").status_code == 409
+        assert set_policy(admin).status_code == 200
+        assert submit(gateway, secret, FIRST, "missing").status_code == 422
+        assert submit(gateway, secret, FIRST, "after", safety_identifier="artist_1").status_code == 200
+        assert len(submitted) == 5 and submitted[-1]["safety_identifier"] == first
+        with admin.app.state.database.connect() as db:
+            assert all("artist_1" not in line and first not in line for line in db.iterdump())
+
+
 def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         requests = record_submissions(admin)
@@ -86,12 +118,12 @@ def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
         assert first.status_code == 200 and set(first.json()) == {"id"}
         task = first.json()["id"]
         second = submit(gateway, secret, SECOND, "b").json()["id"]
-        third = submit(gateway, secret, "::ffff:192.0.2.1", "c", safety_identifier="client-override").json()["id"]
+        third = submit(gateway, secret, "::ffff:192.0.2.1", "c").json()["id"]
         fourth = submit(gateway, secret, "2001:0db8:0:0::3", "d").json()["id"]
         assert submit(gateway, secret, "2001:db8::3", "e").status_code == 200
         ids = [r["safety_identifier"] for r in requests]
         assert len(ids) == 5 and ids[0] == ids[2] and ids[3] == ids[4] and len(set(ids)) == 3
-        assert not any(v in str(requests) for v in (FIRST, SECOND, "ART-1", "2001:db8", "client-override"))
+        assert not any(v in str(requests) for v in (FIRST, SECOND, "ART-1", "2001:db8"))
         entry = trace(admin, task)[0]
         assert (entry["kind"], entry["sourceIp"], entry["ipLabel"]) == ("ip", FIRST, "ART-1")
         assert trace(admin, first.headers["x-request-id"]) == [entry]
@@ -249,8 +281,12 @@ def test_label_policy_validation_admin_only_and_history(tmp_path):
         assert client.post(TRACE, headers=csrf, json={"value": task}).status_code == 403
 
 
-def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp_path, monkeypatch):
+@pytest.mark.parametrize("required,fields", [
+    (False, {}), (False, {"safety_identifier": "artist_1"}), (True, {"safety_identifier": "artist_1"}),
+])
+def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp_path, monkeypatch, required, fields):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
+        assert set_policy(admin, required).status_code == 200
         requests = record_submissions(admin)
         relay = admin.app.state.provider_relay
         with relay.database.connect() as c:
@@ -262,12 +298,12 @@ def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp
             return {}, False
 
         monkeypatch.setattr(relay, "_measure_video_input_metrics", revoke)
-        assert submit(gateway, secret, FIRST, "race").status_code == 403
+        assert submit(gateway, secret, FIRST, "race", **fields).status_code == 403
         assert not requests
         with relay.database.connect() as c:
             assert not c.execute("SELECT 1 FROM inference_tasks").fetchone()
             assert not c.execute("SELECT 1 FROM ark_video_task_sources").fetchone()
-        assert submit(gateway, secret, SECOND, "next").status_code == 200
+        assert submit(gateway, secret, SECOND, "next", **fields).status_code == 200
         assert len(requests) == 1
 
 
