@@ -144,6 +144,7 @@ export default function ConsolePage() {
   const [tab, setTab] = useState<Tab>("overview");
   const [keyProject, setKeyProject] = useState("");
   const [logScope, setLogScope] = useState<LogScope | undefined>();
+  const [creditId, setCreditId] = useState<string>();
 
   function showKeyLogs(scope: LogScope) {
     setLogScope(scope);
@@ -153,6 +154,7 @@ export default function ConsolePage() {
   function navigateTab(next: Tab) {
     if (next === tab) return;
     setLogScope(undefined);
+    setCreditId(undefined);
     setTab(next);
   }
 
@@ -205,6 +207,7 @@ export default function ConsolePage() {
     loadVersion.current += 1;
     sessionVersion.current += 1;
     setCurrentUser(null);
+    setCreditId(undefined);
     setCsrfToken("");
     setProjects([]);
     setApiKeys([]);
@@ -583,6 +586,7 @@ export default function ConsolePage() {
           <KeyRequestPanel adminApi={adminApi} onPending={requestCount.update} onPrepare={() => navigateTab("onboarding")} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && <KeyRiskCenter
           active={tab === "key-risks"} adminApi={adminApi} refreshing={loading}
+          onCredit={(id) => { navigateTab("billing"); setCreditId(id); }}
           onOpen={() => navigateTab("key-risks")} onLogs={showKeyLogs} onChanged={loadAll}
           onAccess={(id) => {
             const item = apiKeys.find((key) => key.id === id);
@@ -604,7 +608,7 @@ export default function ConsolePage() {
         {currentUser?.role !== "super_admin" && tab === "models" && (loadedLists.projects ? <ModelRelayPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "rate-limits" && (loadedLists.keys && loadedLists.projects ? <ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} /> : <div className="content" role="status">{loading ? "正在加载项目和 API Key…" : "项目或 API Key 列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "prices" && <ModelPriceTable adminApi={adminApi} />}
-        {currentUser?.role !== "super_admin" && tab === "billing" && <BillingPanel projects={projects} adminApi={adminApi} />}
+        {currentUser?.role !== "super_admin" && tab === "billing" && <BillingPanel projects={projects} adminApi={adminApi} initialCreditId={creditId} />}
         {currentUser?.role !== "super_admin" && tab === "quotas" && <QuotaPanel projects={projects} apiKeys={apiKeys} events={quotaEvents} audits={quotaAudits} adminApi={adminApi} onChanged={() => loadAll()} />}
         {currentUser?.role !== "super_admin" && tab === "integration" && <IntegrationPanel />}
         {isAdminSection(tab) && currentUser?.role === "super_admin" && <AdminPanel key={tab} section={tab} currentUser={currentUser} adminApi={adminApi} onRestored={(message) => clearSession(message)} onUserChanged={setCurrentUser} />}

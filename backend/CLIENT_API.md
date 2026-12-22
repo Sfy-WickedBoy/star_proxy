@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.9.0 · 更新日期：2026-12-21　[HTML 阅读版](CLIENT_API.html)
+版本：6.9.0 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -151,9 +151,9 @@ curl "$BASE_URL/v1/chat/completions" \
 | 视频创建 | 1 | 10 |
 | 异步查询 | 5 | 20 |
 
-- `429 model_rate_limited` 表示超出本地速率。平台在调用供应商、预占模型额度和创建任务前拒绝请求。
-- `429 provider_channel_capacity_limited` 表示已通过上述限流，但项目内所有兼容且健康的渠道均已满载。平台未调用上游。超级管理员可按渠道设置 QPS 和并发上限，同项目的模型及业务 Key 共享。未设置的维度不受渠道级限制。
+- `429 model_rate_limited` 表示超出本地速率，平台在预占模型额度和创建任务前拒绝请求。`429 provider_channel_capacity_limited` 表示项目内所有兼容且健康的渠道均已满载，同项目的模型及业务 Key 共享渠道 QPS 和并发上限。这两种本地拒绝均未调用上游。
 - **重试时机**　这两种[平台限流](docs/client-api/errors.md#模型-qps-限流)有别于供应商返回的 `429`。请按 `Retry-After` 指定的整数秒数等待后再重试。图片和视频须沿用原 `Idempotency-Key` 和请求体。
+- **企业授信**　收到 `402 enterprise_credit_exceeded`、`429 enterprise_credit_peak_limited`、`403 enterprise_cost_unconfigured` 或 `503 enterprise_credit_unavailable` 时，请暂停批处理并联系管理员，关闭自动重试。可继续查询或取消已受理的任务。详见[企业授信限制](docs/client-api/errors.md#企业授信限制)。
 
 ## 平台用量
 平台按固定版本的本地规则计算成功响应中的 `usage`。客户接口不返回渠道名称、供应商原始用量或供应商费用。

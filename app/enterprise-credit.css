@@ -1,0 +1,64 @@
+.creditPanel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.creditPanel .obRow > *, .creditPanel .obSearch > * { min-width: 0; }
+.creditPanel .obStatus[data-stage="alert"] { color: #834000; background: #fff3de; }
+.creditPanel .obHint, .creditPanel small, .creditPreview, .creditDecision { line-height: 1.6; }
+.creditPanel .obTags code { white-space: normal; }
+.creditPanel .creditCheck { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.creditPanel .creditCoverage { display: block; border: 0; }
+.creditCoverage p, .creditCoverage ul { margin-top: 10px; }
+.creditCheck input { flex: none; height: 17px; width: 17px; }
+.creditSummary, .creditPreview, .creditRule, .creditDecision fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.creditSummary h3 { max-width: 100%; }
+.creditSummary strong { font-size: 1.12rem; margin-left: 5px; }
+.creditBar { height: 7px; border-radius: 6px; background: var(--console-shell); overflow: hidden; }
+.creditBar span { display: block; height: 100%; background: var(--console-action); }
+.creditBar[data-warn="true"] span { background: #cf7512; }
+.creditUsed { font-size: .9rem; color: var(--ob-muted); }
+.creditUsed strong { color: #8f4508; font-size: inherit; }
+.creditAmounts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  padding-block: 5px;
+}
+.creditAmounts dt { font-size: .875rem; color: var(--ob-muted); }
+.creditAmounts dd { font-weight: 600; margin-top: 5px; }
+.creditPreview, .creditDecision { padding: 16px; background: var(--console-shell); border-radius: 10px; }
+.creditPreview span { color: var(--ob-muted); font-size: .92rem; }
+.creditRule { border-top: 1px solid var(--console-line); padding-top: 16px; }
+.creditPanel .obSearch select { flex: 1 1 210px; }
+.creditScope { min-width: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; }
+.creditEntry code { font: .87rem/1.5 var(--console-mono); color: var(--ob-muted); user-select: all; }
+@container onboarding (width < 760px) {
+  .creditAmounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container onboarding (width < 540px) {
+  .creditAmounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .creditScope { grid-template-columns: minmax(0, 1fr) auto; }
+  .creditScope select { grid-column: 1; }
+  .creditScope button { grid-column: 2; grid-row: 1/3; }
+  .creditPanel .obActions button { flex: 1; }
+}
+.creditDaily { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.creditDaily button { justify-self: start; }
+.creditScroll { overflow-x: auto; }
+.creditScroll table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+.creditScroll :is(td, th) { text-align: right; padding: 10px; border-bottom: 1px solid var(--console-line); }
+.creditScroll th:first-child { text-align: left; }
+@container onboarding (width < 640px) {
+  .creditScroll table { white-space: normal; }
+  .creditScroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .creditScroll tr { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--console-line); }
+  .creditScroll :is(td, th) { padding: 0; border: none; }
+  .creditScroll td { display: flex; justify-content: space-between; gap: 8px; }
+  .creditScroll td::before { content: attr(data-title); color: var(--ob-muted); }
+}

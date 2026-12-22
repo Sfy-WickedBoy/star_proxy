@@ -135,12 +135,21 @@ def _video_rules(prices: dict[str, tuple[str, str]]) -> tuple[tuple[str, str, in
     return tuple(rows)
 
 
-# Prices effective on 2026-09-10.  The 1080p Seedance 2.5 promotion ends
-# 2026-09-17 14:00 (UTC+8); Fast/Mini promotions end 2026-10-07 14:00.
+# Keep the original September snapshot for historical lookups on new installs.
+# The December card is reference data only. It never installs a sales price.
+SEEDANCE_PROMOTIONS = {
+    "doubao-seedance-2.5": _video_rules({
+        "480p": ("70.00", "42.00"), "720p": ("70.00", "42.00"), "1080p": ("55.44", "33.12"),
+    }),
+    "doubao-seedance-2.0-fast": _video_rules({"480p": ("27.75", "16.50"), "720p": ("27.75", "16.50")}),
+    "doubao-seedance-2.0-mini": _video_rules({"480p": ("9.20", "5.60"), "720p": ("9.20", "5.60")}),
+}
+SEEDANCE_VERSION = "2026-12-21"
+SEEDANCE_SOURCE = "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh"
 OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.5"] = _video_rules({
     "480p": ("70.00", "42.00"),
     "720p": ("70.00", "42.00"),
-    "1080p": ("55.44", "33.12"),
+    "1080p": ("77.00", "46.00"),
 })
 OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.0"] = _video_rules({
     "480p": ("46.00", "28.00"),
@@ -148,12 +157,12 @@ OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.0"] = _video_rules({
     "1080p": ("51.00", "31.00"),
 })
 OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.0-fast"] = _video_rules({
-    "480p": ("27.75", "16.50"),
-    "720p": ("27.75", "16.50"),
+    "480p": ("37.00", "22.00"),
+    "720p": ("37.00", "22.00"),
 })
 OFFICIAL_VOLCENGINE_RATES["doubao-seedance-2.0-mini"] = _video_rules({
-    "480p": ("9.20", "5.60"),
-    "720p": ("9.20", "5.60"),
+    "480p": ("23.00", "14.00"),
+    "720p": ("23.00", "14.00"),
 })
 
 # ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@ from itertools import groupby
 
 from .config import Settings
 from .database import Database
+from .enterprise_credit import CREDIT_RULES, EnterpriseCredit
 from .maintenance import MaintenanceGate
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ MAX_INPUT_TOKENS = 1024
 MIN_SAMPLE_PERCENT = 80
 DENIED = {"api_key_ip_denied", "api_key_expired", "invalid_api_key"}
 TEXT = {"/v1/chat/completions", "/v1/responses"}
-RULES = ("network_spread", "access_denied", "bulk_generation", "split_generation", "sustained_generation")
+RULES = ("network_spread", "access_denied", "bulk_generation", "split_generation", "sustained_generation", *CREDIT_RULES)
 
 
 async def run_db(function, *args):
@@ -300,6 +301,7 @@ def review(database: Database, settings: Settings, now: int, mode: str = "schedu
             opened += _incident(db, settings, "sustained_generation", row["last_sample"], evidence, minute, now)
             db.commit()
         db.execute("DELETE FROM key_risk_minutes WHERE minute<?", (day,))
+        opened += EnterpriseCredit(database, settings).check_stalled(db, now)
         db.execute("DELETE FROM key_risk_networks WHERE minute<?", (recent,))
         db.execute("DELETE FROM key_risk_incidents WHERE closed_at<?", (now - 90 * 86400,))
         db.execute("DELETE FROM key_risk_checks WHERE checked_at<?", (now - 30 * 86400,))

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from ..errors import ApiError
+from ..enterprise_credit import CREDIT_RULES
 from ..key_risk import RULES
 from ..security import BusinessAdminDependency
 
@@ -16,9 +17,10 @@ router = APIRouter(prefix="/api/internal/key-risks", tags=["业务密钥风险�
 
 # Structured review codes keep customer conversations and credentials out of
 # audit records. Only operators can record an outcome after investigation.
+CREDIT_RESOLUTIONS = {"cost_verified", "payment_verified", "production_adjusted"}
 REASONS = {
     "dismiss": {"authorized_usage", "shared_gateway", "outdated_client"},
-    "resolve": {"access_tightened", "rotated", "client_updated", "retired"},
+    "resolve": {"access_tightened", "rotated", "client_updated", "retired"} | CREDIT_RESOLUTIONS,
     "suspend": {"possible_leak", "unauthorized_resale", "unapproved_training", "pending_review"},
     "retry": set(),
 }
@@ -117,6 +119,8 @@ def decide(
         case = db.execute("SELECT * FROM key_risk_incidents WHERE id=?", (incident_id,)).fetchone()
         if not case:
             raise ApiError("未找到该告警", 404, "incident_not_found")
+        if payload.reason in CREDIT_RESOLUTIONS and case["rule"] not in CREDIT_RULES:
+            raise ApiError("请为当前告警选择有效的复核原因", 422, "invalid_review_reason")
         if (case["status"] != "open" or case["api_key_id"] != payload.apiKeyId
                 or case["generation"] != payload.generation):
             raise ApiError("告警或归属已变更，请刷新后再核对", 409, "incident_changed")

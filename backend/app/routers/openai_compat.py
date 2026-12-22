@@ -1,4 +1,5 @@
 from typing import Annotated, Any
+from contextlib import contextmanager
 import asyncio
 import json
 
@@ -158,6 +159,17 @@ def _single_turn(payload: dict[str, Any], operation: str) -> bool:
     return users == 1
 
 
+@contextmanager
+def _credit(request: Request, principal, alias, operation):
+    credit = request.app.state.provider_relay.credit
+    hold = credit.reserve_sync(principal, request.state.request_id, alias, operation)
+    try:
+        yield
+    except BaseException as error:
+        credit.fail_sync(hold, error)
+        raise
+
+
 async def _text(
     operation: str,
     request: Request,
@@ -188,12 +200,15 @@ async def _text(
     reservation_id = reservation["reservationId"]
     stream = payload.get("stream") is True
     if stream:
+        credit = request.app.state.provider_relay.credit
+        hold = credit.reserve_sync(principal, request.state.request_id, alias, operation)
         try:
             route = request.app.state.provider_relay.validate_text_operation(
                 principal, alias, operation, stream=True, payload=payload, resilient=True
             )
             request.app.state.provider_relay.validate_deepseek_text_payload(route, operation, payload)
         except BaseException as error:
+            credit.fail_sync(hold, error)
             request.app.state.toc_wallet.finish_request(
                 reservation_id, outcome=failed_request_outcome(error),
             )
@@ -214,10 +229,12 @@ async def _text(
                 _, data, _ = public_model_error(error, getattr(request.state, "request_id", None))
                 request.state.call_error_code = data["error"]["code"]
                 yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
-            except asyncio.CancelledError as error:
+            except BaseException as error:
                 stream_error = error
                 raise
             finally:
+                if stream_error is not None:
+                    credit.fail_sync(hold, stream_error)
                 outcome = "completed" if stream_error is None else failed_request_outcome(stream_error)
                 await asyncio.shield(asyncio.to_thread(
                     request.app.state.toc_wallet.finish_request,
@@ -232,10 +249,11 @@ async def _text(
         )
     request_id = getattr(request.state, "request_id", None)
     try:
-        data, request_id = await request.app.state.provider_relay.text_json(
-            principal, alias, operation, payload, user_session_id=request.headers.get("Tx-User-Session-Id"),
-            request_id=request_id,
-        )
+        with _credit(request, principal, alias, operation):
+            data, request_id = await request.app.state.provider_relay.text_json(
+                principal, alias, operation, payload, user_session_id=request.headers.get("Tx-User-Session-Id"),
+                request_id=request_id,
+            )
     except BaseException as error:
         request.app.state.toc_wallet.finish_request(
             reservation_id, outcome=failed_request_outcome(error),
@@ -355,10 +373,11 @@ async def _embedding(
     request.app.state.provider_relay.require_enabled()
     alias = request.app.state.model_rate.check(principal, str(payload["model"]).strip(), 'inference', request_state=request.scope['state'])
     await acquire_model_quota(request, principal)
-    data, request_id = await request.app.state.provider_relay.embeddings(
-        principal, alias, payload, multimodal=multimodal,
-        request_id=getattr(request.state, "request_id", None),
-    )
+    with _credit(request, principal, alias, "embeddings"):
+        data, request_id = await request.app.state.provider_relay.embeddings(
+            principal, alias, payload, multimodal=multimodal,
+            request_id=getattr(request.state, "request_id", None),
+        )
     return JSONResponse(content=data, headers={"X-Request-Id": request_id})
 
 
@@ -393,9 +412,10 @@ async def audio_speech(
     request.app.state.provider_relay.require_enabled()
     alias = request.app.state.model_rate.check(principal, str(payload["model"]).strip(), 'inference', request_state=request.scope['state'])
     await acquire_model_quota(request, principal)
-    content, media_type, headers = await request.app.state.provider_relay.synthesize_speech(
-        principal, alias, payload, request_id=getattr(request.state, "request_id", None)
-    )
+    with _credit(request, principal, alias, "tts"):
+        content, media_type, headers = await request.app.state.provider_relay.synthesize_speech(
+            principal, alias, payload, request_id=getattr(request.state, "request_id", None)
+        )
     return Response(content=content, media_type=media_type, headers=headers)
 
 
@@ -446,7 +466,8 @@ async def audio_generations(
     request.app.state.provider_relay.require_enabled()
     alias = request.app.state.model_rate.check(principal, str(payload["model"]).strip(), 'inference', request_state=request.scope['state'])
     await acquire_model_quota(request, principal)
-    data, request_id = await request.app.state.provider_relay.generate_audio(
-        principal, alias, payload
-    )
+    with _credit(request, principal, alias, "audio_generation"):
+        data, request_id = await request.app.state.provider_relay.generate_audio(
+            principal, alias, payload, request_id=request.state.request_id,
+        )
     return JSONResponse(content=data, headers={"X-Request-Id": request_id})

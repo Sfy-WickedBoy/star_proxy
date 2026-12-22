@@ -118,6 +118,7 @@ def test_live_network_detection_with_no_browser_and_reauthenticated_isolated_sus
         assert scan(client)["opened"] == 0
         assert get(client)["items"][0]["evidence"]["calls"] == 5
         assert decide(client, incident, "suspend", reason="authorized_usage").status_code == 422
+        assert decide(client, incident, "resolve", reason="payment_verified").status_code == 422
         rejected = decide(client, incident, "dismiss", reason="sensitive-text")
         assert rejected.status_code == 422 and "sensitive-text" not in rejected.text
         assert decide(client, incident, "suspend", reason="possible_leak").json()["status"] == "suspended"

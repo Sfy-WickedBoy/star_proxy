@@ -34,6 +34,7 @@ from .routers import (
     customer_keys,
     customer_models,
     customer_wallet,
+    enterprise_credit,
     enterprises,
     key_requests,
     internal,
@@ -134,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.provider_relay.recover_interrupted_images()
         app.state.provider_relay.recover_interrupted_video_submissions()
         VegaResources(app.state.provider_relay).recover_interrupted_creates()
+        app.state.provider_relay.credit.recover()
         volcengine = VolcengineClient(resolved, database, vault=app.state.provider_relay.vault)
         app.state.volcengine = volcengine
         app.state.storage = TosStorage(
@@ -348,6 +350,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(onboarding.router)
     app.include_router(providers.router)
     app.include_router(billing.router)
+    app.include_router(enterprise_credit.router)
     app.include_router(assets.router)
     app.include_router(openai_compat.router)
     app.include_router(vega_images.router)

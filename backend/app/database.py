@@ -25,6 +25,8 @@ from .official_rates import (
     COZE_RATES,
     OFFICIAL_BYTEPLUS_RATES,
     OFFICIAL_VOLCENGINE_RATES,
+    SEEDANCE_PROMOTIONS,
+    SEEDANCE_VERSION,
     VOLCENGINE_RATE_EFFECTIVE_MONTH,
     VOLCENGINE_RATE_VERSION,
 )
@@ -659,6 +661,7 @@ CREATE TABLE IF NOT EXISTS key_risk_incidents (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_key_risk_open ON key_risk_incidents(rule,project_name,scope) WHERE status='open';
 CREATE INDEX IF NOT EXISTS idx_key_risk_prior ON key_risk_incidents(rule,project_name,scope,id DESC);
+CREATE INDEX IF NOT EXISTS idx_key_risk_scope ON key_risk_incidents(scope,rule,id DESC);
 CREATE INDEX IF NOT EXISTS idx_key_risk_inbox ON key_risk_incidents(status,updated_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS idx_key_risk_delivery ON key_risk_incidents(next_attempt) WHERE delivery='pending';
 CREATE TABLE IF NOT EXISTS api_call_totals (
@@ -1384,6 +1387,67 @@ CREATE TABLE IF NOT EXISTS billing_adjustments (
     FOREIGN KEY(source_item_id) REFERENCES billing_usage_items(id) ON DELETE RESTRICT,
     UNIQUE(source_item_id)
 );
+-- Credit is a procurement risk ledger. It does not write customer prices or usage.
+CREATE TABLE IF NOT EXISTS enterprise_credit_accounts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+    limit_micros INTEGER NOT NULL CHECK(limit_micros >= 0),
+    opening_micros INTEGER NOT NULL CHECK(opening_micros >= 0),
+    daily_micros INTEGER NOT NULL CHECK(daily_micros > 0),
+    peak_micros INTEGER NOT NULL CHECK(peak_micros > 0),
+    throttle INTEGER NOT NULL CHECK(throttle IN (0,1)),
+    cost_bps INTEGER NOT NULL CHECK(cost_bps BETWEEN 1 AND 10000),
+    rules_json TEXT NOT NULL,
+    reserved_micros INTEGER NOT NULL DEFAULT 0 CHECK(reserved_micros >= 0),
+    unpaid_micros INTEGER NOT NULL DEFAULT 0 CHECK(unpaid_micros >= 0),
+    revision INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS enterprise_credit_scopes (
+    account_id TEXT NOT NULL REFERENCES enterprise_credit_accounts(id) ON DELETE RESTRICT,
+    project_name TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,
+    customer_ref TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(project_name,customer_ref)
+);
+CREATE INDEX IF NOT EXISTS idx_credit_account_scopes ON enterprise_credit_scopes(account_id);
+CREATE TABLE IF NOT EXISTS enterprise_credit_entries (
+    request_id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES enterprise_credit_accounts(id) ON DELETE RESTRICT,
+    project_name TEXT NOT NULL REFERENCES projects(name) ON DELETE RESTRICT,
+    api_key_id TEXT NOT NULL REFERENCES api_keys(id) ON DELETE RESTRICT,
+    generation INTEGER NOT NULL,
+    key_prefix TEXT NOT NULL,
+    model_alias TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    quote_json TEXT NOT NULL,
+    reserved_micros INTEGER NOT NULL CHECK(reserved_micros > 0),
+    cost_micros INTEGER CHECK(cost_micros >= 0),
+    state TEXT NOT NULL CHECK(state IN ('reserved','review','unpaid','paid','released')),
+    reason TEXT,
+    usage_id TEXT UNIQUE REFERENCES inference_usage(id) ON DELETE RESTRICT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK((state IN ('unpaid','paid')) = (cost_micros IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_credit_window ON enterprise_credit_entries(account_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_credit_state ON enterprise_credit_entries(account_id,state,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_credit_key ON enterprise_credit_entries(api_key_id);
+CREATE INDEX IF NOT EXISTS idx_credit_recovery ON enterprise_credit_entries(state) WHERE state='reserved';
+-- The conditional counter increment and insertion share the submission transaction.
+-- Every terminal transition (including payment) adjusts the same counters exactly once.
+CREATE TRIGGER IF NOT EXISTS enterprise_credit_transition
+AFTER UPDATE OF state ON enterprise_credit_entries WHEN NEW.state != OLD.state
+BEGIN
+    UPDATE enterprise_credit_accounts
+    SET reserved_micros=reserved_micros
+        - CASE WHEN OLD.state IN ('reserved','review') THEN OLD.reserved_micros ELSE 0 END
+        + CASE WHEN NEW.state IN ('reserved','review') THEN NEW.reserved_micros ELSE 0 END,
+        unpaid_micros=unpaid_micros
+        - CASE WHEN OLD.state='unpaid' THEN OLD.cost_micros ELSE 0 END
+        + CASE WHEN NEW.state='unpaid' THEN NEW.cost_micros ELSE 0 END
+    WHERE id=OLD.account_id;
+END;
 CREATE INDEX IF NOT EXISTS idx_quota_events_open ON quota_events(acknowledged, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_asset_records_project_status ON asset_records(project_name, status);
 CREATE INDEX IF NOT EXISTS idx_asset_records_asset_id ON asset_records(project_name, asset_id);
@@ -2324,7 +2388,7 @@ class Database:
                     connection,
                     actor=f"system:volcengine:{VOLCENGINE_RATE_VERSION}",
                     effective_month=VOLCENGINE_RATE_EFFECTIVE_MONTH,
-                    card=OFFICIAL_VOLCENGINE_RATES,
+                    card={**OFFICIAL_VOLCENGINE_RATES, **SEEDANCE_PROMOTIONS},
                 )
                 connection.execute(
                     "INSERT INTO app_migrations(id) VALUES (?)", (official_rate_migration,)
@@ -2359,6 +2423,15 @@ class Database:
                 connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (image_vl_migration,))
             _migrate_sales_rate_snapshots(connection)
             _separate_system_reference_rates_from_sales(connection)
+            for alias in SEEDANCE_PROMOTIONS:
+                for metric, dimension, unit, price in OFFICIAL_VOLCENGINE_RATES[alias]:
+                    connection.execute("""
+                        INSERT INTO billing_reference_rates
+                            (legacy_rate_id,model_alias,metric,dimension,effective_month,unit_size,unit_price_micros,source)
+                        SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM model_catalog WHERE alias=?)
+                        ON CONFLICT(legacy_rate_id) DO NOTHING
+                    """, (f"ark:{SEEDANCE_VERSION}:{alias}:{dimension}", alias, metric, dimension,
+                          SEEDANCE_VERSION[:7], unit, int(price * 1_000_000), f"system:volcengine:{SEEDANCE_VERSION}", alias))
             # New list prices are references only. Do not replay the legacy sales migration.
             connection.executemany(
                 "INSERT INTO billing_reference_rates(legacy_rate_id,model_alias,metric,dimension,"
@@ -2568,8 +2641,9 @@ class Database:
             ).fetchone()[0]
             history_count = connection.execute(
                 "SELECT (SELECT COUNT(*) FROM request_logs WHERE project_name=?) + "
-                "(SELECT COUNT(*) FROM api_keys WHERE project_name=? AND status='deleted')",
-                (canonical_name, canonical_name),
+                "(SELECT COUNT(*) FROM api_keys WHERE project_name=? AND status='deleted') + "
+                "(SELECT COUNT(*) FROM enterprise_credit_scopes WHERE project_name=?)",
+                (canonical_name, canonical_name, canonical_name),
             ).fetchone()[0]
             if key_count or asset_count or channel_count or billing_count or history_count:
                 return {
@@ -2884,13 +2958,14 @@ class Database:
                 return "active"
             self.remember_retirement(connection, key_id)
             has_inference_history = connection.execute(
-                "SELECT EXISTS(SELECT 1 FROM inference_tasks WHERE api_key_id=?) OR "
+                "SELECT EXISTS(SELECT 1 FROM enterprise_credit_entries WHERE api_key_id=?) OR "
+                "EXISTS(SELECT 1 FROM inference_tasks WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM inference_usage WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM video_tasks WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM video_usage WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM billing_usage_items WHERE api_key_id=?) OR "
                 "EXISTS(SELECT 1 FROM request_logs WHERE api_key_id=?)",
-                (key_id, key_id, key_id, key_id, key_id, key_id),
+                (key_id,) * 7,
             ).fetchone()[0]
             connection.execute(
                 "DELETE FROM quota_reservations WHERE scope_type='key' AND scope_id=?", (key_id,)
