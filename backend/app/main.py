@@ -221,7 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-Request-Id", "X-Platform-Request-Id", "X-Platform-Meter-Version",
             "X-Platform-Usage-Status", "X-Platform-Usage-Characters",
             "X-Platform-Usage-Input-Tokens", "X-Platform-Usage-Output-Tokens",
-            "X-Platform-Usage-Total-Tokens", "Retry-After",
+            "X-Platform-Usage-Total-Tokens", "Retry-After", "X-Account-Risk",
         ],
     )
     app.add_middleware(ApiCallLoggingMiddleware)

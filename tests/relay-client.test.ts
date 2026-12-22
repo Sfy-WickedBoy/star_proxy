@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  VideoSubmissions, generateVideo, requiresVideoIdentifier, testRelayImage, testRelayTextStream, testRelayVideo,
+  connectTool, VideoSubmissions, generateVideo, requiresVideoIdentifier, testRelayImage, testRelayTextStream, testRelayVideo,
   videoIdentifierError, VideoIdentifierInputError, videoTaskErrorMessage,
 } from "../user-portal/src/api";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("下游收到告警且成功响应正文保持可读", async () => {
+  const access = connectTool("mock", vi.fn());
+  access.onRisk = vi.fn();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("ok", { headers: { "X-Account-Risk": "warning" } })));
+  const response = await access.send("/v1/chat/completions", {});
+  expect(access.onRisk).toHaveBeenCalledWith(expect.stringContaining("异常调用"));
+  expect(await response.text()).toBe("ok");
+  access.close();
+});
 
 it("旧部署的视频选项不会重新显示已下线的 Seedance 1.0，其他自定义选项仍可用", async () => {
   vi.stubEnv("VITE_VIDEO_MODELS", [

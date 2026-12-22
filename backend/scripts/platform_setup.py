@@ -54,7 +54,8 @@ def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
     columns = {
         "api_keys": {"generation", "customer_ref", "toc_account_id"},
         "request_logs": {"key_generation", "key_prefix", "subject", "single_turn"},
-        "key_risk_incidents": {"closed_reason", "closed_through", "delivery", "next_attempt"},
+        "key_risk_incidents": {"closed_reason", "closed_through", "delivery", "next_attempt",
+                               "warned_through", "limited_at"},
     }
     for table, expected in columns.items():
         if not expected <= {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:

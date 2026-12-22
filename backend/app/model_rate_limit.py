@@ -165,6 +165,34 @@ class RateLimiter:
             self._buckets.clear()
 
 
+def check_account_risk(db, principal, state, *, video_source=None, report_only=False):
+    # Region and template similarity are investigative signals only. They
+    # must not warn or rate-limit every application owned by the customer.
+    from .key_risk import CUSTOMER_RULES
+
+    if video_source:
+        subject = "video:" + video_source["fingerprint"]
+    elif getattr(principal, "toc_account_id", None):
+        subject = "account:" + principal.toc_account_id
+    elif getattr(principal, "customer_ref", None):
+        subject = "customer:" + principal.customer_ref
+    else:
+        subject = "key:" + principal.id
+    included = ",".join("?" for _ in CUSTOMER_RULES)
+    rows = db.execute(f"""
+        SELECT id,limited_at FROM key_risk_incidents
+        WHERE project_name=? AND subject=? AND status='open' AND rule IN ({included})
+    """, (principal.project_name, subject, *CUSTOMER_RULES)).fetchall()
+    if any(row["limited_at"] is not None for row in rows):
+        if report_only:
+            state["risk_limited"] = True
+            return
+        raise ApiError("该账号持续出现异常调用，已暂停新请求。请联系管理员复核后恢复，勿自动重试。",
+                       429, "account_risk_limited")
+    if rows and state is not None:
+        state.setdefault("risk_warning_ids", []).extend(row["id"] for row in rows)
+
+
 class ModelRateService:
     def __init__(self, database):
         self.database = database
@@ -204,6 +232,8 @@ class ModelRateService:
                 ).fetchone()
             if model is None:
                 raise ApiError('当前项目未启用该模型或没有可用渠道', 403, 'model_not_allowed')
+            if operation == 'inference' and not existing_task:
+                check_account_risk(connection, principal, request_state)
             enabled = connection.execute('SELECT enabled FROM model_rate_settings WHERE id=1').fetchone()[0]
             override = connection.execute(
                 'SELECT qps FROM model_rate_overrides WHERE api_key_id=? AND model_alias=? AND operation=?',

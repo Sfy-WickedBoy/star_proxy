@@ -10,7 +10,7 @@ import time
 from http import HTTPStatus
 from typing import Any
 
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
@@ -98,6 +98,15 @@ class ApiCallLoggingMiddleware:
             nonlocal status_code, media_type, response_bytes, completed
             if message["type"] == "http.response.start":
                 status_code = int(message["status"])
+                state = scope.get("state") or {}
+                code = state.get("call_error_code")
+                if code == "safety_identifier_rate_limited" and state.get("ark_video_source"):
+                    state["video_risk_warning"] = True
+                limited = code == "account_risk_limited" or state.get("risk_limited")
+                if state.get("video_risk_warning") or state.get("risk_warning_ids") or limited:
+                    MutableHeaders(scope=message)["X-Account-Risk"] = (
+                        "limited" if limited else "warning"
+                    )
                 media_type = _media_type(Headers(raw=message.get("headers", [])))
             elif message["type"] == "http.response.body":
                 response_bytes += len(message.get("body", b""))
@@ -198,6 +207,8 @@ class ApiCallLoggingMiddleware:
         logged = services.database.log_api_call(
             request_id=state.get("request_id") or "",
             api_key_id=key["id"], project_name=key.get("projectName") or "unbound",
+            on_logged=(lambda db, index: services.key_risk.record_warning(db, index, state))
+            if state.get("risk_warning_ids") or state.get("video_risk_warning") else None,
             identity=key, single_turn=state.get("single_turn"),
             method=method, path=template, route_template=template,
             action=getattr(route, "name", None) or "unmatched",

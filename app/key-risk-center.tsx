@@ -14,6 +14,7 @@ const path = "/api/internal/key-risks";
 const pageSize = 20;
 const passive = { "X-Console-Poll": "1" };
 const rules = {
+  video_source: { name: "视频来源异常", Icon: ShieldAlert, advice: "核对脱敏来源与接入方的用户映射。相同来源再次被上游限流后，暂停该来源的新视频提交。" },
   credit_daily: { name: "超出日计划", Icon: Activity, advice: "核对今天已提交的任务、在途金额和客户排期。日计划仅用于提醒。" },
   credit_peak: { name: "短时成本激增", Icon: Gauge, advice: "检查批处理队列、超时重试和幂等键。若是正常高峰，可调整十分钟峰值。" },
   credit_limit: { name: "接近授信上限", Icon: ShieldAlert, advice: "请安排回款。入账后在对应月度账单登记支付，未回款金额跨月保留。" },
@@ -68,6 +69,7 @@ type Evidence = {
 type Incident = {
   id: number; rule: keyof typeof rules; severity: "review" | "high"; subject: string;
   projectName: string; apiKeyId: string; keyName: string; keyPrefix: string; generation: number;
+  warned?: boolean; limitedAt?: number | null;
   status: Status; canSuspend: boolean; evidence: Evidence; openedAt: number; updatedAt: number;
   closedAt?: number; closedBy?: string; delivery: keyof typeof deliveries; attempts: number; nextAttempt?: number;
   closedReason?: keyof typeof reasons;
@@ -88,7 +90,7 @@ function localTime(epoch: number, timeOnly = false) {
 }
 
 function subject(value: string) {
-  return value.replace(/^credit:/, "授信账户 ").replace(/^account:/, "个人账户 ").replace(/^customer:/, "客户 ").replace(/^key:/, "Key ID ");
+  return value.replace(/^video:/, "视频来源 ").replace(/^credit:/, "授信账户 ").replace(/^account:/, "个人账户 ").replace(/^customer:/, "客户 ").replace(/^key:/, "Key ID ");
 }
 
 function creditReason(e: Evidence) {
@@ -101,6 +103,7 @@ function creditReason(e: Evidence) {
 }
 
 function headline({ rule, evidence: e }: Incident) {
+  if (rule === "video_source") return "上游已限制该视频来源";
   if (e.accountId) return creditReason(e);
   if (rule === "network_spread") return `${e.networks} 个网段 · ${e.calls} 次成功调用`;
   if (rule === "access_denied") return `${e.denials} 次访问被拒`;
@@ -112,6 +115,7 @@ function headline({ rule, evidence: e }: Incident) {
 }
 
 function explanation({ rule, evidence: e }: Incident) {
+  if (rule === "video_source") return "方舟明确返回用户标识限流，其他来源可继续使用。";
   if (e.accountId) {
     const amount = "¥" + Number(e.thresholdYuan).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     if (e.reason === "overrun") return `实计 ¥${e.amountYuan}，原预占 ${amount}。请检查单次预占是否足够。`;
@@ -224,6 +228,8 @@ function Detail({ item, onLogs, onAccess, onCredit, onDecide, webhook }: Pick<Pr
         </>}
         <h4>核查建议</h4>
         <p>{rules[item.rule].advice}</p>
+        {item.status === "open" && item.limitedAt && <p role="alert">已于 {localTime(item.limitedAt)} 暂停{item.rule === "video_source" ? "该来源的视频提交" : "该项目内同一账号所有 Key 的新模型调用"}。复核关闭全部相关限流告警后恢复。</p>}
+        {item.status === "open" && !item.limitedAt && item.warned && <p>已向下游返回告警。{item.rule !== "access_denied" && "再次命中将暂停新调用。"}</p>}
       </section>
       <section>
         <h4>{e.contributors || e.accountId ? "最近命中的 Key" : "调用记录"}</h4>
@@ -393,7 +399,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
   const frequency = interval && (interval % 60 ? interval + " 秒" : interval / 60 + " 分钟");
   return <section className="content consolePage riskCenter">
     <ConsolePageHeading title="密钥使用监测"
-      description="核对异常共用、批量生成与企业垫付。告警不会自动停用密钥，已启用的企业授信会限制新调用。"
+      description="核对异常共用、批量生成与企业垫付。先提醒下游，异常持续时暂停相应账号的新调用，复核后恢复。"
       actions={<button type="button" className="consoleButton consoleButtonPrimary" disabled={scanning}
         onClick={() => void scan()}><RefreshCw className={scanning ? "spin" : ""} size={18} />{scanning ? "排查中…" : "立即排查"}</button>} />
     <ConsoleMetrics items={[
@@ -472,7 +478,7 @@ export default function KeyRiskCenter({ adminApi, active, refreshing, onOpen, on
                   <b>{item.keyName} · {item.projectName}</b>
                   <span>{item.subject.startsWith("key:") ? item.keyPrefix : subject(item.subject)}</span>
                 </span>
-                <span className="riskWhen"><b>#{item.id} · {item.status === "open" && item.severity === "high" ? "高优先级" : statuses[item.status]}</b>
+                <span className="riskWhen"><b>#{item.id} · {item.status === "open" && item.limitedAt ? "已限流" : item.status === "open" && item.severity === "high" ? "高优先级" : statuses[item.status]}</b>
                   <span>{localTime(item.updatedAt)}</span>
                 </span>
                 <ChevronDown className="riskArrow" size={22} />

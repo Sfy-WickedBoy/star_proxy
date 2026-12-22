@@ -39,6 +39,16 @@ function setup(active = true, handler?: AdminApi) {
 }
 
 describe("密钥使用监测", () => {
+  it("视频来源限流显示复核恢复范围", async () => {
+    const { user } = setup(true, async (url) => url.endsWith("/summary") ? summary : {
+      items: [{ ...incident, rule: "video_source", subject: "video:av_demo", limitedAt: 1755000400,
+        evidence: { ...incident.evidence, windowMinutes: 0 } }], total: 1,
+    });
+    await user.click(await screen.findByRole("button", { name: /查看告警 #27，视频来源异常/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("暂停该来源的视频提交");
+    expect(screen.getByRole("alert")).toHaveTextContent("复核关闭全部相关限流告警后恢复");
+  });
+
   it("企业授信告警显示金额，直接进入对应账户并保留查询入口", async () => {
     const { user, onCredit } = setup(true, async (url) => url.endsWith("/summary") ? summary : {
       items: [{ ...incident, rule: "credit_blocked", subject: "credit:短片制作", evidence: {

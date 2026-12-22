@@ -20,7 +20,7 @@ curl "$BASE_URL/api/auth/me" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-**验证成功**　响应包含 `authenticated=true` 和 `apiKeyId`。调用国内 Seedance 前，请同时检查 [`arkVideoSafetyRequired`](docs/client-api/basics.md#验证-api-key)。新建企业项目默认必填[视频用户标识](docs/client-api/videos.md#视频用户标识)，个人工作台默认自动补齐。已有项目沿用原设置。
+**验证成功**　响应包含 `authenticated=true` 和 `apiKeyId`。调用国内 Seedance 前，请同时检查 [`arkVideoSafetyRequired`](docs/client-api/basics.md#验证-api-key)。新建企业项目默认必填[视频用户标识](docs/client-api/videos.md#视频用户标识)，个人工作台默认自动补齐。已有项目沿用原设置。收到 `X-Account-Risk: warning` 时请立即提醒对应用户。遇到 `429 account_risk_limited` 请停止重试，详见[账号异常告警与恢复](docs/client-api/errors.md#账号异常告警与恢复)。
 
 ### 查询可用模型和价格
 先用业务 Key 查询所属项目已开通的模型，再查看 `glm-5.2` 的人民币税前价目。这两次查询不会触发模型生成。

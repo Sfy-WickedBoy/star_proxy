@@ -308,6 +308,62 @@ def test_personal_account_association_and_suspension_notices(tmp_path, client_fa
                            json={"revision": 1}).status_code == 409
 
 
+def test_warn_before_account_hold_and_release_after_review(tmp_path):
+    with relay_client(tmp_path, key_risk_volume_calls=2) as client:
+        first, secret, _ = provision(client, provider="volcengine_ark", alias=ALIAS, upstream_model="up-model")
+        second, sibling = create_key(client, "relay_project", "sibling")
+        _, other = create_key(client, "relay_project", "other")
+        with client.app.state.database.connect() as db:
+            db.execute("UPDATE api_keys SET customer_ref='C-RISK' WHERE id IN (?,?)", (first, second))
+        calls = []
+
+        def upstream(request):
+            calls.append(1)
+            return httpx.Response(200, json={"id": "mock", "choices": [{"message": {"content": "ok"}}]})
+
+        client.app.state.provider_relay.transport = httpx.MockTransport(upstream)
+
+        def chat(token):
+            return client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + token},
+                               json={"model": ALIAS, "messages": [{"role": "user", "content": "hello"}]})
+
+        assert chat(secret).status_code == 200
+        # Operator-only investigations must neither signal the customer nor
+        # interfere with a separate account hold and its eventual release.
+        now = int(time.time())
+        with client.app.state.database.connect() as db:
+            index = db.execute("SELECT MAX(id) FROM request_logs WHERE api_key_id=?", (first,)).fetchone()[0]
+            for rule, evidence in (("unexpected_country", {"country": "US", "calls": 1, "successfulCalls": 1,
+                                                            "denials": 0}), ("similar_requests", {"kind": "text"})):
+                assert risk._incident(db, client.app.state.settings, rule, index, evidence, now // 60, now)
+        assert len(get(client)["items"]) == 2
+        quiet = chat(secret)
+        assert quiet.status_code == 200 and "X-Account-Risk" not in quiet.headers
+        scan(client)
+        warning = chat(secret)
+        assert warning.status_code == 200 and warning.headers["X-Account-Risk"] == "warning"
+        scan(client)
+        scan(client)
+        case, = get(client, rule="bulk_generation")["items"]
+        assert case["warned"] and case["limitedAt"] is None
+        assert chat(secret).status_code == 200
+        scan(client)
+        case, = get(client, rule="bulk_generation")["items"]
+        assert case["limitedAt"]
+        blocked = chat(sibling)
+        assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "account_risk_limited"
+        status = client.get("/api/auth/me", headers={"Authorization": "Bearer " + sibling})
+        assert status.status_code == 200 and status.headers["X-Account-Risk"] == "limited"
+        assert len(calls) == 4
+        assert chat(other).status_code == 200
+        assert decide(client, case, "resolve", currentPassword="wrong").status_code == 401
+        assert chat(secret).status_code == 429
+        assert decide(client, case, "resolve").status_code == 200
+        resumed = chat(sibling)
+        assert resumed.status_code == 200 and "X-Account-Risk" not in resumed.headers
+        assert {item["rule"] for item in get(client)["items"]} == {"unexpected_country", "similar_requests"}
+
+
 def test_burst_joins_actual_model_usage_and_excludes_multiturn_unknown_and_failures(tmp_path):
     results = iter([True, True, False, True, True, True])
 

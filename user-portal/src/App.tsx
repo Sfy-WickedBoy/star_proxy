@@ -604,6 +604,11 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     };
   }, [busy, setSubmitting]);
   const [error, setError] = useState("");
+  const [risk, setRisk] = useState(normalizedKey.riskMessage ?? "");
+  useEffect(() => {
+    normalizedKey.onRisk = setRisk;
+    return () => { delete normalizedKey.onRisk; };
+  }, [normalizedKey]);
   const [notice, setNotice] = useState(connected.warning ?? "");
   const errorBanner = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1037,6 +1042,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     }}
     onDiscard={() => { videoSubmissions.clear(); setError(""); }} />;
   const messages = <>
+    {risk && <div className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{risk}</span><button type="button" aria-label="关闭风险告警" onClick={() => setRisk("")}><X size={18} /></button></div>}
     {warning && <div className="officialMessage" role="status"><CircleAlert size={18} /><span>{warning}</span></div>}
     {error ? <div ref={errorBanner} className="officialMessage error" role="alert"><CircleAlert size={19} /><span>{error}</span><button type="button" aria-label="关闭错误提示" onClick={() => setError("")}><X size={18} /></button></div> : null}
     {notice ? <div className="officialMessage success" role="status"><CircleCheck size={19} /><span>{notice}</span><button type="button" aria-label="关闭通知" onClick={() => setNotice("")}><X size={18} /></button></div> : null}

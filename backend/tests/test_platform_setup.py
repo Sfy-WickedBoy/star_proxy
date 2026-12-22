@@ -88,6 +88,36 @@ def test_preflight_reports_coverage_without_opening_incidents_or_exposing_config
     assert prepare(settings, True)["keyRisk"] == report["keyRisk"]
 
 
+def test_account_risk_upgrade_preserves_open_incidents_and_holds(tmp_path):
+    settings = build_settings(tmp_path / "legacy-risk.db")
+    db = Database(settings.database_path)
+    db.initialize()
+    with db.connect() as c:
+        c.execute("ALTER TABLE key_risk_incidents DROP COLUMN warned_through")
+        c.execute("ALTER TABLE key_risk_incidents DROP COLUMN limited_at")
+        c.execute("DROP INDEX idx_risk_account")
+        c.execute("""
+            INSERT INTO key_risk_incidents(rule,severity,scope,project_name,subject,api_key_id,
+                generation,key_prefix,evidence_json,last_log_id,opened_at,updated_at)
+            VALUES ('bulk_generation','high','k:1','acct','customer:C-12','k',1,'mask','{}',10,100,100)
+        """)
+    with pytest.raises(ValueError, match="数据结构"):
+        prepare(settings, False)
+    report = prepare(settings, True)
+    assert report["keyRisk"]["openIncidents"] == 1
+    with closing(sqlite3.connect(report["rollbackFile"])) as old:
+        assert old.execute("SELECT last_log_id FROM key_risk_incidents").fetchone()[0] == 10
+        assert "limited_at" not in {col[1] for col in old.execute("PRAGMA table_info(key_risk_incidents)")}
+    query = "SELECT status,warned_through,limited_at FROM key_risk_incidents"
+    with db.connect() as c:
+        assert tuple(c.execute(query).fetchone()) == ("open", None, None)
+        c.execute("UPDATE key_risk_incidents SET warned_through=11,limited_at=120")
+    db.initialize()
+    with db.connect() as c:
+        assert tuple(c.execute(query).fetchone()) == ("open", 11, 120)
+        assert "idx_risk_account" in {row[1] for row in c.execute("PRAGMA index_list(key_risk_incidents)")}
+
+
 def test_preflight_rejects_unrelated_files_and_mismatched_keys(tmp_path):
     path = tmp_path / "other.db"
     with closing(sqlite3.connect(path)) as connection:

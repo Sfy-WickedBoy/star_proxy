@@ -27,7 +27,10 @@ MAX_INPUT_TOKENS = 1024
 MIN_SAMPLE_PERCENT = 80
 DENIED = {"api_key_ip_denied", "api_key_expired", "invalid_api_key"}
 TEXT = {"/v1/chat/completions", "/v1/responses"}
-RULES = ("network_spread", "access_denied", "bulk_generation", "split_generation", "sustained_generation", *CREDIT_RULES)
+# Keep investigative and credit-only events out of customer responses.
+LIMITABLE = ("network_spread", "bulk_generation", "split_generation", "sustained_generation", "video_source")
+CUSTOMER_RULES = (*LIMITABLE, "access_denied")
+RULES = (*CUSTOMER_RULES, *CREDIT_RULES)
 
 
 async def run_db(function, *args):
@@ -105,7 +108,7 @@ def _generation_evidence(row: sqlite3.Row | dict, settings: Settings, *, daily: 
 
 
 def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int, evidence: dict,
-              minute: int, now: int) -> bool:
+              minute: int, now: int, video_subject: str | None = None) -> bool:
     event = db.execute("""
         SELECT project_name,subject,api_key_id,key_generation,key_prefix,request_id,
                route_template,model_alias,error_code,created_at FROM request_logs WHERE id=?
@@ -115,9 +118,12 @@ def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int,
     long_window = rule == "sustained_generation"
     by_subject = long_window or rule == "split_generation"
     scope = event["subject"] if by_subject else f'{event["api_key_id"]}:{event["key_generation"]}'
+    subject = video_subject or event["subject"]
+    if video_subject:
+        scope = video_subject
     project = event["project_name"]
     previous = db.execute("""
-        SELECT id,status,last_log_id,closed_at,closed_through FROM key_risk_incidents
+        SELECT id,status,last_log_id,closed_at,closed_through,warned_through FROM key_risk_incidents
         WHERE rule=? AND project_name=? AND scope=? ORDER BY id DESC LIMIT 1
     """, (rule, project, scope)).fetchone()
     if previous:
@@ -125,7 +131,7 @@ def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int,
             return False
         # Closing a case never disables the detector. Re-arm after one short
         # window, only with new evidence that arrived after the decision.
-        if previous["closed_at"] and now < previous["closed_at"] + SHORT_MINUTES * 60:
+        if not video_subject and previous["closed_at"] and now < previous["closed_at"] + SHORT_MINUTES * 60:
             return False
     window = DAY_MINUTES if long_window else SHORT_MINUTES
     evidence.update(
@@ -133,13 +139,17 @@ def _incident(db: sqlite3.Connection, settings: Settings, rule: str, index: int,
         requestId=event["request_id"], occurredAt=event["created_at"],
         route=event["route_template"], model=event["model_alias"], errorCode=event["error_code"],
     )
-    values = (event["subject"], event["api_key_id"], event["key_generation"], event["key_prefix"],
+    if video_subject:
+        evidence["windowMinutes"] = 0
+    values = (subject, event["api_key_id"], event["key_generation"], event["key_prefix"],
               json.dumps(evidence, separators=(",", ":")), index, now)
     if previous and previous["status"] == "open":
         db.execute("""
             UPDATE key_risk_incidents SET subject=?,api_key_id=?,generation=?,key_prefix=?,
-                evidence_json=?,last_log_id=?,updated_at=? WHERE id=?
-        """, (*values, previous["id"]))
+                evidence_json=?,last_log_id=?,updated_at=?,
+                limited_at=CASE WHEN ? AND warned_through < ? THEN COALESCE(limited_at,?) ELSE limited_at END
+                WHERE id=?
+        """, (*values, rule in LIMITABLE, index, now, previous["id"]))
         return False
     severity = "review" if rule == "access_denied" else "high"
     delivery = "pending" if settings.key_risk_webhook_url else "off"
@@ -341,6 +351,21 @@ class KeyRiskMonitor:
         self.log_gaps = 0
         self.failed = False
         self.delivery_failed = False
+
+    def record_warning(self, db, index, state):
+        # Commit the warning watermark with the completed HTTP log. Replaying
+        # old evidence or rescanning an unchanged window cannot escalate it.
+        ids = state.get("risk_warning_ids", ())
+        if state.get("video_risk_warning"):
+            now = int(time.time())
+            subject = "video:" + state["ark_video_source"]["fingerprint"]
+            if _incident(db, self.settings, "video_source", index, {}, now // 60, now, subject):
+                self.notify.set()
+            db.execute("""UPDATE key_risk_incidents SET warned_through=?
+                          WHERE rule='video_source' AND last_log_id=? AND warned_through IS NULL""", (index, index))
+        db.executemany("""UPDATE key_risk_incidents SET warned_through=?
+                          WHERE id=? AND status='open' AND warned_through IS NULL""",
+                       [(index, i) for i in ids])
 
     def wake(self) -> None:
         self._event.set()

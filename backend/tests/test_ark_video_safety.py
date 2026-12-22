@@ -386,6 +386,12 @@ def test_only_explicit_user_rate_limits_are_isolated_from_channel_health(tmp_pat
         limited = submit(USER)
         assert limited.status_code == 429 and limited.json()["error"]["code"] == "safety_identifier_rate_limited"
         assert "保留原脱敏 ID" in limited.json()["error"]["message"] and "稍后再试" in limited.json()["error"]["message"]
+        assert limited.headers["X-Account-Risk"] == "warning"
+        assert submit(USER).headers["X-Account-Risk"] == "warning"
+        blocked = submit(USER)
+        assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "account_risk_limited"
+        assert blocked.headers["X-Account-Risk"] == "limited"
+        assert calls.pop() == MAPPED_USER
         assert MAPPED_USER not in limited.text and submit("user-B").status_code == 200
         generic = submit("user-C")
         assert generic.status_code == 429 and calls[-1] not in generic.text

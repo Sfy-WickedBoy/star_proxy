@@ -13,6 +13,8 @@ export type SelectedKey = { accountId: string; keyId: string; csrfToken: string 
 export type ToolConnection = {
   scope: string;
   requestScope: number;
+  riskMessage?: string;
+  onRisk?: (message: string) => void;
   close: () => void;
   send: (path: string, init: RequestInit) => Promise<Response>;
 };
@@ -55,6 +57,13 @@ export function connectTool(access: string | SelectedKey, onExpired: (message: s
         });
       }
       signal.throwIfAborted();
+      const risk = response.headers.get("X-Account-Risk");
+      if (risk === "warning" || risk === "limited") {
+        this.riskMessage = risk === "warning"
+          ? "检测到异常调用，请暂停批量请求并核对账号使用情况。持续异常可能导致限流。"
+          : "异常调用持续，相关新请求已暂停。请联系管理员复核后恢复。";
+        this.onRisk?.(this.riskMessage);
+      }
       if ([401, 403, 404].includes(response.status)) {
         const code = (await response.clone().json().catch(() => null))?.error?.code;
         if (!signal.aborted && (response.status === 401 ||

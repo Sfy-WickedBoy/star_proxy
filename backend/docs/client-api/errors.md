@@ -32,6 +32,7 @@
 | `409` | `idempotency_request_in_progress` | 原请求仍在处理。请稍后用原键查询，视频提交完成后才能取消 |
 | `409` | `idempotency_outcome_unknown` | 提交结果待核对。请联系管理员，不要换键重发 |
 | `429` | `model_rate_limited` | Key 的该模型/操作已达到本地 QPS，稍后按 `Retry-After` 重试 |
+| `429` | `account_risk_limited` | 已暂停新调用，请停止重试并联系管理员复核 |
 | `429` | `safety_identifier_rate_limited` | 国内视频上游明确对用户标识限流，请暂停该用户的提交并排查异常，保持原标识 |
 | `429` | `provider_channel_capacity_limited` | 所有兼容且健康的渠道达到渠道级 QPS 或并发上限；未调用上游，按 `Retry-After` 等待后重试 |
 | `422` | `model_modality_mismatch` | 模型与文本、图片或视频接口不匹配 |
@@ -81,6 +82,12 @@
 这四种错误均带有 `automaticRetry=false` 与 `outcomeUnknown=false`。`/v1/*` 将标志放在 `error.details`，视频兼容接口放在 `error`。即使 SDK 默认重试 429 或 503，也应按错误码暂停。授信不阻止已受理任务的查询和取消，原鉴权、任务状态及速率限制仍然适用。
 
 取消视频时若收到 `409 idempotency_request_in_progress`，平台仍在确认原任务的提交结果。请按原任务 ID 查询，暂勿重新创建。断线、普通 5xx 或 `outcomeUnknown=true` 不能视为已拒绝。
+
+## 账号异常告警与恢复
+
+请检查模型响应头 `X-Account-Risk`，包括成功和流式响应。收到 `warning` 时，接入方应立即提醒对应用户，暂停自动批量提交，保留请求 ID 并核查调用来源。警告不改变原响应结果，已成功的请求不要重发。后台检测在请求结束后执行，告警通过后续新模型请求或 `GET /api/auth/me` 的响应头返回。后者在限流期间仍可用于验证 Key，返回 `limited` 表示新模型调用暂停。方舟明确限制视频来源时，当次响应即携带告警。
+
+告警后继续命中异常规则，平台会暂停同一项目内该账号所有 Key 的新模型调用。方舟针对用户标识的异常仅限制对应视频来源。收到 `limited` 和 `429 account_risk_limited` 时停止重试，联系管理员复核。已有任务仍可查询、取消。请勿更换 Key 或用户标识规避限制。
 
 ## 模型 QPS 限流
 
