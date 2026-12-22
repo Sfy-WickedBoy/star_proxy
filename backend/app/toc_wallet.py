@@ -1050,8 +1050,9 @@ class TocWalletService:
         key_id: str | None = None,
         model: str | None = None,
         limit: int = 100,
-    ) -> list[dict[str, Any]]:
+    ) -> dict[str, Any]:
         with self.database.connect() as connection:
+            connection.execute("BEGIN")
             if not connection.execute("SELECT 1 FROM toc_accounts WHERE id=?", (account_id,)).fetchone():
                 raise ApiError("ToC 账户不存在", 404, "toc_account_not_found")
             return read_usage(connection, PersonalAccount(account_id), start_date=start_date, end_date=end_date,

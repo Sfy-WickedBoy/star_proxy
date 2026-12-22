@@ -224,7 +224,6 @@ def request_history(
     with request.app.state.database.connect() as db:
         company, projects = _scope(db, request, project_name)
         enterprise.check_key(projects[project_name], key_id)
-        rows = read_usage(db, EnterpriseProject(company["id"], project_name),
+        return read_usage(db, EnterpriseProject(company["id"], project_name),
                           start_date=start_date, end_date=end_date, key_id=key_id,
                           model=model.strip() if model else None, limit=limit)
-        return {"usage": rows, "limit": limit}

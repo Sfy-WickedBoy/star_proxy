@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import sqlite3
+from calendar import monthrange
 from typing import Any
 
 from .billing import current_month, micros_to_yuan, month_bounds_utc
+from .customer_usage import usage_breakdown
 from .errors import ApiError
 from .quota import KEY_METRICS, PROJECT_METRICS, _quota_row
 
@@ -93,14 +95,15 @@ def period(month: str | None) -> tuple[str, str, str]:
 # reported for that metric. Legacy video completions live in a separate table.
 _USAGE = """
     SELECT u.model_alias AS model,u.total_tokens AS tokens,u.generated_images AS images,
-           u.video_seconds AS videoSeconds,u.audio_seconds AS audioSeconds,u.input_characters AS characters
+           u.video_seconds AS videoSeconds,u.audio_seconds AS audioSeconds,u.input_characters AS characters,
+           u.created_at AS occurred
       FROM inference_usage u JOIN enterprise_key_grants g
         ON g.key_id=u.api_key_id AND g.project_name=u.project_name
       JOIN api_keys k ON k.id=g.key_id AND k.project_name=g.project_name AND k.toc_account_id IS NULL
      WHERE g.enterprise_id=:enterprise AND g.project_name=:project AND u.status='succeeded'
        AND u.created_at>=:start AND u.created_at<:end AND (:key IS NULL OR g.key_id=:key)
     UNION ALL
-    SELECT COALESCE(m.alias,'视频'),v.total_tokens,NULL,NULL,NULL,NULL
+    SELECT COALESCE(m.alias,'视频'),v.total_tokens,NULL,NULL,NULL,NULL,v.created_at
       FROM video_usage v JOIN enterprise_key_grants g
         ON g.key_id=v.api_key_id AND g.project_name=v.project_name
       JOIN api_keys k ON k.id=g.key_id AND k.project_name=g.project_name AND k.toc_account_id IS NULL
@@ -111,15 +114,19 @@ _USAGE = """
 """
 
 
-def usage(db: sqlite3.Connection, enterprise: str, project: str, start: str, end: str,
-          key: str | None = None) -> list[dict]:
-    rows = db.execute("""
-        SELECT model,COUNT(*) AS calls,SUM(tokens) AS tokens,SUM(images) AS images,
+def _monthly_usage(db: sqlite3.Connection, enterprise: str, project: str, start: str, end: str,
+                   key: str | None = None, *, days: int = 0) -> dict:
+    # Only the project detail needs a daily series. Both views use the same
+    # Beijing month, successful calls, legacy videos and current grants.
+    slot = "CAST(strftime('%d',occurred,'+8 hours') AS INTEGER)-1" if days else "0"
+    rows = db.execute(f"""
+        SELECT {slot} AS slot,model,COUNT(*) AS calls,SUM(tokens) AS tokens,SUM(images) AS images,
                SUM(videoSeconds) AS videoSeconds,SUM(audioSeconds) AS audioSeconds,
-               SUM(characters) AS characters FROM (
-    """ + _USAGE + ") GROUP BY model ORDER BY calls DESC,model",
-                      dict(enterprise=enterprise, project=project, start=start, end=end, key=key))
-    return [dict(row) for row in rows]
+               SUM(characters) AS characters FROM ({_USAGE}) GROUP BY slot,model
+    """, dict(enterprise=enterprise, project=project, start=start, end=end, key=key))
+    series, models = usage_breakdown(rows, days or 1)
+    models.sort(key=lambda row: (-row["calls"], row["model"]))
+    return {"usage": models, "dailyUsage": series} if days else {"usage": models}
 
 
 def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict], month: str | None) -> dict:
@@ -132,7 +139,7 @@ def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict],
         item = {
             "name": name, "displayName": project["displayName"], "fullProject": project["fullProject"],
             "keyCount": sum(key["status"] != "deleted" for key in keys),
-            "usage": usage(db, enterprise, name, start, end), "statement": None,
+            **_monthly_usage(db, enterprise, name, start, end), "statement": None,
         }
         if project["fullProject"]:
             # Never run reconciliation on a customer request or publish past drafts.
@@ -197,7 +204,7 @@ def project_detail(db: sqlite3.Connection, enterprise: str, project: dict, month
     """, (enterprise, name, start, end, key_id, key_id, before, before, limit + 1)).fetchall()
     return {
         **project, "month": month, "quota": _quota_row(quota, PROJECT_METRICS) if quota and project["fullProject"] else None,
-        "usage": usage(db, enterprise, name, start, end, key_id),
+        **_monthly_usage(db, enterprise, name, start, end, key_id, days=monthrange(*map(int, month.split("-")))[1]),
         "logs": [dict(row) for row in logs[:limit]],
         "nextBefore": logs[limit - 1]["id"] if len(logs) > limit else None,
     }

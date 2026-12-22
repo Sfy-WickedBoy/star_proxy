@@ -21,7 +21,7 @@ def customer_usage(
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict:
     account_id = request.state.toc_principal.account_id
-    usage = request.app.state.toc_wallet.customer_usage(
+    return request.app.state.toc_wallet.customer_usage(
         account_id,
         start_date=start_date,
         end_date=end_date,
@@ -29,4 +29,3 @@ def customer_usage(
         model=model.strip() if model else None,
         limit=limit,
     )
-    return {"usage": usage, "limit": limit}

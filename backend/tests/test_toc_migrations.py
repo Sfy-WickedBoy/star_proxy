@@ -110,6 +110,9 @@ def test_legacy_database_upgrade_is_idempotent_and_preserves_unowned_keys(tmp_pa
             row["name"]
             for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
+        assert [row["name"] for row in connection.execute("PRAGMA index_info(idx_inference_usage_key_created)")] == [
+            "api_key_id", "created_at",
+        ]
 
     assert account_id is None
     assert dict(key) == {

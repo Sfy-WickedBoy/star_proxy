@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, ArrowDownUp, BarChart3, CircleDollarSign, LoaderCircle, Search, Wallet } from "./icons";
+import { AlertCircle, ArrowDownUp, BarChart3, ChevronDown, CircleDollarSign, LoaderCircle, Search, Wallet } from "./icons";
 
 import { ProjectActivity, ProjectAside, ProjectOverview } from "./enterprise-workspace";
 import type { Enterprise } from "./use-enterprise";
@@ -7,6 +7,7 @@ import type { CustomerApiKey, TocModel, WalletSnapshot } from "./api";
 import { CopyableId } from "./copy-button";
 import { modalityLabels } from "./model-catalog";
 import { money, timeLabel } from "./portal-utils";
+import { RequestCharts, type UsageStatistics } from "./usage-charts";
 import { useCustomerData } from "./use-customer-data";
 
 export type WalletResponse = {
@@ -184,7 +185,11 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
   const { startDate = "", endDate = "", keyId: selectedKey = "", model = "" } = filters;
   const keyId = project && !project.keys.some((key) => key.id === selectedKey) ? "" : selectedKey;
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const invalid = Boolean(startDate && endDate && startDate > endDate);
+  const presets = [1, 7, 30].map((days) => ({ days, ...recentDays(days) }));
+  const selectedDays = presets.find((dates) => dates.startDate === startDate && dates.endDate === endDate)?.days;
+  const customDates = !selectedDays && (startDate || endDate) && `${startDate || "最早"} 至 ${endDate || "最近"} · UTC`;
   const params = new URLSearchParams();
   if (startDate) params.set("startDate", startDate);
   if (endDate) params.set("endDate", endDate);
@@ -195,7 +200,7 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
   const request = new URLSearchParams(params);
   if (project) request.set("projectName", project.name);
   const endpoint = enterprise ? "/api/customer/enterprise/usage" : "/api/customer/usage";
-  const records = useCustomerData<{ usage: UsageItem[]; limit: number }>(
+  const records = useCustomerData<{ usage: UsageItem[]; limit: number; statistics: UsageStatistics | null }>(
     invalid || monthly || (enterprise && !project) ? null : endpoint + (request.size ? "?" + request : ""),
   );
   const usage = records.data?.usage ?? [];
@@ -219,13 +224,8 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
       {wallet?.wallet.reviewRequired && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />
         模型调用已暂停，平台正在核对异常用量{wallet.wallet.reviewReason ? `（${wallet.wallet.reviewReason}）` : ""}
       </div>}
-      {enterprise ? <>
-        <ProjectOverview scope={enterprise} onBilling={onBilling} />
-        <div className="segmentGroup usageTabs" role="group" aria-label="用量视图">
-          <button aria-pressed={!monthly} onClick={() => change({ monthly: false })}>请求明细</button>
-          <button aria-pressed={Boolean(monthly)} onClick={() => change({ monthly: true })}>月度用量与调用记录</button>
-        </div>
-      </> : <section className="walletOverview" aria-label="账户额度">
+      {enterprise ? <ProjectOverview scope={enterprise} onBilling={onBilling} /> :
+      <section className="walletOverview" aria-label="账户额度">
         <div className="walletAvailable"><span><Wallet size={20} />可用额度</span>
           <strong>{wallet ? money(wallet.wallet.availableYuan) : walletData.loading ? "读取中" : "—"}</strong>
           <small>由平台发放，不支持在线充值</small></div>
@@ -234,40 +234,50 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
           <small>请求处理中或等待用量核对</small></div>
         <div className="walletRule"><CircleDollarSign size={20} /><div><b>按真实用量结算</b><span>未知用量会保留为待核对，不按零计费。</span></div></div>
       </section>}
+      <div className="usageToolbar">
+        {enterprise && <div className="segmentGroup usageTabs" role="group" aria-label="用量视图">
+          <button aria-pressed={!monthly} onClick={() => change({ monthly: false })}>请求明细</button>
+          <button aria-pressed={Boolean(monthly)} onClick={() => change({ monthly: true })}>月度用量与调用记录</button>
+        </div>}
+        {!monthly && <div className="usagePresets">
+          <div className="segmentGroup" role="group" aria-label="快捷日期">
+            <button aria-pressed={!startDate && !endDate} onClick={() => change({ startDate: "", endDate: "" })}>全部日期</button>
+            {presets.map(({ days }) => <button key={days} aria-pressed={selectedDays === days}
+              onClick={() => change(recentDays(days))}>{days === 1 ? "今天" : `近 ${days} 天`}</button>)}
+          </div>
+          <button className="textButton usageExpand" aria-expanded={expanded} aria-controls="usage-filters"
+            onClick={() => setExpanded(!expanded)}>筛选<ChevronDown size={16} /></button>
+          <button className="textButton" disabled={!params.size && !query} onClick={clear}>清除筛选</button>
+        </div>}
+      </div>
       {monthly ? <ProjectActivity scope={enterprise} keyId={keyId} onKey={(id) => change({ keyId: id })} /> :
-      <div className="usageBoard">
-        <div className="usageMainColumn">
-          <section className="usageFilterPanel" aria-label="筛选用量">
-            <div className="usagePresets">
-              <div className="segmentGroup" role="group" aria-label="快捷日期">
-                {[1, 7, 30].map((days) => {
-                  const dates = recentDays(days);
-                  return <button key={days} aria-pressed={startDate === dates.startDate && endDate === dates.endDate}
-                    onClick={() => change(recentDays(days))}>{days === 1 ? "今天" : `近 ${days} 天`}</button>;
-                })}
-              </div>
-              <button className="textButton" disabled={!params.size && !query} onClick={clear}>清除筛选</button>
-            </div>
-            <label>开始日期<input type="date" value={startDate} onChange={(event) => change({ startDate: event.target.value })} /></label>
-            <label>结束日期<input type="date" value={endDate} onChange={(event) => change({ endDate: event.target.value })} /></label>
-            <label>API Key<select value={keyId} onChange={(event) => change({ keyId: event.target.value })}>
-              <option value="">全部 Key</option>
-              {keyId && !keys.some((key) => key.id === keyId) && <option value={keyId}>已选择的 Key</option>}
-              {keys.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "deleted" ? "（已注销）" : item.status === "disabled" ? "（已停用）" : ""}</option>)}
-            </select></label>
-            <label>模型<select value={model} onChange={(event) => change({ model: event.target.value })}>
-              <option value="">全部模型</option>
-              {model && !models.some((item) => item.id === model) && <option>{model}</option>}
-              {models.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-            </select></label>
-            <p>按 UTC 日期筛选，记录时间按本地时区显示。</p>
-            {keysData.error && <DataError message={keysData.error} retry={keysData.reload} />}
-            {catalogError && <DataError message={catalogError} retry={onReloadModels} />}
-            {invalid && <p role="alert" className="inlineError">开始日期不能晚于结束日期</p>}
-          </section>
+      <>
+        <section className="usageFilterPanel" id="usage-filters" aria-label="筛选用量" data-expanded={expanded}>
+          <label>开始日期<input type="date" value={startDate} onChange={(event) => change({ startDate: event.target.value })} /></label>
+          <label>结束日期<input type="date" value={endDate} onChange={(event) => change({ endDate: event.target.value })} /></label>
+          <label>API Key<select value={keyId} onChange={(event) => change({ keyId: event.target.value })}>
+            <option value="">全部 Key</option>
+            {keyId && !keys.some((key) => key.id === keyId) && <option value={keyId}>已选择的 Key</option>}
+            {keys.map((item) => <option key={item.id} value={item.id}>{item.name}{item.status === "deleted" ? "（已注销）" : item.status === "disabled" ? "（已停用）" : ""}</option>)}
+          </select></label>
+          <label>模型<select value={model} onChange={(event) => change({ model: event.target.value })}>
+            <option value="">全部模型</option>
+            {model && !models.some((item) => item.id === model) && <option>{model}</option>}
+            {models.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+          </select></label>
+          {!expanded && (keyId || model || customDates) && <p className="usageActiveFilters">
+            {[customDates, keyId && (keys.find((key) => key.id === keyId)?.name ?? "已选择的 Key"), model].filter(Boolean).join(" · ")}
+          </p>}
+          {keysData.error && <DataError message={keysData.error} retry={keysData.reload} />}
+          {catalogError && <DataError message={catalogError} retry={onReloadModels} />}
+          {invalid && <p role="alert" className="inlineError">开始日期不能晚于结束日期</p>}
+        </section>
+        <RequestCharts stats={records.data?.statistics} loading={records.loading} model={model}
+          onModel={(name) => change({ model: name })} />
+        <div className="usageBoard">
           {!invalid && <section className="usageStream" aria-label="模型请求记录" aria-busy={records.loading}>
             <div className="usageStreamHead">
-              <div><h2>请求记录</h2>{records.data && <p>按时间倒序，最多显示最近 {records.data.limit} 条。</p>}</div>
+              <div><h2>请求记录</h2>{records.data && <p>按 UTC 日期筛选，记录时间按本地时区显示。最多显示最近 {records.data.limit} 条。</p>}</div>
               <span aria-live="polite">{records.loading ? "读取中" : records.error ? "" : `${results.length} 条`}</span>
             </div>
             {(usage.length > 0 || query) && <label className="searchBox">
@@ -284,9 +294,9 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
                 </div>
               )}
           </section>}
+          {project ? <ProjectAside data={project} onKeys={onKeys} /> : <UsageAside wallet={wallet} loading={walletData.loading} />}
         </div>
-        {project ? <ProjectAside data={project} onKeys={onKeys} /> : <UsageAside wallet={wallet} loading={walletData.loading} />}
-      </div>}
+      </>}
     </section>
   );
 }
