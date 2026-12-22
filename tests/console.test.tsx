@@ -530,6 +530,48 @@ describe("内部控制台", () => {
     expect(within(dialog).queryByRole("option", { name: /个人工作台/ })).not.toBeInTheDocument();
   });
 
+  it("生成业务 Key 时明确提示客户编号格式，允许定位、清空和更正后提交", async () => {
+    const { calls } = installFetch();
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "API Keys" }));
+    await user.click(await screen.findByRole("button", { name: "生成 API Key" }));
+    const form = within(screen.getByRole("dialog", { name: "生成业务 API Key" }));
+    const ref = form.getByLabelText("客户编号（可选）");
+    const submit = form.getByRole("button", { name: "生成 API Key" });
+    await user.type(form.getByLabelText("Key 名称"), "业务服务");
+    await user.selectOptions(form.getByLabelText("来源 IP 策略"), "allowlist");
+    await user.type(form.getByLabelText("客户服务器公网出口 IP"), "192.0.2.3");
+    await user.type(form.getByLabelText("当前管理员密码"), "test-only");
+    expect(submit).toBeEnabled();
+
+    await user.type(ref, "A-002");
+    expect(ref).toHaveAttribute("aria-invalid", "true");
+    expect(ref).toHaveAccessibleDescription(/格式错误.*C-.*2 至 24 位大写字母或数字.*C-002/);
+    expect(form.getByRole("alert")).toBeVisible();
+    expect(submit).toBeDisabled();
+    await user.click(form.getByRole("button", { name: /客户编号有误，请修改或留空/ }));
+    expect(ref).toHaveFocus();
+    expect(calls.some((call) => call.path === "/api/internal/apikey/create")).toBe(false);
+
+    await user.clear(ref);
+    expect(form.queryByRole("alert")).toBeNull();
+    expect(submit).toBeEnabled();
+    await user.type(ref, "c-0");
+    expect(form.queryByRole("alert")).toBeNull();
+    await user.tab();
+    expect(form.getByRole("alert")).toBeVisible();
+    expect(submit).toBeDisabled();
+    await user.type(ref, "02");
+    expect(ref).toHaveValue("C-002");
+    expect(ref).toBeValid();
+    expect(form.queryByRole("button", { name: /客户编号有误/ })).toBeNull();
+    await user.click(submit);
+    await screen.findByRole("dialog", { name: "立即保存 API Key" });
+    const requests = calls.filter((call) => call.path === "/api/internal/apikey/create");
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(String(requests[0].init?.body)).customerRef).toBe("C-002");
+  });
+
   it("创建业务 Key 后仅弹窗展示，浏览器拒绝剪贴板时可手动复制", async () => {
     const { calls } = installFetch();
     const user = await login();

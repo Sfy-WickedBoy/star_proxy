@@ -3564,6 +3564,26 @@ dialog.modal[open] { display: flex; flex-direction: column; }
   resize: vertical;
 }
 .consoleRoot .keyAccessDialog .consoleDrillLink { justify-self: start; }
+.consoleRoot .keyCustomerRef { display: grid; gap: 7px; }
+.consoleRoot .keyCustomerRef label { font-weight: 600; }
+.consoleRoot .keyCustomerRef small { text-wrap: balance; }
+.consoleRoot .keyCustomerRef input[aria-invalid="true"] {
+  border-color: #b42318;
+  outline-color: #b42318;
+}
+.consoleRoot .keyCustomerRef [role="alert"],
+.consoleRoot .keyRefCorrection { color: #b42318; }
+.consoleRoot .keyRefCorrection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-height: 40px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .consoleRoot .stackForm label.keyIpConsent {
   display: flex;
   align-items: center;
