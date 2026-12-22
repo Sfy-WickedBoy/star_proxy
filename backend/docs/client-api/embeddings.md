@@ -49,4 +49,4 @@ curl "$BASE_URL/v1/embeddings/multimodal" \
   }'
 ```
 
-文本路径的成功响应经过 OpenAI 风格归一化，多模态路径保留其输入与向量结果结构。解析时区分所调用的路径；平台计量生效后，`usage` 由本地 Token 规则生成，不直接透传供应商用量。
+文本路径的成功响应经过 OpenAI 风格归一化，多模态路径保留其输入与向量结果结构。两种路径的 `usage` 都只返回上游实报的 Token 字段。例如，若只收到 `prompt_tokens`，平台会省略 `output_tokens` 和 `total_tokens`。多模态输入的图片数和视频秒数单独记录。

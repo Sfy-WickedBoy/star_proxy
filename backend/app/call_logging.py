@@ -169,9 +169,12 @@ class ApiCallLoggingMiddleware:
             request["arkVideoSource"] = {"kind": source["kind"], "fingerprint": source["fingerprint"]}
         if state.get("video_task_replayed") is True:
             request["videoTaskReplay"] = True
+        if state.get("model_task_replayed") is True:
+            request["taskReplay"] = True
         response = {"contentType": media_type, "bodyBytes": sent}
-        if re.fullmatch(r"vid_[a-f0-9]{32}", str(state.get("created_video_task_id", ""))):
-            response["taskId"] = state["created_video_task_id"]
+        task_id = state.get("created_model_task_id")
+        if isinstance(task_id, str) and re.fullmatch(r"(?:vid|img|asr)_[a-f0-9]{32}", task_id):
+            response["taskId"] = task_id
         if media_type == "text/event-stream":
             response.update(stream=True, streamCompleted=bool(state.get("stream_completed")) and not failure)
             if not response["streamCompleted"] and not error:

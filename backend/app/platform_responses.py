@@ -5,33 +5,31 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from .token_usage import reported_tokens, token_count
+
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex}"
 
 
-def _usage(value: Any) -> dict[str, Any] | None:
+def media_usage(value: Any) -> dict[str, int | float]:
+    """Historical platformUsage snapshots may also contain locally estimated tokens."""
     if not isinstance(value, dict):
-        return None
-    result: dict[str, Any] = {}
-    for name in (
-        "prompt_tokens", "completion_tokens", "input_tokens", "output_tokens", "total_tokens",
-        "input_images", "output_images", "input_video_seconds", "output_video_seconds",
-        "input_audio_seconds", "output_audio_seconds", "characters",
-    ):
+        return {}
+    result: dict[str, int | float] = {}
+    for name in ("input_images", "output_images", "characters"):
+        count = token_count(value.get(name))
+        if count is not None:
+            result[name] = count
+    for name in ("input_video_seconds", "output_video_seconds", "input_audio_seconds", "output_audio_seconds"):
         metric = value.get(name)
-        if isinstance(metric, int) and not isinstance(metric, bool) and metric >= 0:
+        if type(metric) in (int, float) and 0 <= metric <= 2**63 - 1:
             result[name] = metric
-    for name in ("prompt_tokens_details", "completion_tokens_details", "input_tokens_details", "output_tokens_details"):
-        details = value.get(name)
-        if not isinstance(details, dict):
-            continue
-        allowed = ("cached_tokens", "reasoning_tokens", "audio_tokens", "text_tokens", "image_tokens")
-        normalized = {key: details[key] for key in allowed
-                      if isinstance(details.get(key), int) and not isinstance(details[key], bool) and details[key] >= 0}
-        if normalized:
-            result[name] = normalized
-    return result or None
+    return result
+
+
+def _usage(value: Any) -> dict[str, Any] | None:
+    return {**reported_tokens(value), **media_usage(value)} or None
 
 
 def _chat_content(value: Any) -> Any:

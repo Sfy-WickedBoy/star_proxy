@@ -9,7 +9,7 @@ import wave
 import httpx
 
 from app.billing import current_month
-from app.provider_relay import _public_platform_usage
+from app.provider_relay import _public_media_usage
 from app.security import ApiPrincipal
 from test_provider_relay import provision, relay_client
 
@@ -37,19 +37,19 @@ def _activate_platform_cutover(client, alias):
         connection.execute("INSERT INTO platform_meter_cutovers(effective_month) VALUES (?)", (current_month(),))
 
 
-def test_public_platform_usage_aggregates_dimensioned_durations_without_double_counting():
-    usage = _public_platform_usage("video", {
+def test_media_usage_aggregates_dimensioned_durations_without_local_tokens():
+    usage = _public_media_usage({
+        "input_tokens": 55, "output_tokens": 0, "total_tokens": 55,
         "video_second:output:720p:video": Decimal("4.125"),
         "video_second:output:1080p:no_video": "2.250",
         "audio_second:output:mp3": Decimal("1.500"),
     })
 
-    assert usage["output_video_seconds"] == 6.375
-    assert usage["output_audio_seconds"] == 1.5
+    assert usage == {"output_video_seconds": 6.375, "output_audio_seconds": 1.5}
 
 
-def test_public_platform_usage_prefers_dimensioned_durations_when_base_metric_exists():
-    usage = _public_platform_usage("video", {
+def test_media_usage_prefers_dimensioned_durations_when_base_metric_exists():
+    usage = _public_media_usage({
         "video_second:output": 6.375,
         "video_second:output:720p:video": "4.125",
         "video_second:output:1080p:no_video": 2.25,
@@ -58,7 +58,7 @@ def test_public_platform_usage_prefers_dimensioned_durations_when_base_metric_ex
     assert usage["output_video_seconds"] == 6.375
 
 
-def test_audio_generation_uses_local_duration_and_hides_supplier_usage(tmp_path):
+def test_audio_generation_uses_local_duration_and_reported_tokens(tmp_path):
     output = io.BytesIO()
     with wave.open(output, "wb") as writer:
         writer.setnchannels(1)
@@ -73,7 +73,7 @@ def test_audio_generation_uses_local_duration_and_hides_supplier_usage(tmp_path)
                 "audio": base64.b64encode(output.getvalue()).decode(),
                 "url": "https://supplier.example.test/audio.wav",
                 "duration": 90, "original_duration": 91,
-            }, "usage": {"output_audio_seconds": 999, "supplier_cost": 123}},
+            }, "usage": {"output_audio_seconds": 999, "supplier_cost": 123, "output_tokens": 417}},
         ))
 
         response = client.post("/v1/audio/generations", headers={"Authorization": "Bearer " + key},
@@ -88,8 +88,7 @@ def test_audio_generation_uses_local_duration_and_hides_supplier_usage(tmp_path)
         assert "supplier.example.test" in response.text
         assert body["data"][0]["duration"] == 1
         assert "original_duration" not in body["data"][0]
-        assert body["usage"]["output_audio_seconds"] == 1
-        assert "supplier_cost" not in body["usage"]
+        assert body["usage"] == {"output_audio_seconds": 1, "output_tokens": 417}
         assert response.headers["x-request-id"] == body["id"]
         with client.app.state.database.connect() as connection:
             row = connection.execute("SELECT p.metrics_json,p.status,p.measurement_method,u.provider_request_id "
@@ -99,7 +98,7 @@ def test_audio_generation_uses_local_duration_and_hides_supplier_usage(tmp_path)
         assert row["provider_request_id"] == "private-supplier-id"
 
 
-def test_video_task_uses_locally_measured_output_duration_and_ignores_supplier_usage(tmp_path, monkeypatch):
+def test_video_task_uses_locally_measured_output_duration_and_reported_tokens(tmp_path, monkeypatch):
     from app import provider_relay as provider_relay_module
 
     def measured(url, kind, **kwargs):
@@ -139,6 +138,8 @@ def test_video_task_uses_locally_measured_output_duration_and_ignores_supplier_u
         assert replayed.json()["usage"] == body["usage"]
         assert body["status"] == "succeeded"
         assert body["usage"]["output_video_seconds"] == 4.375
+        assert body["usage"]["completion_tokens"] == 8000
+        assert not {"input_tokens", "total_tokens", "output_tokens"} & body["usage"].keys()
         assert body["duration"] == 4.375
         assert body["content"]["video_url"] == "https://video-result.tos-cn-beijing.volces.com/result.mp4"
         assert "video-result.tos-cn-beijing.volces.com" in json.dumps(body)
@@ -174,7 +175,8 @@ def test_multimodal_embedding_measures_video_input_before_supplier_request(tmp_p
 
         assert response.status_code == 200, response.text
         assert response.json()["usage"]["input_video_seconds"] == 1.75
-        assert response.json()["usage"]["input_tokens"] is not None
+        assert response.json()["usage"]["prompt_tokens"] == 999
+        assert not {"input_tokens", "output_tokens", "total_tokens", "cost"} & response.json()["usage"].keys()
         with client.app.state.database.connect() as connection:
             row = connection.execute("SELECT metrics_json,status FROM platform_usage_measurements").fetchone()
             metric = connection.execute("SELECT operation,score_operation,response_mode,score_duration_ms FROM provider_request_metrics").fetchone()
@@ -283,7 +285,7 @@ def test_active_cutover_speech_returns_platform_request_and_usage_headers(tmp_pa
         assert response.headers["x-platform-request-id"] == response.headers["x-request-id"]
         assert response.headers["x-platform-usage-status"] == "complete"
         assert response.headers["x-platform-usage-characters"] == "3"
-        assert int(response.headers["x-platform-usage-input-tokens"]) > 0
+        assert not any(header.endswith("-tokens") for header in response.headers)
         assert "private-supplier-request" not in response.headers.values()
         assert "x-provider-debug" not in response.headers and "private-custom-header" not in response.headers.values()
         with client.app.state.database.connect() as connection:
@@ -291,7 +293,7 @@ def test_active_cutover_speech_returns_platform_request_and_usage_headers(tmp_pa
         assert row["request_id"] == response.headers["x-request-id"]
 
 
-def test_active_cutover_embeddings_uses_platform_usage_and_filters_supplier_fields(tmp_path):
+def test_active_cutover_embeddings_preserves_reported_usage_and_filters_supplier_fields(tmp_path):
     with relay_client(tmp_path) as client:
         _, key, _ = provision(client, provider="volcengine_ark", alias="doubao-embedding-vision", upstream_model="ignored")
         _activate_platform_cutover(client, "doubao-embedding-vision")
@@ -311,9 +313,9 @@ def test_active_cutover_embeddings_uses_platform_usage_and_filters_supplier_fiel
         assert body["data"] == [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2]}]
         assert "private-id" not in response.text and "private-provider" not in response.text
         assert "private-model" not in response.text and "private_channel" not in response.text
-        assert "supplier_extra" not in response.text and body["usage"]["prompt_tokens"] != 9000
-        assert body["usage"]["total_tokens"] == body["usage"]["input_tokens"]
-        assert body["usage"]["output_tokens"] == 0
+        assert "supplier_extra" not in response.text
+        assert body["usage"] == {"prompt_tokens": 9000, "total_tokens": 9000,
+                                 "input_images": 0, "input_video_seconds": 0}
         assert response.headers["x-request-id"].startswith("req_")
         assert response.headers["x-request-id"] != "private-supplier-request"
 
@@ -341,8 +343,8 @@ def test_image_shadow_counts_only_successful_outputs_and_replay_does_not_duplica
         assert "private-provider" not in first.text and "private-upstream-id" not in first.text
         assert "platform_media_status" not in first.json()
         assert first.json()["data"] == [{"url": "https://example.test/ok.png"}]
-        assert first.json()["usage"]["output_images"] == 1
-        assert first.json()["usage"]["total_tokens"] == first.json()["usage"]["input_tokens"]
+        assert first.json()["usage"] == {"output_tokens": 9999, "input_images": 0, "output_images": 1}
+        assert replay.json()["usage"] == first.json()["usage"]
         with client.app.state.database.connect() as connection:
             rows = connection.execute("SELECT metrics_json,meter_version,measurement_method FROM platform_usage_measurements").fetchall()
             metadata = connection.execute("SELECT metadata_json FROM inference_tasks").fetchone()[0]
@@ -403,7 +405,7 @@ def test_cutover_hides_unready_models_blocks_routing_and_pauses_only_the_selecte
         assert remaining.json()["data"][0]["capabilities"]["responses"] is True
 
 
-def test_active_cutover_returns_platform_usage_and_platform_response_id(tmp_path):
+def test_active_cutover_returns_reported_tokens_and_platform_response_id(tmp_path):
     with relay_client(tmp_path) as client:
         _, key, _ = provision(client, provider="volcengine_ark", alias="glm-5.2", upstream_model="private-upstream")
         _activate_platform_cutover(client, "glm-5.2")
@@ -419,9 +421,7 @@ def test_active_cutover_returns_platform_usage_and_platform_response_id(tmp_path
         body = response.json()
         assert body["id"].startswith("chatcmpl-") and body["id"] != "private-upstream-response"
         assert body["model"] == "glm-5.2"
-        assert body["usage"]["prompt_tokens"] != 9000
-        assert body["usage"]["completion_tokens"] != 7000
-        assert body["usage"]["total_tokens"] == body["usage"]["prompt_tokens"] + body["usage"]["completion_tokens"]
+        assert body["usage"] == {"prompt_tokens": 9000, "completion_tokens": 7000, "total_tokens": 16000}
         assert "private-fingerprint" not in response.text and "private-channel-details" not in response.text
         assert response.headers["x-request-id"].startswith("req_")
         with client.app.state.database.connect() as connection:
@@ -496,6 +496,7 @@ def test_successful_chat_records_shadow_metrics_independent_of_provider_usage(tm
             relay.routing_random = lambda: pick
             response = client.post("/v1/chat/completions", headers=headers, json=payload)
             assert response.status_code == 200
+            assert response.json()["usage"] == {"prompt_tokens": len(calls) * 100, "completion_tokens": 2}
         assert len(set(calls)) == 2
         with relay.database.connect() as connection:
             rows = connection.execute(
@@ -559,6 +560,7 @@ def test_stream_shadow_matches_sync_even_without_supplier_usage(tmp_path):
         assert client.post("/v1/chat/completions", headers=headers, json=payload).status_code == 200
         streamed = client.post("/v1/chat/completions", headers=headers, json={**payload, "stream": True})
         assert streamed.status_code == 200 and "[DONE]" in streamed.text
+        assert '"usage"' not in streamed.text
         with relay.database.connect() as connection:
             rows = connection.execute(
                 "SELECT u.request_id,u.status,u.input_tokens,p.metrics_json FROM inference_usage u "
@@ -580,6 +582,7 @@ def test_incomplete_stream_keeps_shadow_unsettled(tmp_path):
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
                                json={"model": "deepseek-v4-pro", "messages": [], "stream": True})
         assert response.status_code == 200
+        assert '"usage"' not in response.text
         with relay.database.connect() as connection:
             assert connection.execute("SELECT status FROM inference_usage").fetchone()[0] == "unknown"
             assert connection.execute("SELECT COUNT(*) FROM platform_usage_measurements").fetchone()[0] == 0
@@ -641,8 +644,8 @@ def test_active_chat_stream_uses_platform_ids_fields_and_terminal_usage(tmp_path
         assert chunks and all(chunk["model"] == "deepseek-v4-pro" for chunk in chunks)
         assert all(chunk["id"] != "private-stream-id" for chunk in chunks)
         terminal = next(chunk for chunk in chunks if chunk["choices"] == [])
-        assert terminal["usage"]["total_tokens"] == terminal["usage"]["prompt_tokens"] + terminal["usage"]["completion_tokens"]
-        assert terminal["usage"]["prompt_tokens"] != 9999
+        assert [chunk for chunk in chunks if "usage" in chunk] == [terminal]
+        assert terminal["usage"] == events[-1]["usage"]
 
 
 def test_chat_stream_records_success_before_client_closes_on_done(tmp_path):
@@ -712,7 +715,4 @@ def test_active_responses_stream_normalizes_final_response_and_usage(tmp_path):
         assert normalized["model"] == "deepseek-v4-pro"
         assert normalized["id"] != "private-response-id"
         assert normalized["output"][0]["id"] != "private-item-id"
-        assert normalized["usage"]["total_tokens"] == normalized["usage"]["input_tokens"] + normalized["usage"]["output_tokens"]
-        assert normalized["usage"]["input_tokens"] != 9999
-        assert "input_tokens_details" not in normalized["usage"]
-        assert "output_tokens_details" not in normalized["usage"]
+        assert normalized["usage"] == {"input_tokens": 9999, "output_tokens": 9999, "total_tokens": 19998}

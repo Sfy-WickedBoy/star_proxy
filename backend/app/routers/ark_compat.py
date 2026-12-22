@@ -81,8 +81,9 @@ async def create_video_task(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     payload = _video_payload(raw)
-    normalized_key = _idempotency_key(idempotency_key)
     alias = str(payload["model"]).strip()
+    request.state.requested_alias = alias
+    normalized_key = _idempotency_key(idempotency_key)
     # Reject bad identifiers before wallet reservations, rate limits and task creation.
     domestic = alias in ARK_VIDEO_MODELS
     validate_identifier(payload, required=domestic and principal.ark_video_safety_required)

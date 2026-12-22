@@ -126,24 +126,21 @@ function taskStatus(body: Record<string, unknown>) {
 
 function usageItems(body: Record<string, unknown>) {
   const usage = record(body.usage) as RelayPlatformUsage;
-  const labels: Record<string, string> = {
-    prompt_tokens: "输入 tokens",
-    completion_tokens: "输出 tokens",
-    input_tokens: "输入 tokens",
-    output_tokens: "输出 tokens",
-    total_tokens: "总 tokens",
-    input_images: "输入图片",
-    output_images: "输出图片",
-    input_video_seconds: "输入视频秒数",
-    output_video_seconds: "输出视频秒数",
-    input_audio_seconds: "输入音频秒数",
-    output_audio_seconds: "输出音频秒数",
-    characters: "计费字符数",
-    generated_images: "生成图片",
-    video_seconds: "视频秒数",
-  };
-  return Object.entries(labels).flatMap(([key, label]) => {
-    const value = usage[key as keyof RelayPlatformUsage];
+  const metrics = [
+    ["输入 Token", usage.prompt_tokens ?? usage.input_tokens],
+    ["输出 Token", usage.completion_tokens ?? usage.output_tokens],
+    ["总 Token", usage.total_tokens],
+    ["输入图片", usage.input_images],
+    ["输出图片", usage.output_images],
+    ["输入视频秒数", usage.input_video_seconds],
+    ["输出视频秒数", usage.output_video_seconds],
+    ["输入音频秒数", usage.input_audio_seconds],
+    ["输出音频秒数", usage.output_audio_seconds],
+    ["字符数", usage.characters],
+    ["生成图片", usage.generated_images],
+    ["视频秒数", usage.video_seconds],
+  ] as const;
+  return metrics.flatMap(([label, value]) => {
     return typeof value === "number" ? [{ label, value }] : [];
   });
 }
@@ -1012,7 +1009,7 @@ export default function ModelPlayground({
                 ) : null}
                 {result.body.platform_usage_status === "pending" ? (
                   <p className="modelLabUsagePending" role="status">
-                    结果已返回，平台用量待核算；暂不显示不完整的用量。
+                    结果已返回，平台计量待核算。仅显示已确认的用量，未返回的 Token 表示未知。
                   </p>
                 ) : null}
                 {result.requestId ? (

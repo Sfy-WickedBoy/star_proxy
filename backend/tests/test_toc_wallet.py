@@ -111,7 +111,9 @@ def test_wallet_reads_and_grants_reject_missing_or_inactive_accounts(tmp_path: P
             read()
         assert missing.value.status_code == 404
 
-    assert service.customer_usage("wallet-account", model="deepseek-v4-pro") == []
+    assert service.customer_usage("wallet-account", model="deepseek-v4-pro") == {
+        "usage": [], "limit": 100, "statistics": None,
+    }
     with service.database.connect() as connection:
         connection.execute(
             "INSERT INTO toc_accounts(id,email,email_normalized,password_hash,status) "
@@ -554,6 +556,13 @@ def test_customer_wallet_and_usage_are_account_scoped_filtered_and_keep_unknown_
         assert records[0]["reservationStatus"] == "pending_review"
         assert records[1]["usageStatus"] == "known"
         assert records[1]["billedYuan"] == "0.020000"
+        stats = filtered.json()["statistics"]
+        assert stats["intervalHours"] == 24
+        assert [row["requests"] for row in stats["series"]] == [1, 0, 0, 0, 1]
+        assert [row["tokens"] for row in stats["series"]] == [20, None, None, None, None]
+        assert stats["models"][0]["tokens"] == 20 and stats["models"][0]["calls"] == 2
+        unfiltered = client.get("/api/customer/usage?limit=1", headers={"Cookie": owner_cookie}).json()
+        assert len(unfiltered["usage"]) == 1 and unfiltered["statistics"] == stats
 
         wrong_owner_key = client.get(
             "/api/customer/usage?keyId=key-b",
@@ -561,6 +570,7 @@ def test_customer_wallet_and_usage_are_account_scoped_filtered_and_keep_unknown_
         )
         other_wallet = client.get("/api/customer/wallet", headers={"Cookie": other_cookie})
         assert wrong_owner_key.status_code == 200 and wrong_owner_key.json()["usage"] == []
+        assert wrong_owner_key.json()["statistics"] is None
         assert other_wallet.status_code == 200
         assert other_wallet.json()["wallet"]["availableMicros"] == "0"
         assert "account-a" not in other_wallet.text

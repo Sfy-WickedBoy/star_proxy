@@ -71,7 +71,7 @@ curl -c admin-cookies.txt "$BASE_URL/api/internal/auth/login" \
 
 ### 2.3 平台计量切换与新价目
 
-切换后，客户响应中的 `usage` 与客户销售账单来自同一条 `platform_usage_measurements` 记录。该记录保存模型操作、平台测量指标、计量方法、`meterVersion`、可选的 `tokenizerVersion` 和成功渠道关联。供应商 usage/费用及旧 `inference_usage` Token 字段仅作历史兼容或内部诊断，不能覆盖平台指标或决定新规则金额。
+客户接口中的 Token 始终取自上游实报值，缺失字段省略。切换后，销售账单使用独立的 `platform_usage_measurements` 记录。该记录保存模型操作、平台测量指标、计量方法、`meterVersion`、可选的 `tokenizerVersion` 和成功渠道关联。上游实报 Token 与平台分词结果可能不同，不能用响应中的 Token 覆盖平台指标或重算已确认账单。
 
 - 文本和 Embedding 使用本地固定 tokenizer 计数：输入、公开输出及总 Token；缓存 Token 不另行拆价。规则版本和完整模型/操作对应关系见[平台计量盘点](docs/platform-meter-inventory.md)。
 - 图片按输入/成功输出图片项数计量；视频按本地测得的输入/输出实际媒体秒数计量，并按模型规则区分必要的分辨率或输入类型；音频按操作计为输入/输出秒数或规范化字符数。

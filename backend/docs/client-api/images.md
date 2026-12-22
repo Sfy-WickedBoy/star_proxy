@@ -59,13 +59,16 @@ curl "$BASE_URL/v1/images/generations" \
     {"url": "https://media.example.com/generated/image.png"}
   ],
   "usage": {
-    "generated_images": 1
+    "completion_tokens": 4096,
+    "total_tokens": 4096,
+    "input_images": 0,
+    "output_images": 1
   }
 }
 ```
 
 - **保存结果**　`url` 是供应商提供的临时 HTTPS 地址，有效期由供应商决定。平台不会自动归档，请及时下载。选择 `b64_json` 时响应体可能明显增大。
-- **核对用量**　平台计量生效后，`usage` 由本地规则根据有效输入素材数和成功输出图片数生成。供应商用量字段不作为客户账单来源。
+- **核对用量**　`input_images` 和 `output_images` 分别记录输入和成功输出的图片数。Token 字段只在上游提供时出现。示例中上游仅报告输出和总量，输入 Token 未知。同步响应、异步成功结果和幂等重查遵循同一规则。
 
 ## BytePlus Seedream
 

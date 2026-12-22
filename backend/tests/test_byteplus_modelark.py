@@ -244,7 +244,8 @@ def test_byteplus_submit_query_rotation_idempotency_and_usage(tmp_path: Path, al
         assert finished.json()["model"] == alias
         assert finished.json()["content"]["video_url"] == "https://video-result.tos-cn-beijing.volces.com/global.mp4"
         assert finished.json()["usage"]["output_video_seconds"] == 5.125
-        assert "completion_tokens" not in finished.json()["usage"]
+        assert finished.json()["usage"]["completion_tokens"] == finished.json()["usage"]["total_tokens"] == 1000
+        assert "input_tokens" not in finished.json()["usage"]
         assert client.get(task_url, headers=headers).json() == finished.json()
         usage = client.get("/api/internal/inference/usage?provider=byteplus_modelark", headers=ADMIN_HEADERS)
         assert usage.status_code == 200

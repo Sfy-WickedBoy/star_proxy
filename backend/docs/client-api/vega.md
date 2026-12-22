@@ -30,8 +30,10 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 创建成功返回本站任务 ID。使用 `GET /api/v3/contents/generations/tasks/{taskId}` 轮询，不要使用 TokenHub 上游任务 ID。上游状态会映射为 queued、running、succeeded、failed。选中的渠道失败时不会自动改投其他渠道。
 
-成功结果中的 `content.video_url` 和 `last_frame_url` 直接使用供应商 HTTPS 地址，不自动保存到 TOS；地址中的域名和签名参数可能可见，有效期由供应商决定。视频输出时长由本站本地测量成功媒体后计入平台 usage 与客户账单；无法读取时保留结果 URL 并待核算，不以请求时长替代。已有客户销售价保留；TokenHub 供应商成本不沿用云点播价格。
+成功结果中的 `content.video_url` 和 `last_frame_url` 直接使用供应商 HTTPS 地址，不自动保存到 TOS。地址中的域名和签名参数可能可见，有效期由供应商决定。`usage` 中的 Token 来自上游实报。平台单独测量视频输出时长，无法读取时保留结果 URL 和已报告的 Token，时长待核算，不以请求时长替代。
 
 ## 已退役的云点播接口
+
+TokenHub 供应商成本不沿用云点播价格。
 
 云点播渠道和 TC3 请求适配已从运行代码中移除。切换前已完成的视频任务仍可读取本地缓存结果；未完成任务的查询和幂等重放返回 HTTP 410 `legacy_vod_retired`，不会访问云点播或转投 TokenHub。旧任务、资源、用量、账单和已配置客户销售价保留，不会删除或重算。`POST /v1/vega/{action}` 素材与活体旧路径同样返回 410。

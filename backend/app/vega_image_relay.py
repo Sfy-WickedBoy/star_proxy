@@ -27,7 +27,7 @@ class VegaImages:
         if task["status"] == "succeeded":
             response = meta.get("response")
             if isinstance(response, dict):
-                result["result"] = self.relay._platformize_task_response(task["id"], response, "image")
+                result["result"] = self.relay._public_image_response(task["id"], response)
             else:
                 result["platform_usage_status"] = "pending"
         if task.get("error_code"):
@@ -45,7 +45,8 @@ class VegaImages:
             raise ApiError("生图任务不存在", 404, "image_task_not_found")
         return task
 
-    async def create(self, principal, alias, payload, idempotency_key, *, response_mode="async_submit", metric_reference=None):
+    async def create(self, principal, alias, payload, idempotency_key, *, response_mode="async_submit",
+                     metric_reference=None, request_state=None):
         if isinstance(idempotency_key, str) and idempotency_key:
             existing = self.relay._find_idempotent_task(
                 principal, "image", idempotency_key, payload
@@ -67,7 +68,9 @@ class VegaImages:
         upstream = vega_image.tokenhub_submit_payload(route, payload)
         if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
             raise ApiError("Vega生图须提供1到128字符的Idempotency-Key", 422, "idempotency_key_required")
-        task, created = self.relay._create_task(principal, route, "image", payload, idempotency_key)
+        task, created = self.relay._create_task(
+            principal, route, "image", payload, idempotency_key, request_state=request_state
+        )
         if not created:
             return self.public(self.local(principal, task["id"]))
         try:
@@ -185,9 +188,10 @@ class VegaImages:
             self.record_success(principal, task)
         return self.public(task)
 
-    async def generate(self, principal, alias, payload, idempotency_key):
+    async def generate(self, principal, alias, payload, idempotency_key, *, request_state=None):
         metric_reference = {}
-        created = await self.create(principal, alias, payload, idempotency_key, response_mode="sync", metric_reference=metric_reference)
+        created = await self.create(principal, alias, payload, idempotency_key, response_mode="sync",
+                                    metric_reference=metric_reference, request_state=request_state)
         deadline = time.monotonic() + self.relay.settings.model_generation_timeout_seconds
         while True:
             result = await self.refresh(principal, created["id"])

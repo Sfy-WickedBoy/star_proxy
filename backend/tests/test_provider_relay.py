@@ -659,6 +659,7 @@ def test_maxmodel_transcription_uploads_safe_multipart_and_keeps_unknown_usage_n
         assert submitted.json()["status"] == "succeeded"
         assert submitted.json()["text"] == "recognized"
         assert submitted.json()["duration"] == 1.25
+        assert submitted.json()["usage"] == {"input_audio_seconds": 1.25}
         duplicate = client.post("/v1/audio/transcriptions", headers=headers, json=payload)
         assert duplicate.json()["id"] == submitted.json()["id"]
         conflict = client.post("/v1/audio/transcriptions", headers=headers,
@@ -747,7 +748,9 @@ def test_seed_audio_and_async_asr_protocols(tmp_path: Path, monkeypatch) -> None
             return httpx.Response(200, headers={"x-tt-logid": "audio-log"}, json={"data": {"url": "https://cdn.example/audio.mp3", "original_duration": 12}})
         if request.url.path.endswith("/submit"):
             return httpx.Response(200, headers={"x-api-status-code": "20000000", "x-tt-logid": "asr-submit"}, json={})
-        return httpx.Response(200, headers={"x-api-status-code": "20000000", "x-tt-logid": "asr-query"}, json={"audio_info": {"duration": 2500}, "result": {"text": "识别完成"}})
+        return httpx.Response(200, headers={"x-api-status-code": "20000000", "x-tt-logid": "asr-query"},
+                              json={"audio_info": {"duration": 2500}, "result": {"text": "识别完成"},
+                                    "usage": {"input_tokens": 8, "output_tokens": 0, "private": "hidden"}})
 
     with relay_client(tmp_path) as client:
         create_project(client, "speech-project")
@@ -778,9 +781,12 @@ def test_seed_audio_and_async_asr_protocols(tmp_path: Path, monkeypatch) -> None
         assert completed.status_code == 200
         assert completed.json()["text"] == "识别完成"
         assert completed.json()["duration"] == 1.25
-        assert completed.json()["usage"]["input_audio_seconds"] == 1.25
+        assert completed.json()["usage"] == {"input_audio_seconds": 1.25, "input_tokens": 8, "output_tokens": 0}
+        assert client.get(f"/v1/audio/transcriptions/{task_id}", headers=headers).json() == completed.json()
         with client.app.state.database.connect() as connection:
             seconds = [row[0] for row in connection.execute("SELECT audio_seconds FROM inference_usage ORDER BY created_at")]
+            assert tuple(connection.execute("SELECT input_tokens,output_tokens,total_tokens FROM inference_usage "
+                                            "WHERE task_id=?", (task_id,)).fetchone()) == (8, 0, None)
         assert seconds == [12.0, 2.5]
     assert calls == ["/api/v3/tts/create", "/api/v3/auc/bigmodel/submit", "/api/v3/auc/bigmodel/query"]
 
@@ -1007,6 +1013,8 @@ def test_audio_generation_unknown_duration_and_asr_submit_failure(tmp_path: Path
             json={"model": "doubao-seed-audio-1.0", "prompt": "rain"},
         )
         assert generated.status_code == 200
+        assert generated.json()["platform_usage_status"] == "pending"
+        assert "usage" not in generated.json()
         with client.app.state.database.connect() as connection:
             assert connection.execute("SELECT audio_seconds FROM inference_usage").fetchone()[0] is None
 

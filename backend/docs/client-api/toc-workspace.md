@@ -25,15 +25,23 @@
 | --- | --- | --- |
 | `GET /api/customer/enterprise/overview` | 可选 `month`，北京时间自然月，格式 `YYYY-MM`，默认本月 | `enterprise`、`month`、`currentMonth`、`projects`、`billing`。项目提供标识 `name`、显示名、Key 数、成功用量、整项目授权状态和可见账单。 |
 | `GET /api/customer/enterprise/project` | 必填 `projectName`，可选 `month`、`keyId`、`before`、`limit`（默认 25，范围 1 至 100） | `keys` 仅返回授权 Key 的前缀和状态等信息。另有 `models`（公开别名、展示名、类型与允许公开的能力）、`quota`、按模型归集的 `usage`、最近 30 天内的 `logs`。使用 `nextBefore` 作为下一页的 `before`，为空时已到末页。 |
-| `GET /api/customer/enterprise/usage` | 必填 `projectName`，可选 `keyId`、`model`、`startDate`、`endDate`、`limit`（默认 100，范围 1 至 200） | `usage` 和 `limit`。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。 |
+| `GET /api/customer/enterprise/usage` | 必填 `projectName`，可选 `keyId`、`model`、`startDate`、`endDate`、`limit`（默认 100，范围 1 至 200） | `usage`、`limit` 和 `statistics`。按时间倒序返回授权 Key 的模型请求明细，包括请求 ID、任务 ID、模型、状态和真实用量。不含个人预占、扣款、供应商渠道或凭据。 |
 
-请求明细来自模型中转用量记录，包含有记录的失败请求。日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量，与请求明细、HTTP 调用日志的统计范围各有区别。
+请求明细的日期为 UTC 的 `YYYY-MM-DD`，含起止日。日期倒置返回 `422 toc_usage_date_range_invalid`。月度汇总按北京时间统计成功请求并包含旧版视频用量。HTTP 调用日志还包含轮询等操作。
 
 `keyId` 是内部标识，仅筛选所选项目的用量和记录。未报告的用量维度保留为空。工作台按项目展示已开通的模型，无须先签发 Key。同一项目的有效业务 Key 查询 `/v1/models` 时共享该目录，调用时分别校验 IP 白名单、有效期和额度。企业负责人可申请增发，经管理员批准后领取。轮换与停用仍由管理员操作。
 
 只有整项目授权才会显示项目上限和账单。项目新增未授权 Key、归属变化等情况会隐藏整张账单，需联系管理员核对。`statement` 为空表示无可见账单。状态有 `estimated`（本月最近归集的预估）、`confirmed`（已确认）、`paid`（已支付）。`billing` 仅合计该月可见账单，金额为人民币元的十进制字符串。无可见账单时 `totalYuan` 为空，明确零元返回 `"0.000000"`。本月不展示已付或待付金额。预估中的待核对用量不计入已定价部分。
 
 会话失效返回 `401 customer_session_required`，无企业权限返回 `403 enterprise_access_denied`。未授权的项目或 Key 与不存在的记录分别统一返回 `404 enterprise_project_not_found` 或 `404 enterprise_key_not_found`。账期无效返回 `422 billing_month_invalid`。
+
+### 请求明细与统计
+
+个人 `GET /api/customer/usage` 和企业 `GET /api/customer/enterprise/usage` 共用统计规则。`keyId`、`model` 和日期条件同时作用于明细和统计。`limit` 只限制返回的明细条数。没有匹配请求时，`usage` 为 `[]`，`statistics` 为 `null`。
+
+- `statistics.startDate` 和 `endDate` 为 UTC 首日和末日。未指定的端点取最早或最晚匹配记录的日期。`series` 按时间升序排列，`intervalHours` 表示每段小时数。单日按小时，2 至 31 天按天，更长区间合并相邻日期，最多返回 31 段。`models` 按模型汇总同一范围。
+- 每段和每个模型都返回请求数 `requests`、成功数 `calls` 和失败数 `failed`。可以识别所属 Key 和模型的提交失败、同步推理失败和已确认失败的任务都计入失败次数。视频、图片和转写在创建任务前被拒也会计入。幂等重放与轮询不会重复计数。提交结果未确认时，`unknown` 归入其他状态。
+- 例如同一时段内 Mini 提交被拒、Fast 成功各一次，统计为 2 次请求、1 次成功、1 次失败。失败请求不计费。只有成功请求的已知值计入 `tokens`、`images`、`videoSeconds`、`audioSeconds` 和 `characters`。总 Token 取上游实报总量，未知返回 `null`，明确的零值保留为 0。
 
 ## 开通申请与领取
 
@@ -213,7 +221,7 @@ Key 名称为空或超过 100 个字符时返回 HTTP 422 参数校验错误，�
 | 方法 | 路径 | 查询字段 | 说明 |
 |---|---|---|---|
 | `GET` | `/api/customer/wallet` | `limit`（1–200，默认 100） | 返回 `wallet` 当前可用余额与预占、最近的只读 `ledger`，以及状态为 `reserved` 或 `pending_review` 的 `reservations`。 |
-| `GET` | `/api/customer/usage` | `startDate`、`endDate`（`YYYY-MM-DD`，含首尾日期）、`keyId`、`model`、`limit`（1–200，默认 100） | 按 UTC 记录时间、所属 Key 和模型筛选真实用量，返回最新记录。 |
+| `GET` | `/api/customer/usage` | `startDate`、`endDate`（`YYYY-MM-DD`，含首尾日期）、`keyId`、`model`、`limit`（1–200，默认 100） | 返回个人账户的 `usage`、`limit` 和 `statistics`，参见[请求明细与统计](#请求明细与统计)。 |
 
 金额和微元均以十进制字符串返回。用量项包含 Key 名称、模型、结果状态、`usageStatus`、非空的真实计量字段、`usageUnit`，以及预占状态、预占金额和最终 `billedYuan`。`usageStatus` 可为 `known`、`partial` 或 `unknown`；未知计量值及尚未结算的 `billedYuan` 为 `null`，不会按零估算。只有存在已结算钱包预占时才返回最终扣款金额。
 
