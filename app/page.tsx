@@ -62,8 +62,9 @@ type Project = {
   activeAssetCount: number;
 };
 
+const customerRefPattern = /^C-[A-Z0-9]{2,24}$/;
 const emptyKeyForm = {
-  name: "", projectName: "", customerRef: "",
+  name: "", projectName: "", customerRef: "", customerRefTouched: false,
   access: { mode: "pending", allowedIps: [] } as Access,
   confirmUnrestricted: false,
 };
@@ -183,6 +184,9 @@ export default function ConsolePage() {
   const [accessKey, setAccessKey] = useState<ApiKey | null>(null);
   const [dedicatedCredentials, setDedicatedCredentials] = useState(false);
   const [keyForm, setKeyForm] = useState(emptyKeyForm);
+  const customerRefInput = useRef<HTMLInputElement>(null);
+  const invalidCustomerRef = keyForm.customerRef !== "" && !customerRefPattern.test(keyForm.customerRef);
+  const showCustomerRefError = invalidCustomerRef && (keyForm.customerRefTouched || keyForm.customerRef.length >= 4);
   const keyPolicyReady = keyForm.access.mode === "allowlist"
     ? cleanPolicy(keyForm.access).allowedIps.length > 0
     : keyForm.access.mode === "unrestricted" && keyForm.confirmUnrestricted;
@@ -442,7 +446,7 @@ export default function ConsolePage() {
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (creatingKey || !keyPolicyReady) return;
+    if (creatingKey || !keyPolicyReady || invalidCustomerRef) return;
     const password = event.currentTarget.elements.namedItem("currentPassword") as HTMLInputElement;
     const currentPassword = password.value;
     password.value = "";
@@ -661,10 +665,22 @@ export default function ConsolePage() {
         setShowKeyForm(false); setKeyCreateError(""); setKeyForm(emptyKeyForm);
       } }}><form onSubmit={createKey} className="stackForm">
         <label>Key 名称<input required disabled={creatingKey} maxLength={100} value={keyForm.name} onChange={(event) => setKeyForm({ ...keyForm, name: event.target.value })} placeholder="customer-production" /></label>
-        <label>客户编号（可选）<input disabled={creatingKey} value={keyForm.customerRef} autoComplete="off" maxLength={26} pattern="C-[A-Z0-9]{2,24}"
-          onChange={(event) => setKeyForm({ ...keyForm, customerRef: event.target.value.trim().toUpperCase() })} placeholder="C-1001" />
-          <small>同一客户使用相同编号，便于跨 Key 排查。用 C- 加 2 至 24 位大写字母或数字，登记后固定。请勿填写手机号或密钥。</small>
-        </label>
+        <div className="keyCustomerRef">
+          <label htmlFor="key-customer-ref">客户编号（可选）</label>
+          <small id="key-ref-format" role={showCustomerRefError ? "alert" : undefined}>
+            {showCustomerRefError && <strong>格式错误。</strong>}请以 C- 开头，后接 2 至 24 位大写字母或数字，例如 C-002。
+          </small>
+          <input id="key-customer-ref" ref={customerRefInput} disabled={creatingKey} value={keyForm.customerRef}
+            autoComplete="off" maxLength={26} pattern={customerRefPattern.source} placeholder="C-002"
+            aria-invalid={showCustomerRefError} aria-describedby="key-ref-format key-ref-note"
+            onBlur={() => setKeyForm((form) => ({ ...form, customerRefTouched: Boolean(form.customerRef) }))}
+            onChange={(event) => {
+              const customerRef = event.target.value.trim().toUpperCase();
+              setKeyForm({ ...keyForm, customerRef, customerRefTouched: Boolean(customerRef) && keyForm.customerRefTouched });
+              setKeyCreateError("");
+            }} />
+          <small id="key-ref-note">同一客户请沿用原编号，登记后不可修改。请勿填写手机号或密钥。</small>
+        </div>
         <label>绑定项目<select required disabled={creatingKey} value={keyForm.projectName} onChange={(event) => {
           setKeyForm({ ...keyForm, projectName: event.target.value, access: emptyKeyForm.access, confirmUnrestricted: false });
           setKeyCreateError("");
@@ -683,7 +699,10 @@ export default function ConsolePage() {
           <input name="currentPassword" autoComplete="current-password" type="password" required disabled={creatingKey} maxLength={256} />
         </label>
         {keyCreateError && <div role="alert" className="formError">{keyCreateError}</div>}
-        <button className="primary wide" disabled={creatingKey || !keyPolicyReady}>{creatingKey ? "正在生成…" : "生成 API Key"}</button>
+        {showCustomerRefError && <button type="button" className="keyRefCorrection" onClick={() => customerRefInput.current?.focus()}>
+          <AlertTriangle size={18} aria-hidden="true" />客户编号有误，请修改或留空
+        </button>}
+        <button className="primary wide" disabled={creatingKey || !keyPolicyReady || invalidCustomerRef}>{creatingKey ? "正在生成…" : "生成 API Key"}</button>
       </form></Modal>}
 
       {accessKey && <KeyAccessDialog item={accessKey} adminApi={adminApi} onClose={() => setAccessKey(null)}
