@@ -155,6 +155,39 @@ def test_flash_releases_are_separately_issued_routed_and_metered(center, version
         assert [tuple(row) for row in usage] == [(alias, 9) for alias in aliases]
 
 
+def test_new_seedance_models_can_be_selected_and_issued_with_video_limits(center):
+    aliases = ["doubao-seedance-2.6", "doubao-seedance-2.5-flash"]
+    models = {row["model"]: row for row in center.owner.get(BASE).json()["models"]}
+    for alias in aliases:
+        assert models[alias]["modality"] == "video"
+        assert (models[alias]["defaultQps"], models[alias]["maxQps"]) == (1, 10)
+    assert "dreamina-seedance-2.5" not in models
+    parsed = center.owner.post(BASE + "/parse-txt", content=("models: " + ", ".join(aliases)).encode(),
+                               headers={"content-type": "application/octet-stream"})
+    assert parsed.json()["spec"]["models"] == aliases
+    invalid = center.owner.post(BASE + "/preview", json={**ORDER, "models": aliases, "qps": 11})
+    assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "onboarding_qps_invalid"
+    url = center.prepare(models=aliases, qps=10)
+    issued = center.worker.post(url + "/issue", json=ISSUE)
+    assert issued.is_success, issued.status_code
+    for alias in aliases:
+        assert center.state.model_rate.settings.override(issued.json()["order"]["keyId"], alias, "inference") == 10
+    with center.db.connect() as connection:
+        assert {row[0] for row in connection.execute(
+            "SELECT model_alias FROM project_model_bindings WHERE project_name=? AND enabled=1", (PROJECT,)
+        )} == set(aliases)
+    center.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("unexpected upstream"))
+    with closing(TestClient(center.owner.app, client=("10.1.2.3", 8000))) as customer:
+        headers = {"Authorization": "Bearer " + issued.json()["secret"], "X-Real-IP": "203.0.113.2"}
+        visible = customer.get("/v1/models", headers=headers).json()["data"]
+        assert {row["id"] for row in visible} == set(aliases)
+        denied = customer.post("/api/v3/contents/generations/tasks", headers=headers, json={
+            "model": "doubao-seedance-2.5", "safety_identifier": "mock-artist",
+            "content": [{"type": "text", "text": "A paper boat."}],
+        })
+        assert denied.status_code == 403 and denied.json()["error"]["code"] == "model_not_allowed"
+
+
 def test_full_flow_secret_redaction_real_policy_and_dedicated_ak(center, caplog):
     owner, worker = center.owner, center.worker
     listing = owner.get(BASE).json()

@@ -158,7 +158,7 @@ export default function OnboardingForm({ adminApi, workspace, initial, txt, onCl
           {txt && !models.length && <p className="obWarning">请手动选择至少一个已获授权的方舟模型。</p>}
           {catalog.some((item) => item.compatibilityOnly && models.includes(item.model)) &&
             <p className="obWarning">导入文件包含不带日期的兼容 ID。如需固定版本，请取消勾选兼容 ID，再选择带日期的模型。</p>}
-          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识、版本日期或类型搜索" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="obSearch"><input type="search" aria-label="搜索方舟模型" placeholder="按名称、标识、版本日期或类型搜索，如 Seedance、视频" value={search} onChange={(e) => setSearch(e.target.value)} />
             <span>已选 {models.length} 项</span></div>
           <div className="obModels">
             {choices.map((item) => <label key={item.model}>

@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.9.1 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
+版本：6.10.0 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -62,7 +62,7 @@ curl "$BASE_URL/v1/chat/completions" \
 | Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |
 | Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [4.0](docs/client-api/model-reference.md#doubao-seedream-40) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
-| Seedance 视频 | [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
+| Seedance 视频 | [2.6](docs/client-api/model-reference.md#doubao-seedance-26) · [2.5 Flash](docs/client-api/model-reference.md#doubao-seedance-25-flash) · [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
 | Wan / MiniMax 视频 | [wan3.0-video](docs/client-api/model-reference.md#wan30-video) · [minimax-h3](docs/client-api/model-reference.md#minimax-h3) |
 | 向量 | [doubao-embedding-vision](docs/client-api/model-reference.md#doubao-embedding-vision) |
 | 语音与音频 | [语音合成](docs/client-api/model-reference.md#doubao-seed-tts-20) · [录音识别](docs/client-api/model-reference.md#doubao-seedasr-20) · [音频生成](docs/client-api/model-reference.md#doubao-seed-audio-10) |
@@ -183,7 +183,7 @@ curl "$BASE_URL/v1/chat/completions" \
 个人 `GET /api/customer/usage` 和企业 `GET /api/customer/enterprise/usage` 同时返回请求明细与[用量统计](docs/client-api/toc-workspace.md#用量统计)。`limit` 只限制明细条数。注册、会话与 CSRF、模型广场、Key 生命周期、钱包与错误响应见 [ToC 工作台客户 API](docs/client-api/toc-workspace.md)。
 
 ## Seedance、Vega 与旧接口
-- **Seedance 2.5**　国内 `doubao-seedance-2.5` 支持 [Draft 样片转成片](docs/client-api/videos.md#seedance-25-draft样片转成片)。通过同一创建接口生成 480p 样片，再引用本站样片 ID 生成 1080p 成片。两次任务分别按平台本地测得的输出视频秒数计量。请先核对 `/v1/models` 的 `draft` 能力，BytePlus、ModelTop 和 Vega 不自动支持该流程。
+- **国内 Seedance**　`doubao-seedance-2.6` 和 `doubao-seedance-2.5-flash` 均支持 4～30 秒，分辨率和参考素材限制见[视频参数](docs/client-api/videos.md#seedance-26-与-25-flash)。仅 `doubao-seedance-2.5` 支持 [Draft 样片转成片](docs/client-api/videos.md#seedance-25-draft样片转成片)。先核对 `/v1/models` 的 `draft` 能力，通过同一接口生成 480p 样片，再引用本站样片 ID 生成 1080p 成片。两次任务分别按平台本地测得的输出视频秒数计量。
 - **腾讯云 TokenHub**　当前仅支持 [Vega Video Lite](docs/client-api/vega.md) 和三款 [Vega-Image](docs/client-api/vega-image-vl.md)。其余四款 Vega 视频和三款 Vega-VL 已停止新请求。TokenHub 未确认视频计费秒数，平台不按请求时长估算。
 - **Vega-Image**　平台通过 TokenHub API Key 对接，客户只提交星辰平台业务 Key。支持异步任务和同步兼容入口，结果 URL 有效期为 12 小时。
 - **云点播（VOD）**　云点播渠道、TC3 适配和 `/v1/vega/{action}` 素材与活体接口已退役。旧路径经业务 Key 鉴权后返回 HTTP 410 `legacy_vod_retired`，不会调用云点播或 TokenHub。历史任务、资源与计量保留原归属，旧素材任务仅可按原任务凭证路径查询。

@@ -245,6 +245,32 @@ describe("客户开通中心", () => {
     expect(screen.getByRole("button", { name: "校验并提交开通单" })).toBeDisabled();
   });
 
+  it("按简写、公开标识或视频类型找到 Seedance 新型号，切换搜索不丢失选择", async () => {
+    const { adminApi, show, user } = setup();
+    const video = { modality: "video", defaultQps: 1, maxQps: 10 };
+    adminApi.mockResolvedValueOnce({ ...base, models: [...base.models,
+      { ...video, model: "doubao-seedance-2.6", displayName: "Doubao Seedance 2.6" },
+      { ...video, model: "doubao-seedance-2.5-flash", displayName: "Doubao Seedance 2.5 Flash" },
+    ] });
+    show();
+    await user.click(await screen.findByRole("button", { name: "新建开通单" }));
+    expect(screen.getByText("国内方舟 · 共 3 项")).toBeVisible();
+    const search = screen.getByLabelText("搜索方舟模型");
+    await user.type(search, "seedance2.6");
+    await user.click(screen.getByRole("checkbox", { name: /Seedance 2\.6/ }));
+    expect(screen.queryByRole("checkbox", { name: /Flash/ })).toBeNull();
+    await user.clear(search);
+    await user.type(search, "2.5-flash");
+    await user.click(screen.getByRole("checkbox", { name: /2\.5 Flash/ }));
+    await user.clear(search);
+    await user.type(search, "视频");
+    expect(screen.getByRole("checkbox", { name: /2\.6/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Flash/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /GLM/ })).toBeNull();
+    expect(screen.getByLabelText("各模型推理 QPS")).toHaveAttribute("max", "10");
+    expect(adminApi).toHaveBeenCalledTimes(1);
+  });
+
   it("模板和表单共用预览，未确认前不提交，上传禁止的字段不会发送请求", async () => {
     const { adminApi, show, user } = setup();
     adminApi.mockResolvedValueOnce(base).mockImplementation(async (path, init) => {

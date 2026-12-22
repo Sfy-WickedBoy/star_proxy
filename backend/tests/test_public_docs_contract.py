@@ -151,7 +151,7 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     billing = _text(ADMIN_BILLING_DOC)
     relay = _text(MODEL_RELAY_DOC)
     richidrama = _text(RICHIDRAMA_DOC)
-    assert "版本：6.9.1" in client
+    assert "版本：6.10.0" in client
     assert "safety_identifier" in ARK_VIDEO_FIELDS
     assert "arkVideoSafetyRequired" in client
     videos = _text(REFERENCE_ROOT / "videos.md")

@@ -37,10 +37,19 @@ test('domestic image and video guides describe current Ark models and limits', (
   assert.match(guide, /参考图和生成图合计不超过 15 张/);
   assert.doesNotMatch(guide, /最多 10 张参考图/);
   const videos = ark.filter(item => item.modality === 'video');
-  assert.ok(videos.length);
+  for (const id of ['doubao-seedance-2.6', 'doubao-seedance-2.5-flash']) {
+    const model = videos.find(item => item.id === id);
+    assert.ok(model, id);
+    const videoGuide = modelGuide(model, {});
+    assert.match(videoGuide, /omni_reference_task_type/);
+    assert.doesNotMatch(videoGuide, /Idempotency-Key: seedance-draft/);
+  }
   for (const model of videos) {
     assert.doesNotMatch(model.id, /seedance-1\./);
-    assert.match(modelGuide(model, {}), /不支持 frames/);
+    const videoGuide = modelGuide(model, {});
+    assert.match(videoGuide, /不支持 frames/);
+    const resolution = videoGuide.match(/"resolution":\s*"([^"]+)"/)?.[1];
+    assert.ok(model.capabilities.resolutions.includes(resolution), model.id);
   }
 });
 

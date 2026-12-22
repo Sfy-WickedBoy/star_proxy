@@ -46,6 +46,8 @@
 | `doubao-seedance-2.0` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.0-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedance-2.0-mini` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
+| `doubao-seedance-2.6` | 视频异步创建/查询 JSON | 实测输出秒数，按分辨率和有无视频输入区分。参考视频另计输入秒数 | `video-v1` |
+| `doubao-seedance-2.5-flash` | 视频异步创建/查询 JSON | 实测输出秒数，按分辨率和有无视频输入区分。参考视频另计输入秒数 | `video-v1` |
 | `doubao-seedance-2.5` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedasr-2.0` | 录音识别异步任务 JSON | 本地测量输入音频秒数 | `asr-v1` |
 | `doubao-seedream-4.0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |

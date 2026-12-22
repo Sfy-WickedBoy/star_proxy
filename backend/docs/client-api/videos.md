@@ -120,14 +120,15 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 | 视频 | `reference_video` |
 | 音频 | `reference_audio` |
 
-- **国内 Seedance**　可使用 HTTP(S) URL、当前项目可访问的 `asset://` ID，以及合法的图片或音频 Data URL。
+- **国内 Seedance**　图片可使用 HTTP(S) URL、当前项目可访问的 `asset://` ID 或图片 Data URL。音视频须能安全测量时长，可使用公网 HTTPS 地址或本项目已登记的 `asset://` ID。音频也可使用音频 Data URL。
+- **素材库中的音视频**　等待素材可用后，以正确类型和角色传入 `asset://<assetId>`。平台通过登记时的 HTTPS 地址测量时长，向模型提交原素材 ID。登记地址过期、不可访问、素材类型或归属不匹配时，生成请求会在提交前被拒绝。多渠道组仍须满足素材渠道归属要求。
 - **阿里百炼和 MiniMax**　目前只接受 HTTP(S) 图片 URL。阿里 `wan3.0-video` 最多接受一张 `first_frame` 图片。
 
 ### 可选字段
 
 - **画面与时长**　`duration`、`resolution`、`ratio`。
 - **生成控制**　`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`。
-- **任务与输出**　`service_tier`、`execution_expires_after`、`task_type`、`output_format`。
+- **任务与输出**　`service_tier`、`execution_expires_after`、`task_type`、`omni_reference_task_type`、`output_format`。请按型号选择支持的字段。
 
 国内 Seedance 的 `capabilities.audio` 表示可传入参考音频。控制视频是否带声音，请查看 `/v1/models` 返回的 `capabilities.generateAudio`。该值为 `true` 时（含 `doubao-seedance-2.0-mini`），传 `"generate_audio": false` 生成无声视频，传 `true` 生成有声视频，省略时默认有声。未声明该能力的国内模型请省略此字段。
 
@@ -144,6 +145,21 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 相同业务 Key 使用相同 `Idempotency-Key` 和相同请求体会复用同一任务；同一个键对应不同请求体时返回 `409 idempotency_key_conflict`。
 
 提交后如果没有收到响应，按[幂等与断线恢复](errors.md#幂等与断线恢复)找回任务 ID。服务重启时，已有上游任务 ID 的任务仍可查询。中断时未保存上游 ID 的任务会显示 `failed` 并提示核对提交结果。此时不能确认上游是否已受理，请勿重新生成。
+
+## Seedance 2.6 与 2.5 Flash
+
+国内两个型号使用相同的创建、查询和取消接口。请用业务 Key 查询 `GET /v1/models`，按返回的型号和能力选择参数。视频 URL 可能过期，成功后请及时保存。
+
+| 公开模型 ID | `resolution` | 参考图片上限 | 参考视频上限 | 参考音频上限 |
+|---|---|---|---|---|
+| [`doubao-seedance-2.6`](model-reference.md#doubao-seedance-26) | `720p`、`1080p`、`4k` | 30 张 | 10 个 | 10 段 |
+| [`doubao-seedance-2.5-flash`](model-reference.md#doubao-seedance-25-flash) | `480p`、`720p` | 10 张 | 5 个 | 5 段 |
+
+- 两款默认分辨率均为 `720p`。建议明确指定 `duration` 为 4～30 的整数秒。省略或传 `-1` 由模型决定时长。个人 Key 仍受[个人请求限制](toc-workspace.md#模型调用预占与结算)约束。
+- 可传 `generate_audio`、`watermark`、`return_last_frame`、`output_format`（`mp4` 或 `mov`）和 `execution_expires_after`。请省略 `frames`、`draft`、`draft_task`、`seed`、`camera_fixed`、`task_type` 和 `service_tier=flex`。
+- 首帧或首尾帧生视频时，省略 `ratio` 或传 `adaptive`。首帧和尾帧各限一张，尾帧需要首帧，不能混用参考素材。参考模式可单独使用音频。
+- 参考视频和参考音频每段至少 2 秒。所有参考视频合计最多 30 秒，所有参考音频另计，合计最多 30 秒。待编辑的目标视频须为 4～30 秒。请提供平台能安全读取并测量的素材，远程音视频建议使用公网 HTTPS 地址。
+- 参考模式可在顶层设置 `omni_reference_task_type`。省略或传 `auto` 表示自动判断。`reference` 至少需要一个参考素材。`extend` 和 `edit` 至少需要一个 `reference_video`，且仅支持自适应比例。`edit` 还需省略 `duration` 或传 `-1`。模型仍会根据提示词核对任务意图。
 
 ## Seedance 2.5 Draft样片转成片
 
@@ -231,7 +247,8 @@ curl "$BASE_URL/api/v3/contents/generations/tasks" \
 
 | 模型 | `content` | 支持的创建参数 | 当前默认值 |
 |---|---|---|---|
-| 国内 `doubao-seedance-*` | 文本及能力允许的图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`，具体以模型能力为准 | 由对应 Seedance 模型决定 |
+| 国内 [Seedance 2.6 与 2.5 Flash](#seedance-26-与-25-flash) | 文本、图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`（4～30 或 -1）、`resolution`、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`service_tier=default`、`execution_expires_after`、`omni_reference_task_type`、`output_format`（mp4/mov） | 720p、智能时长 |
+| 国内 Seedance 2.5 和 2.0 系列 | 文本及能力允许的图片、视频、音频 | [`safety_identifier`](#视频用户标识)、`duration`、`resolution`、`ratio`、`generate_audio`、`draft`、`seed`、`camera_fixed`、`watermark`、`return_last_frame`、`service_tier`、`execution_expires_after`、`task_type`，具体以模型能力为准 | 由对应 Seedance 模型决定 |
 | `dreamina-seedance-2.5` | 文本、图片、视频、音频 | `duration`（4～30 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`service_tier=default`、`execution_expires_after`、`output_format`（mp4/mov） | 默认由上游决定；可省略时长 |
 | `dreamina-seedance-2.0` | 文本、图片、视频；参考音频需搭配参考图或视频 | `duration`（4～15 或 -1）、`resolution`（480p/720p/1080p/4k）、`ratio`、`generate_audio`、`watermark`、`return_last_frame`、`output_format=mp4`、`service_tier=default`、`execution_expires_after` | 默认由上游决定 |
 | `dreamina-seedance-2.0-fast`、`dreamina-seedance-2.0-mini` | 同海外 2.0 | 同海外 2.0，但分辨率仅 480p/720p，输出格式为 mp4 | 默认由上游决定 |
