@@ -1,0 +1,30 @@
+.callBill { min-width: 0; margin-block: 16px; font-variant-numeric: tabular-nums; }
+.billSummary [aria-pressed=true] { color: var(--blue); background: #eef4ff; border-color: var(--blue); }
+.callBill p { margin-top: 12px; color: #475467; }
+.callBill [role=alert] { color: #b42318; }
+.callBill fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  align-items: end;
+  gap: 14px;
+  margin: 14px 0;
+  padding: 16px;
+  min-width: 0;
+  background: #f6f8fb;
+  border: var(--line);
+  border-radius: var(--radius);
+}
+.callBill fieldset label { display: grid; gap: 4px; min-width: 0; font-size: .9rem; }
+.callBill input, .callBill select { border: var(--control); border-radius: 8px; padding: 8px; min-height: 42px; }
+.callBill fieldset button { min-height: 42px; background: transparent; }
+.billSummary { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 16px 0; }
+.billSummary strong { color: var(--blue); margin-right: auto; }
+.billScroll { overflow: auto; max-height: 580px; border: var(--line); border-radius: 10px; }
+.billScroll table { width: 100%; border-collapse: collapse; text-align: left; font-size: .94rem; }
+.billScroll th { position: sticky; top: 0; background: #f2f5fa; white-space: nowrap; }
+.billScroll td, .billScroll th { padding: 12px; border-bottom: var(--line); min-width: 110px; }
+.billScroll td:nth-child(2), .billScroll td:nth-child(4) { min-width: 190px; }
+.billScroll td:first-child { min-width: 125px; }
+.billScroll tr > :last-child { text-align: right; white-space: nowrap; }
+.billScroll small { display: block; color: #475467; font-size: .86rem; }
+.billScroll tbody tr:hover { background: #f7faff; }

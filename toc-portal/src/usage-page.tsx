@@ -1,3 +1,4 @@
+import { CallBill } from "./call-bill";
 import { useState } from "react";
 import { AlertCircle, ArrowDownUp, BarChart3, ChevronDown, CircleDollarSign, LoaderCircle, Search, Wallet } from "./icons";
 
@@ -234,6 +235,7 @@ export function UsagePage({ filters, onFilters, walletData, models, catalogError
           <small>请求处理中或等待用量核对</small></div>
         <div className="walletRule"><CircleDollarSign size={20} /><div><b>按真实用量结算</b><span>未知用量会保留为待核对，不按零计费。</span></div></div>
       </section>}
+      {!enterprise && <CallBill />}
       <div className="usageToolbar">
         {enterprise && <div className="segmentGroup usageTabs" role="group" aria-label="用量视图">
           <button aria-pressed={!monthly} onClick={() => change({ monthly: false })}>请求明细</button>
