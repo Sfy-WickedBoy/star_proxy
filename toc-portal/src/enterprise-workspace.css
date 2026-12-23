@@ -25,8 +25,8 @@
 .contextIdentity .refreshProject:hover { background: #f3f5f8; border-radius: 8px; }
 .contextIdentity > span { white-space: nowrap; }
 .contextActions { margin-left: auto; gap: 20px; }
-.contextActions .textButton { gap: 6px; font-weight: 500; }
-.contextActions button:first-child:not(:last-child), .companyBilling[aria-current] { color: var(--blue); }
+.contextActions > .textButton { gap: 6px; font-weight: 500; }
+.contextActions > button:first-child:not(:last-child), .companyBilling[aria-current] { color: var(--blue); }
 .projectMobileNav { display: none; }
 .projectAvailability {
   display: inline-flex;
@@ -120,12 +120,30 @@
   .contextIdentity select { padding-right: 5px; }
 }
 
+.memberDialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.keyDialog.memberDialog h2 { margin-bottom: 0; min-height: 40px; display: flex; align-items: center; }
+.memberDialog .accessEditor { margin-top: 0; }
+.memberDialog .memberHelp, .memberDialog .memberEmpty {
+  color: #475467;
+  font-size: .9375rem;
+  line-height: 1.65;
+}
+.memberDialog .memberEmpty { padding: 20px 12px; text-align: center; background: #f6f8fb; border-radius: 10px; }
+.memberDialog .requestBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.memberDialog form .requestBar { justify-content: flex-end; padding-top: 16px; border-top: var(--line); }
+.memberDialog .memberProjects { display: grid; gap: 8px; }
 .memberRow, .accessEditor label.memberProject {
   padding: 12px 0;
   border-bottom: var(--line);
   overflow-wrap: anywhere;
 }
-.memberRow small, .memberProject small { display: block; margin: 4px 0; color: var(--muted); }
-.accessEditor label.memberProject { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.accessEditor .memberProject input { width: 18px; height: 18px; flex: none; accent-color: var(--blue); }
+.memberRow small, .memberProject small { display: block; margin: 4px 0; color: #475467; font-size: .875rem; font-weight: 400; }
+.accessEditor label.memberProject {
+  display: flex; align-items: center; gap: 12px; cursor: pointer;
+  padding: 10px 12px; border: var(--line); border-radius: 8px;
+}
+.accessEditor label.memberProject:has(:checked) { border-color: var(--blue); background: #f3f7ff; }
+.accessEditor .memberProject input {
+  width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--blue);
+}
 .contextActions { flex-wrap: wrap; }

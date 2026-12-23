@@ -57,9 +57,9 @@ function MemberDialog({ scope, close }: { scope: Enterprise; close: () => void }
       setBusy(false);
     }
   }
-  return <KeyDialog titleId="member-title" closeLabel="关闭子用户管理" busy={busy} onClose={close}>
+  return <KeyDialog className="memberDialog" titleId="member-title" closeLabel="关闭子用户管理" busy={busy} onClose={close}>
     <h2 id="member-title">{!draft ? "项目子用户" : { add: "添加子用户", edit: "调整项目", remove: "移除子用户" }[draft.action]}</h2>
-    <p>子用户可查看所选项目的用量和可见账单，在创作空间使用企业已获授权的全部有效 Key，含后续增发。调用会产生费用。只有负责人可以申请 Key 和管理成员。</p>
+    {draft?.action !== "remove" && <p className="memberHelp">子用户可查看所选项目的用量和已授权账单，并在创作空间使用项目内所有已授权的有效 Key（含后续增发）。调用会产生费用。只有负责人能申请 Key 和管理成员。</p>}
     {message && <p role="status">{message}</p>}
     {loading ? <p role="status">正在读取子用户…</p> : error ? <p className="inlineError" role="alert">{error}
       <button className="textButton" onClick={reload}>重试</button></p> : data && !draft ? <>
@@ -68,8 +68,9 @@ function MemberDialog({ scope, close }: { scope: Enterprise; close: () => void }
           onClick={() => edit({ email: "", projectNames: [], action: "add" })}>添加子用户</button>
         <button className="textButton" onClick={() => { reload(); scope.refresh(); }}>刷新列表</button>
       </div>
-      {!projects.length && <p>暂无可分配的项目，请核对企业项目授权。</p>}
-      {!data.members.length && <p>还没有子用户。请为下游客户选择独立的项目。</p>}
+      {!projects.length ? <p className="memberEmpty">暂无可分配的项目，请核对企业项目授权。</p>
+        : !data.members.length ? <p className="memberEmpty">还没有子用户。建议为每个下游客户分配独立项目。</p>
+        : data.members.length >= 200 && <p className="memberHelp">已达到 200 个子用户的上限。</p>}
       {data.members.map((m) => <article className="memberRow" key={m.email}>
         <b>{m.email}</b><small>{m.projectNames.join("、")}</small>
         <div className="requestBar">
@@ -81,8 +82,8 @@ function MemberDialog({ scope, close }: { scope: Enterprise; close: () => void }
       <label>子用户邮箱<input required type="email" maxLength={254} readOnly={draft.action !== "add"}
         disabled={busy} value={draft.email} placeholder="使用未注册的独立邮箱"
         onChange={(e) => setDraft({ ...draft, email: e.target.value })} /></label>
-      {draft.action === "remove" ? <p>确认后该账号立即退出。已交付的业务 Key 仍有效，如需停止外部调用，请联系管理员停用或轮换。</p> : <>
-        <p>选择可访问的项目。仅整项目授权提供账单。</p>
+      {draft.action === "remove" ? <p>确认后该账号立即退出。已交付的业务 Key 仍有效，如需停止外部调用，请联系管理员停用或轮换。</p> : <div className="memberProjects" role="group" aria-label="可访问的项目">
+        <p>选择可访问的项目（至少一个）</p>
         {projects.map((p) => {
           const checked = draft.projectNames.includes(p.name);
           return <label key={p.name} className="memberProject">
@@ -91,7 +92,7 @@ function MemberDialog({ scope, close }: { scope: Enterprise; close: () => void }
             <span>{p.displayName} · {p.name}<small>{p.keyCount} 把 Key · {p.fullProject ? "含项目账单" : "无整张账单"}</small></span>
           </label>;
         })}
-      </>}
+      </div>}
       <label>负责人当前密码<input name="currentPassword" type="password" required autoComplete="current-password" disabled={busy} /></label>
       {problem && <p className="inlineError" role="alert">{problem}</p>}
       <div className="requestBar">
