@@ -44,7 +44,7 @@ def _requests():
         key = "messages" if chat else "input"
         for stream in (False, True):
             content = "Reply only OK." if stream else parts
-            body = {"model": ALIAS, key: [{"role": "user", "content": content}], "stream": stream, **options}
+            body = {"model": ALIAS, "safety_identifier": "coze-check", key: [{"role": "user", "content": content}], "stream": stream, **options}
             yield path, body, "ok" if stream else color
 
 

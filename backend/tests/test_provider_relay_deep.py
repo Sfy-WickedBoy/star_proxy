@@ -20,6 +20,7 @@ from app.provider_relay import (
     _provider_request_id,
     _secret_hint,
 )
+from app.ark_video_safety import source_hash
 from app.security import ApiPrincipal
 from conftest import ADMIN_HEADERS, build_settings, create_key, create_project
 from test_provider_relay import provision, relay_client
@@ -455,7 +456,7 @@ def test_public_parameter_validation_and_openai_error_contract(tmp_path: Path) -
             ("/v1/chat/completions", {"model": "glm-5.2", "messages": [], "stream": "yes"}, "stream_parameter_invalid"),
         ]
         for path, payload, code in cases:
-            response = client.post(path, headers=headers, json=payload)
+            response = client.post(path, headers=headers, json={"safety_identifier": "test-user", **payload})
             assert response.status_code == 422
             assert response.json()["error"]["code"] == code
             assert response.json()["request_id"] == response.headers["x-request-id"]
@@ -477,13 +478,13 @@ def test_public_parameter_validation_and_openai_error_contract(tmp_path: Path) -
             ({"model": "gpt-image-2", "prompt": "x", "response_format": "raw"}, "image_response_format_invalid"),
         ]
         for payload, code in images:
-            response = client.post("/v1/images/generations", headers=headers, json=payload)
+            response = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
             assert response.status_code == 422
             assert response.json()["error"]["code"] == code
         too_long = client.post(
             "/v1/images/generations",
             headers={**headers, "Idempotency-Key": "x" * 129},
-            json={"model": "gpt-image-2", "prompt": "x"},
+            json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "x"},
         )
         assert too_long.json()["error"]["code"] == "idempotency_key_invalid"
 
@@ -498,31 +499,31 @@ def test_image_failure_in_progress_failed_replay_and_modality(tmp_path: Path) ->
         relay.transport = httpx.MockTransport(lambda _: httpx.Response(500, json={"message": "image failed"}))
         failed = client.post(
             "/v1/images/generations", headers=headers,
-            json={"model": "gpt-image-2", "prompt": "x"},
+            json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "x"},
         )
         replay = client.post(
             "/v1/images/generations", headers=headers,
-            json={"model": "gpt-image-2", "prompt": "x"},
+            json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "x"},
         )
         assert failed.status_code == 500
         assert replay.status_code == 409 and replay.json()["error"]["code"] == "idempotency_request_failed"
 
         route = relay.resolve(ApiPrincipal(key_id, "relay_project"), "gpt-image-2")
         relay._create_task(
-            ApiPrincipal(key_id, "relay_project"), route, "image",
+            ApiPrincipal(key_id, "relay_project", model_user_hash=source_hash("test-user")), route, "image",
             {"model": "gpt-image-2", "prompt": "pending"}, "pending-image"
         )
         pending = client.post(
             "/v1/images/generations",
             headers={"Authorization": f"Bearer {secret}", "Idempotency-Key": "pending-image"},
-            json={"model": "gpt-image-2", "prompt": "pending"},
+            json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "pending"},
         )
         assert pending.json()["error"]["code"] == "idempotency_request_in_progress"
 
         mismatch = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "gpt-image-2", "messages": []},
+            json={"safety_identifier": "test-user", "model": "gpt-image-2", "messages": []},
         )
         assert mismatch.json()["error"]["code"] == "model_modality_mismatch"
 
@@ -542,7 +543,7 @@ def test_video_validation_and_task_access_boundaries(mock_video_grant, tmp_path:
         )
         missing_model = client.post(
             "/api/v3/contents/generations/tasks", headers=headers,
-            json={"content": [{"type": "text", "text": "x"}]},
+            json={"safety_identifier": "test-user", "content": [{"type": "text", "text": "x"}]},
         )
         invalid_idempotency = client.post(
             "/api/v3/contents/generations/tasks",

@@ -71,6 +71,7 @@ def list_projects(request: Request, _: AdminDependency) -> dict:
     projects = database(request).list_projects()
     shared = request.app.state.settings.toc_shared_project_name.strip().casefold()
     for project in projects:
+        project["arkVideoSafetyRequired"] = True
         if shared and project["name"].casefold() == shared:
             project["isPersonalWorkspace"] = True
     return {"projects": projects, "dedicatedCredentials": bool(request.app.state.settings.volcengine_project_encryption_key)}
@@ -137,6 +138,8 @@ async def create_project(payload: ProjectCreate, request: Request, admin: AdminD
 def update_ark_video_safety(
     payload: ProjectArkVideoSafetyUpdate, request: Request, admin: AdminDependency,
 ) -> dict:
+    if not payload.required:
+        raise ApiError("所有模型均要求用户标识，无法关闭", 422, "safety_identifier_required")
     with database(request).connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         project = connection.execute(

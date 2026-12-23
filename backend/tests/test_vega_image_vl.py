@@ -183,7 +183,7 @@ def test_pending_vod_image_is_retained_but_no_longer_queried(tmp_path):
         relay.transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(200, json={"task_id": "image-old-task"}))
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "image-history"}
         created = client.post("/v1/images/tasks", headers=headers,
-                              json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+                              json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert created.status_code == 200, created.text
         task_id = created.json()["id"]
         old_secret = json.dumps({"secretId": "legacy-image-id", "secretKey": "legacy-image-secret"})
@@ -233,7 +233,7 @@ def test_tokenhub_image_task_create_query_success_and_idempotent_replay(tmp_path
         relay.transport = httpx.MockTransport(respond)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "image-order-1"}
         payload = {"model": "vega-image-1.0-lite", "prompt": "a lake", "size": "2K", "aspect_ratio": "16:9"}
-        created = client.post("/v1/images/tasks", headers=headers, json=payload)
+        created = client.post("/v1/images/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert created.status_code == 200, created.text
         task_id = created.json()["id"]
         assert created.json()["status"] == "queued"
@@ -259,11 +259,11 @@ def test_tokenhub_image_task_create_query_success_and_idempotent_replay(tmp_path
         assert calls[1].url.path == f"/v1/wand/vega-images/tasks/image-task-123"
         assert calls[2].url.path == f"/v1/wand/vega-images/tasks/image-task-123"
 
-        replay = client.post("/v1/images/tasks", headers=headers, json=payload)
+        replay = client.post("/v1/images/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert replay.status_code == 200 and replay.json()["status"] == "succeeded"
         assert replay.json()["result"]["data"][0]["url"] == media_url
         assert len(calls) == 3
-        conflict = client.post("/v1/images/tasks", headers=headers, json={**payload, "prompt": "different"})
+        conflict = client.post("/v1/images/tasks", headers=headers, json={"safety_identifier": "test-user", **payload, "prompt": "different"})
         assert conflict.status_code == 409
         missing = client.get("/v1/images/tasks/not-a-task", headers=headers)
         assert missing.status_code == 404 and missing.json()["error"]["code"] == "image_task_not_found"
@@ -289,7 +289,7 @@ def test_tokenhub_image_upstream_errors_never_echo_the_api_key(tmp_path):
             "request_id": "upstream-request",
         }))
         response = client.post("/v1/images/tasks", headers={"Authorization": "Bearer " + key,
-            "Idempotency-Key": "image-error"}, json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+            "Idempotency-Key": "image-error"}, json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert response.status_code == 429
         assert "tokenhub-image-secret-key" not in response.text
         assert response.json()["error"]["code"] == "model_rate_limited"
@@ -317,7 +317,7 @@ def test_tokenhub_sync_image_generation_maps_success_failure_and_pending(tmp_pat
         relay.transport = httpx.MockTransport(respond)
         response = client.post("/v1/images/generations", headers={
             "Authorization": "Bearer " + key, "Idempotency-Key": "sync-" + status,
-        }, json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+        }, json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert response.status_code == expected_status, response.text
         if expected_status == 200:
             media_url = response.json()["data"][0]["url"]

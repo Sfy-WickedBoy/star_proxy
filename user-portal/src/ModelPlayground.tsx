@@ -37,7 +37,6 @@ import {
   testRelayTextStream,
   testRelayText,
   testRelayVideo,
-  requiresVideoIdentifier,
   type VideoModelOption,
   VideoIdentifierInputError,
   VideoIdentifierRateLimitError,
@@ -256,7 +255,7 @@ export default function ModelPlayground({
     () => models.find((item) => item.id === modelId) ?? models[0],
     [modelId, models],
   );
-  const needsIdentifier = requiresVideoIdentifier(selectedModel?.id, videoSafety.required, videos);
+  const needsIdentifier = Boolean(selectedModel);
   const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const submitLabel = LOCAL_LAB ? "发送模拟测试" : "发送真实测试";
   const filteredModels = useMemo(() => {
@@ -348,13 +347,14 @@ export default function ModelPlayground({
         if (model.capabilities.translation === true) {
           response = await testRelayTranslation(
             apiKey,
+            videoSafety.value,
             model.id,
             prompt.trim(),
             targetLanguage,
             sourceLanguage || undefined,
           );
         } else if (!supportsTextStream) {
-          response = await testRelayText(apiKey, model.id, prompt.trim(), {
+          response = await testRelayText(apiKey, videoSafety.value, model.id, prompt.trim(), {
             responses: mode === "Responses",
             image: model.capabilities.imageInput === true ? referenceImage.trim() || undefined : undefined,
           });
@@ -363,6 +363,7 @@ export default function ModelPlayground({
           streamController.current = controller;
           response = await testRelayTextStream(
             apiKey,
+            videoSafety.value,
             model.id,
             prompt.trim(),
             {
@@ -378,27 +379,29 @@ export default function ModelPlayground({
       } else if (model.modality === "image") {
         const image = model.capabilities.imageInput === true ? referenceImage.trim() || undefined : undefined;
         const input = { model: model.id, prompt: prompt.trim(), image };
-        attempt = await pending.prepare({ kind: "image", ...input }, JSON.stringify(input));
+        attempt = await pending.prepare({ kind: "image", ...input }, JSON.stringify({ ...input, safety_identifier: videoSafety.value }));
         if (!pending.current(attempt)) return;
-        response = await testRelayImage(apiKey, model.id, input.prompt, attemptKey(attempt), image);
+        response = await testRelayImage(apiKey, videoSafety.value, model.id, input.prompt, attemptKey(attempt), image);
       } else if (model.modality === "embedding") {
-        response = await testRelayEmbedding(apiKey, model.id, prompt.trim());
+        response = await testRelayEmbedding(apiKey, videoSafety.value, model.id, prompt.trim());
       } else if (model.modality === "audio") {
         if (model.capabilities.speech === true) {
           response = await testRelaySpeech(
             apiKey,
+            videoSafety.value,
             model.id,
             prompt.trim(),
             voice.trim(),
           );
         } else if (model.capabilities.transcriptions === true) {
           const input = { model: model.id, url: audioUrl.trim() };
-          attempt = await pending.prepare({ kind: "asr", ...input }, JSON.stringify(input));
+          attempt = await pending.prepare({ kind: "asr", ...input }, JSON.stringify({ ...input, safety_identifier: videoSafety.value }));
           if (!pending.current(attempt)) return;
-          response = await testRelayTranscription(apiKey, model.id, input.url, attemptKey(attempt));
+          response = await testRelayTranscription(apiKey, videoSafety.value, model.id, input.url, attemptKey(attempt));
         } else {
           response = await testRelayAudioGeneration(
             apiKey,
+            videoSafety.value,
             model.id,
             prompt.trim(),
           );

@@ -162,7 +162,9 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     assert "版本：6.11.0" in client
     assert "Token 只取本次上游实际返回的数值" in client
     assert "safety_identifier" in ARK_VIDEO_FIELDS
-    for code in ("safety_identifier_required", "safety_identifier_invalid", "video_source_changed", "safety_identifier_rate_limited"):
+    for code in ("safety_identifier_required", "safety_identifier_invalid"):
+        assert code in client
+    for code in ("video_source_changed", "safety_identifier_rate_limited"):
         assert code not in client
     assert "volc_project_credentials_unavailable" in client
     assert "volc_response_rejected" in client
@@ -233,6 +235,7 @@ def test_curl_payloads_only_use_supported_model_fields() -> None:
                     allowed = whitelists[endpoint[1]]
                     if endpoint[1] == "/v1/images/generations" and payload["model"].startswith("vega-image-"):
                         allowed = allowed | {"aspect_ratio"}
+                    assert payload.get("safety_identifier"), path.name
                     assert payload.keys() <= allowed, path.name
                     assert payload["model"] in aliases
 

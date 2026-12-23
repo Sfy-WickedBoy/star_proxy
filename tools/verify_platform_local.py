@@ -106,7 +106,7 @@ def verify_onboarding(owner, operator, owner_token, operator_token, owner_passwo
     models = send(operator, "/v1/models", bearer=key)["data"]
     check([model["id"] for model in models] == spec["models"], "onboarded model permissions")
     reply = send(operator, "/v1/chat/completions", {
-        "model": MODEL, "messages": [{"role": "user", "content": "local"}],
+        "model": MODEL, "safety_identifier": "local-check", "messages": [{"role": "user", "content": "local"}],
     }, bearer=key)
     check(reply["choices"][0]["message"]["content"].startswith("本地模拟"), "onboarded mock channel")
 
@@ -240,7 +240,7 @@ def flows(settings, password, mailbox):
         send(operator, f"/api/internal/billing/toc/accounts/{account['id']}/wallet/grants",
              {"amountYuan": "1.00", "reason": "本机模拟", "sourceId": "demo-credit", "currentPassword": password}, csrf=token)
         response = send(customer, "/v1/chat/completions",
-                        {"model": MODEL, "messages": [{"role": "user", "content": "local"}]}, bearer=secret)
+                        {"model": MODEL, "safety_identifier": "local-check", "messages": [{"role": "user", "content": "local"}]}, bearer=secret)
         check(response["choices"][0]["message"]["content"].startswith("本地模拟"), "mocked inference")
         logs = send(operator, "/api/internal/call-logs?apiKeyId=" + key_id)
         check("本地模拟响应" not in str(logs) and "messages" not in str(logs)

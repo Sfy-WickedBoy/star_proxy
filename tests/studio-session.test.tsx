@@ -82,6 +82,7 @@ it("登录工作台后选择业务 Key，跨四项工具、刷新和轮询只提
   expect(button(/切换业务 Key/)).toHaveTextContent("分镜");
   expect(screen.getByRole("link", { name: /返回工作台/ })).not.toHaveAttribute("target");
   fireEvent.change(screen.getByLabelText("视频提示词"), { target: { value: "山间的云" } });
+  fireEvent.change(screen.getByLabelText("抽卡师脱敏 ID"), { target: { value: "test-user" } });
   await user.click(button("生成视频"));
   await screen.findByText("山间的云");
   await user.click(button("素材库"));
@@ -123,6 +124,7 @@ it("临时网关故障可重试恢复选择，停用后清空私有内容并且�
   const prompt = await screen.findByLabelText("视频提示词");
   fireEvent.change(prompt, { target: { value: "只提交一次" } });
   controls.revoke = true;
+  fireEvent.change(screen.getByLabelText("抽卡师脱敏 ID"), { target: { value: "test-user" } });
   await user.click(button("生成视频"));
   await screen.findByRole("heading", { name: "选择业务 Key" });
   expect(screen.getByRole("alert")).toHaveTextContent("失效");
@@ -163,11 +165,11 @@ it("流式、语音、上传均使用同一个私有请求通道，断开后拒�
   const connection = connectTool({ accountId: "owner", keyId: keyA.id, csrfToken: csrf }, vi.fn());
   const create = vi.fn(() => "blob:mock");
   vi.stubGlobal("URL", class extends URL { static createObjectURL = create; });
-  await testRelayTextStream(connection, "model", "test");
-  await testRelaySpeech(connection, "model", "test", "voice");
+  await testRelayTextStream(connection, "test-user", "model", "test");
+  await testRelaySpeech(connection, "test-user", "model", "test", "voice");
   await uploadAssetFile(new File(["TEST"], "test.png"), connection);
   expect(calls.map(c => c.path)).toEqual(["/v1/chat/completions", "/v1/audio/speech", "/api/asset/upload-file"].map(p => prefix + p));
   connection.close();
-  await expect(testRelayAudioGeneration(connection, "model", "fixture")).rejects.toThrow();
+  await expect(testRelayAudioGeneration(connection, "test-user", "model", "fixture")).rejects.toThrow();
   expect(calls).toHaveLength(3);
 });

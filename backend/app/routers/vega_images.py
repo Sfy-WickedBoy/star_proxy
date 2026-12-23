@@ -14,7 +14,7 @@ router = APIRouter(prefix="/v1/images/tasks", tags=["Vega异步生图"])
 async def create_image_task(request: Request, principal: ModelPrincipalDependency,
                             raw: Annotated[dict[str, Any], Body()],
                             idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     alias = _check_image_rate(request, principal, payload["model"], payload, idempotency_key)
     await acquire_model_quota(request, principal)
     result = await VegaImages(request.app.state.provider_relay).create(

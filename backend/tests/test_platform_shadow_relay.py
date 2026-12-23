@@ -77,7 +77,7 @@ def test_audio_generation_uses_local_duration_and_reported_tokens(tmp_path):
         ))
 
         response = client.post("/v1/audio/generations", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-seed-audio-1.0", "prompt": "rain"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seed-audio-1.0", "prompt": "rain"})
 
         assert response.status_code == 200
         body = response.json()
@@ -168,7 +168,7 @@ def test_multimodal_embedding_measures_video_input_before_supplier_request(tmp_p
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(
             200, json={"data": [{"embedding": [0.1]}], "usage": {"prompt_tokens": 999, "cost": 20}},
         ))
-        response = client.post("/v1/embeddings/multimodal", headers={"Authorization": "Bearer " + key}, json={
+        response = client.post("/v1/embeddings/multimodal", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user",
             "model": "doubao-embedding-vision",
             "input": [{"type": "video_url", "video_url": {"url": "https://media.example/video.mp4"}}],
         })
@@ -200,7 +200,7 @@ def test_multimodal_embedding_rejects_unmeasurable_video_before_supplier_request
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(
             200, json={"data": [{"embedding": [0.1]}]},
         ))
-        response = client.post("/v1/embeddings/multimodal", headers={"Authorization": "Bearer " + key}, json={
+        response = client.post("/v1/embeddings/multimodal", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user",
             "model": "doubao-embedding-vision",
             "input": [{"type": "video_url", "video_url": {"url": "https://media.example/video.mp4"}}],
         })
@@ -225,7 +225,7 @@ def test_undocumented_video_output_host_preserves_success_and_marks_usage_pendin
 
         client.app.state.provider_relay.transport = httpx.MockTransport(respond)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "pending-video"}
-        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={
+        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user",
             "model": "vega-1.0-lite", "content": [{"type": "text", "text": "ocean"}],
         })
         assert created.status_code == 200, created.text
@@ -256,7 +256,7 @@ def test_speech_shadow_measures_normalized_text_without_changing_audio_response(
             lambda _: httpx.Response(200, text=f'data: {{"code":0,"data":"{encoded}"}}\n\n')
         )
         response = client.post("/v1/audio/speech", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-seed-tts-2.0", "input": " 你好🌟 ", "voice": "voice"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": " 你好🌟 ", "voice": "voice"})
         assert response.status_code == 200 and response.content == b"mock-mp3"
         with client.app.state.database.connect() as connection:
             row = connection.execute("SELECT p.metrics_json,p.meter_version,p.measurement_method,u.input_characters "
@@ -278,7 +278,7 @@ def test_active_cutover_speech_returns_platform_request_and_usage_headers(tmp_pa
                                      text=f'data: {{"code":0,"data":"{encoded}"}}\n\n')
         )
         response = client.post("/v1/audio/speech", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-seed-tts-2.0", "input": " 你好🌟 ", "voice": "voice"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": " 你好🌟 ", "voice": "voice"})
         assert response.status_code == 200 and response.content == b"mock-mp3"
         assert response.headers["x-request-id"].startswith("req_")
         assert response.headers["x-request-id"] != "private-supplier-request"
@@ -305,7 +305,7 @@ def test_active_cutover_embeddings_preserves_reported_usage_and_filters_supplier
                   "supplier_extra": "secret"}},
         ))
         response = client.post("/v1/embeddings", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-embedding-vision", "input": "hello"})
+                               json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "hello"})
         assert response.status_code == 200
         body = response.json()
         assert body["model"] == "doubao-embedding-vision"
@@ -333,8 +333,8 @@ def test_image_shadow_counts_only_successful_outputs_and_replay_does_not_duplica
         }))
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "image-shadow"}
         payload = {"model": "gpt-image-2", "prompt": "猫"}
-        first = client.post("/v1/images/generations", headers=headers, json=payload)
-        replay = client.post("/v1/images/generations", headers=headers, json=payload)
+        first = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
+        replay = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert first.status_code == replay.status_code == 200
         assert first.json()["id"] == replay.json()["id"]
         assert first.json()["object"] == "list"
@@ -362,7 +362,7 @@ def test_customer_errors_hide_supplier_text_ids_and_headers(tmp_path):
             json={"error": {"message": "private channel secret rejected"}},
         ))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
+                               json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
         assert response.status_code == 502
         assert response.json()["error"]["code"] == "model_service_unavailable"
         assert response.json()["request_id"] == response.headers["x-request-id"]
@@ -382,7 +382,7 @@ def test_cutover_hides_unready_models_blocks_routing_and_pauses_only_the_selecte
         hidden = client.get("/v1/models", headers=headers)
         assert hidden.status_code == 200 and hidden.json()["data"] == []
         blocked = client.post("/v1/chat/completions", headers=headers,
-                              json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
+                              json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
         assert blocked.status_code == 503
         assert blocked.json()["error"]["code"] == "model_meter_not_ready"
 
@@ -396,7 +396,7 @@ def test_cutover_hides_unready_models_blocks_routing_and_pauses_only_the_selecte
             connection.execute("INSERT INTO platform_meter_operation_controls(model_alias,operation,status,reason,updated_by) "
                                "VALUES ('glm-5.2','chat','paused','incident test','test')")
         paused = client.post("/v1/chat/completions", headers=headers,
-                             json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
+                             json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
         assert paused.status_code == 503
         assert paused.json()["error"]["code"] == "model_operation_paused"
         remaining = client.get("/v1/models", headers=headers)
@@ -416,7 +416,7 @@ def test_active_cutover_returns_reported_tokens_and_platform_response_id(tmp_pat
             "system_fingerprint": "private-fingerprint", "provider_debug": "private-channel-details",
         }))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
+                               json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]})
         assert response.status_code == 200
         body = response.json()
         assert body["id"].startswith("chatcmpl-") and body["id"] != "private-upstream-response"
@@ -457,9 +457,9 @@ def test_chat_and_responses_normalize_nested_supplier_fields_and_ids(tmp_path):
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": "Bearer " + key}
         chat = client.post("/v1/chat/completions", headers=headers,
-                           json={"model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hi"}]})
+                           json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hi"}]})
         responses = client.post("/v1/responses", headers=headers,
-                                json={"model": "deepseek-v4-pro", "input": "hi"})
+                                json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "input": "hi"})
         assert chat.status_code == responses.status_code == 200
         assert chat.json()["model"] == responses.json()["model"] == "deepseek-v4-pro"
         assert chat.json()["choices"] == [{"index": 0, "message": {"role": "assistant", "content": "hello"},
@@ -494,7 +494,7 @@ def test_successful_chat_records_shadow_metrics_independent_of_provider_usage(tm
         headers = {"Authorization": "Bearer " + key}
         for pick in (0.0, 0.999):
             relay.routing_random = lambda: pick
-            response = client.post("/v1/chat/completions", headers=headers, json=payload)
+            response = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload})
             assert response.status_code == 200
             assert response.json()["usage"] == {"prompt_tokens": len(calls) * 100, "completion_tokens": 2}
         assert len(set(calls)) == 2
@@ -532,7 +532,7 @@ def test_shadow_failure_does_not_fail_customer_or_erase_supplier_usage(tmp_path,
             raise RuntimeError("private prompt must not be logged")
         monkeypatch.setattr("app.provider_relay.record_platform_measurement", fail)
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "x"}]})
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "x"}]})
         assert response.status_code == 200
         with relay.database.connect() as connection:
             assert connection.execute("SELECT input_tokens FROM inference_usage").fetchone()[0] == 7
@@ -557,8 +557,8 @@ def test_stream_shadow_matches_sync_even_without_supplier_usage(tmp_path):
         relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": "Bearer " + key}
         payload = {"model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hello"}]}
-        assert client.post("/v1/chat/completions", headers=headers, json=payload).status_code == 200
-        streamed = client.post("/v1/chat/completions", headers=headers, json={**payload, "stream": True})
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 200
+        streamed = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload, "stream": True})
         assert streamed.status_code == 200 and "[DONE]" in streamed.text
         assert '"usage"' not in streamed.text
         with relay.database.connect() as connection:
@@ -580,7 +580,7 @@ def test_incomplete_stream_keeps_shadow_unsettled(tmp_path):
                  "usage": {"prompt_tokens": 1, "completion_tokens": 2}}
         relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text="data: " + json.dumps(event) + "\n\n"))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "messages": [], "stream": True})
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [], "stream": True})
         assert response.status_code == 200
         assert '"usage"' not in response.text
         with relay.database.connect() as connection:
@@ -611,8 +611,8 @@ def test_responses_stream_can_measure_verified_items_when_final_output_missing(t
         relay.transport = httpx.MockTransport(handler)
         payload = {"model": "deepseek-v4-pro", "input": "hello"}
         headers = {"Authorization": "Bearer " + key}
-        assert client.post("/v1/responses", headers=headers, json=payload).status_code == 200
-        assert client.post("/v1/responses", headers=headers, json={**payload, "stream": True}).status_code == 200
+        assert client.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 200
+        assert client.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user", **payload, "stream": True}).status_code == 200
         with relay.database.connect() as connection:
             rows = connection.execute("SELECT p.metrics_json FROM platform_usage_measurements p "
                                       "JOIN inference_usage u ON u.id=p.usage_id ORDER BY u.request_id").fetchall()
@@ -636,7 +636,7 @@ def test_active_chat_stream_uses_platform_ids_fields_and_terminal_usage(tmp_path
             200, headers={"x-request-id": "private-upstream-request"}, text=body,
         ))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hi"}],
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hi"}],
                                      "stream": True})
         assert response.status_code == 200
         assert "private" not in response.text
@@ -706,7 +706,7 @@ def test_active_responses_stream_normalizes_final_response_and_usage(tmp_path):
         body = "data: " + json.dumps(event) + chr(10) + chr(10) + "data: [DONE]" + chr(10) + chr(10)
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
         response = client.post("/v1/responses", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "input": "hi", "stream": True})
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "input": "hi", "stream": True})
         assert response.status_code == 200
         assert "private" not in response.text and "secret" not in response.text
         completed = next(json.loads(line[6:]) for line in response.text.splitlines()

@@ -61,11 +61,11 @@ def test_deepseek_official_chat_and_responses_stream_use_official_model_and_usag
             return httpx.Response(200, json={'id': 'chat-id', 'model': 'deepseek-v4-pro', 'choices': [], 'usage': {'prompt_tokens': 9, 'prompt_cache_hit_tokens': 2, 'completion_tokens': 3, 'total_tokens': 12}})
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {'Authorization': 'Bearer ' + key}
-        chat = client.post('/v1/chat/completions', headers=headers, json={'model': 'deepseek-v4-pro', 'messages': []})
+        chat = client.post('/v1/chat/completions', headers=headers, json={"safety_identifier": "test-user", 'model': 'deepseek-v4-pro', 'messages': []})
         assert chat.status_code == 200
-        stream = client.post('/v1/responses', headers=headers, json={'model': 'deepseek-v4-pro', 'input': 'hello', 'stream': True})
+        stream = client.post('/v1/responses', headers=headers, json={"safety_identifier": "test-user", 'model': 'deepseek-v4-pro', 'input': 'hello', 'stream': True})
         assert stream.status_code == 200 and 'response.completed' in stream.text
-        unsupported = client.post('/v1/responses', headers=headers, json={'model': 'deepseek-v4-pro', 'input': 'hello', 'stream': True, 'previous_response_id': 'old'})
+        unsupported = client.post('/v1/responses', headers=headers, json={"safety_identifier": "test-user", 'model': 'deepseek-v4-pro', 'input': 'hello', 'stream': True, 'previous_response_id': 'old'})
         assert unsupported.status_code == 422 and unsupported.json()['error']['code'] == 'text_parameter_unsupported'
         assert requests == [('https://api.deepseek.com/chat/completions', 'deepseek-v4-pro', 'Bearer secret-deepseek-abcdefgh'), ('https://api.deepseek.com/responses', 'deepseek-v4-pro', 'Bearer secret-deepseek-abcdefgh')]
         with client.app.state.database.connect() as connection:
@@ -84,7 +84,7 @@ def test_v41_flash_official_mapping_uses_builtin_catalog_and_mock_transport(tmp_
             assert json.loads(request.content)['model'] == 'deepseek-flash'
             return httpx.Response(200, json={'id':'flash-mock','model':'deepseek-flash','choices':[],'usage':{'prompt_tokens':1,'completion_tokens':1,'total_tokens':2}})
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        response = client.post('/v1/chat/completions', headers={'Authorization':'Bearer '+key}, json={'model':'deepseek-v4.1-flash','messages':[]})
+        response = client.post('/v1/chat/completions', headers={'Authorization':'Bearer '+key}, json={"safety_identifier": "test-user", 'model':'deepseek-v4.1-flash','messages':[]})
         assert response.status_code == 200 and response.json()['model'] == 'deepseek-v4.1-flash'
 
 
@@ -184,7 +184,7 @@ def test_tokenhub_text_channel_is_opt_in_and_uses_official_api(tmp_path, alias):
             assert json.loads(request.content)['model'] == alias
             return httpx.Response(200, json={'id':'tokenhub-call','choices':[{'message':{'content':'ok'}}], 'usage':{'prompt_tokens':2,'completion_tokens':1,'total_tokens':3}})
         relay.transport = httpx.MockTransport(handler)
-        response = client.post('/v1/chat/completions', headers={'Authorization':'Bearer '+key}, json={'model':alias,'messages':[{'role':'user','content':'hi'}]})
+        response = client.post('/v1/chat/completions', headers={'Authorization':'Bearer '+key}, json={"safety_identifier": "test-user", 'model':alias,'messages':[{'role':'user','content':'hi'}]})
         assert response.status_code == 200
         assert response.json()["model"] == alias
         with client.app.state.database.connect() as connection:

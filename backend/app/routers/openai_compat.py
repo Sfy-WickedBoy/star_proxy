@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Annotated, Any
 from contextlib import contextmanager
 import asyncio
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Body, Header, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
+from ..ark_video_safety import resolve_source, source_hash, validate_identifier
 from ..errors import ApiError
 from ..ark_video_safety import ARK_VIDEO_MODELS
 from ..video_access import key_allowed, visible
@@ -52,13 +54,13 @@ FORBIDDEN_ROUTE_FIELDS = {
     "provider", "channel", "channel_id", "base_url", "api_key", "project", "project_name"
 }
 IMAGE_FIELDS = {
-    "model", "prompt", "n", "size", "quality", "style", "response_format", "user",
+    "model", "safety_identifier", "prompt", "n", "size", "quality", "style", "response_format", "user",
     "background", "moderation", "output_compression", "output_format", "image", "stream",
     "sequential_image_generation", "sequential_image_generation_options", "watermark",
     "optimize_prompt_options", "tools", "guidance_scale", "seed",
 }
 CHAT_FIELDS = {
-    "model", "messages", "stream", "stream_options", "frequency_penalty", "function_call",
+    "model", "safety_identifier", "messages", "stream", "stream_options", "frequency_penalty", "function_call",
     "functions", "logit_bias", "logprobs", "top_logprobs", "max_completion_tokens",
     "max_tokens", "n", "parallel_tool_calls", "presence_penalty", "reasoning_effort",
     "response_format", "seed", "service_tier", "stop", "store", "temperature",
@@ -72,23 +74,26 @@ RESPONSE_FIELDS = {
     "top_logprobs", "top_p", "truncation", "user",
 }
 EMBEDDING_FIELDS = {
-    "model", "input", "encoding_format", "dimensions", "user", "instructions",
+    "model", "safety_identifier", "input", "encoding_format", "dimensions", "user", "instructions",
     "sparse_embedding",
 }
 MULTIMODAL_EMBEDDING_FIELDS = {
-    "model", "input", "encoding_format", "dimensions", "instructions",
+    "model", "safety_identifier", "input", "encoding_format", "dimensions", "instructions",
 }
-SPEECH_FIELDS = {"model", "input", "voice", "response_format", "speed", "sample_rate"}
-TRANSCRIPTION_FIELDS = {"model", "url", "language", "enable_speaker_info"}
+SPEECH_FIELDS = {"model", "safety_identifier", "input", "voice", "response_format", "speed", "sample_rate"}
+TRANSCRIPTION_FIELDS = {"model", "safety_identifier", "url", "language", "enable_speaker_info"}
 AUDIO_GENERATION_FIELDS = {
-    "model", "prompt", "speaker", "audio_url", "audio_data", "image_url", "image_data",
+    "model", "safety_identifier", "prompt", "speaker", "audio_url", "audio_data", "image_url", "image_data",
     "duration", "format",
 }
 
 
-def _payload(value: Any, request: Request) -> dict[str, Any]:
+def _payload(value: Any, request: Request, principal):
     if not isinstance(value, dict):
         raise ApiError("请求体必须是JSON对象", 422, "invalid_request_body")
+    validate_identifier(value, required=True)
+    source = resolve_source(principal, value)
+    request.state.ark_video_source = source.log_metadata()
     candidate = value.get("model")
     if isinstance(candidate, str) and len(candidate) <= 128:
         # The logger only accepts aliases present in the local catalog.
@@ -104,7 +109,10 @@ def _payload(value: Any, request: Request) -> dict[str, Any]:
     model = value.get("model")
     if not isinstance(model, str) or not model.strip() or len(model) > 128:
         raise ApiError("model不能为空", 422, "model_required")
-    return dict(value)
+    payload = dict(value)
+    # Bind retries to the submitted ID, even when personal risk accounting uses the account.
+    identifier = payload.pop("safety_identifier")
+    return payload, replace(principal, model_user_hash=source_hash(identifier))
 
 
 def _check_image_rate(request: Request, principal, alias: str, payload: dict, idempotency_key: str | None) -> str:
@@ -185,7 +193,7 @@ async def _text(
     principal: PrincipalDependency,
     raw: dict[str, Any],
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     request.state.single_turn = _single_turn(payload, operation)
     allowed = CHAT_FIELDS if operation == "chat" else RESPONSE_FIELDS
     unknown = sorted(set(payload) - allowed)
@@ -300,7 +308,7 @@ async def images_generations(
     raw: Annotated[dict[str, Any], Body()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     from ..vega_image import MODELS as VEGA_IMAGE_MODELS
     allowed = IMAGE_FIELDS | ({"aspect_ratio"} if payload["model"] in VEGA_IMAGE_MODELS else set())
     unknown = sorted(set(payload) - allowed)
@@ -327,10 +335,11 @@ async def images_generations(
     alias = _check_image_rate(request, principal, alias, payload, idempotency_key)
     await acquire_model_quota(request, principal)
     reservation = await reserve_toc_request(
-        request, principal, alias=alias, operation="image", payload=payload,
+        request, principal, alias=alias, operation="image", payload=raw,
         idempotency_key=idempotency_key,
     )
-    payload = reservation["payload"]
+    payload = dict(reservation["payload"])
+    payload.pop("safety_identifier", None)
     reservation_id = reservation["reservationId"]
     try:
         data = await request.app.state.provider_relay.generate_image(
@@ -370,7 +379,7 @@ async def _embedding(
     *,
     multimodal: bool,
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     allowed = MULTIMODAL_EMBEDDING_FIELDS if multimodal else EMBEDDING_FIELDS
     unknown = sorted(set(payload) - allowed)
     if unknown:
@@ -419,7 +428,7 @@ async def audio_speech(
     principal: ModelPrincipalDependency,
     raw: Annotated[dict[str, Any], Body()],
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     unknown = sorted(set(payload) - SPEECH_FIELDS)
     if unknown:
         raise ApiError("语音合成请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})
@@ -440,7 +449,7 @@ async def audio_transcriptions(
     raw: Annotated[dict[str, Any], Body()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     unknown = sorted(set(payload) - TRANSCRIPTION_FIELDS)
     if unknown:
         raise ApiError("录音识别请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})
@@ -473,7 +482,7 @@ async def audio_generations(
     principal: ModelPrincipalDependency,
     raw: Annotated[dict[str, Any], Body()],
 ):
-    payload = _payload(raw, request)
+    payload, principal = _payload(raw, request, principal)
     unknown = sorted(set(payload) - AUDIO_GENERATION_FIELDS)
     if unknown:
         raise ApiError("音频生成请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})

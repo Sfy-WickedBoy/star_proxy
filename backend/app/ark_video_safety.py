@@ -1,4 +1,4 @@
-"""End-user identifiers for domestic Ark video submissions only."""
+"""End-user identifiers for model submissions."""
 
 import hashlib
 import json
@@ -35,13 +35,13 @@ def validate_identifier(payload: dict[str, Any], *, required: bool) -> None:
         if required:
             raise ApiError(
                 "缺少抽卡师脱敏 ID。请在请求体顶层补充 safety_identifier，使用平台为当前用户分配的固定脱敏 ID。"
-                "如未获得，请联系平台管理员。补齐后重新提交，本次未创建视频任务。",
+                "如未获得，请联系平台管理员。补齐后重新提交，本次未提交模型请求。",
                 422, "safety_identifier_required", details={"param": "safety_identifier"},
             )
         return
     value = payload["safety_identifier"]
     if not isinstance(value, str) or not value.strip():
-        reason = "请填写当前抽卡师的固定脱敏 ID，使用非空字符串。"
+        reason = "请填写当前用户的固定脱敏 ID，使用非空字符串。"
     elif len(value) > 64:
         reason = "脱敏 ID 不能超过 64 个字符。请核对平台分配的编码，不要自行截短。"
     elif ("@" in value or _PHONE.search(value) or "vap_live_" in value.lower()
@@ -52,7 +52,7 @@ def validate_identifier(payload: dict[str, Any], *, required: bool) -> None:
     else:
         return
     raise ApiError(
-        f"请求体顶层的 safety_identifier 无效。{reason}如有疑问，请联系平台管理员。核对后重新提交，本次未创建视频任务。",
+        f"请求体顶层的 safety_identifier 无效。{reason}如有疑问，请联系平台管理员。核对后重新提交，本次未提交模型请求。",
         422, "safety_identifier_invalid", details={"param": "safety_identifier"},
     )
 

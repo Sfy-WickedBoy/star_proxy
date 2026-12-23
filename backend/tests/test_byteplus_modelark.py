@@ -82,11 +82,11 @@ def test_byteplus_image_generation_editing_idempotency_and_billing(tmp_path: Pat
             "image": ["https://example.com/ref1.png", "https://example.com/ref2.png"],
             "output_format": "png", "watermark": False,
         }
-        response = client.post("/v1/images/generations", headers=headers, json=payload)
+        response = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert response.status_code == 200, response.text
         assert response.json()["model"] == alias
-        assert client.post("/v1/images/generations", headers=headers, json=payload).json() == response.json()
-        assert client.post("/v1/images/generations", headers=headers, json={**payload, "prompt": "Different"}).status_code == 409
+        assert client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload}).json() == response.json()
+        assert client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload, "prompt": "Different"}).status_code == 409
         with client.app.state.database.connect() as connection:
             row = connection.execute(
                 "SELECT u.*,m.modality,m.provider,t.metadata_json,t.billing_metadata_json FROM inference_usage u "
@@ -127,7 +127,7 @@ def test_byteplus_image_capability_rejections(tmp_path: Path, alias: str, extra:
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=alias, upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("Invalid request reached upstream"))
-        response = client.post("/v1/images/generations", headers={"Authorization": f"Bearer {secret}"}, json={"model": alias, "prompt": "Ocean sunrise", **extra})
+        response = client.post("/v1/images/generations", headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user", "model": alias, "prompt": "Ocean sunrise", **extra})
         assert response.status_code == 422, response.text
         assert response.json()["error"]["code"] == code
 
@@ -136,7 +136,7 @@ def test_byteplus_empty_image_response_does_not_create_zero_usage(tmp_path: Path
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=IMAGE_MODELS[0][0], upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"data": []}))
-        response = client.post("/v1/images/generations", headers={"Authorization": f"Bearer {secret}"}, json={"model": IMAGE_MODELS[0][0], "prompt": "Ocean sunrise"})
+        response = client.post("/v1/images/generations", headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user", "model": IMAGE_MODELS[0][0], "prompt": "Ocean sunrise"})
         assert response.status_code == 502
         with client.app.state.database.connect() as connection:
             assert connection.execute("SELECT status FROM inference_tasks").fetchone()[0] == "failed"
@@ -228,10 +228,10 @@ def test_byteplus_submit_query_rotation_idempotency_and_usage(mock_video_grant, 
             "model": alias, "duration": 5, "resolution": "720p", "ratio": "16:9", "generate_audio": True,
             "content": [{"type": "text", "text": "An ocean sunrise"}],
         }
-        created = client.post(TASKS, headers=headers, json=payload)
+        created = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert created.status_code == 200, created.text
-        assert client.post(TASKS, headers=headers, json=payload).json() == created.json()
-        conflict = client.post(TASKS, headers=headers, json={**payload, "duration": 6})
+        assert client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload}).json() == created.json()
+        conflict = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload, "duration": 6})
         assert conflict.status_code == 409
         _, other_secret = create_key(client, "relay_project", "other-key")
         task_url = f"{TASKS}/{created.json()['id']}"
@@ -306,7 +306,7 @@ def test_byteplus_rejects_unsupported_requests_before_upstream(mock_video_grant,
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=MODELS[0][0], upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("Invalid request reached upstream"))
-        response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={
+        response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user",
             "model": MODELS[0][0], "content": [{"type": "text", "text": "Hello"}], **extra,
         })
         assert response.status_code == 422, response.text
@@ -344,7 +344,7 @@ def test_byteplus_multimodal_mov_and_cancel(mock_video_grant, tmp_path: Path, mo
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
         payload = {"model": MODELS[0][0], "content": content, "duration": -1, "output_format": "mov", "return_last_frame": True}
-        created = client.post(TASKS, headers=headers, json=payload)
+        created = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert created.status_code == 200
         task_url = f"{TASKS}/{created.json()['id']}"
         finished = client.get(task_url, headers=headers).json()
@@ -355,7 +355,7 @@ def test_byteplus_multimodal_mov_and_cancel(mock_video_grant, tmp_path: Path, mo
             usage = connection.execute("SELECT output_tokens,video_seconds FROM inference_usage").fetchone()
             assert tuple(usage) == (None, 5.0)
             assert connection.execute("SELECT result_format FROM inference_tasks").fetchone()[0] == "mov"
-        second = client.post(TASKS, headers=headers, json=payload).json()["id"]
+        second = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload}).json()["id"]
         assert client.delete(f"{TASKS}/{second}", headers=headers).status_code == 204
         assert client.get(f"{TASKS}/{second}", headers=headers).json()["status"] == "cancelled"
     assert [call.method for call in calls] == ["POST", "GET", "POST", "DELETE"]
@@ -376,7 +376,7 @@ def test_byteplus_20_capability_limits_are_enforced(mock_video_grant, tmp_path: 
             ({"content": [{**image, "role": "first_frame"}] * 2}, "video_content_invalid"),
         ]
         for extra, code in cases:
-            response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={**base, **extra})
+            response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user", **base, **extra})
             assert response.status_code == 422, response.text
             assert response.json()["error"]["code"] == code
 
@@ -394,7 +394,7 @@ def test_byteplus_submission_failure_is_not_retried_or_billed(mock_video_grant, 
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=MODELS[0][0], upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={"model": MODELS[0][0], "content": [{"type": "text", "text": "Hello"}]})
+        response = client.post(TASKS, headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user", "model": MODELS[0][0], "content": [{"type": "text", "text": "Hello"}]})
         assert response.status_code == {"denied":403, "timeout":504, "missing_id":502}[failure]
         if failure == "timeout":
             assert response.json()["error"]["code"] == "provider_response_timeout"
@@ -416,7 +416,7 @@ def test_byteplus_terminal_failure_does_not_bill(mock_video_grant, tmp_path: Pat
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=MODELS[0][0], upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
-        created = client.post(TASKS, headers=headers, json={"model": MODELS[0][0], "content": [{"type": "text", "text": "Hello"}]}).json()
+        created = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", "model": MODELS[0][0], "content": [{"type": "text", "text": "Hello"}]}).json()
         response = client.get(f"{TASKS}/{created['id']}", headers=headers)
         assert response.json()["status"] == ("failed" if state == "expired" else state)
         with client.app.state.database.connect() as connection:

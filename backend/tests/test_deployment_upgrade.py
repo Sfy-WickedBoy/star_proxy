@@ -97,7 +97,7 @@ def test_separate_asset_signing_and_shared_project_dispatch(tmp_path):
             assert client.get("/api/asset-group/list", headers=headers).status_code == 200
             assert [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]] == ["glm-5.2"]
             assert client.post("/v1/chat/completions", headers=headers,
-                               json={"model": "glm-5.2", "messages": []}).status_code == 200
+                               json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []}).status_code == 200
         assert signed == [True, False]
         assert dispatched == [False, False]
         with relay.database.connect() as c:
@@ -195,7 +195,7 @@ def test_project_circuit_breaker_and_revocation_apply_to_mapped_and_ordinary_key
 
         relay.transport = httpx.MockTransport(fail)
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "glm-5.2", "messages": []})
+                               json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []})
         assert response.status_code >= 500 and calls == [False]
         principals = [ApiPrincipal(kid, "relay_project") for kid in (key_id, sibling_id)]
         for principal in principals:
@@ -243,7 +243,7 @@ def test_recovered_coze_mapping_and_input_boundary(tmp_path):
             })
             assert response.status_code == 422
         assert not calls
-        response = client.post("/v1/chat/completions", headers=headers, json={
+        response = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": alias, "messages": [{"role": "user", "content": "hello"}],
         })
         assert response.status_code == 200

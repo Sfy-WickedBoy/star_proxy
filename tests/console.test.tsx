@@ -1247,40 +1247,13 @@ describe("内部控制台", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("会话已过期");
   });
 
-  it("视频用户标识按项目确认切换，并使用 CSRF", async () => {
-    const { calls } = installFetch();
+  it("所有项目均须提供模型用户标识", async () => {
+    installFetch();
     const user = await login();
     await user.click(screen.getByRole("button", { name: "项目" }));
-    const path = "/api/internal/project/ark-video-safety";
-    const open = () => user.click(screen.getByRole("button", { name: /设置 客户 A 的视频用户标识/ }));
-    await open();
-    expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("所有业务 Key");
-    expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("分别登记客户编号");
-    expect(screen.getByRole("dialog", { name: "国内方舟视频用户标识" })).toHaveTextContent("传入有效脱敏 ID 时优先按用户识别");
-    await user.click(screen.getByRole("button", { name: "取消" }));
-    expect(calls.some((item) => item.path === path)).toBe(false);
-    await open();
-    await user.click(screen.getByRole("button", { name: "改为必填" }));
-    expect(await screen.findByRole("button", { name: /客户 A 的视频用户标识，当前必填/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /客户 B 的视频用户标识，当前自动补齐/ })).toBeEnabled();
-    await open();
-    await user.click(screen.getByRole("button", { name: "改为自动补齐" }));
-    const changes = calls.filter((item) => item.path === path);
-    expect(changes.map(({ init }) => JSON.parse(String(init?.body)))).toEqual([
-      { projectName: "customer_a", required: true }, { projectName: "customer_a", required: false },
-    ]);
-    expect(changes.every(({ init }) => new Headers(init?.headers).get("x-csrf-token") === "csrf-test")).toBe(true);
-  });
-
-  it("切换视频用户标识时会话失效不会重放写入", async () => {
-    const path = "/api/internal/project/ark-video-safety";
-    const { calls } = installFetch({ expireOnPath: path });
-    const user = await login();
-    await user.click(screen.getByRole("button", { name: "项目" }));
-    await user.click(screen.getByRole("button", { name: /设置 客户 A 的视频用户标识/ }));
-    await user.click(screen.getByRole("button", { name: "改为必填" }));
-    expect(await screen.findByRole("heading", { name: "登录内部控制台" })).toBeInTheDocument();
-    expect(calls.filter((item) => item.path === path)).toHaveLength(1);
+    expect(await screen.findByText("模型用户标识")).toBeVisible();
+    expect(screen.getAllByText("必填").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("自动补齐")).toBeNull();
   });
 
   it("项目存在 API Key 时禁止确认删除", async () => {

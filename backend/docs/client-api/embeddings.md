@@ -1,5 +1,7 @@
 # 文本与多模态向量
 
+请求体顶层必填 [`safety_identifier`](basics.md#模型用户标识)。请将示例值替换为当前用户的固定脱敏 ID。
+
 [文档首页](../../CLIENT_API.md) · [鉴权与通用约定](basics.md) · [错误与安全重试](errors.md)
 
 使用项目可用的 `doubao-embedding-vision`，请求和响应均为 JSON。
@@ -28,7 +30,7 @@
 curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"doubao-embedding-vision","input":"星辰平台模型中转服务","dimensions":2048}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-embedding-vision","input":"星辰平台模型中转服务","dimensions":2048}'
 ```
 
 ## 多模态向量
@@ -41,6 +43,7 @@ curl "$BASE_URL/v1/embeddings/multimodal" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "doubao-embedding-vision",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "input": [
       {"type": "text", "text": "白色背景上的蓝色杯子"},
       {"type": "image_url", "image_url": {"url": "https://customer.example.com/product.jpg"}}

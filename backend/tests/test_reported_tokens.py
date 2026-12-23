@@ -111,7 +111,7 @@ def test_seedream_real_output_only_survives_replay(tmp_path, monkeypatch, meter_
         _, key, _ = provision(client, provider="volcengine_ark", alias=alias, upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(upstream)
         for _ in range(2):
-            response = client.post("/v1/images/generations", json={"model": alias, "prompt": "lake"},
+            response = client.post("/v1/images/generations", json={"safety_identifier": "test-user", "model": alias, "prompt": "lake"},
                                    headers={"Authorization": "Bearer " + key, "Idempotency-Key": "lake"})
             assert response.status_code == 200
             assert response.json()["usage"] == expected
@@ -149,7 +149,7 @@ def test_chat_stream_reports_usage_once_without_filling_missing_total(tmp_path):
         ]
         body = "".join("data: " + json.dumps(e) + "\n\n" for e in events) + "data: [DONE]\n\n"
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
-        res = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={
+        res = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user",
             "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hello"}], "stream": True,
         })
         assert res.status_code == 200
@@ -169,7 +169,7 @@ def test_malformed_stream_event_cannot_bypass_usage_filter(tmp_path):
         _, key, _ = provision(client, provider="deepseek", alias="deepseek-v4-pro", upstream_model="ignored")
         body = 'data: [{"usage":{"private":"hidden","prompt_tokens":55}}]\n\ndata: [DONE]\n\n'
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
-        res = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={
+        res = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user",
             "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hello"}], "stream": True,
         })
         assert "model_service_unavailable" in res.text
@@ -186,7 +186,7 @@ def test_speech_headers_only_contain_reported_tokens(tmp_path):
         body = "".join("data: " + json.dumps(e) + "\n\n" for e in events)
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
         res = client.post("/v1/audio/speech", headers={"Authorization": "Bearer " + key},
-                          json={"model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
+                          json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
         assert res.content == b"mock-mp3"
         assert res.headers["x-platform-usage-input-tokens"] == "0"
         assert res.headers["x-platform-usage-output-tokens"] == "27"

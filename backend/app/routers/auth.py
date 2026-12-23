@@ -17,5 +17,5 @@ def current_session(request: Request, principal: PrincipalDependency) -> dict[st
         "authenticated": True,
         **({"videoAccess": True} if enabled else {}),
         "apiKeyId": principal.id,
-        **({"arkVideoSafetyRequired": True} if enabled and principal.ark_video_safety_required else {}),
+        **({"arkVideoSafetyRequired": True} if enabled else {}),
     }

@@ -2,7 +2,6 @@ import { useEffect, useId, useRef } from "react";
 import type { VideoIdentifierInputError } from "./api";
 
 export type VideoSafetyInput = {
-  required: boolean;
   value: string;
   issue: VideoIdentifierInputError | null;
   problem: string;

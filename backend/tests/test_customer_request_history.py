@@ -52,16 +52,16 @@ def test_rejected_video_and_success_share_chart_without_billing_replay_or_poll_d
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *a, **kw: Decimal("4.042"))
     monkeypatch.setattr("app.provider_relay.count_segmented_tokens", lambda _: 44)
     headers = {"Authorization": "Bearer " + secret, "Idempotency-Key": "mini-rejected"}
-    failed = c.post(VIDEO, headers=headers, json=_video(MINI))
+    failed = c.post(VIDEO, headers=headers, json={"safety_identifier": "test-user", **_video(MINI)})
     assert failed.status_code == 403
     # Both a rate-limited replay and a cached reply refer to the same failure.
-    assert c.post(VIDEO, headers=headers, json=_video(MINI)).status_code == 429
+    assert c.post(VIDEO, headers=headers, json={"safety_identifier": "test-user", **_video(MINI)}).status_code == 429
     clock[0] = 2.0
-    assert c.post(VIDEO, headers=headers, json=_video(MINI)).status_code == 200
+    assert c.post(VIDEO, headers=headers, json={"safety_identifier": "test-user", **_video(MINI)}).status_code == 200
     assert c.post(VIDEO, headers={**headers, "Authorization": "Bearer " + other_secret},
-                  json=_video(MINI)).status_code == 403
+                  json={"safety_identifier": "test-user", **_video(MINI)}).status_code == 403
     headers["Idempotency-Key"] = "fast-success"
-    success = c.post(VIDEO, headers=headers, json=_video(FAST))
+    success = c.post(VIDEO, headers=headers, json={"safety_identifier": "test-user", **_video(FAST)})
     assert success.status_code == 200
     for _ in range(2):
         response = c.get(VIDEO + "/" + success.json()["id"], headers=headers)
@@ -124,10 +124,10 @@ def test_pre_task_and_provider_rejections_without_duplicate_replays(
     c.app.state.model_rate.limiter = RateLimiter(clock=lambda: 0.0)
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *a, **kw: Decimal("2.5"))
     headers = {"Authorization": "Bearer " + secret}
-    invalid = c.post(path, headers=headers, json={"model": alias})
+    invalid = c.post(path, headers=headers, json={"safety_identifier": "test-user", "model": alias})
     assert invalid.status_code == 422
     headers["Idempotency-Key"] = "rejected-task"
-    payload = {"model": alias, **fields}
+    payload = {"safety_identifier": "test-user", "model": alias, **fields}
     failed = c.post(path, headers=headers, json=payload)
     assert failed.status_code >= 400
     c.post(path, headers=headers, json=payload)
@@ -149,7 +149,7 @@ def test_sync_rejection_survives_log_expiry_and_migration_without_duplicate_or_c
     c.app.state.provider_relay.transport = httpx.MockTransport(
         lambda _: httpx.Response(403, json={"error": {"message": "denied"}}))
     reply = c.post("/v1/chat/completions", headers={"Authorization": "Bearer " + secret},
-                   json={"model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hello"}]})
+                   json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [{"role": "user", "content": "hello"}]})
     assert reply.status_code >= 400
     params = {"projectName": "relay_project"}
     report = c.get(USAGE, params=params).json()

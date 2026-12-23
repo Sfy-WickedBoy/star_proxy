@@ -1,5 +1,7 @@
 # 图片生成
 
+请求体顶层必填 [`safety_identifier`](basics.md#模型用户标识)。请将示例值替换为当前用户的固定脱敏 ID。
+
 [文档首页](../../CLIENT_API.md) · [鉴权与通用约定](basics.md) · [错误与安全重试](errors.md)
 
 ## 创建图片
@@ -26,6 +28,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Idempotency-Key: image-order-20260902-001" \
   -d '{
     "model": "doubao-seedream-4.0",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "prompt": "白色背景上的东方瓷器产品摄影",
     "image": "https://customer.example.com/reference.jpg",
     "n": 1,
@@ -91,6 +94,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Idempotency-Key: dola-image-order-001" \
   -d '{
     "model": "dola-seedream-5.0-flash",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "prompt": "白色背景上的东方瓷器产品摄影",
     "n": 1,
     "size": "2K",
@@ -122,7 +126,7 @@ curl "$BASE_URL/v1/images/generations" \
 对 `gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`，调用 `POST /v1/images/generations`，分别替换以下 `model`：
 
 ```json
-{"model":"gpt-image-2","prompt":"白色背景上的蓝色陶瓷杯","n":1,"size":"1024x1024","quality":"medium","response_format":"b64_json"}
+{"safety_identifier":"userid-7f2a94bc51e8","model":"gpt-image-2","prompt":"白色背景上的蓝色陶瓷杯","n":1,"size":"1024x1024","quality":"medium","response_format":"b64_json"}
 ```
 
 **三款模型的通用选项**

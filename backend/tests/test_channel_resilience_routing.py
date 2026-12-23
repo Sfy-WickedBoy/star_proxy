@@ -61,14 +61,14 @@ def test_provider_unauthorized_opens_channel_without_replaying_and_routes_next_r
         relay.transport = httpx.MockTransport(handle)
         headers = {"Authorization": "Bearer " + key}
         payload = {"model": "glm-5.2", "messages": []}
-        rejected = client.post("/v1/chat/completions", headers=headers, json=payload)
+        rejected = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert rejected.status_code == 502
         assert rejected.json()["error"]["code"] == "model_service_unavailable"
         assert len(attempts) == 1
         with relay.database.connect() as connection:
             health = connection.execute("SELECT state,failure_count,last_error_class FROM channel_health WHERE project_name=? AND model_alias=? AND channel_id=?", ("relay_project", "glm-5.2", broken.channel_id)).fetchone()
             assert tuple(health) == ("open", 1, "authentication")
-        next_request = client.post("/v1/chat/completions", headers=headers, json=payload)
+        next_request = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert next_request.status_code == 200
         assert len(attempts) == 2 and attempts[-1] != attempts[0]
 
@@ -96,7 +96,7 @@ def test_text_connect_failure_switches_once_but_read_timeout_never_replays(tmp_p
                 return httpx.Response(200, json={"id": "provider-response-id", "model": "upstream", "choices": [], "usage": {"total_tokens": 1}})
             relay.transport = httpx.MockTransport(handle)
             with patch.object(relay.dynamic_weights, "snapshot", wraps=relay.dynamic_weights.snapshot) as score:
-                response = client.post(path, headers={"Authorization": "Bearer " + key}, json=payload)
+                response = client.post(path, headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", **payload})
             operation = "responses" if path.endswith("/responses") else "chat"
             assert len(score.call_args_list) == expected_calls
             assert all(call.args == ("relay_project", "glm-5.2", operation, "sync") for call in score.call_args_list)
@@ -118,7 +118,7 @@ def test_nonstream_text_scores_full_response_without_changing_usage_count(tmp_pa
         response = client.post(
             "/v1/chat/completions",
             headers={"Authorization": "Bearer " + key},
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}]},
         )
         assert response.status_code == 200, response.text
         with relay.database.connect() as connection:
@@ -150,7 +150,7 @@ def test_stream_connect_failure_switches_before_any_output(tmp_path):
             return httpx.Response(200, text='data: {"id":"ok","model":"upstream","choices":[]}\n\ndata: [DONE]\n\n')
         relay.transport = httpx.MockTransport(handle)
         with patch.object(relay.dynamic_weights, "snapshot", wraps=relay.dynamic_weights.snapshot) as score:
-            response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"model": "glm-5.2", "messages": [], "stream": True})
+            response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [], "stream": True})
         assert len(score.call_args_list) == 2
         assert all(call.args == ("relay_project", "glm-5.2", "chat", "stream") for call in score.call_args_list)
         assert response.status_code == 200
@@ -177,7 +177,7 @@ def test_stream_interruption_after_output_never_replays(tmp_path):
             calls.append(1)
             return httpx.Response(200, stream=BrokenStream())
         relay.transport = httpx.MockTransport(handle)
-        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"model": "glm-5.2", "messages": [], "stream": True})
+        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [], "stream": True})
         assert '"id":"partial"' not in response.text
         assert '"code": "model_service_unavailable"' in response.text
         assert '"request_id": "req_' in response.text
@@ -198,7 +198,7 @@ def test_embedding_connect_failure_switches_channel_and_records_usage_once(tmp_p
             return httpx.Response(200, json={"data": {"embedding": [0.1, 0.2]}, "usage": {"total_tokens": 2}})
         relay.transport = httpx.MockTransport(handle)
         response = client.post("/v1/embeddings", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-embedding-vision", "input": "hello"})
+                               json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "hello"})
         assert response.status_code == 200, response.text
         assert response.json()["model"] == "doubao-embedding-vision"
         assert len(calls) == 2 and calls[0] != calls[1]
@@ -224,7 +224,7 @@ def test_multimodal_embedding_retry_keeps_score_profile(tmp_path):
         relay.transport = httpx.MockTransport(handle)
         with patch.object(relay.dynamic_weights, "snapshot", wraps=relay.dynamic_weights.snapshot) as score:
             response = client.post("/v1/embeddings/multimodal", headers={"Authorization": "Bearer " + key},
-                                   json={"model": "doubao-embedding-vision", "input": [{"type": "text", "text": "hello"}]})
+                                   json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": [{"type": "text", "text": "hello"}]})
         assert response.status_code == 200, response.text
         assert len(score.call_args_list) == 2
         assert all(call.args == ("relay_project", "doubao-embedding-vision", "embeddings_multimodal", "sync") for call in score.call_args_list)
@@ -249,7 +249,7 @@ def test_async_image_retry_keeps_submit_profile(tmp_path):
         relay.transport = httpx.MockTransport(handle)
         with patch.object(relay.dynamic_weights, "snapshot", wraps=relay.dynamic_weights.snapshot) as score:
             response = client.post("/v1/images/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "img-profile"},
-                                   json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+                                   json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert response.status_code == 200, response.text
         assert len(score.call_args_list) == 2
         assert all(call.args == ("image_profile", "vega-image-1.0-lite", "image", "async_submit") for call in score.call_args_list)
@@ -267,7 +267,7 @@ def test_speech_connect_failure_switches_and_response_failures_do_not_replay(tmp
         relay.transport = httpx.MockTransport(handle)
         headers = {"Authorization": "Bearer " + key}
         response = client.post("/v1/audio/speech", headers=headers,
-                               json={"model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
         assert response.status_code == 200, response.text
         assert response.content == b"hello"
         assert len(calls) == 2 and calls[0] != calls[1]
@@ -277,7 +277,7 @@ def test_speech_connect_failure_switches_and_response_failures_do_not_replay(tmp
             raise httpx.ReadTimeout("ambiguous", request=request)
         relay.transport = httpx.MockTransport(timeout)
         failed = client.post("/v1/audio/speech", headers=headers,
-                             json={"model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
+                             json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": "hello", "voice": "voice"})
         assert failed.status_code == 504
         assert len(timeout_calls) == 1
         with relay.database.connect() as connection:
@@ -296,7 +296,7 @@ def test_audio_generation_connect_failure_switches_channel(tmp_path):
                                   json={"data": {"audio": "YWJj", "original_duration": 2}})
         relay.transport = httpx.MockTransport(handle)
         response = client.post("/v1/audio/generations", headers={"Authorization": "Bearer " + key},
-                               json={"model": "doubao-seed-audio-1.0", "prompt": "rain"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seed-audio-1.0", "prompt": "rain"})
         assert response.status_code == 200, response.text
         assert len(calls) == 2 and calls[0] != calls[1]
         with relay.database.connect() as connection:
@@ -316,9 +316,9 @@ def test_asr_connect_failure_retries_same_logical_task_and_pins_selected_channel
         relay.transport = httpx.MockTransport(handle)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "asr-safe"}
         payload = {"model": "doubao-seedasr-2.0", "url": "https://cdn.example/input.mp3"}
-        response = client.post("/v1/audio/transcriptions", headers=headers, json=payload)
+        response = client.post("/v1/audio/transcriptions", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert response.status_code == 202, response.text
-        assert client.post("/v1/audio/transcriptions", headers=headers, json=payload).json()["id"] == response.json()["id"]
+        assert client.post("/v1/audio/transcriptions", headers=headers, json={"safety_identifier": "test-user", **payload}).json()["id"] == response.json()["id"]
         assert len(calls) == 2 and calls[0] != calls[1]
         with relay.database.connect() as connection:
             task = connection.execute("SELECT channel_id,credential_id FROM inference_tasks WHERE idempotency_key='asr-safe'").fetchone()
@@ -349,10 +349,10 @@ def test_image_connection_failure_retries_one_logical_task(tmp_path):
         relay.transport = httpx.MockTransport(handle)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "safe-image"}
         payload = {"model": "gpt-image-2", "prompt": "cup"}
-        response = client.post("/v1/images/generations", headers=headers, json=payload)
+        response = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert response.status_code == 200, response.text
         assert len(calls) == 2 and calls[0] != calls[1]
-        assert client.post("/v1/images/generations", headers=headers, json=payload).status_code == 200
+        assert client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 200
         with relay.database.connect() as connection:
             assert connection.execute("SELECT COUNT(*) FROM inference_tasks WHERE idempotency_key='safe-image'").fetchone()[0] == 1
             assert connection.execute("SELECT COUNT(*) FROM inference_usage WHERE status='succeeded'").fetchone()[0] == 1
@@ -380,12 +380,12 @@ def test_video_connection_failure_retries_one_logical_task(mock_video_grant, tmp
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "safe-video"}
         payload = {"model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4}
         with patch.object(relay.dynamic_weights, "snapshot", wraps=relay.dynamic_weights.snapshot) as score:
-            response = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
+            response = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert len(score.call_args_list) == 2
         assert all(call.args == ("relay_project", "dreamina-seedance-2.0", "video", "async_submit") for call in score.call_args_list)
         assert response.status_code == 200, response.text
         assert len(calls) == 2 and calls[0] != calls[1]
-        assert client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload).status_code == 200
+        assert client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 200
         with relay.database.connect() as connection:
             task = connection.execute("SELECT channel_id,credential_id FROM inference_tasks WHERE idempotency_key='safe-video'").fetchone()
             assert connection.execute("SELECT COUNT(*) FROM inference_tasks WHERE idempotency_key='safe-video'").fetchone()[0] == 1
@@ -417,7 +417,7 @@ def test_concurrent_video_key_does_not_duplicate_safe_fallback_submission(mock_v
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "parallel-safe-video"}
         payload = {"model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4}
         with ThreadPoolExecutor(max_workers=2) as executor:
-            responses = list(executor.map(lambda _: client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload), range(2)))
+            responses = list(executor.map(lambda _: client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload}), range(2)))
         assert all(response.status_code == 200 for response in responses)
         assert len(calls) == 2 and calls[0] != calls[1]
         with relay.database.connect() as connection:
@@ -437,7 +437,7 @@ def test_video_ambiguous_read_timeout_does_not_switch_channels(mock_video_grant,
             calls.append(request.headers["authorization"])
             raise httpx.ReadTimeout("response status unknown", request=request)
         relay.transport = httpx.MockTransport(handle)
-        response = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "ambiguous-video"}, json={"model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4})
+        response = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "ambiguous-video"}, json={"safety_identifier": "test-user", "model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4})
         assert response.status_code == 504
         assert response.json()["error"]["code"] == "provider_response_timeout"
         assert len(calls) == 1
@@ -460,7 +460,7 @@ def test_vega_image_connection_failure_uses_another_channel(tmp_path):
                 raise httpx.ConnectError("simulated", request=request)
             return httpx.Response(200, json={"task_id": "upstream-image"})
         relay.transport = httpx.MockTransport(handle)
-        response = client.post("/v1/images/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "vega-retry"}, json={"model": "vega-image-1.0-lite", "prompt": "lake", "size": "1K"})
+        response = client.post("/v1/images/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "vega-retry"}, json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake", "size": "1K"})
         assert response.status_code == 200, response.text
         assert len(calls) == 2 and calls[0] != calls[1]
 
@@ -482,9 +482,9 @@ def test_server_errors_open_circuit_without_replaying_accepted_attempt(status, t
         headers = {"Authorization": "Bearer " + key}
         payload = {"model": "glm-5.2", "messages": []}
         for _ in range(3):
-            assert client.post("/v1/chat/completions", headers=headers, json=payload).status_code == status
+            assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == status
         assert len(calls) == 3 and len(set(calls)) == 1
-        assert client.post("/v1/chat/completions", headers=headers, json=payload).status_code == 200
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 200
         assert len(calls) == 4 and calls[3] != calls[0]
 
 
@@ -500,7 +500,7 @@ def test_retry_attempts_at_most_three_distinct_channels(tmp_path):
             calls.append(request.headers["authorization"])
             raise httpx.ConnectError("simulated", request=request)
         relay.transport = httpx.MockTransport(handle)
-        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"model": "glm-5.2", "messages": []})
+        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []})
         assert response.status_code == 502
         assert len(calls) == len(set(calls)) == 3
 
@@ -525,7 +525,7 @@ def test_retry_connect_timeout_uses_remaining_budget(tmp_path, monkeypatch):
                 raise httpx.ConnectError("simulated", request=request)
             return httpx.Response(200, json={"choices": []})
         relay.transport = httpx.MockTransport(handle)
-        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"model": "glm-5.2", "messages": []})
+        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []})
         assert response.status_code == 200
         assert budgets == [10, 8]
 
@@ -535,7 +535,7 @@ def test_missing_video_task_id_is_not_treated_as_successful_probe(mock_video_gra
         _, key, channel = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
         relay = client.app.state.provider_relay
         relay.transport = httpx.MockTransport(lambda request: httpx.Response(200, json={}))
-        response = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "invalid-video"}, json={"model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4})
+        response = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "invalid-video"}, json={"safety_identifier": "test-user", "model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4})
         assert response.status_code == 502
         with relay.database.connect() as connection:
             row = connection.execute("SELECT state,failure_count FROM channel_health WHERE channel_id=?", (channel["id"],)).fetchone()
@@ -574,7 +574,7 @@ def test_stream_error_event_does_not_clear_channel_failures(tmp_path):
         ticket = relay.channel_health.acquire("relay_project", "glm-5.2", channel["id"])
         relay.channel_health.failure(ticket, "connect")
         relay.transport = httpx.MockTransport(lambda request: httpx.Response(200, text='data: {"error":{"message":"failed"}}\n\n'))
-        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"model": "glm-5.2", "messages": [], "stream": True})
+        response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [], "stream": True})
         assert '"error"' in response.text
         with relay.database.connect() as connection:
             row = connection.execute("SELECT state,failure_count FROM channel_health WHERE channel_id=?", (channel["id"],)).fetchone()
@@ -598,7 +598,7 @@ def test_concurrent_image_key_does_not_duplicate_fallback_generation(tmp_path):
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "parallel-fallback"}
         payload = {"model": "gpt-image-2", "prompt": "cup"}
         with ThreadPoolExecutor(max_workers=2) as executor:
-            responses = list(executor.map(lambda _: client.post("/v1/images/generations", headers=headers, json=payload), range(2)))
+            responses = list(executor.map(lambda _: client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload}), range(2)))
         assert sorted(response.status_code for response in responses) in ([200, 200], [200, 409])
         assert len(calls) == 2
         with relay.database.connect() as connection:

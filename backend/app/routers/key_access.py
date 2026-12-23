@@ -97,7 +97,7 @@ def _view(connection: sqlite3.Connection, row: sqlite3.Row, scope: str) -> dict:
         "revision": row["revision"],
     }
     if scope == "operator" and row["toc_account_id"] is None:
-        data["arkVideoSafetyRequired"] = bool(row["ark_video_safety_required"])
+        data["arkVideoSafetyRequired"] = True
         data["videoIpLabels"] = [dict(item) for item in connection.execute(
             "SELECT source_ip AS ip,label FROM ark_video_ip_labels WHERE key_id=? ORDER BY source_ip", (row["id"],)
         )]

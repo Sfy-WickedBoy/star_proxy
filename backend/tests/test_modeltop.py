@@ -44,11 +44,11 @@ def test_images_protocol_real_usage_billing_idempotency_logs(tmp_path, model):
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "image-once"}
         payload = {"model": alias, "prompt": "a cup", "n": 1, "response_format": "b64_json"}
-        response = client.post("/v1/images/generations", json=payload, headers=headers)
+        response = client.post("/v1/images/generations", json={"safety_identifier": "test-user", **payload}, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json()["model"] == alias and response.json()["data"][0]["b64_json"]
-        assert client.post("/v1/images/generations", json=payload, headers=headers).json() == response.json()
-        assert client.post("/v1/images/generations", json={**payload, "prompt": "other"}, headers=headers).status_code == 409
+        assert client.post("/v1/images/generations", json={"safety_identifier": "test-user", **payload}, headers=headers).json() == response.json()
+        assert client.post("/v1/images/generations", json={"safety_identifier": "test-user", **payload, "prompt": "other"}, headers=headers).status_code == 409
         with client.app.state.database.connect() as connection:
             assert connection.execute("SELECT COUNT(*) FROM inference_usage").fetchone()[0] == 1
             assert connection.execute("SELECT generated_images,input_tokens,output_tokens FROM inference_usage").fetchone()[:] == (1,222,4160)
@@ -84,7 +84,7 @@ def test_invalid_image_parameters_no_upstream(tmp_path,extra,code):
     with relay_client(tmp_path) as client:
         _,key,_=provision(client,provider="modeltop",alias="gpt-image-2.5-flare",upstream_model="ignored")
         client.app.state.provider_relay.transport=httpx.MockTransport(lambda r:pytest.fail("must not call upstream"))
-        response=client.post("/v1/images/generations",json={"model":"gpt-image-2.5-flare","prompt":"a cup",**extra},headers={"Authorization":"Bearer "+key})
+        response=client.post("/v1/images/generations",json={"safety_identifier": "test-user", "model":"gpt-image-2.5-flare","prompt":"a cup",**extra},headers={"Authorization":"Bearer "+key})
         assert response.status_code==422 and response.json()["error"]["code"]==code
 
 
@@ -135,7 +135,7 @@ def test_image_failure_does_not_settle(tmp_path,kind):
     with relay_client(tmp_path) as client:
         _,key,_=provision(client,provider="modeltop",alias="gpt-image-2",upstream_model="ignored")
         client.app.state.provider_relay.transport=httpx.MockTransport(lambda r:httpx.Response(403,json={"message":"insufficient credits"}) if kind=="error" else httpx.Response(200,json={"data":[{"error":{"code":"blocked"}}]}))
-        response=client.post("/v1/images/generations",headers={"Authorization":"Bearer "+key},json={"model":"gpt-image-2","prompt":"a cup"})
+        response=client.post("/v1/images/generations",headers={"Authorization":"Bearer "+key},json={"safety_identifier": "test-user", "model":"gpt-image-2","prompt":"a cup"})
         assert response.status_code in {403,502}
         with client.app.state.database.connect() as c:
             assert c.execute("SELECT COUNT(*) FROM inference_usage").fetchone()[0]==0
@@ -168,13 +168,13 @@ def test_same_model_switches_channel_price_and_capabilities_without_duplicate_al
         prices=client.get("/v1/pricing?model=gpt-image-2",headers=headers).json()["data"][0]
         assert "provider" not in prices and len(prices["prices"])==1 and prices["prices"][0]["metric"]=="image"
         assert all(not str(p["dimension"]).startswith("modeltop:") for p in prices["prices"])
-        assert client.post("/v1/images/generations",json={"model":"gpt-image-2","prompt":"cup"},headers={**headers,"Idempotency-Key":"on-modeltop"}).status_code==200
+        assert client.post("/v1/images/generations",json={"safety_identifier": "test-user", "model":"gpt-image-2","prompt":"cup"},headers={**headers,"Idempotency-Key":"on-modeltop"}).status_code==200
         other=relay.create_channel(project_name="relay_project",name="other",provider="modeltop",config={},secret="modeltop-test-key",actor_id="owner")
         configure_test_bindings(relay, "relay_project",[{"model":"gpt-image-2","channelId":other["id"],"enabled":True}],"admin")
         assert relay.resolve(ApiPrincipal(key_id,"relay_project"),"gpt-image-2").channel_id==other["id"]
         prices=client.get("/v1/pricing?model=gpt-image-2",headers=headers).json()["data"][0]
         assert "provider" not in prices and len(prices["prices"])==1 and prices["prices"][0]["metric"]=="image"
-        assert client.post("/v1/images/generations",json={"model":"gpt-image-2","prompt":"cup"},headers={**headers,"Idempotency-Key":"on-other"}).status_code==200
+        assert client.post("/v1/images/generations",json={"safety_identifier": "test-user", "model":"gpt-image-2","prompt":"cup"},headers={**headers,"Idempotency-Key":"on-other"}).status_code==200
         asyncio.run(billing.reconcile("relay_project",month))
         with client.app.state.database.connect() as c:
             components=c.execute("SELECT metric,resolution,net_amount_micros FROM billing_usage_components ORDER BY resolution").fetchall()
@@ -282,7 +282,7 @@ def test_idempotent_video_replay_survives_primary_channel_switch(mock_video_gran
         relay.transport = httpx.MockTransport(handler)
         headers = {'Authorization': 'Bearer ' + key, 'Idempotency-Key': 'switch-replay'}
         payload = {'model': 'dreamina-seedance-2.0', 'duration': 4, 'resolution': '4k', 'content': [{'type': 'text', 'text': 'test'}]}
-        first = client.post(TASKS, headers=headers, json=payload)
+        first = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert first.status_code == 200, first.text
         secondary = relay.create_channel(project_name='relay_project', name='byteplus-secondary', provider='byteplus_modelark', config={}, secret='byteplus-secondary-secret', actor_id='owner')
         group = client.put('/api/internal/project/relay_project/models/dreamina-seedance-2.0/channels', headers=ADMIN_HEADERS, json={'version': 1, 'enabled': True, 'channels': [{'channelId': original['id'], 'weight': 1}, {'channelId': secondary['id'], 'weight': 1}]})
@@ -293,7 +293,7 @@ def test_idempotent_video_replay_survives_primary_channel_switch(mock_video_gran
         public_price = client.get('/v1/pricing', params={'model': 'dreamina-seedance-2.0'}, headers=headers).json()['data'][0]
         assert "provider" not in public_price
         relay.rotate_channel_secret(original['id'], 'rotated-secret-byteplus', 'owner')
-        repeated = client.post(TASKS, headers=headers, json=payload)
+        repeated = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert repeated.status_code == 200, repeated.text
         assert repeated.json() == first.json()
         _, another_key = create_key(client, 'relay_project', 'another-key')
@@ -314,11 +314,11 @@ def test_idempotent_image_replay_survives_channel_capability_change(tmp_path):
         relay.transport = httpx.MockTransport(handler)
         headers = {'Authorization': 'Bearer ' + key, 'Idempotency-Key': 'image-switch'}
         payload = {'model': 'gpt-image-2', 'prompt': 'test', 'n': 2, 'response_format': 'b64_json'}
-        first = client.post('/v1/images/generations', headers=headers, json=payload)
+        first = client.post('/v1/images/generations', headers=headers, json={"safety_identifier": "test-user", **payload})
         assert first.status_code == 200, first.text
         second = relay.create_channel(project_name='relay_project', name='other', provider='modeltop', config={}, secret='modeltop-secret', actor_id='owner')
         relay.set_model_channel_group('relay_project', 'gpt-image-2', [{'channelId': original['id'], 'weight': 1}, {'channelId': second['id'], 'weight': 1}], True, 1, 'admin')
-        repeated = client.post('/v1/images/generations', headers=headers, json=payload)
+        repeated = client.post('/v1/images/generations', headers=headers, json={"safety_identifier": "test-user", **payload})
         assert repeated.status_code == 200, repeated.text
         assert repeated.json() == first.json()
         assert len(calls) == 1

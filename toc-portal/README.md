@@ -95,3 +95,7 @@ npm test
 ## 生产路径
 
 `npm run build` 使用 `/workspace/` 作为 Vite base，预渲染首页、模型广场、创作空间和文档并生成站点地图。构建时设置 `TOC_SITE_ORIGIN` 为 HTTPS 站点根地址，默认 `https://api.richbest.cn`。Compose 从 `PUBLIC_BASE_URL` 注入。`dist/app/index.html` 是带 `noindex` 的私有页面外壳，部署时须配套使用 [静态站点配置](../deploy/volcengine/toc-workspace-nginx.conf)，避免公开首页覆盖工作台。真实价格和模型能力来自服务端，公开目录不会携带登录凭据。
+
+## 模型用户标识
+
+所有模型调用都必须在 JSON 顶层传入 `safety_identifier`，包括流式请求。每位用户使用稳定、唯一的脱敏 ID，长度 1～64 位，仅限英文字母、数字、下划线和连字符，至少含一个字母或数字。请勿传入个人信息或密钥。缺失返回 `422 safety_identifier_required`，格式错误返回 `422 safety_identifier_invalid`。查询和取消无需传入。

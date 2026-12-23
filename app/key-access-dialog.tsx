@@ -152,9 +152,9 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
           确认允许任何 IP 首次绑定，已有绑定不变
         </label>}
         {!item.isPersonal && ips.trim() && (policy.arkVideoSafetyRequired
-          ? <p>项目已设为必填脱敏 ID。国内视频请求通过 IP 白名单校验后，仍需提供用户标识。</p>
+          ? <p>所有模型请求通过 IP 白名单校验后，仍需提供脱敏 ID。</p>
           : <div className="videoIpSettings">
-            <p>国内视频优先使用抽卡师的脱敏 ID。省略 ID 时才按实际出口 IP 区分来源，共用出口的用户会共用标识。</p>
+            <p>所有模型均须提供脱敏 ID。出口编号仅供历史记录核对。</p>
             <details open={Boolean(policy.videoIpLabels?.length) || undefined}>
               <summary>视频出口编号（可选）</summary>
               <label>IP 与出口编号

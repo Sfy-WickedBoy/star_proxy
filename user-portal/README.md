@@ -66,3 +66,7 @@ VITE_API_BASE_URL=https://api.example.com
 ```
 
 执行 `npm run build` 后，将 `dist/` 部署到任意静态站点服务。API 服务器的 `CORS_ORIGINS` 必须包含用户门户域名。
+
+## 模型用户标识
+
+所有模型调用都必须在 JSON 顶层传入 `safety_identifier`，包括流式请求。每位用户使用稳定、唯一的脱敏 ID，长度 1～64 位，仅限英文字母、数字、下划线和连字符，至少含一个字母或数字。请勿传入个人信息或密钥。缺失返回 `422 safety_identifier_required`，格式错误返回 `422 safety_identifier_invalid`。查询和取消无需传入。

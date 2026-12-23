@@ -51,7 +51,8 @@ function quote(value: string) {
 
 export function requestExample(origin: string, model: TocModel | undefined, mode: Endpoint, language: Language) {
   const url = origin + endpoints[mode].path;
-  const body = model ? bodyFor(model, mode) : null;
+  const params = model ? bodyFor(model, mode) : null;
+  const body = params ? { ...params, safety_identifier: "<MASKED_USER_ID>" } : null;
   const media = mode === "image";
   if (language === "PowerShell") {
     const lines = ["$headers = @{", "  Authorization = 'Bearer <YOUR_API_KEY>'", "}"];
@@ -95,7 +96,7 @@ client = OpenAI(
     responses: ["responses.create", "response.output_text"],
     image: ["images.generate", "response.data[0]"],
   }[mode];
-  const args = Object.entries(body).map(([key, value]) => `    ${key}=${JSON.stringify(value)},`);
+  const args = Object.entries(body).map(([key, value]) => key === "safety_identifier" ? `    extra_body={"safety_identifier": ${JSON.stringify(value)}},` : `    ${key}=${JSON.stringify(value)},`);
   if (media) args.push('    extra_headers={"Idempotency-Key": request_id},');
   return prefix + `${media ? 'request_id = str(uuid4())\nprint("Idempotency-Key:", request_id, flush=True)\n' : ""}response = client.${method}(
 ${args.join("\n")}

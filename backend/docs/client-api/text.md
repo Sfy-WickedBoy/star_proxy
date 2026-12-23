@@ -1,5 +1,7 @@
 # 文本对话、视觉理解与翻译
 
+请求体顶层必填 [`safety_identifier`](basics.md#模型用户标识)。请将示例值替换为当前用户的固定脱敏 ID。
+
 [文档首页](../../CLIENT_API.md) · [鉴权与通用约定](basics.md) · [错误与安全重试](errors.md)
 
 ## 文本接口概览
@@ -29,6 +31,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "glm-5.2",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "messages": [{"role": "user", "content": "请用三句话介绍产品"}],
     "stream": false
   }'
@@ -44,6 +47,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-v4.1-flash-1214",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "messages": [{"role": "user", "content": "用一句话介绍杭州"}],
     "stream": true,
     "stream_options": {"include_usage": true}
@@ -61,7 +65,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
 Chat Completions 当前接受的顶层字段为：
 
 ```text
-model, messages, stream, stream_options, frequency_penalty, function_call,
+model, safety_identifier, messages, stream, stream_options, frequency_penalty, function_call,
 functions, logit_bias, logprobs, top_logprobs, max_completion_tokens,
 max_tokens, n, parallel_tool_calls, presence_penalty, reasoning_effort,
 response_format, seed, service_tier, stop, store, temperature, tool_choice,
@@ -93,6 +97,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "glm-5.2",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "input": "列出三条新品发布检查项",
     "stream": false
   }'
@@ -110,6 +115,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "doubao-seed-translation",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "input": [{
       "role": "user",
       "content": [{
@@ -135,6 +141,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "doubao-seed-2.0-lite",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "messages": [{
       "role": "user",
       "content": [

@@ -39,7 +39,7 @@ def test_upgrade_retains_existing_task_usage_and_billing(tmp_path):
         key_id, key, _ = provision(client, provider="modeltop", alias="gpt-image-2", upstream_model="ignored")
         relay = client.app.state.provider_relay
         relay.transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"data": [{"b64_json": "aGVsbG8="}]}))
-        response = client.post("/v1/images/generations", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "migration"}, json={"model": "gpt-image-2", "prompt": "cup"})
+        response = client.post("/v1/images/generations", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "migration"}, json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "cup"})
         assert response.status_code == 200
         with relay.database.connect() as connection:
             connection.execute("INSERT INTO billing_usage_items(id,source_type,source_id,api_key_id,project_name,model_alias,usage_month,billing_month,occurred_at,status) VALUES ('billing-old','relay','old',?,'relay_project','gpt-image-2','2026-01','2026-01','2026-01-01','pending')", (key_id,))

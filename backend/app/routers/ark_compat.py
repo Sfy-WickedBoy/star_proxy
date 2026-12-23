@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from ..ark_video_safety import ARK_VIDEO_MODELS, resolve_source, validate_identifier
+from ..ark_video_safety import resolve_source, validate_identifier
 from ..errors import ApiError
 from ..video_access import require_access
 from ..security import ModelPrincipalDependency, acquire_model_quota
@@ -88,11 +88,8 @@ async def create_video_task(
     request.state.requested_alias = alias
     normalized_key = _idempotency_key(idempotency_key)
     # Reject bad identifiers before wallet reservations, rate limits and task creation.
-    domestic = alias in ARK_VIDEO_MODELS
-    validate_identifier(payload, required=domestic and principal.ark_video_safety_required)
-    if domestic and principal.ark_video_source_ip and "safety_identifier" not in payload:
-        # Include rate-limit failures and idempotent replays in the source log.
-        request.state.ark_video_source = resolve_source(principal, payload).log_metadata()
+    validate_identifier(payload, required=True)
+    request.state.ark_video_source = resolve_source(principal, payload).log_metadata()
     reservation = await reserve_toc_request(
         request, principal, alias=alias, operation="video", payload=payload,
         idempotency_key=normalized_key,

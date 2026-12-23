@@ -453,7 +453,7 @@ export default function ApiCallLogsPanel({
                     {item.requestParams.videoTaskReplay && <span>幂等重放，请按任务 ID 核对首次提交的来源。</span>}
                   </div>}
                   {item.requestParams.arkVideoSource && <div className="callLogId">
-                    <b>视频来源 · {videoSourceLabels[item.requestParams.arkVideoSource.kind]}</b>
+                    <b>{item.requestParams.videoTaskId || item.routeTemplate?.includes("/contents/generations/tasks") ? "视频来源" : "模型来源"} · {videoSourceLabels[item.requestParams.arkVideoSource.kind]}</b>
                     <code>{item.requestParams.arkVideoSource.fingerprint}</code>
                     <button type="button" className="consoleDrillLink" onClick={() => {
                       setShowFilters(true);

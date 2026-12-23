@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  connectTool, VideoSubmissions, generateVideo, requiresVideoIdentifier, testRelayImage, testRelayTextStream, testRelayVideo,
+  connectTool, VideoSubmissions, generateVideo, testRelayImage, testRelayTextStream, testRelayVideo,
   videoIdentifierError, VideoIdentifierInputError, videoTaskErrorMessage,
 } from "../user-portal/src/api";
 
@@ -36,16 +36,7 @@ describe("客户工具的视频用户标识", () => {
   const content = [{ type: "text", text: "a paper boat" }];
   const generation = { model, content, generateAudio: false, returnLastFrame: false };
 
-  it("只有项目启用的国内方舟视频要求脱敏 ID，校验时不截断或改写", () => {
-    const videos = [model, "doubao-seedance-2.6", "doubao-seedance-2.5-flash"].map(id => ({
-      id, label: id, resolutions: [], durationMax: 30, supportsUserIdentifier: true, mediaReferences: true,
-    }));
-    expect(requiresVideoIdentifier(model, true, videos)).toBe(true);
-    expect(requiresVideoIdentifier("doubao-seedance-2.6", true, videos)).toBe(true);
-    expect(requiresVideoIdentifier("doubao-seedance-2.5-flash", true, videos)).toBe(true);
-    expect(requiresVideoIdentifier(model, false, videos)).toBe(false);
-    for (const other of ["dreamina-seedance-2.5", "doubao-seedance-2-0", "minimax-h3", "unknown"])
-      expect(requiresVideoIdentifier(other, true, videos)).toBe(false);
+  it("脱敏 ID 校验时不截断或改写", () => {
     for (const invalid of ["", "--", "a ", "z".repeat(65), "中", "86-138-0000-0000", "a@b.c", "sk-test"])
       expect(videoIdentifierError(invalid)).toBeTruthy();
     for (const valid of ["A", "artist_42-a", "b".repeat(64)]) expect(videoIdentifierError(valid)).toBe("");
@@ -152,7 +143,7 @@ describe("customer generation resilience", () => {
     let finish!: (response: Response) => void;
     const fetcher = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
     vi.stubGlobal("fetch", fetcher);
-    const pending = testRelayImage("test-key", "gpt-image-2", "circle", "same-request");
+    const pending = testRelayImage("test-key", "test-user", "gpt-image-2", "circle", "same-request");
     expect(fetcher).toHaveBeenCalledTimes(1);
     const init = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(init[1].signal).toBeUndefined();
@@ -165,7 +156,7 @@ describe("customer generation resilience", () => {
   it("explains ambiguous network failures without retrying", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     vi.stubGlobal("fetch", fetcher);
-    await expect(testRelayImage("test-key", "gpt-image-2", "circle", "one")).rejects.toThrow("上游可能仍在执行");
+    await expect(testRelayImage("test-key", "test-user", "gpt-image-2", "circle", "one")).rejects.toThrow("上游可能仍在执行");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +164,7 @@ describe("customer generation resilience", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<h1>504</h1>", {
       status: 504, headers: { "x-request-id": "req-timeout" },
     })));
-    await expect(testRelayImage("test-key", "gpt-image-2", "circle", "one")).rejects.toThrow("req-timeout");
+    await expect(testRelayImage("test-key", "test-user", "gpt-image-2", "circle", "one")).rejects.toThrow("req-timeout");
   });
 
   it("surfaces SSE errors and does not call a truncated stream successful", async () => {
@@ -182,7 +173,7 @@ describe("customer generation resilience", () => {
       'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
     ]) {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
-      await expect(testRelayTextStream("test-key", "glm-5.2", "hi")).rejects.toThrow(/超时|提前结束/);
+      await expect(testRelayTextStream("test-key", "test-user", "glm-5.2", "hi")).rejects.toThrow(/超时|提前结束/);
     }
   });
 
@@ -190,14 +181,14 @@ describe("customer generation resilience", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
       'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n',
     )));
-    const result = await testRelayTextStream("test-key", "glm-5.2", "hi");
+    const result = await testRelayTextStream("test-key", "test-user", "glm-5.2", "hi");
     expect(JSON.stringify(result.body)).toContain("OK");
   });
 
   it("explains a network failure during streamed output", async () => {
     const body = new ReadableStream({ start(controller) { controller.error(new TypeError("network lost")); } });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
-    await expect(testRelayTextStream("test-key", "glm-5.2", "hi")).rejects.toThrow("流式连接中断");
+    await expect(testRelayTextStream("test-key", "test-user", "glm-5.2", "hi")).rejects.toThrow("流式连接中断");
     expect(body.locked).toBe(false);
   });
 });

@@ -45,7 +45,7 @@ def test_ark_same_model_upgrade_preserves_failed_idempotency_and_pinned_version(
             ])
 
         def submit(key):
-            return client.post("/v1/images/generations", json={"model": IMAGE, "prompt": "Sunrise", "n": 1},
+            return client.post("/v1/images/generations", json={"safety_identifier": "test-user", "model": IMAGE, "prompt": "Sunrise", "n": 1},
                                headers={"Authorization": f"Bearer {secret}", "Idempotency-Key": key})
 
         assert submit("old").json()["error"]["code"] == "model_request_rejected"
@@ -129,7 +129,7 @@ def test_ark_retirement_rolls_back_and_preserves_history_only(tmp_path):
             assert [r[0] for r in db.execute("SELECT model_alias FROM project_model_channels")] == [IMAGE]
         headers = {"Authorization": f"Bearer {secret}"}
         assert [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]] == [IMAGE]
-        assert client.post("/v1/images/generations", headers=headers, json={
+        assert client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user",
             "model": billed, "prompt": "snow",
         }).json()["error"]["code"] == "model_not_allowed"
 
@@ -209,7 +209,7 @@ def test_retired_video_finishes_once_with_original_credential_after_rotation(moc
             result = client.get(f"{path}/existing", headers=headers)
             assert result.status_code == 200 and result.json()["status"] == "succeeded"
             assert result.json()["model"] == alias
-        rejected = client.post(path, headers=headers, json={
+        rejected = client.post(path, headers=headers, json={"safety_identifier": "test-user",
             "model": alias, "content": [{"type": "text", "text": "a boat"}], "duration": 4,
         })
         assert rejected.json()["error"]["code"] == "model_not_allowed"
@@ -234,9 +234,9 @@ def test_seedream_combined_limit_before_upstream_submission(tmp_path):
         body = {"model": IMAGE, "prompt": "snow", "image": ["https://example.org/ref.png"] * 14}
         for extra in ({"n": 2}, {"sequential_image_generation": "auto",
                                   "sequential_image_generation_options": {"max_images": 2}}):
-            response = client.post("/v1/images/generations", headers=headers, json={**body, **extra})
+            response = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **body, **extra})
             assert response.status_code == 422 and response.json()["error"]["code"] == "image_input_count_invalid"
         assert not calls
-        response = client.post("/v1/images/generations", headers=headers, json={**body, "n": 1})
+        response = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **body, "n": 1})
         assert response.status_code == 200
         assert len(calls) == 1 and len(calls[0]["image"]) == 14

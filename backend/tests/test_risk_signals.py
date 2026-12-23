@@ -215,7 +215,7 @@ def test_default_seedance_threshold_two_keys_and_ordinary_shots(mock_video_grant
 
     def submit(i, text):
         data = {**BODY, "content": [{"type": "text", "text": text}]}
-        result = c.post(VIDEO, headers=headers(one if i % 2 else two, f"shot-{i}"), json=data)
+        result = c.post(VIDEO, headers=headers(one if i % 2 else two, f"shot-{i}"), json={"safety_identifier": "test-user", **data})
         assert result.is_success and "X-Account-Risk" not in result.headers
         return result.headers["x-request-id"]
 
@@ -269,7 +269,7 @@ def test_text_and_stream_split_across_customer_keys_isolated_from_other_customer
         def chat(token, prompt, stream=False):
             data = {"model": "glm-5.2", "stream": stream, "messages": [
                 {"role": "system", "content": "shared" * 50}, {"role": "user", "content": prompt}]}
-            result = c.post("/v1/chat/completions", headers=headers(token), json=data)
+            result = c.post("/v1/chat/completions", headers=headers(token), json={"safety_identifier": "test-user", **data})
             assert result.status_code == 200 and "X-Account-Risk" not in result.headers
 
         chat(one, message + "1")
@@ -277,7 +277,7 @@ def test_text_and_stream_split_across_customer_keys_isolated_from_other_customer
         chat(other, message + "2")
         chat(one, message + "3", stream=True)
         assert scan(c)["pending"] == 0
-        response = c.post("/v1/responses", headers=headers(two), json={"model": "glm-5.2", "input": message + "4"})
+        response = c.post("/v1/responses", headers=headers(two), json={"safety_identifier": "test-user", "model": "glm-5.2", "input": message + "4"})
         assert response.is_success
         scan(c)
         case, = get(c)["items"]
@@ -314,10 +314,10 @@ def test_vega_async_and_sync_use_one_image_window_across_replays(tmp_path):
         relay.transport = httpx.MockTransport(respond)
         data = {"model": alias, "prompt": "画一只雪地里的狐狸", "size": "2K", "aspect_ratio": "16:9"}
         for _ in range(3):
-            assert c.post("/v1/images/tasks", headers=headers(key, "first"), json=data).is_success
+            assert c.post("/v1/images/tasks", headers=headers(key, "first"), json={"safety_identifier": "test-user", **data}).is_success
         assert scan(c)["pending"] == 0
         for _ in range(3):
-            assert c.post(IMAGE, headers=headers(key, "second"), json=data).is_success
+            assert c.post(IMAGE, headers=headers(key, "second"), json={"safety_identifier": "test-user", **data}).is_success
         scan(c)
         case, = get(c, rule="similar_requests")["items"]
         assert len(submitted) == case["evidence"]["samples"] == 2
@@ -402,7 +402,7 @@ def test_feature_probe_failure_never_changes_client_response(enterprise, monkeyp
         raise RuntimeError("private failure containing prompt text")
 
     monkeypatch.setattr(prompt_similarity, "vectorize", fail)
-    assert c.post(IMAGE, headers=headers(c.token, "one"), json=PHOTO).is_success
+    assert c.post(IMAGE, headers=headers(c.token, "one"), json={"safety_identifier": "test-user", **PHOTO}).is_success
     status = scan(c)
     assert status["similarity"]["failures"] == 1 and status["degraded"]
     assert status["logGaps"] == 0 and len(c.calls) == 1
