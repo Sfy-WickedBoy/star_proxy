@@ -4,12 +4,40 @@
 
 ## 逐笔账单
 
-登录后使用 `GET /api/customer/bill-details`。个人在「额度与用量」、企业在「企业账单」对应项目下打开逐笔账单，选择「昨日账单」查看 T+1 明细。以北京时间为准。例如 1 月 1 日查 12 月 31 日，账期选上一年 12 月，起止日期均为 12 月 31 日。
+个人在「额度与用量」、企业在「企业账单」中打开「查看逐笔账单与导出」。选择「昨日账单」查看北京时间 T+1 明细。比如 1 月 1 日查看 12 月 31 日时，系统自动切到上一年 12 月。「表格设置」可以按分组搜索、勾选和移动列，设置换行及冻结首行、首列和末列。浏览器只保存列顺序和显示开关。
 
-- 必填 `month=YYYY-MM`。不传 `projectName` 查询个人钱包，传入项目标识查询企业月账单。企业须有整项目授权（否则返回 403），无可见账单返回 404。本月和上月启用计费的未确认账单为预估，其他历史月只提供已确认或已支付的账单。预估不计入待支付。
-- 可选 `startDate`、`endDate` 为含首尾的北京时间日期（YYYY-MM-DD）。另可按 `keyId`、`model`、`reference`（请求或任务 ID）精确筛选。计费状态 `status` 支持 `rated`、`pending`、`released`（个人未扣费）、`adjustment`（企业人工调整）。日期倒置返回 422。
-- 默认返回 `items`、`pageSize`、匹配笔数 `count`、待核对笔数 `pending`、筛选合计 `totalYuan`，以及账单状态 `state`、可选 `keys` 和 `models`。从 `page=1` 开始，每页 25 笔。传 `format=csv` 导出全部匹配行，文件为带 BOM 的 UTF-8。
-- `amountYuan` 为个人已结算扣款或企业折后金额，`originalYuan` 为可用的企业原价，均为六位小数的人民币元字符串。企业已定价调用的 `breakdown` 按计费项提供数量、可用单价及折后费用。未核定金额为空，合计只含已知金额。企业按归属账期列出已归集调用，迟到用量在开放账期列一次并注明 `lateFrom`，日期按原调用时间筛选。人工调整按调整时间筛选，不归属具体模型或 Key。缺少真实用量或价格时需待核对，最终以确认账单为准。
+### 给下游交付整期账单
+
+1. 打开「导出账单」，选择账务账期和已授权的项目。拥有多个项目的整项目授权时，可从「跨项目对账与导出」选择本期有可见账单的项目。
+2. 选择「完整对账包」，点击「整期全部记录」清除日期、Key、模型等筛选，确认项目、匹配笔数和金额。需要部分记录时，选择「沿用页面筛选」或「调整筛选条件」。导出窗口内的修改不会改变页面表格。
+3. 下载 ZIP。用「逐笔账单.csv」的明细 ID 关联「计费项明细.csv」，按项目、Key、模型和费用类型与「分账汇总.csv」核对。「对账说明.txt」列出账期、项目、筛选条件、笔数和金额。三个文件描述同一笔费用，切勿相加。
+4. 仅需一张表时选择「单张表格」，可导出逐笔明细或按日、Key、模型、项目汇总，选择全部字段、当前可见列或自选列并调整顺序。导出包含全部匹配行，不受页码影响。CSV 使用带 BOM 的 UTF-8，文本字段防护表格公式注入。
+
+### 查询与筛选
+
+登录后使用 `GET /api/customer/bill-details`。同名多选参数可重复传入，例如 `?month=2026-11&projectName=studio&projectName=ads&model=m1&model=m2`。同一字段的多个选项取并集，不同字段之间取交集。批量编号和较长查询可用同路径的 `POST`，JSON 请求体内的多选项用数组，仍需有效的客户会话、同源 Origin 和 `X-CSRF-Token`。工作台地址只接受客户会话，业务 Key 不能代替登录。
+
+| 参数 | 说明 |
+| --- | --- |
+| `month`、`projectName` | 账期必填，格式为 YYYY-MM。不传项目查询个人钱包。企业可选最多 200 个有整项目授权和可见账单的项目。 |
+| `startDate`、`endDate` | 北京时间 YYYY-MM-DD，含首尾。跨月补记按原调用时间筛选，调整按调整时间筛选。 |
+| `keyId`、`model`、`modality` | Key ID 和模型各最多 100 个。类型可选 `text`、`image`、`video`、`audio`、`embedding`。 |
+| `reference`、`referenceType`、`hasTask` | 精确匹配最多 100 个编号。编号类型默认为 `call`（请求或任务 ID），可选 `requestId`、`taskId`、`id`（明细 ID）、`statementNumber`（企业账单编号）。`hasTask` 为是否有任务 ID。 |
+| `status` | 计费状态支持 `rated` 已计价、`pending` 待核对、`released` 个人未扣费、`adjustment` 企业人工调整。 |
+| `state`、`kind`、`discounted` | 仅企业。账单状态为 `draft`、`confirmed`、`paid`，费用类型为 `call`、`late`、`adjustment`，折扣筛选为布尔值。 |
+| `metric`、`dimension` | 仅企业。计费项和计费规格各最多 50 个，两者须在同一计费项内匹配。命中后保留整笔调用及其全部计费项。 |
+| `amountType`、`minAmount`、`maxAmount` | 可选 `positive` 正数、`zero` 零元、`negative` 负数、`unknown` 未核定。上下限传人民币元字符串，最多 12 位整数、6 位小数，含边界。 |
+| `measure`、`minUsage`、`maxUsage` | 选择有实际用量的指标，支持 `input_tokens`、`cached_input_tokens`、`output_tokens`、`total_tokens`、`generated_images`、`video_seconds`、`audio_seconds`、`input_characters`。上下限传非负数字符串，最多 15 位整数、6 位小数，含边界。 |
+| `groupBy`、`sortBy`、`order` | 默认 `detail` 逐笔，可选 `day`、`key`、`model`、`project`（仅企业）。先筛选再汇总。按可排序的列 ID 排序，支持 `asc` 和 `desc`，默认按时间或汇总金额降序。 |
+| `page`、`pageSize` | 页码从 1 开始，默认每页 25 行，最多 100 行。 |
+
+### 返回与下载
+
+- 默认 `format=json` 返回 `items`、`pageSize`、原始匹配笔数 `count`、显示行数 `rowCount`、待核对笔数 `pending`、筛选合计 `totalYuan`、账单状态 `state`，以及可选的 `keys`、`models`、`metrics`、`dimensions`。字段目录 `columns` 包含列 ID、名称、分组、是否为数字和是否支持排序。传 `format=preview` 只返回统计与字段目录。
+- `format=zip` 始终包含所选范围内全部可用字段，只支持逐笔视图，不传 `column`。`format=csv` 可重复传 `column` 指定导出字段及顺序，如 `column=requestId&column=amountYuan`。要全部列可依序传入当前视图的所有列 ID。省略时逐笔 CSV 沿用旧版列顺序，汇总 CSV 返回该视图所有列。
+- 金额以人民币元六位小数字符串返回。`amountYuan` 为个人已结算扣款、企业折后费用或调整额。企业原价为 `originalYuan`，优惠为 `discountYuan`。`lines` 含可验证的计费数量、单位、计价单位数量、单价和分项金额，`breakdown` 为文字说明。个人仅在原始价格快照和记录的用量能与实际扣款核对一致时拆项。无法拆分的历史记录和调整只列一次。空白代表未知或不适用，零元保留为 `0.000000`。汇总只累加已知数值。
+- 本月和上月启用计费的未确认企业账单标为预估，不计入待支付，历史月份以确认或已支付账单为准。迟到用量只在归属的开放账期列一次，`lateFrom` 标明来源月。人工调整不归属任何模型或 Key。
+- 无有效会话返回 401，整项目权限不足或 POST 来源、CSRF 校验失败返回 403，选中未授权项目、越权 Key 或无可见企业账单返回 404。权限对每次预览和下载重新核验。日期或范围倒置、未知列、列重复、筛选与视图不兼容返回 422。
 
 ## 创作空间
 

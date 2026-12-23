@@ -25,6 +25,16 @@ export async function customerApi<T = Record<string, unknown>>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  // Keep pasted identifiers and large selections out of the gateway request line.
+  if (!init.method && path.startsWith("/api/customer/bill-details?") && (path.length > 3500 || path.includes("&reference="))) {
+    const params = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+    const lists = new Set(["projectName", "keyId", "model", "modality", "status", "state", "kind", "metric", "dimension",
+      "reference", "column"]);
+    const fields = Object.fromEntries(Array.from(new Set(params.keys()), key =>
+      [key, lists.has(key) ? params.getAll(key) : params.get(key)]));
+    path = "/api/customer/bill-details";
+    init = { ...init, method: "POST", body: JSON.stringify(fields) };
+  }
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   headers.set("accept", "application/json");
@@ -41,8 +51,8 @@ export async function customerApi<T = Record<string, unknown>>(
     credentials: isPublic ? "omit" : "same-origin",
     cache: isPublic ? "default" : "no-store",
   });
-  if (response.ok && path.startsWith("/api/customer/bill-details?") &&
-      response.headers.get("content-type")?.startsWith("text/csv")) return await response.blob() as T;
+  if (response.ok && (path === "/api/customer/bill-details" || path.startsWith("/api/customer/bill-details?")) &&
+      /^(text\/csv|application\/zip)(;|$)/i.test(response.headers.get("content-type") ?? "")) return await response.blob() as T;
   const data: unknown = response.status === 204 ? {} : await response.json().catch(() => null);
   if (!response.ok) {
     if (
