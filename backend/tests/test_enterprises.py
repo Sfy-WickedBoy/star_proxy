@@ -7,7 +7,7 @@ from app.database import Database
 from app.errors import ApiError
 from conftest import ADMIN_HEADERS, create_key, create_project
 from scripts.platform_setup import prepare
-from test_billing import PASSWORD, _insert_relay_usage
+from test_billing import PASSWORD, _insert_relay_usage, _put_text_rate, _enable_project
 from test_toc_admin import setup_super_admin
 from test_toc_auth import ready_client
 from test_toc_migrations import create_legacy_database
@@ -357,7 +357,25 @@ def test_whole_project_billing_and_downgrade_on_unapproved_key(client):
     assert response.json()["billing"] == {
         "count": 2, "totalYuan": "6.000001", "paidYuan": "4.000000", "unpaidYuan": "2.000001", "pendingCount": 0,
     }
+    path = f"/api/customer/bill-details?projectName=drama_prod&month={past}"
+    assert c.get(path.replace(past, month)).status_code == 404
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE api_keys SET name='=unsafe' WHERE id=?", (c.film,))
+        db.executemany("""INSERT INTO billing_usage_items(id,source_type,source_id,api_key_id,project_name,
+            model_alias,usage_month,billing_month,occurred_at,status,statement_id,net_amount_micros,late_from_month)
+            VALUES (?,'legacy_video',?,?,'drama_prod','demo',?,?,'2026-01-01 16:00:00','rated','3',?,?)""",
+            [(str(i), c.film + ':task-' + str(i), c.film, past, past, 100000, past if i == 0 else None)
+             for i in range(26)])
+        db.execute("""INSERT INTO billing_adjustments(id,statement_id,amount_micros,reason,created_by)
+                      VALUES ('manual','3',-599999,'hidden','admin')""")
+    details = c.get(path).json()
+    assert details["count"] == 27 and details["totalYuan"] == "2.000001"
+    assert len(c.get(path + "&page=2").json()["items"]) == 2
+    exported = c.get(path + "&format=csv&model=demo")
+    assert len(exported.text.splitlines()) == 27 and "'=unsafe" in exported.text
+    assert "hidden" not in exported.text
     new, _ = create_key(c, name="unseen")
+    assert c.get(path + "&format=csv").status_code == 403
     after = c.get(OVERVIEW, params={"month": past}).json()
     assert after["billing"]["totalYuan"] == "4.000000"
     assert c.get(DETAIL, params={"projectName": "drama_prod", "keyId": new}).status_code == 404
@@ -476,3 +494,38 @@ def test_legacy_key_is_not_automatically_granted_and_reinitialization_keeps_gran
     with database.connect() as db:
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT key_id FROM enterprise_key_grants").fetchone()[0] == "legacy-key"
+
+
+def test_next_day_calls_at_beijing_month_boundary(client, monkeypatch):
+    import asyncio
+    from datetime import datetime, timedelta
+    from app.billing import month_bounds_utc
+
+    c = client
+    invite(c, grant(c.film, full=True))
+    activate(c)
+    month = current_month()
+    _put_text_rate(c, month, "1.20", "4.00")
+    assert _enable_project(c, month, 8000).status_code == 200
+    midnight = datetime.fromisoformat(month_bounds_utc(month)[1])
+    for offset in (-1, 0):
+        usage_id = f"boundary-{offset}"
+        _insert_relay_usage(c.app, c.film, usage_id=usage_id)
+        with c.app.state.database.connect() as db:
+            db.execute("UPDATE inference_usage SET created_at=? WHERE id=?",
+                       (str(midnight + timedelta(seconds=offset)), usage_id))
+    monkeypatch.setattr("app.enterprise.current_month", lambda: next_month(month))
+    monkeypatch.setattr("app.billing.current_month", lambda: next_month(month))
+    asyncio.run(c.app.state.billing.reconcile())
+    overview = c.get(OVERVIEW, params={"month": month}).json()
+    assert overview["projects"][0]["statement"]["status"] == "estimated"
+    assert overview["billing"]["unpaidYuan"] == "0.000000"
+    params = {"month": month, "projectName": "drama_prod", "startDate": str(midnight.date()),
+              "endDate": str(midnight.date())}
+    path = "/api/customer/bill-details"
+    result = c.get(path, params=params).json()
+    assert result["count"] == 1 and result["totalYuan"] == "1.280000"
+    assert result["items"][0]["occurred"].endswith("23:59:59")
+    assert len(result["items"][0]["breakdown"]) == 2
+    assert any("0.480000" in detail for detail in result["items"][0]["breakdown"])
+    assert "1.280000" in c.get(path, params={**params, "format": "csv"}).text

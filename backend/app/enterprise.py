@@ -5,7 +5,7 @@ import sqlite3
 from calendar import monthrange
 from typing import Any
 
-from .billing import current_month, micros_to_yuan, month_bounds_utc
+from .billing import current_month, micros_to_yuan, month_bounds_utc, previous_month
 from .customer_usage import usage_breakdown
 from .errors import ApiError
 from .quota import KEY_METRICS, PROJECT_METRICS, _quota_row
@@ -129,10 +129,25 @@ def _monthly_usage(db: sqlite3.Connection, enterprise: str, project: str, start:
     return {"usage": models, "dailyUsage": series} if days else {"usage": models}
 
 
+def visible_statement(db: sqlite3.Connection, name: str, month: str) -> sqlite3.Row | None:
+    # The last day of the month must stay visible on the first of the next,
+    # even while the operator is still closing that statement.
+    today = current_month()
+    estimated = month in (today, previous_month(today))
+    return db.execute("""
+        SELECT id,statement_number,status,subtotal_micros,discount_micros,adjustment_micros,
+               total_micros,pending_count,updated_at
+          FROM billing_statements WHERE project_name=? AND billing_month=?
+           AND (status IN ('confirmed','paid') OR (status='draft' AND ? AND
+            (SELECT enabled FROM project_billing_terms WHERE project_name=?
+             AND effective_month<=? ORDER BY effective_month DESC LIMIT 1)=1))
+    """, (name, month, estimated, name, month)).fetchone()
+
+
 def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict], month: str | None) -> dict:
     month, start, end = period(month)
     current = month == current_month()
-    billed = paid = pending = count = 0
+    billed = paid = unpaid = pending = count = 0
     result = []
     for name, project in projects.items():
         keys = project["keys"]
@@ -142,19 +157,13 @@ def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict],
             **_monthly_usage(db, enterprise, name, start, end), "statement": None,
         }
         if project["fullProject"]:
-            # Never run reconciliation on a customer request or publish past drafts.
-            bill = db.execute("""
-                SELECT statement_number,status,subtotal_micros,discount_micros,adjustment_micros,
-                       total_micros,pending_count,updated_at
-                  FROM billing_statements WHERE project_name=? AND billing_month=?
-                   AND (status IN ('confirmed','paid') OR (status='draft' AND ? AND
-                    (SELECT enabled FROM project_billing_terms WHERE project_name=?
-                     AND effective_month<=? ORDER BY effective_month DESC LIMIT 1)=1))
-            """, (name, month, current, name, month)).fetchone()
+            # Read the last completed reconciliation without triggering writes.
+            bill = visible_statement(db, name, month)
             if bill:
                 count += 1
                 billed += bill["total_micros"]
                 paid += bill["total_micros"] if bill["status"] == "paid" else 0
+                unpaid += bill["total_micros"] if bill["status"] == "confirmed" else 0
                 pending += bill["pending_count"]
                 item["statement"] = {
                     "number": bill["statement_number"] if bill["status"] != "draft" else None,
@@ -169,7 +178,7 @@ def overview(db: sqlite3.Connection, enterprise: str, projects: dict[str, dict],
         "billing": {"count": count, "pendingCount": pending,
                     "totalYuan": micros_to_yuan(billed) if count else None,
                     "paidYuan": micros_to_yuan(paid) if count and not current else None,
-                    "unpaidYuan": micros_to_yuan(billed - paid) if count and not current else None},
+                    "unpaidYuan": micros_to_yuan(unpaid) if count and not current else None},
     }
 
 

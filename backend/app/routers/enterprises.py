@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .. import enterprise
 from ..admin_auth import AdminPrincipal
+from ..customer_bills import BillQuery, bill_response
 from ..customer_usage import EnterpriseProject, read_usage
 from ..errors import ApiError
 from ..mail_settings import valid_email
@@ -227,3 +228,21 @@ def request_history(
         return read_usage(db, EnterpriseProject(company["id"], project_name),
                           start_date=start_date, end_date=end_date, key_id=key_id,
                           model=model.strip() if model else None, limit=limit)
+
+
+@router.get("/api/customer/bill-details")
+def bill_details(request: Request, filters: Annotated[BillQuery, Query()]):
+    with request.app.state.database.connect() as db:
+        if filters.projectName is None:
+            db.execute("BEGIN")
+            return bill_response(db, filters, account=request.state.toc_principal.account_id)
+        _, projects = _scope(db, request, filters.projectName)
+        project = projects[filters.projectName]
+        if not project["fullProject"]:
+            raise ApiError("未授权整张账单", 403, "enterprise_bill_denied")
+        enterprise.check_key(project, filters.keyId)
+        month, _, _ = enterprise.period(filters.month)
+        statement = enterprise.visible_statement(db, filters.projectName, month)
+        if not statement:
+            raise ApiError("暂无可见账单", 404, "enterprise_bill_not_found")
+        return bill_response(db, filters, statement=statement)

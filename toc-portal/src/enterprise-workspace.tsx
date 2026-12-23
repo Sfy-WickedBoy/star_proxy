@@ -1,3 +1,4 @@
+import { CallBill } from "./call-bill";
 import { useState } from "react";
 import { CopyableId } from "./copy-button";
 import { BarChart3, ChevronRight, CircleDollarSign, KeyRound, Layers3, LoaderCircle, LogOut, Refresh, Wallet } from "./icons";
@@ -7,7 +8,7 @@ import { useCustomerData } from "./use-customer-data";
 import type { Details, Enterprise, Overview, Project, Quota } from "./use-enterprise";
 import "./enterprise-workspace.css";
 
-const statusLabels = { estimated: "本月预估", confirmed: "待支付", paid: "已支付" };
+const statusLabels = { estimated: "预估", confirmed: "待支付", paid: "已支付" };
 const quotaLabels: Record<string, string> = {
   readQpm: "每分钟读取", writeQpm: "每分钟写入", maxConcurrency: "最大并发", dailyAssetCreates: "每日新增素材",
   dailyUploadFiles: "每日上传文件", dailyUploadBytes: "每日上传字节", totalAssets: "素材总数", totalStorageBytes: "存储总字节",
@@ -52,8 +53,8 @@ function Portfolio({ data, billing, open }: { data: Overview; billing: boolean; 
     <section className="entPanel">
       <div className="entHeading"><h2>{billing ? "项目账单" : "全部项目"}</h2>
         <input type="search" aria-label="搜索项目" placeholder="搜索项目名称或标识" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
-      {billing && <p className="entHint">{current ? "本月按最近一次归集结果预估，最终金额以确认账单为准。" : "仅展示已确认和已支付的账单。"}
-        {totals.pendingCount > 0 && "另有 " + totals.pendingCount + " 项用量待核对。"} 不含未获整项目授权的费用。</p>}
+      {billing && <p className="entHint">{current ? "本月按最近一次归集结果预估，最终金额以确认账单为准。" : "上月未确认的账单标为预估，不计入待支付。"}
+        {totals.pendingCount > 0 && "另有 " + totals.pendingCount + " 项用量待核对。"} 按北京时间次日可查昨日明细（T+1），仅限整项目授权。</p>}
       {visible.map((p) => <article className="entProject" key={p.name}>
         <div className="entProjectRow">
           <button className="entProjectName" onClick={() => open(p.name)}>
@@ -68,6 +69,7 @@ function Portfolio({ data, billing, open }: { data: Overview; billing: boolean; 
           <span>原价 {money(p.statement.subtotalYuan)}</span><span>优惠 {money(p.statement.discountYuan)}</span>
           <span>调整 {money(p.statement.adjustmentYuan)}</span><span>更新于 {timeLabel(p.statement.updatedAt)}</span>
         </div>}
+        {billing && p.fullProject && <CallBill key={data.month} project={p.name} month={data.month} />}
       </article>)}
       {!visible.length && <p className="emptyPanel">没有匹配的项目</p>}
     </section>

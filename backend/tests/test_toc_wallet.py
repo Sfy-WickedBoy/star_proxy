@@ -561,6 +561,17 @@ def test_customer_wallet_and_usage_are_account_scoped_filtered_and_keep_unknown_
         assert [row["requests"] for row in stats["series"]] == [1, 0, 0, 0, 1]
         assert [row["tokens"] for row in stats["series"]] == [20, None, None, None, None]
         assert stats["models"][0]["tokens"] == 20 and stats["models"][0]["calls"] == 2
+        path = "/api/customer/bill-details?month=2026-12"
+        headers = {"Cookie": owner_cookie}
+        bill = client.get(path, headers=headers).json()
+        assert bill["count"] == 2 and bill["totalYuan"] == "0.020000" and bill["pending"] == 1
+        assert bill["items"][0]["amountYuan"] is None
+        assert client.get(path + "&keyId=key-b", headers=headers).json()["count"] == 0
+        assert client.get(path + "&startDate=2026-12-06&endDate=2026-12-01", headers=headers).status_code == 422
+        csv = client.get(path + "&format=csv&status=rated&model=glm-5.2&reference=request-known"
+                         "&startDate=2026-12-01&endDate=2026-12-01", headers=headers)
+        assert csv.content.startswith(b"\xef\xbb\xbf") and "0.020000" in csv.text
+        assert "request-unknown" not in csv.text and "request-other" not in csv.text
         unfiltered = client.get("/api/customer/usage?limit=1", headers={"Cookie": owner_cookie}).json()
         assert len(unfiltered["usage"]) == 1 and unfiltered["statistics"] == stats
 
