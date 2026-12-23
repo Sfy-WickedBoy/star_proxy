@@ -152,7 +152,7 @@ def test_pooled_transport_isolates_cookies_and_closes_once(tmp_path, monkeypatch
         monkeypatch.setattr(httpx, "AsyncHTTPTransport", factory)
         for _ in range(2):
             response = client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"},
-                                   json={"model": "glm-5.2", "messages": [], "safety_identifier": "probe"})
+                                   json={"model": "glm-5.2", "messages": []})
             assert response.status_code == 200
     assert seen == ["open", "request", "request", "close"]
 
@@ -192,7 +192,7 @@ def test_parallel_text_relay(tmp_path):
         assert rates["volumeLimits"][key] == (volume_limit or services.settings.key_risk_volume_calls)
         words = [" hello", " world", " time", " space", " in", " under", " first", " new"]
         content = "".join(random.Random(42).choices(words, k=tokens))
-        payload = dict(model="glm-5.2", safety_identifier="probe",
+        payload = dict(model="glm-5.2",
                        messages=[dict(role="user", content=content)])
         bodies = [json.dumps(dict(payload, stream=stream)).encode() for stream in (False, True)]
         platform_encoding()

@@ -35,7 +35,7 @@ def configure(client, key=None, rpm=None, tpm=None, status=200):
 
 def chat(client, secret, **fields):
     return client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"},
-                       json={"model": MODEL, "messages": [], "safety_identifier": "probe", **fields})
+                       json={"model": MODEL, "messages": [], **fields})
 
 
 def setup(client):
@@ -185,7 +185,7 @@ def test_minute_check_precedes_dispatch(tmp_path, path, alias):
         body = dict(projectName=PROJECT, keyId=key, model=alias, rpm=None, tpm=1)
         assert client.put(MINUTES, headers=ADMIN_HEADERS, json=body).is_success
         response = client.post("/v1/" + path, headers={"Authorization": f"Bearer {secret}"},
-                               json={"model": alias, "input": "hello world", "safety_identifier": "probe"})
+                               json={"model": alias, "input": "hello world"})
         assert response.status_code == 429 and response.json()["error"]["code"] == "tpm_limit_exceeded"
 
 
