@@ -151,6 +151,18 @@ input::placeholder { color: #000; opacity: 1; }
 .docsReference a { display: inline-flex; align-items: center; min-height: 40px; color: var(--blue); }
 .docsReference a:hover { text-decoration: underline; }
 .docsReference iframe { width: 100%; flex: 1; min-height: 0; border: 0; }
+@media (max-width: 720px) {
+  .docsReference nav {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    column-gap: 0;
+    padding-block: 4px;
+    font-size: clamp(13px, 3.7vw, 15px);
+  }
+  .docsReference strong, .docsReference .quickDocsLink { grid-column: span 2; font-size: 15px; }
+  .docsReference .quickDocsLink { justify-self: end; }
+}
 .docsLayout { padding-block: clamp(32px, 5vw, 72px); display: grid; grid-template-columns: 200px minmax(0, 840px); justify-content: space-between; gap: 48px; }
 .docsSidebar { position: sticky; top: 28px; align-self: start; }
 .docsSidebar p { margin-bottom: 16px; font-weight: 700; font-size: 1.125rem; }
@@ -576,6 +588,7 @@ body:has(.comparisonDialog[open]) { overflow: hidden; }
 .quickEndpointCard, .quickEndpointCard > div { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .quickEndpointCard > code { margin-left: auto; }
 .quickstartGuide h2 { margin-bottom: 16px; }
+.quickDocLinks { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .securityIdentityCard { position: relative; }
 .verifiedBadge { position: absolute; top: var(--inset); right: var(--inset); height: 44px; }
 .securityIdentity h2 { margin-top: 6px; }

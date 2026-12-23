@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/workspace/assets/star-proxy.svg" type="image/svg+xml">
+  <title>企业接入与操作手册 | 星辰模型开放平台</title>
+  <meta name="description" content="面向企业负责人、项目子用户和开发者，从申请 Key、授权成员到生成图片、管理素材、统计用量和导出账单。含网页操作截图、API 请求、成功响应和失败排查示例。">
+  <link rel="stylesheet" href="guide.css">
+  <script defer src="guide.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a href="https://api.richbest.cn/workspace/" class="brand"><svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true" fill="#155eef">
+      <path d="M15 4C17 15 19 17 30 19C19 21 17 23 15 34C13 23 11 21 0 19C11 17 13 15 15 4Z"/>
+      <path d="M29 0C30 5 31 6 36 7C31 8 30 9 29 14C28 9 27 8 22 7C27 6 28 5 29 0Z"/>
+    </svg>星辰模型开放平台</a>
+    <button id="menu" aria-controls="directory" aria-expanded="false">目录</button>
+    <a href="https://api.richbest.cn/workspace/app/">工作台</a>
+    <button id="print">打印 / 存为 PDF</button>
+  </div>
+</header>
+<div class="layout">
+  <aside id="directory">
+    <input id="search" type="search" aria-label="搜索手册" placeholder="搜索章节、接口或错误码">
+    <nav aria-label="章节目录">
+<b>开始阅读</b>
+<a href="#start"><span>01</span>阅读路线</a>
+<b>企业开通</b>
+<a href="#account"><span>02</span>注册与登录</a>
+<a href="#apply"><span>03</span>申请首把 Key</a>
+<a href="#claim"><span>04</span>审核与领取</a>
+<a href="#project"><span>05</span>项目与权限</a>
+<a href="#keys"><span>06</span>增发与轮换</a>
+<b>子用户与分账</b>
+<a href="#separate-project"><span>07</span>为下游申请独立项目</a>
+<a href="#members"><span>08</span>创建项目子用户</a>
+<a href="#member-invite"><span>09</span>确认授权和通知成员</a>
+<a href="#member-login"><span>10</span>子用户首次注册</a>
+<a href="#member-use"><span>11</span>子用户登录后验收</a>
+<a href="#member-bill"><span>12</span>子用户查用量和账单</a>
+<a href="#member-export"><span>13</span>导出完整对账包</a>
+<b>成员管理与排查</b>
+<a href="#member-access"><span>14</span>调整项目和移除成员</a>
+<a href="#member-api"><span>15</span>成员请求与成功响应</a>
+<a href="#member-errors"><span>16</span>授权失败与排查</a>
+<b>准备调用</b>
+<a href="#catalog"><span>17</span>选模型与对比</a>
+<a href="#studio"><span>18</span>连接创作空间</a>
+<a href="#connect"><span>19</span>服务端配置与验证</a>
+<a href="#price"><span>20</span>查询项目单价</a>
+<b>文本与图片</b>
+<a href="#chat"><span>21</span>文本对话</a>
+<a href="#text"><span>22</span>流式、识图与翻译</a>
+<a href="#image"><span>23</span>文生图</a>
+<a href="#edit"><span>24</span>图生图</a>
+<a href="#bad-image"><span>25</span>改图报错与异步生图</a>
+<b>项目素材库</b>
+<a href="#library"><span>26</span>创建素材组</a>
+<a href="#upload"><span>27</span>上传与登记</a>
+<a href="#assets"><span>28</span>状态、规格与清理</a>
+<a href="#manage"><span>29</span>查改与删除素材</a>
+<b>专项服务</b>
+<a href="#project-access"><span>30</span>申请专项服务权限</a>
+<b>音频与向量</b>
+<a href="#audio"><span>31</span>配音、转写与音频</a>
+<a href="#vectors"><span>32</span>向量与媒体保存</a>
+<b>用量与对账</b>
+<a href="#usage"><span>33</span>用量趋势</a>
+<a href="#record"><span>34</span>单笔请求与用量接口</a>
+<a href="#month"><span>35</span>月度用量与日志</a>
+<a href="#bill"><span>36</span>费用与企业账单</a>
+<a href="#billing-api"><span>37</span>对账接口与权限</a>
+<b>异常处理与验收</b>
+<a href="#retry"><span>38</span>断线与安全重试</a>
+<a href="#errors"><span>39</span>错误码速查</a>
+<a href="#check"><span>40</span>上线验收清单</a>
+    </nav>
+    <p hidden id="empty">未找到匹配的章节，请换一个关键词。</p>
+  </aside>
+  <main>
+<section id="start">
+<div class="chapter"><span>01</span> 开始阅读</div>
+<h1>企业接入与操作手册</h1>
+<p>从开通项目、添加下游成员到生成第一张海报，再用请求 ID 核对用量和费用。</p>
+<!-- enterprise-guide-download -->
+<table>
+<thead><tr><th>你要做什么</th><th>从哪里开始</th><th>做到哪一步算完成</th></tr></thead>
+<tbody>
+<tr><td>开通企业项目</td><td><a href="#account">申请与领取</a> → <a href="#project">核对授权</a></td><td>能看到企业名称、目标项目和可用 Key</td></tr>
+<tr><td>创建子用户</td><td><a href="#separate-project">独立分账</a> → <a href="#members">添加子用户</a> → <a href="#member-invite">通知</a></td><td>负责人确认邮箱和授权项目无误</td></tr>
+<tr><td>作为子用户登录</td><td><a href="#member-login">邮箱注册</a> → <a href="#member-use">核对权限</a> → <a href="#member-bill">查账</a></td><td>只能看到获分配的项目和可见数据</td></tr>
+<tr><td>在网页上创作</td><td><a href="#studio">选择 Key</a> → <a href="#image">文生图</a> → <a href="#edit">图生图</a></td><td>下载结果并保存请求 ID</td></tr>
+<tr><td>接入业务系统</td><td><a href="#connect">服务端验收</a> → <a href="#price">单价</a> → <a href="#chat">首个请求</a></td><td>读到模型、单价和一次成功响应</td></tr>
+<tr><td>查询用量或对账</td><td><a href="#usage">用量</a> → <a href="#bill">企业账单</a> → <a href="#member-export">导出</a></td><td>能解释失败次数、实际用量和月度费用</td></tr>
+</tbody></table>
+<h3>先分清三个入口</h3>
+<p><strong><a href="https://api.richbest.cn/workspace/app/">工作台</a></strong> 用自己的邮箱登录。负责人可申请 Key、安排项目和成员，子用户按项目访问。<strong><a href="https://api.richbest.cn/workspace/models/">模型广场</a></strong> 可先浏览公开目录。<strong><a href="https://api.richbest.cn/workspace/studio/">创作空间</a></strong> 可以直接使用已授权的业务 Key 生成内容。</p>
+<p class="note warn"><strong>首次验证会绑定一个出口 IP。</strong> 办公室电脑和生产服务器出口不同，请分别申请 Key。服务器专用 Key 的首次验证、查模型和查价都要在目标服务器完成。</p>
+<h3>看懂示例</h3>
+<p><strong>业务 Key</strong> 是让程序调用模型的密钥。<strong>出口 IP</strong> 是平台看到的请求来源地址，可请网络管理员确认。<strong>请求 ID</strong> 标记一次接口调用，<strong>任务 ID</strong> 用来查询稍后完成的生成任务。</p>
+<p>只在网页操作时，跟着截图走即可。需要接入自己的系统时，先做一次<a href="#connect">服务端配置与验证</a>，后面的命令都沿用同一份环境变量。</p>
+<p>橙色数字标出截图中的操作位置。图片取自本地演示界面，吉祥物采用平台示例图。企业、用量、响应和价格均为演示数据，部分响应只保留核对所需字段。用你自己的模型 ID、文件和公网地址替换示例值。</p>
+<p>浏览手册、复制代码不会发起调用。在正式站点点「发送真实测试」或执行推理请求会产生真实用量。网页和代码选一种即可。</p>
+</section>
+<div class="printIndex"><h2>章节目录</h2><p>点击章节名跳转。右侧数字为 PDF 页码。</p><div class="columns"><div><h3>开始阅读</h3>
+<a href="#start">阅读路线<span>1</span></a>
+</div>
+<div><h3>企业开通</h3>
+<a href="#account">注册与登录<span>3</span></a>
+<a href="#apply">申请首把 Key<span>4</span></a>
+<a href="#claim">审核与领取<span>5</span></a>
+<a href="#project">项目与权限<span>6</span></a>
+<a href="#keys">增发与轮换<span>7</span></a>
+</div>
+<div><h3>子用户与分账</h3>
+<a href="#separate-project">为下游申请独立项目<span>8</span></a>
+<a href="#members">创建项目子用户<span>9</span></a>
+<a href="#member-invite">确认授权和通知成员<span>10</span></a>
+<a href="#member-login">子用户首次注册<span>11</span></a>
+<a href="#member-use">子用户登录后验收<span>12</span></a>
+<a href="#member-bill">子用户查用量和账单<span>13</span></a>
+<a href="#member-export">导出完整对账包<span>14</span></a>
+</div>
+<div><h3>成员管理与排查</h3>
+<a href="#member-access">调整项目和移除成员<span>15</span></a>
+<a href="#member-api">成员请求与成功响应<span>16</span></a>
+<a href="#member-errors">授权失败与排查<span>17</span></a>
+</div>
+<div><h3>准备调用</h3>
+<a href="#catalog">选模型与对比<span>18</span></a>
+<a href="#studio">连接创作空间<span>19</span></a>
+<a href="#connect">服务端配置与验证<span>20</span></a>
+<a href="#price">查询项目单价<span>21</span></a>
+</div>
+<div><h3>文本与图片</h3>
+<a href="#chat">文本对话<span>22</span></a>
+<a href="#text">流式、识图与翻译<span>23</span></a>
+<a href="#image">文生图<span>24</span></a>
+<a href="#edit">图生图<span>25</span></a>
+<a href="#bad-image">改图报错与异步生图<span>26</span></a>
+</div>
+<div><h3>项目素材库</h3>
+<a href="#library">创建素材组<span>27</span></a>
+<a href="#upload">上传与登记<span>28</span></a>
+<a href="#assets">状态、规格与清理<span>29</span></a>
+<a href="#manage">查改与删除素材<span>30</span></a>
+</div>
+<div><h3>专项服务</h3>
+<a href="#project-access">申请专项服务权限<span>31</span></a>
+</div>
+<div><h3>音频与向量</h3>
+<a href="#audio">配音、转写与音频<span>32</span></a>
+<a href="#vectors">向量与媒体保存<span>33</span></a>
+</div>
+<div><h3>用量与对账</h3>
+<a href="#usage">用量趋势<span>34</span></a>
+<a href="#record">单笔请求与用量接口<span>35</span></a>
+<a href="#month">月度用量与日志<span>36</span></a>
+<a href="#bill">费用与企业账单<span>37</span></a>
+<a href="#billing-api">对账接口与权限<span>38</span></a>
+</div>
+<div><h3>异常处理与验收</h3>
+<a href="#retry">断线与安全重试<span>39</span></a>
+<a href="#errors">错误码速查<span>40</span></a>
+<a href="#check">上线验收清单<span>41</span></a>
+</div></div></div>
+<section id="account">
+<div class="chapter"><span>02</span> 企业开通</div>
+<h2>用负责人邮箱进入工作台</h2>
+<p>已收到子用户授权通知的同事请直接看<a href="#member-login">子用户注册</a>。负责人打开 <a href="https://api.richbest.cn/workspace/app/">api.richbest.cn/workspace/app/</a>。已有企业授权时，使用被授权邮箱正常登录，首次使用该邮箱先点「立即注册」并完成验证。进入企业后直接跳到<a href="#project">核对项目</a>。</p>
+<div class="twins"><figure><a href="screens/entry.png" class="zoom" title="放大截图"><img loading="lazy" width="656" height="895" src="screens/entry.png" alt="① 首次申请　② 查询或继续申请"></a><figcaption>① 首次申请　② 查询或继续申请</figcaption></figure><figure><a href="screens/register.png" class="zoom" title="放大截图"><img loading="lazy" width="656" height="1063" src="screens/register.png" alt="填写企业邮箱和密码，发送验证码"></a><figcaption>填写企业邮箱和密码，发送验证码</figcaption></figure></div>
+<ol>
+<li><strong>新企业</strong> 点「企业首次接入」。输入负责人可收信的企业邮箱，按页面要求设置并确认密码，点「发送验证码」。</li>
+<li>到邮箱收取验证码，回到原页面输入，点「验证并进入申请页」。没收到时核对邮箱和垃圾箱，倒计时结束后可重新发送。</li>
+<li><strong>已有验证账号</strong> 点「查询企业申请」，用原邮箱登录，继续填写或查看进度。申请页只处理本人的首次申请。</li>
+</ol>
+<p class="note">验证邮箱后还需要提交申请。看到「申请首把 Key」就可以继续。忘记密码可从登录页申请重置。若没有企业入口，联系平台对接人核对开通方式。</p>
+</section>
+<section id="apply">
+<div class="chapter"><span>03</span> 企业开通</div>
+<h2>申请企业项目和第一把业务 Key</h2>
+<p>点「申请首把 Key」。以生产系统为例，请运维先确认发起请求的服务器通过哪个固定公网 IP 访问外网。</p>
+<div class="pair"><figure><a href="screens/apply.png" class="zoom" title="放大截图"><img loading="lazy" width="750" height="1181" src="screens/apply.png" alt="① 核对出口　② 提交申请"></a><figcaption>① 核对出口　② 提交申请</figcaption></figure><div>
+<h3>按顺序填写</h3>
+<ol>
+<li><strong>企业全称</strong> 与签约主体保持一致。</li>
+<li><strong>Key 名称</strong> 写清用途和环境，如“分镜服务 · 生产”。</li>
+<li><strong>用途说明</strong> 写应用场景、需要的模型和预计调用量。如“宣传片分镜，需文生图和改图，每日约 20 条”。</li>
+<li><strong>有效天数</strong> 填 1～365 天。最终以获批期限为准。</li>
+<li><strong>出口 IP 或 CIDR</strong> 每行一个。图中 <code>203.0.113.20</code> 是示例，换成实际出口。</li>
+<li>核对后点「提交申请」，回到「我的申请」查看状态。</li>
+</ol>
+</div></div>
+<p class="note warn">请勿填写密码、Key、验证码或链接。内网地址、网站域名和本机回环地址不能代表对外出口。即使填写一个网段，同一把 Key 也只绑定首个通过验证的 IP。</p>
+<h3>如何确认提交成功</h3>
+<p>列表出现对应的 Key 名称和「待审核」即表示已提交。页面卡住时先点「刷新进度」。同一申请仍在处理时，先处理原记录，避免反复申请。</p>
+</section>
+<section id="claim">
+<div class="chapter"><span>04</span> 企业开通</div>
+<h2>跟进审核，安全领取密钥</h2>
+<p>从「查询企业申请」进入「我的申请」，点「刷新进度」。获批后按页面截止时间领取，最长 24 小时。</p>
+<table>
+<thead><tr><th>当前状态</th><th>负责人下一步</th></tr></thead>
+<tbody>
+<tr><td>待审核 / 待配置</td><td>等待核验或项目准备。填错资料时，可在允许撤回的阶段撤回后重填。</td></tr>
+<tr><td>待补充</td><td>阅读页面说明，在原单补齐资料后重新提交。</td></tr>
+<tr><td>待领取</td><td>点「领取 Key」，核对名称、获批天数和每模型速率。</td></tr>
+<tr><td>未通过 / 已过期 / 已失效</td><td>查看原因，核实资料和权限，必要时重新申请。</td></tr>
+</tbody></table>
+<figure class="mid"><a href="screens/claim.png" class="zoom" title="放大截图"><img loading="lazy" width="1213" height="690" src="screens/claim.png" alt="① 验证当前登录密码　② 确认领取。示例没有填入任何密码。"></a><figcaption>① 验证当前登录密码　② 确认领取。示例没有填入任何密码。</figcaption></figure>
+<ol>
+<li>密码账号输入当前登录密码，点「确认领取」。无密码账号按提示在获批后重新登录，5 分钟内完成领取。</li>
+<li><strong>完整 Key 只显示一次。</strong> 立即复制到企业服务端的密钥管理系统，确认保存后关闭。不要截图、发群聊或放在前端代码中。</li>
+<li>首次领取后点「退出申请页」，从工作台正常登录原邮箱。看到企业项目即完成开通。</li>
+</ol>
+<p class="note warn">领取时断网请先刷新状态。若显示「已领取」但没有保存原文，联系平台管理员停用或轮换，页面无法再次显示完整密钥。</p>
+</section>
+<section id="project">
+<div class="chapter"><span>05</span> 企业开通</div>
+<h2>选对企业和项目</h2>
+<p>登录后核对企业名称。双重身份用户若在个人空间，请先切回企业工作台。点右上方「项目概览」，按月份查看全部授权项目。</p>
+<figure><a href="screens/projects.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/projects.png" alt="① 打开项目概览　② 点目标项目的「查看项目」，进入该项目的 API Keys"></a><figcaption>① 打开项目概览　② 点目标项目的「查看项目」，进入该项目的 API Keys</figcaption></figure>
+<h3>同一家公司也可能有不同的数据权限</h3>
+<table>
+<thead><tr><th>示例项目</th><th>你能看到什么</th><th>如何核对</th></tr></thead>
+<tbody>
+<tr><td>宣传片制作 <code>promo</code></td><td>2 把授权 Key，4 次月度成功调用，有可见账单</td><td>进入 API Keys 核对名称和前缀，按项目查看额度。</td></tr>
+<tr><td>预告片协作 <code>trailer</code></td><td>1 把授权 Key，显示「未授权整张账单」</td><td>可查被授权 Key 的用量。需要整张账单时联系平台核对范围。</td></tr>
+</tbody></table>
+<p class="note">项目下拉框可随时切换。看不到企业或项目时，确认用的是被授权邮箱，尝试重新登录或刷新项目授权。仍无数据，请负责人核对<a href="#members">成员名单及项目授权</a>。</p>
+</section>
+<section id="keys">
+<div class="chapter"><span>06</span> 企业开通</div>
+<h2>检查可用状态，按用途增发 Key</h2>
+<p>在 <a href="https://api.richbest.cn/workspace/app/?view=keys">API Keys</a> 查看当前项目。下图为负责人视图。子用户请看<a href="#member-use">登录后验收</a>。根据名称、脱敏前缀、状态、到期时间和 IP 限制确认用途。项目与 Key 都有限额时，更严格的一项生效。</p>
+<figure class="wide"><a href="screens/keys.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1395" src="screens/keys.png" alt="① 新增办公室或其他环境的 Key　② 从某把 Key 直接查看用量"></a><figcaption>① 新增办公室或其他环境的 Key　② 从某把 Key 直接查看用量</figcaption></figure>
+<ol>
+<li><strong>增发</strong> 选中已有项目，点「申请增发」，填写新用途和出口。打开「我的申请」刷新、补充、领取。新 Key 沿用项目模型权限，获授权后该项目子用户也能使用。需独立分账时<a href="#separate-project">申请新项目</a>。</li>
+<li><strong>换出口或疑似泄露</strong> 联系平台管理员停用或轮换企业 Key。轮换后旧密钥立即失效，更新服务端配置，再从新出口验证。仅改白名单不会解除原绑定。</li>
+<li><strong>交接</strong> 在「账号安全」检查登录与密钥事件。变更负责人邮箱会清除原有子用户授权，请提前核对名单，变更后重新授权。退出工作台不会停用业务 Key。</li>
+</ol>
+</section>
+<section id="separate-project">
+<div class="chapter"><span>07</span> 子用户与分账</div>
+<h2>负责人先决定要不要单独分账</h2>
+<p>用负责人邮箱进入<a href="https://api.richbest.cn/workspace/app/?view=keys">企业工作台</a>，点「API Keys」。按客户划分项目之前，先确认哪些人可以互相看到历史用量、费用和项目素材。</p>
+<figure><a href="screens/owner.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="526" src="screens/owner.png" alt="① 为新客户申请独立项目　② 已有合适项目时，直接进入「管理子用户」"></a><figcaption>① 为新客户申请独立项目　② 已有合适项目时，直接进入「管理子用户」</figcaption></figure>
+<table>
+<thead><tr><th>场景</th><th>负责人怎么选</th></tr></thead>
+<tbody>
+<tr><td>不同下游要各自对账</td><td>每家分配一个独立项目。没有合适项目时，点「申请新项目」。</td></tr>
+<tr><td>同一团队共用数据</td><td>点「管理子用户」，让成员加入现有项目。成员可以看到授权前的历史用量和可见账单。</td></tr>
+<tr><td>仅增加一个调用出口</td><td>同一项目中点「申请增发」。多一把 Key 不会隔离成员或拆成两张项目账单。</td></tr>
+</tbody></table>
+<div class="pair"><figure><a href="screens/newproject.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="989" src="screens/newproject.png" alt="① 填用途明确的名称　② 填出口　③ 提交"></a><figcaption>① 填用途明确的名称　② 填出口　③ 提交</figcaption></figure><div>
+<h3>需要新项目时</h3>
+<ol>
+<li>确认弹窗是「申请新项目和首把 Key」，顶部企业名称正确。填 Key 名称、用途和 1～365 天有效期。</li>
+<li>填写实际使用这把 Key 的公网出口 IP 或 CIDR，每行一项。截图中的地址仅供示例。</li>
+<li>点「提交申请」，回到「我的申请」查看进度。获批后按页面期限领取，最长 24 小时。保存只显示一次的完整 Key。</li>
+<li>领取后刷新项目授权，检查新项目已归入本企业。记下项目标识，再<a href="#members">添加子用户</a>。</li>
+</ol>
+</div></div>
+</section>
+<section id="members">
+<div class="chapter"><span>08</span> 子用户与分账</div>
+<h2>用邮箱给子用户分配项目</h2>
+<p>在<a href="https://api.richbest.cn/workspace/app/">企业工作台</a>顶部点「管理子用户」。只有企业负责人可以操作。已备好项目时，可直接从这一步开始。</p>
+<div class="pair"><figure><a href="screens/directory.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="444" src="screens/directory.png" alt="① 点「刷新列表」左侧的「添加子用户」"></a><figcaption>① 点「刷新列表」左侧的「添加子用户」</figcaption></figure><div>
+<h3>先准备一个独立邮箱</h3>
+<p>让下游提供<strong>能收信、尚未在平台注册</strong>的独立邮箱。每家企业最多添加 200 名子用户。先由负责人授权，再让收件人注册。名单里已有该邮箱时，点「调整项目」。</p>
+</div></div>
+<div class="pair"><figure><a href="screens/memberform.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="858" src="screens/memberform.png" alt="① 邮箱　② 项目　③ 负责人密码　④ 保存"></a><figcaption>① 邮箱　② 项目　③ 负责人密码　④ 保存</figcaption></figure><div>
+<h3>示例只开放宣传片制作</h3>
+<ol>
+<li>输入 <code>member@example.test</code>。实际操作时换成收件人的邮箱。</li>
+<li>只勾选「宣传片制作 · promo」。核对项目标识、Key 数量和账单范围。另一个项目 <code>trailer</code> 保持未选。</li>
+<li>输入<strong>负责人自己的当前登录密码</strong>。子用户会在注册时自行设置密码。</li>
+<li>点「保存授权」。至少勾选一个项目才能保存。添加成员无需平台审批。</li>
+</ol>
+</div></div>
+<p class="note warn"><strong>保存前确认费用范围。</strong> 子用户可在创作空间使用所选项目中企业获授权的全部有效 Key，含后续增发的授权 Key。模型调用会产生用量和费用。这里不能只勾某一把 Key。</p>
+</section>
+<section id="member-invite">
+<div class="chapter"><span>09</span> 子用户与分账</div>
+<h2>核对名单，再把登录步骤发给下游</h2>
+<figure class="mid"><a href="screens/saved.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="564" src="screens/saved.png" alt="① 保存成功提示　② 调整项目　③ 移除。请核对邮箱下面的项目标识。"></a><figcaption>① 保存成功提示　② 调整项目　③ 移除。请核对邮箱下面的项目标识。</figcaption></figure>
+<p>看到「已保存。请通知子用户使用指定邮箱注册验证或重新登录。」后，点「刷新列表」。本例中邮箱下方只应出现 <code>promo</code>。若发现多选项目，请立即<a href="#member-access">调整授权</a>。</p>
+<p class="note"><strong>系统不会自动发送邀请邮件。</strong> 授权保存后，由负责人通知下游，不需要再给成员创建密码。对方在注册页点「发送验证码」时，才会收到验证邮件。</p>
+<h3>通知范本</h3>
+<div class="sample"><div class="sampleTitle">替换示例邮箱和项目后再发送</div>
+<pre><code>已为 member@example.test 开通「宣传片制作 · promo」的项目访问权限。
+请打开 https://api.richbest.cn/workspace/app/ 点击「立即注册」。
+用上述邮箱设置自己的密码，完成邮箱验证。如果已经验证过，请重新登录。
+进入后请确认顶部显示「项目子用户」，并回复你看到的项目名称。
+请不要发送密码、验证码或完整 Key。开始创作前请与我确认使用哪把 Key。</code></pre></div>
+<h3>什么时候算交接完成</h3>
+<p>负责人端看到正确的授权记录，子用户端能用自己的邮箱登录并且只看到约定的项目。双方可先核对项目和账期，无需发起收费调用。</p>
+</section>
+<section id="member-login">
+<div class="chapter"><span>10</span> 子用户与分账</div>
+<h2>收到通知后，用指定邮箱注册</h2>
+<p>打开<a href="https://api.richbest.cn/workspace/app/">工作台登录页</a>。如果浏览器已登录其他账号，先退出。请选择常规邮箱入口，<strong>跳过「企业首次接入」「查询企业申请」和管理员登录</strong>。</p>
+<div class="twins registration"><figure><a href="screens/login.png" class="zoom" title="放大截图"><img loading="lazy" width="656" height="895" src="screens/login.png" alt="① 点「立即注册」，有多种方式时选择邮箱注册"></a><figcaption>① 点「立即注册」，有多种方式时选择邮箱注册</figcaption></figure><figure><a href="screens/enrol.png" class="zoom" title="放大截图"><img loading="lazy" width="656" height="1063" src="screens/enrol.png" alt="① 填负责人授权的邮箱　② 设置并确认密码后发送验证码"></a><figcaption>① 填负责人授权的邮箱　② 设置并确认密码后发送验证码</figcaption></figure><figure><a href="screens/otp.png" class="zoom" title="放大截图"><img loading="lazy" width="613" height="699" src="screens/otp.png" alt="① 输入 6 位验证码　② 点「验证并登录」"></a><figcaption>① 输入 6 位验证码　② 点「验证并登录」</figcaption></figure></div>
+<ol>
+<li>使用通知中写明的邮箱。设置一个 14～128 个字符、与邮箱不同的密码，两次输入须一致。密码由本人保管。</li>
+<li>点「发送验证码」，在收件箱查看 6 位验证码。回到刚才的页面输入，点「验证并登录」。</li>
+<li>登录后核对企业名称、顶部「项目子用户」和项目下拉框。已验证的成员在负责人调整授权后，直接用原邮箱和密码重新登录。</li>
+</ol>
+<p class="note"><strong>没有收到验证码</strong>　先核对邮箱拼写和垃圾箱，再请负责人确认名单。按页面倒计时重新发送。若刚调整过权限，请重新获取验证码，旧的验证信息可能已经失效。</p>
+</section>
+<section id="member-use">
+<div class="chapter"><span>11</span> 子用户与分账</div>
+<h2>核对项目，选择可用的创作 Key</h2>
+<p>在<a href="https://api.richbest.cn/workspace/app/?view=keys">工作台</a>点「API Keys」。本例子用户只被分配 <code>promo</code>，因此看不到 <code>trailer</code>。分配多个项目时，从顶部下拉框逐个切换。</p>
+<figure><a href="screens/memberhome.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/memberhome.png" alt="① 身份显示「项目子用户」　② 核对项目　③ 按 Key 查看用量"></a><figcaption>① 身份显示「项目子用户」　② 核对项目　③ 按 Key 查看用量</figcaption></figure>
+<table>
+<thead><tr><th>想做什么</th><th>子用户如何操作</th></tr></thead>
+<tbody>
+<tr><td>在网页创作</td><td>打开<a href="https://api.richbest.cn/workspace/studio/">创作空间</a>，选择与负责人约定的有效 Key。先确认用途和出口 IP。首次成功验证会绑定出口，避免误选生产服务器的 Key。</td></tr>
+<tr><td>让自己的系统调用</td><td>列表只显示脱敏前缀。请负责人通过企业安全渠道单独交付业务 Key，由服务端用 <code>Authorization: Bearer</code> 鉴权。</td></tr>
+<tr><td>核对费用</td><td>可查看分配范围内的历史用量、可见账单及本人安全记录。整项目账单需满足<a href="#member-bill">分账条件</a>。</td></tr>
+<tr><td>申请或修改权限</td><td>请负责人处理新建、增发、领取 Key 和成员授权。子用户不能管理 Key、其他成员或进入个人钱包。</td></tr>
+</tbody></table>
+<p class="note warn"><strong>如果看到了其他客户的项目</strong>　先停止使用和导出，记录项目标识并通知负责人纠正授权。</p>
+</section>
+<section id="member-bill">
+<div class="chapter"><span>12</span> 子用户与分账</div>
+<h2>按项目核对下游用量与费用</h2>
+<p>先在「API Keys」选择项目，点目标 Key 的「查看用量」。在「额度与用量」切换日期、模型和 Key，按请求 ID 核对。再打开<a href="https://api.richbest.cn/workspace/app/?view=billing">企业账单</a>。</p>
+<figure><a href="screens/statement.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1029" src="screens/statement.png" alt="① 选择北京时间账期　② 在对应项目下点「查看逐笔账单与导出」"></a><figcaption>① 选择北京时间账期　② 在对应项目下点「查看逐笔账单与导出」</figcaption></figure>
+<table>
+<thead><tr><th>项目标记</th><th>下游能核对的内容</th></tr></thead>
+<tbody>
+<tr><td>含项目账单</td><td>有整项目授权且当期账单可见时，可查看项目费用并导出。点「昨日账单」查看上一日的逐笔明细，按北京时间次日可查。</td></tr>
+<tr><td>无整张账单</td><td>可以查看授权 Key 的用量。需要整张账单时，请负责人向平台核实项目授权。</td></tr>
+<tr><td>暂无可见账单</td><td>核对月份、计费是否开启和账单归集进度。缺少账单不能按零元结算。</td></tr>
+</tbody></table>
+<p class="note"><strong>示例</strong>　子用户可见 1 个项目、2 把 Key、4 次成功调用，本月预估 1.350000 元。同项目成员看到同一笔项目费用，不要按成员人数重复累计。</p>
+<p>演示包中，<code>req_cover01</code> 和 <code>req_edit01</code> 各计 0.18 元，两笔文本合计 0.99 元。四笔共 1.35 元。若要分别结算，请为不同下游<a href="#separate-project">申请独立项目</a>。</p>
+</section>
+<section id="member-export">
+<div class="chapter"><span>13</span> 子用户与分账</div>
+<h2>把对账明细交给财务</h2>
+<p>先选好项目与月份，点「查看逐笔账单与导出」。需要核实一笔费用时，按 Key 或模型筛选，点明细行查看单价和分项金额。「表格设置」可调整展示列。</p>
+<figure class="small"><a href="screens/billlines.png" class="zoom" title="放大截图"><img loading="lazy" width="1475" height="343" src="screens/billlines.png" alt="① 设置筛选　② 打开「导出账单」　③ 核对筛选合计。图中为分账明细工具栏。"></a><figcaption>① 设置筛选　② 打开「导出账单」　③ 核对筛选合计。图中为分账明细工具栏。</figcaption></figure>
+<figure class="compact"><a href="screens/billzip.png" class="zoom" title="放大截图"><img loading="lazy" width="1133" height="651" src="screens/billzip.png" alt="① 账期和项目　② 完整对账包　③ 整期全部记录　④ 导出 ZIP"></a><figcaption>① 账期和项目　② 完整对账包　③ 整期全部记录　④ 导出 ZIP</figcaption></figure>
+<ol>
+<li><strong>交付整月账单</strong>　选「完整对账包」，再点「整期全部记录」。核对项目、匹配笔数、金额及待核对项，点「导出 ZIP」。演示文件为 <code>对账包-promo-2026-12-整期.zip</code>。</li>
+<li><strong>核对文件</strong>　用「逐笔账单.csv」与「计费项明细.csv」中的明细 ID 关联记录，对照「分账汇总.csv」和「对账说明.txt」。三张表描述同一批费用，不要相加。</li>
+<li><strong>只要部分数据</strong>　选「单张表格」，选择统计方式和字段，再沿用或调整筛选条件，点「导出 CSV」。导出覆盖全部匹配行。</li>
+</ol>
+<p class="note warn">跨项目对账时，每个项目都必须有权限且账单可见。给单个下游交付时，只选对方的项目，并在发送前检查压缩包内容。</p>
+</section>
+<section id="member-access">
+<div class="chapter"><span>14</span> 成员管理与排查</div>
+<h2>负责人如何变更和收回授权</h2>
+<p>进入<a href="https://api.richbest.cn/workspace/app/">企业工作台</a>顶部「管理子用户」，按邮箱找到成员。先点「刷新列表」核实当前范围。</p>
+<div class="pair"><figure><a href="screens/updated.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="858" src="screens/updated.png" alt="① 核对所有要保留的项目　② 保存授权"></a><figcaption>① 核对所有要保留的项目　② 保存授权</figcaption></figure><div>
+<h3>保留账号，调整可见项目</h3>
+<ol>
+<li>点邮箱下方的「调整项目」。邮箱只读。勾选要新增或保留的项目，取消不再需要的项目。</li>
+<li>图中同时勾选了 <code>promo</code> 和 <code>trailer</code>。如果要把成员从前者转到后者，请取消 <code>promo</code>，只保留 <code>trailer</code>。</li>
+<li>输入负责人当前密码，点「保存授权」。原会话会失效。通知成员重新登录，确认旧项目已从列表消失。</li>
+</ol>
+</div></div>
+<div class="pair"><figure><a href="screens/removed.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="564" src="screens/removed.png" alt="① 负责人验证密码　② 确认移除"></a><figcaption>① 负责人验证密码　② 确认移除</figcaption></figure><div>
+<h3>解除所有项目访问</h3>
+<p>点该邮箱旁的「移除」，核对邮箱，输入负责人当前密码，点「确认移除」。看到「已解除项目访问权限。」后刷新名单，确认目标邮箱消失。</p>
+<p>更正邮箱时，先移除错误的邮箱，再用正确的新邮箱授权。原企业重新授权同一位已验证成员后，对方用原账号重新登录。</p>
+</div></div>
+<p class="note warn"><strong>收回网页访问后，已交付的业务 Key 仍可用于外部调用。</strong> 如需彻底停用，请联系平台管理员停用或轮换涉及的 Key，并更新仍在使用的服务。操作前确认其他系统是否共用这把 Key。</p>
+</section>
+<section id="member-api">
+<div class="chapter"><span>15</span> 成员管理与排查</div>
+<h2>读懂保存授权时的请求和响应</h2>
+<p>这组示例用于排查工作台操作。由负责人登录后在网页操作，浏览器使用本站客户会话。写入还要校验本站来源和 <code>X-CSRF-Token</code>。<strong>业务 Bearer Key 不能管理成员。</strong> 请勿复制会话、密码或验证码给他人。</p>
+<h3>1　打开名单，读取当前版本</h3>
+<div class="sample"><div class="sampleTitle">工作台同源请求</div>
+<pre><code>GET /api/customer/enterprise/members</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"revision":7,"members":[]}</code></pre></div>
+<h3>2　给一个邮箱保存完整的项目范围</h3>
+<div class="sample"><div class="sampleTitle">工作台同源请求</div>
+<pre><code>PUT /api/customer/enterprise/members
+Content-Type: application/json
+X-CSRF-Token: &lt;由工作台携带&gt;</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{
+  "revision": 7,
+  "email": "member@example.test",
+  "projectNames": ["promo"],
+  "currentPassword": "&lt;负责人在页面输入的当前密码&gt;"
+}</code></pre></div>
+<p><code>revision</code> 取最新列表的整数版本。<code>projectNames</code> 使用项目标识，不能填显示名或 Key 前缀。不要把密码写入示例文件或日志。</p>
+<h3>3　成功返回 HTTP 200</h3>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{
+  "revision": 8,
+  "members": [{"email":"member@example.test","projectNames":["promo"]}]
+}</code></pre></div>
+<p>刷新后核对名单。子用户验证登录后，<code>account.enterprise.isMember</code> 为 <code>true</code>，<code>projectNames</code> 只含分配的项目。</p>
+<p class="note warn"><strong>调整会替换该邮箱的全部项目权限。</strong> 保留原项目并新增一项应传 <code>["promo","trailer"]</code>。空数组 <code>[]</code> 会移除该成员。提交结果不确定时，先重新读取名单。</p>
+</section>
+<section id="member-errors">
+<div class="chapter"><span>16</span> 成员管理与排查</div>
+<h2>保存失败时，先核对邮箱和项目</h2>
+<div class="pair"><figure><a href="screens/conflict.png" class="zoom" title="放大截图"><img loading="lazy" width="695" height="940" src="screens/conflict.png" alt="① 页面提示授权已变更　② 返回列表"></a><figcaption>① 页面提示授权已变更　② 返回列表</figcaption></figure><div>
+<h3>示例　两人先后修改授权</h3>
+<p>负责人打开名单时版本为 <code>7</code>。另一处操作已将版本改为 <code>8</code>，再用旧版本提交会返回 <strong>HTTP 409</strong>。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{
+  "code":"enterprise_revision_conflict",
+  "message":"授权已变更，请刷新后重试"
+}}</code></pre></div>
+<p>点「返回列表」→「刷新列表」。重新核对名单、项目和需要保留的权限，再输入当前密码保存。不要直接覆盖其他人的修改。</p>
+</div></div>
+<table>
+<thead><tr><th>现象或错误码</th><th>处理方法</th></tr></thead>
+<tbody>
+<tr><td>「添加子用户」不可用</td><td>核对企业是否有可分配的项目，或是否已达 200 名成员。保存按钮不可用时，至少勾选一个项目。</td></tr>
+<tr><td>「该邮箱已添加」</td><td>回到原成员行点「调整项目」。无需再添加一次。</td></tr>
+<tr><td><code>409 enterprise_member_unavailable</code></td><td>检查人数上限和邮箱占用情况。首次添加用未注册的独立邮箱。</td></tr>
+<tr><td><code>409 enterprise_member_scope</code></td><td>刷新项目授权，只选本企业当前授权项目，不要重复传同一标识。</td></tr>
+<tr><td><code>403 members_binding_verification_failed</code></td><td>负责人当前密码验证失败。核对账号和密码，避免连续试错。</td></tr>
+<tr><td><code>403 enterprise_member_limited</code></td><td>子用户无权管理成员或申请 Key，请企业负责人操作。</td></tr>
+<tr><td><code>422 invalid_email</code> 或 <code>enterprise_member_invalid</code></td><td>多写 @ 时检查格式。请用不含中文和全角字符的独立邮箱。</td></tr>
+</tbody></table>
+<p>会话失效请重新登录。普通账号遇到 <code>403 enterprise_owner_required</code>，请改由负责人登录。查询项目或导出遇到 <code>404</code> 时，检查选中的每个项目、Key 和账期是否仍在可见范围。</p>
+</section>
+<section id="catalog">
+<div class="chapter"><span>17</span> 准备调用</div>
+<h2>确认能调用哪些模型</h2>
+<p>回到「模型广场」，先选项目，再点「项目可用」。按类型筛选，或搜索模型名称和 ID。勾选 2～3 个「对比」可并排查看能力、限制和公开标价。</p>
+<figure><a href="screens/models.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/models.png" alt="① 选择项目　② 只看项目可用　③ 打开模型详情，核实输入方式和接口"></a><figcaption>① 选择项目　② 只看项目可用　③ 打开模型详情，核实输入方式和接口</figcaption></figure>
+<table>
+<thead><tr><th>本例使用</th><th>用途</th><th>调用前核对</th></tr></thead>
+<tbody>
+<tr><td><code>glm-5.2</code></td><td>写宣传语</td><td>文本模型支持 <code>chat</code> 或 <code>responses</code>，流式另查 <code>stream</code>。</td></tr>
+<tr><td><code>doubao-seedream-4.0</code></td><td>海报与改图</td><td><code>generations</code> 允许生图，改图还需 <code>imageInput</code>。</td></tr>
+<tr><td><code>deepseek-v4-flash</code></td><td>拟标题</td><td>先确认项目授权和当前计价。专项能力另查<a href="#project-access">项目权限</a>。</td></tr>
+</tbody></table>
+<p class="note">广场参考价用于比较。实际模型和单价看 <a href="#connect">业务 Key 验收</a>与<a href="#price">项目价目</a>。列表为空时先清除筛选、刷新授权，再联系平台开通。</p>
+</section>
+<section id="studio">
+<div class="chapter"><span>18</span> 准备调用</div>
+<h2>在网页上选择创作专用 Key</h2>
+<p>打开 <a href="https://api.richbest.cn/workspace/studio/">创作空间</a>。点击「模型测试」或「素材库」。负责人和子用户先登录工作台，再选已授权的业务 Key。</p>
+<div class="pair"><figure><a href="screens/choose.png" class="zoom" title="放大截图"><img loading="lazy" width="778" height="825" src="screens/choose.png" alt="① 点办公室专用 Key，核对名称与项目"></a><figcaption>① 点办公室专用 Key，核对名称与项目</figcaption></figure><div>
+<h3>先看清这一步的影响</h3>
+<ol>
+<li>列表展示脱敏前缀和项目。<strong>只看列表不会绑定 IP</strong>。</li>
+<li>选中后会验证 Key。首次成功验证即绑定当前网络出口，后续工具调用计入该 Key。</li>
+<li>示例选“创作空间 · 办公室”。只有生产 Key 时，请直接交给服务端使用，请负责人申请办公室专用 Key。</li>
+</ol>
+</div></div>
+<h3>接下来想做什么</h3>
+<table>
+<thead><tr><th>入口</th><th>操作</th></tr></thead>
+<tbody>
+<tr><td><a href="#chat">模型测试</a></td><td>写文案、<a href="#image">文生图</a>、<a href="#edit">图生图</a>，或测试已开通的音频和向量模型。</td></tr>
+<tr><td><a href="#library">素材库</a></td><td>创建分组、上传文件或登记 URL，等素材可用。</td></tr>
+<tr><td><a href="#project-access">专项服务</a></td><td>按项目申请。获批后在「账号安全」查阅接入文档。</td></tr>
+</tbody></table>
+<p class="note warn">切换 Key 前先保存结果。切换或断开连接会清除当前待确认的恢复信息。退出工作台需另行操作。授权列表为空时先刷新列表、核对邮箱与项目。</p>
+</section>
+<section id="connect">
+<div class="chapter"><span>19</span> 准备调用</div>
+<h2>从目标服务器发送第一次请求</h2>
+<p>企业后端负责调用模型，终端网页或 App 只请求自己的后端。下文命令用 Bash 和 curl，在同一个会话执行。Windows 用户可使用 WSL 或 Git Bash，也可在「快速接入」按需切换语言。</p>
+<h3>1　准备运行环境</h3>
+<p>让服务端的密钥管理系统注入 <code>API_KEY</code>，只含完整业务 Key 原文，不含 <code>Bearer </code> 前缀。不要开启命令回显。以下初始化只做一次，示例订单号换成本次唯一业务编号。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>export BASE_URL='https://api.richbest.cn'
+export ORDER_ID='promo-demo-001'
+: "${API_KEY:?请先在服务端配置 API_KEY}"
+curl -sS -i "$BASE_URL/health"</code></pre></div>
+<p>健康检查无需密钥。收到 HTTP 200 说明服务可达。OpenAI 兼容 SDK 的 base_url 为 <code>https://api.richbest.cn/v1</code>，素材接口使用站点根地址。</p>
+<h3>2　验证 Key，再读取项目模型</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/auth/me" \
+  -H "Authorization: Bearer $API_KEY"
+curl -sS -i "$BASE_URL/v1/models" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<p>两个请求均应返回 HTTP 200。下面分别是身份和模型目录的关键字段。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"authenticated":true,"apiKeyId":"key-demo-1"}</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"data":[{"id":"doubao-seedream-4.0","modality":"image",
+  "capabilities":{"generations":true,"imageInput":true}}]}</code></pre></div>
+<p>以 <code>data[].id</code> 原样填入后续请求的 <code>model</code>。多个模型要分别核对。目录为空表示当前没有可用模型。模型和素材请求不传项目名、渠道或上游地址。</p>
+<p class="note warn"><strong>401</strong> 检查业务 Key 是否完整、有效，前缀与空格是否正确。<strong>403 api_key_ip_denied</strong> 核实白名单、实际出口和首次绑定地址，换出口需要轮换。查目录不会发起推理，但会触发首次绑定。</p>
+</section>
+<section id="price">
+<div class="chapter"><span>20</span> 准备调用</div>
+<h2>发起生成前，先查计价单位</h2>
+<p>从目标服务器使用与调用相同的 Key。<code>GET /v1/pricing</code> 返回当月项目可用模型的人民币税前价目。加上 <code>model</code> 可按名称或 ID 模糊匹配，再按 <code>id</code> 精确选中。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/pricing?model=doubao-seedream-4.0" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<h3>查询成功 · HTTP 200</h3>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{
+  "month":"2026-12","currency":"CNY","tax_inclusive":false,
+  "billing_enabled":true,
+  "data":[{
+    "id":"doubao-seedream-4.0","configured":true,
+    "prices":[{
+      "metric":"image","dimension":null,"unit_size":1,
+      "list_price_yuan":"0.200000","effective_price_yuan":"0.180000"
+    }]
+  }]
+}</code></pre></div>
+<p class="note"><strong>演示估算</strong>　这条规则按输出图片张数计价，每张折后 0.18 元。成功生成 2 张，图片这一项约为 2 ÷ 1 × 0.18 = 0.36 元。折后单价已含项目优惠，无需再打折。</p>
+<h3>换成其他模型时怎么读</h3>
+<table>
+<thead><tr><th>字段或现象</th><th>解读与处理</th></tr></thead>
+<tbody>
+<tr><td><code>metric</code>、<code>dimension</code></td><td>确认计量维度和档位。例如输入和输出 Token 分开计算，有多个价格档位时先核对适用条件。</td></tr>
+<tr><td><code>unit_size</code></td><td>表示一份单价覆盖的单位数。每百万 Token 的单价应将实报数量先除以 1,000,000，再乘对应单价。</td></tr>
+<tr><td><code>data: []</code></td><td>没有匹配项。移除查询参数，核对当前 Key 的目录。</td></tr>
+<tr><td><code>configured: false</code> 或价格为空</td><td>没有可用报价，请向平台确认。明确返回零元才表示该项单价为零。</td></tr>
+</tbody></table>
+<p class="note warn"><code>billing_enabled: false</code> 表示未启用平台月结归集，不能据此判断调用免费。查价返回 401 时先修复鉴权。要看已发生的金额或付款状态，请打开<a href="#bill">企业账单</a>。</p>
+</section>
+<section id="chat">
+<div class="chapter"><span>21</span> 文本与图片</div>
+<h2>用 Chat 写一句宣传语</h2>
+<p>在「模型测试」选 <code>glm-5.2</code>，选择「Chat」，输入测试提示词，确认后点「发送真实测试」。右侧可查看回复、实际返回的 Token 和请求 ID。</p>
+<figure class="compact"><a href="screens/chat.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/chat.png" alt="① 填写要求　② 发送真实测试。示例的请求 ID 为 req_copy01。"></a><figcaption>① 填写要求　② 发送真实测试。示例的请求 ID 为 req_copy01。</figcaption></figure>
+<h3>服务端调用 · POST /v1/chat/completions</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-5.2","stream":false,
+       "messages":[{"role":"user","content":"为绿色吉祥物写一句八字宣传语"}]}'</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"choices":[{"message":{"role":"assistant","content":"绿意相伴，微笑启程。"}}],
+ "usage":{"prompt_tokens":20,"completion_tokens":12,"total_tokens":32}}</code></pre></div>
+<p><strong>成功</strong>　HTTP 200 时读取 <code>choices[0].message.content</code>，保留响应头 <code>X-Request-Id</code>。示例实报 32 Token。<strong>失败</strong>　若用图片模型发 Chat，可能返回 <code>422 model_modality_mismatch</code>。换成目录里支持 Chat 的文本模型。</p>
+</section>
+<section id="text">
+<div class="chapter"><span>22</span> 文本与图片</div>
+<h2>按模型能力切换文本请求</h2>
+<p>模型测试可按能力选择「流式 Chat」「Chat」或「Responses」。以下是不同任务的独立请求，每执行一次都会另计用量。先按<a href="#connect">服务端配置</a>准备环境。</p>
+<h3>边生成边显示</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -N -sS -i "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-5.2","messages":[{"role":"user","content":"写三条标语"}],
+       "stream":true,"stream_options":{"include_usage":true}}'</code></pre></div>
+<p>需要 <code>chat</code> 和 <code>stream</code>。逐段读取 SSE 的 <code>data:</code>，拼接 <code>choices[].delta.content</code>。以正常结束事件为准。只有部分文字、连接中断或收到错误事件时，保留请求 ID，先查用量。</p>
+<h3>给图片写说明</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/responses" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seed-2.0-lite","input":[{"role":"user","content":[
+    {"type":"input_text","text":"用一句话描述吉祥物的配色"},
+    {"type":"input_image","image_url":"https://media.example.com/hero.png"}
+  ]}],"stream":false}'</code></pre></div>
+<p>先确认项目支持 Responses 和图片输入。替换成你有权使用的可访问图片直链。在 <code>output</code> 的消息中读取类型为 <code>output_text</code> 的内容项及其 <code>text</code>。</p>
+<h3>将宣传语翻译成英文</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/responses" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seed-translation","stream":false,
+    "input":[{"role":"user","content":[{"type":"input_text",
+      "text":"绿意相伴，微笑启程。","translation_options":{"target_language":"en"}
+    }]}]}'</code></pre></div>
+<p class="note warn">翻译模型只用非流式 Responses。若遇到 422，请先核对接口、<code>input_text</code> 和每段文本的目标语种。翻译模式下网页可直接选择目标语言。</p>
+</section>
+<section id="image">
+<div class="chapter"><span>23</span> 文本与图片</div>
+<h2>用一段描述生成主视觉</h2>
+<p>「创作空间 → 模型测试」中选择支持图片生成的 <code>doubao-seedream-4.0</code>。提示词写出主体、颜色、构图和风格，<strong>参考图片 URL 留空</strong>。演示只生成一张。</p>
+<figure class="compact"><a href="screens/image.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1493" src="screens/image.png" alt="① 输入提示词　② 发送真实测试　③ 核对预览、输出图片数和 Request ID"></a><figcaption>① 输入提示词　② 发送真实测试　③ 核对预览、输出图片数和 Request ID</figcaption></figure>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: $ORDER_ID-cover" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedream-4.0","n":1,"response_format":"url",
+       "prompt":"绿色连帽吉祥物，橙色笑脸，米色背景，正面近景，扁平插画。"}'</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"model":"doubao-seedream-4.0","data":[{"url":"https://media.example.com/hero.png"}],
+ "usage":{"input_images":0,"output_images":1}}</code></pre></div>
+<p><strong>成功</strong>　HTTP 200 后下载 <code>data[0].url</code>，将图片保存到自己的存储。本例请求 ID 为 <code>req_cover01</code>。部分模型返回 <code>data[0].b64_json</code>，需解码保存。URL 可能过期，结果不会自动入库。</p>
+<p class="note warn"><strong>失败</strong>　添加 <code>negative_prompt</code> 会返回 <code>422 image_parameter_unsupported</code>。把限制写进 <code>prompt</code>。图片不支持 <code>stream: true</code>。超时请按<a href="#retry">原请求恢复</a>。</p>
+</section>
+<section id="edit">
+<div class="chapter"><span>24</span> 文本与图片</div>
+<h2>保留主体，更换背景</h2>
+<p>仍用「模型测试」。搜索支持“生图 · 改图”的模型。在提示词中分别说明保留和修改的部分，把上一张图转存后的公网 HTTPS 直链填入「参考图片 URL」，再点「发送真实测试」。</p>
+<figure class="compact"><a href="screens/edit.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1448" src="screens/edit.png" alt="① 确认改图能力　② 描述变化　③ 输入可访问的参考图地址"></a><figcaption>① 确认改图能力　② 描述变化　③ 输入可访问的参考图地址</figcaption></figure>
+<h3>与文生图共用接口，增加 image 并使用新幂等键</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: $ORDER_ID-edit" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedream-4.0","n":1,"response_format":"url",
+       "image":"https://media.example.com/hero.png",
+       "prompt":"保留吉祥物的造型和配色，把背景换成浅蓝色的摄影棚，右侧留白。"}'</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"data":[{"url":"https://media.example.com/blue.png"}],
+ "usage":{"input_images":1,"output_images":1}}</code></pre></div>
+<p><strong>成功</strong>　HTTP 200 后打开新图，核对主体、背景和留白。示例中一张输入、一张输出。<code>image</code> 也可按模型能力传图片地址数组。确认 <code>maxInputImages</code>、<code>maxN</code> 和单张大小。国内 Seedream 4.0 单张参考图上限 10 MiB。</p>
+<p class="note warn"><strong>422 model_image_input_unsupported</strong> 表示模型不接受参考图，改用 <code>imageInput: true</code> 的模型。网页没有参考图输入栏时先核对选型。</p>
+</section>
+<section id="bad-image">
+<div class="chapter"><span>25</span> 文本与图片</div>
+<h2>为什么素材 ID 不能直接用来改图</h2>
+<div class="pair"><figure><a href="screens/fail.png" class="zoom" title="放大截图"><img loading="lazy" width="863" height="1225" src="screens/fail.png" alt="① 阅读错误与请求 ID　② 找到填错的地址"></a><figcaption>① 阅读错误与请求 ID　② 找到填错的地址</figcaption></figure><div>
+<h3>失败复现 · 只看示例即可</h3>
+<p>将上例的 <code>image</code> 换成 <code>asset://asset-hero</code>。这是项目素材库的引用，Seedream 改图需要图片地址。返回 <strong>HTTP 422</strong>。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{
+  "code":"image_input_invalid",
+  "message":"参考图片必须是HTTP(S) URL或图片Data URL"
+},"request_id":"req_check01"}</code></pre></div>
+<p><strong>处理</strong>　核对图片可以从公网直接读取，换成真实 HTTPS 地址。对明确拒绝的请求，修正参数后作为新请求提交。若出现恢复提示，先核对任务与用量。仅在目标接口明确支持素材 ID 时使用。</p>
+</div></div>
+<h3>可选路径 · Vega 异步生图</h3>
+<p>仅在项目已开通相应异步模型时使用。Vega-Image 每次生成一张，参考图只用 HTTP(S) 地址，必须传幂等键。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/images/tasks" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: $ORDER_ID-vega" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"vega-image-1.0-lite","prompt":"绿色吉祥物","size":"1024x1024"}'</code></pre></div>
+<p>将 <code>IMAGE_TASK_ID</code> 设为创建结果的 <code>id</code>。用原 Key 查询至 <code>succeeded</code>、<code>failed</code> 或 <code>canceled</code>。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/images/tasks/$IMAGE_TASK_ID" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<p>成功后读取 <code>result</code> 中的图片及 <code>result.usage</code>，及时保存。失败时检查错误码和请求 ID。不要把同步生图返回的请求 ID 当作异步任务 ID。</p>
+</section>
+<section id="library">
+<div class="chapter"><span>26</span> 项目素材库</div>
+<h2>先建素材组，再把文件放进去</h2>
+<p>在 <a href="https://api.richbest.cn/workspace/studio/tools/?view=library">素材库</a> 选择企业创作 Key。界面里的一个“素材库”对应接口里的一个素材组。以“宣传片 · 角色”为例，在左侧输入名称和可选用途，点「创建素材库」，选中刚建的组。</p>
+<figure class="compact"><a href="screens/library.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/library.png" alt="① 填新组名称　② 创建素材库　③ 选中组后，在右侧上传并入库。图中已有一张可用素材。"></a><figcaption>① 填新组名称　② 创建素材库　③ 选中组后，在右侧上传并入库。图中已有一张可用素材。</figcaption></figure>
+<h3>用 API 建组并核对列表</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset-group/create" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"宣传片 · 角色","description":"吉祥物与分镜"}'
+curl -sS -i "$BASE_URL/api/asset-group/list?pageNumber=1&amp;pageSize=20" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"ResponseMetadata":{"RequestId":"req_group01"},"Result":{"Id":"group-demo"}}</code></pre></div>
+<p><strong>成功</strong>　保存建组结果中的 ID，后续作为 <code>groupId</code>。列表按页查看，<code>pageSize</code> 为 1～100。<strong>失败</strong>　发送 <code>{"name":""}</code> 返回 HTTP 422，按 <code>detail</code> 定位 <code>name</code>，改用 1～128 个字符的名称。</p>
+<p class="note warn">创建素材组没有幂等保证。断线后先查列表和名称再决定是否创建。若出现 <code>503 volc_project_credentials_unavailable</code>，请对接人检查当前项目的素材权限和配置。</p>
+</section>
+<section id="upload">
+<div class="chapter"><span>27</span> 项目素材库</div>
+<h2>把本地文件或公网地址登记为素材</h2>
+<h3>方式一　从本地上传</h3>
+<p>网页点「上传文件」，选中文件，点「上传并入库」。API 用同一把 Key 分两步操作。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset/upload-file" \
+  -H "Authorization: Bearer $API_KEY" \
+  -F "file=@./hero.png;type=image/png"</code></pre></div>
+<p>登记时原样填入上传返回的三个值，<code>groupId</code> 用<a href="#library">建组</a>结果。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"uploadId":"upload_demo01","assetType":"Image",
+ "url":"https://cdn.example.com/demo/hero.png"}</code></pre></div>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset/create" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"groupId":"group-demo","name":"吉祥物正面图","assetType":"Image",
+       "url":"https://cdn.example.com/demo/hero.png","uploadId":"upload_demo01"}'</code></pre></div>
+<h3>方式二　已有公开可读的图片</h3>
+<figure class="small"><a href="screens/url.png" class="zoom" title="放大截图"><img loading="lazy" width="1241" height="563" src="screens/url.png" alt="① 通过 URL　② 填写直链并选对类型　③ URL 入库"></a><figcaption>① 通过 URL　② 填写直链并选对类型　③ URL 入库</figcaption></figure>
+<p>用公网 HTTP(S) 直链，不传 <code>uploadId</code>。源文件由你维护，不占用平台上传存储。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset/create" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"groupId":"group-demo","name":"吉祥物侧面图","assetType":"Image",
+       "url":"https://media.example.com/side.png"}'</code></pre></div>
+<p class="note">登记成功返回如 <code>{"Result":{"Id":"asset-hero"}}</code>。保存素材 ID，继续查询状态。</p>
+</section>
+<section id="assets">
+<div class="chapter"><span>28</span> 项目素材库</div>
+<h2>确认素材可用，再重命名或清理</h2>
+<p>在素材库选组后点右侧刷新按钮查看状态。API 只需每 2～5 秒查询一次，或查看该组的列表。注意区分 <code>groupId</code>、<code>uploadId</code> 和 <code>assetId</code>。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset/get?assetId=asset-hero" \
+  -H "Authorization: Bearer $API_KEY"
+curl -sS -i "$BASE_URL/api/asset/list?groupId=group-demo&amp;pageNumber=1&amp;pageSize=20" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"ResponseMetadata":{"RequestId":"req_asset01"},
+ "Result":{"Id":"asset-hero","Status":"Active","AssetType":"Image"}}</code></pre></div>
+<p><code>Processing</code> 时等待。<code>Active</code> 表示可用。<code>Failed</code> 时查看返回信息，检查链接、类型和文件内容。若出现 <code>ResponseMetadata.Error</code>，保留错误码和 <code>RequestId</code>。</p>
+<h3>本地上传前检查实际文件</h3>
+<table>
+<thead><tr><th>类型</th><th>常用格式与要求</th></tr></thead>
+<tbody>
+<tr><td>图片 <code>Image</code></td><td>如 JPG、PNG、WebP。小于 30 MiB，宽、高分别大于 300 且小于 6000 像素，宽高比大于 0.4 且小于 2.5。</td></tr>
+<tr><td>视频 <code>Video</code></td><td>MP4、MOV，最多 200 MiB，2～30 秒，24～60 FPS。宽高各 300～6000 像素，比例 0.4～2.5，总像素 407,696～8,295,044。</td></tr>
+<tr><td>音频 <code>Audio</code></td><td>WAV、MP3，最多 15 MiB，2～30 秒。</td></tr>
+</tbody></table>
+<p class="note warn"><strong>失败示例</strong>　上传图片后把 <code>assetType</code> 改成 <code>Video</code>，会返回 409。还原上传结果中的类型、地址和上传 ID，并核对同一把 Key。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{"code":"upload_asset_type_mismatch",
+          "message":"assetType 与已上传文件的真实类型不匹配"}}</code></pre></div>
+<p><code>404 upload_not_found</code> 检查上传 ID 和 Key，<code>409 upload_url_mismatch</code> 核对完整地址，<code>413</code> 检查文件上限。服务端会检验真实媒体内容，更改扩展名无法修复损坏文件。</p>
+</section>
+<section id="manage">
+<div class="chapter"><span>29</span> 项目素材库</div>
+<h2>维护素材名称和分组</h2>
+<p>网页可按名称搜索，点组或素材旁的铅笔图标改名，保存后刷新确认。分组与素材都按项目管理，请先确认团队仍在使用的文件和任务。</p>
+<h3>查询指定组，更新组说明</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/api/asset-group/get?groupId=group-demo" \
+  -H "Authorization: Bearer $API_KEY"
+curl -sS -i -X PUT "$BASE_URL/api/asset-group/update" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"groupId":"group-demo","description":"宣传片定稿角色"}'</code></pre></div>
+<p>组更新须提供 <code>name</code>、<code>description</code> 中至少一项。支持修改名称和说明，不需要重建组。</p>
+<h3>重命名一项素材</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i -X PUT "$BASE_URL/api/asset/update" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"assetId":"asset-hero","name":"吉祥物正面图定稿"}'</code></pre></div>
+<p>改名不替换文件。收到 2xx 后，通过单项查询或列表检查新名称。上传和登记时的素材类型需保持一致。</p>
+<h3>只在确认不再使用时删除</h3>
+<p class="note warn"><strong>以下命令会删除数据。</strong> 后续还要使用这些素材时请跳过此步。界面先点素材旁的删除图标并确认，组内清空后再删除组。删除可能无法恢复。</p>
+<div class="sample"><div class="sampleTitle">删除单项素材 · 仅展示</div>
+<pre><code>curl -sS -i -X DELETE "$BASE_URL/api/asset/delete?assetId=asset-hero" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<div class="sample"><div class="sampleTitle">删除空组 · 仅展示</div>
+<pre><code>curl -sS -i -X DELETE "$BASE_URL/api/asset-group/delete?groupId=group-demo" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<p>分别核实状态码与列表。组仍有素材时先检查其他分页。关联上传对象确认删除后才会释放平台存储，外部 URL 源文件仍由你维护。若响应异常，先查列表，保留请求 ID 再联系平台。</p>
+</section>
+<section id="project-access">
+<div class="chapter"><span>30</span> 专项服务</div>
+<h2>让获授权的项目成员查阅专项服务</h2>
+<p>添加子用户只会分配已有的项目权限。若需使用视频生成等专项服务，负责人应先与平台核对服务及许可范围，选中目标项目后再申请。审批按项目生效。</p>
+<div class="twins"><figure><a href="screens/access.png" class="zoom" title="放大截图"><img loading="lazy" width="1013" height="905" src="screens/access.png" alt="负责人　① 进入「账号安全」　② 点「权限升级」"></a><figcaption>负责人　① 进入「账号安全」　② 点「权限升级」</figcaption></figure><figure><a href="screens/accessok.png" class="zoom" title="放大截图"><img loading="lazy" width="1013" height="905" src="screens/accessok.png" alt="子用户　① 项目已开通后，点「接入文档」"></a><figcaption>子用户　① 项目已开通后，点「接入文档」</figcaption></figure></div>
+<h3>负责人提交申请</h3>
+<ol>
+<li>进入<a href="https://api.richbest.cn/workspace/app/?view=security">账号安全</a>，核对顶部企业和项目。点「权限升级」，阅读《企业专项服务使用责任书》。</li>
+<li>点「填写申请资料」，填入营业执照上的 18 位统一社会信用代码、负责人姓名、联系电话、服务名称、用途和使用范围。请勿填写密码或密钥。</li>
+<li>获得企业签署授权后，勾选确认项并点「签署并提交申请」。看到「申请已提交」后，回原处「刷新进度」。</li>
+</ol>
+<h3>子用户如何确认能用</h3>
+<p>获批且项目已有符合条件的有效 Key 时，获授权成员在「账号安全」可点「接入文档」。按该项目文档配置，再重新连接创作空间。未开通时，子用户不会看到申请按钮。</p>
+<p class="note warn">显示「已审批，请核对项目 Key」时，请负责人核实 Key 归属、授权和状态。授权过期、撤销或申请未通过时，由负责人核对原因后重新申请。专属文档仅供获授权项目成员查阅。</p>
+</section>
+<section id="audio">
+<div class="chapter"><span>31</span> 音频与向量</div>
+<h2>生成配音，识别录音，制作背景声</h2>
+<p>可在「模型测试」按音频类型筛选。按模型能力填写文案和已开通音色、录音 HTTPS 地址或声音描述。以下 API 分别独立调用。</p>
+<h3>语音合成 · 直接保存 MP3</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -fsS "$BASE_URL/v1/audio/speech" \
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seed-tts-2.0","input":"绿意相伴，微笑启程。",
+       "voice":"zh_female_vv_uranus_bigtts","response_format":"mp3"}' \
+  --output promo-voice.mp3</code></pre></div>
+<p>请将 <code>voice</code> 换成已开通音色。HTTP 200 的正文为音频二进制，可播放验证。命令失败时先检查音色、模型与输出格式，不要把错误 JSON 当成音频播放。</p>
+<h3>录音识别 · 提交与查询分开</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/audio/transcriptions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Idempotency-Key: $ORDER_ID-asr" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedasr-2.0","url":"https://media.example.com/voice.mp3"}'</code></pre></div>
+<p>用真实公网音频地址。收到 HTTP 202 后保存 <code>id</code>，将 <code>ASR_ID</code> 设为该值。每 5～10 秒使用原 Key 查询一次。</p>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/audio/transcriptions/$ASR_ID" \
+  -H "Authorization: Bearer $API_KEY"</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"status":"succeeded","text":"绿意相伴，微笑启程。","duration":2.5}</code></pre></div>
+<p>若为 <code>failed</code>，读取 <code>error.code</code>、<code>error.message</code>，检查地址能否直接访问。不要改用文件表单上传。</p>
+<h3>音频生成 · 根据提示词创建音效</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/audio/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seed-audio-1.0","prompt":"树林中的轻柔风声","format":"mp3"}'</code></pre></div>
+<p>成功后读取 <code>data[0].url</code> 或解码 <code>data[0].audio</code>。临时地址请立即转存，时长待核算时不要重复生成。</p>
+</section>
+<section id="vectors">
+<div class="chapter"><span>32</span> 音频与向量</div>
+<h2>用向量检索素材，保存交付文件</h2>
+<p>向量是描述文字或图片特征的一组数值。可以把素材标题转换成向量，存入自己的检索系统，再用相同模型和维度处理搜索词，查找相似素材。平台不会自动为素材库建立向量索引。</p>
+<h3>给一条素材标题生成向量</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/embeddings" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-embedding-vision","input":"绿色吉祥物挥手","dimensions":1024}'</code></pre></div>
+<p>HTTP 200 后读取 <code>data[0].embedding</code>。按请求核对向量长度。文本路径一次输入一个字符串或只含一个字符串的数组。</p>
+<h3>把图片和描述一起编码</h3>
+<div class="sample"><div class="sampleTitle">Bash</div>
+<pre><code>curl -sS -i "$BASE_URL/v1/embeddings/multimodal" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-embedding-vision","dimensions":1024,
+    "input":[{"type":"text","text":"吉祥物正面图"},
+      {"type":"image_url","image_url":{"url":"https://media.example.com/hero.png"}}
+    ]}'</code></pre></div>
+<p>多模态路径使用 <code>input</code> 内容数组，按返回结构取向量。媒体地址须可直接读取。若将维度填成 512，返回 HTTP 422，改为 1024 或 2048。</p>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{"code":"embedding_dimensions_invalid","message":"dimensions仅支持1024或2048"}}</code></pre></div>
+<h3>把成功结果交给制作团队</h3>
+<table>
+<thead><tr><th>拿到什么</th><th>如何保存</th></tr></thead>
+<tbody>
+<tr><td>临时图片、视频、音频 URL</td><td>尽快下载到企业存储。只将业务 Key 发送给平台接口，切勿把鉴权头跟随媒体链接发给其他域名。</td></tr>
+<tr><td>Base64 或音频二进制</td><td>按格式解码或直接写入文件，核对文件类型和播放效果。</td></tr>
+<tr><td>旧版 <code>/v1/media/{token}</code> 链接</td><td>仅用于历史短期资源，使用原业务 Key 请求平台返回的路径。新结果以实际 URL 为准。</td></tr>
+</tbody></table>
+<p class="note">交付前关联订单号、模型、请求 ID、任务 ID 和自存文件位置。避免记录私有 URL 的签名参数。</p>
+</section>
+<section id="usage">
+<div class="chapter"><span>33</span> 用量与对账</div>
+<h2>看请求趋势，区分成功和失败</h2>
+<p>进入 <a href="https://api.richbest.cn/workspace/app/?view=usage">额度与用量</a>，选对企业项目。点「请求明细」，展开「筛选」，选起止日期、Key 和模型。按需点「清除筛选」回到全部数据。</p>
+<figure><a href="screens/usage.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/usage.png" alt="① 请求明细　② 按 UTC 选日期　③ 点模型行筛选，再点一次取消"></a><figcaption>① 请求明细　② 按 UTC 选日期　③ 点模型行筛选，再点一次取消</figcaption></figure>
+<h3>为什么发了 5 次请求，只成功 4 次</h3>
+<p>本例有 2 次文本成功、2 次图片成功、1 次图片失败。图表计 <strong>5 次请求，成功 4 次，失败 1 次</strong>。按模型点击 Seedream 会看到 3 次图片请求。切换到图片指标只合计成功且已报告的 2 张。</p>
+<p>选择一天按小时查看，2～31 天按日查看，更长区间会合并日期。点击柱形或用方向键查看读数。按需切换 Token、图片、视频、音频和字符，缺少已知值的指标可能不显示。</p>
+<p class="note">重复轮询和同一任务的幂等重放不会增加模型请求数。失败、取消、运行中任务不产生成功账单用量。<code>—</code> 或 <code>null</code> 表示未知，不能当成 0。</p>
+</section>
+<section id="record">
+<div class="chapter"><span>34</span> 用量与对账</div>
+<h2>用请求 ID 找回一笔文生图记录</h2>
+<p>在「请求明细」下方的「请求记录」搜索 <code>req_cover01</code>。这是<a href="#image">文生图</a>示例右侧的 Request ID。点「请求详情」，核对项目、Key、模型和实际生成的图片数。</p>
+<figure class="mid"><a href="screens/records.png" class="zoom" title="放大截图"><img loading="lazy" width="959" height="591" src="screens/records.png" alt="① 搜索请求 ID　② 展开详情。本次实报生成 1 张图片。"></a><figcaption>① 搜索请求 ID　② 展开详情。本次实报生成 1 张图片。</figcaption></figure>
+<p>搜索只作用于本次返回的明细，默认最多 100 条。找不到时缩小日期范围，选对应 Key 或模型，再搜索请求 ID 或任务 ID。搜索本身不改变上方图表。</p>
+<h3>工作台如何读取同一笔数据</h3>
+<p>以下请求由已登录的同源企业工作台发出，使用客户会话。页面会自动带上会话信息。这些查询不接受业务 Key 代替登录，请勿复制 Cookie 到业务服务器。</p>
+<div class="sample"><div class="sampleTitle">工作台同源请求</div>
+<pre><code>GET /api/customer/enterprise/usage?projectName=promo&amp;model=doubao-seedream-4.0&amp;startDate=2026-12-14&amp;endDate=2026-12-14&amp;limit=1</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"limit":1,"usage":[{"requestId":"req_cover01","status":"succeeded",
+  "model":"doubao-seedream-4.0","usage":{"generatedImages":1}}],
+ "statistics":{"models":[{"model":"doubao-seedream-4.0",
+    "requests":2,"calls":1,"failed":1,"images":1}]}}</code></pre></div>
+<p><code>limit</code> 为 1～200，只限制明细，统计仍含当日匹配的 2 次请求。可用项目返回的 <code>keyId</code> 内部标识筛选。无结果时 <code>usage</code> 为空数组，<code>statistics</code> 为 null。</p>
+<p class="note warn">开始日期晚于结束日期会返回 <code>422 toc_usage_date_range_invalid</code>。起止日期都按 UTC 计算并含当天，列表时间按浏览器本地时区显示。</p>
+</section>
+<section id="month">
+<div class="chapter"><span>35</span> 用量与对账</div>
+<h2>按北京时间核对月度用量</h2>
+<p>在「额度与用量」切到「月度用量与调用记录」。选择月份，从「全部授权 Key」切到指定 Key，查看按日用量和模型合计。向下滚动可看「调用记录」中的 HTTP 状态、耗时和请求 ID。</p>
+<figure class="wide"><a href="screens/month.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/month.png" alt="① 切换月度视图　② 选择月份　③ 切换 Key。示例项目本月共有 4 次成功调用。"></a><figcaption>① 切换月度视图　② 选择月份　③ 切换 Key。示例项目本月共有 4 次成功调用。</figcaption></figure>
+<h3>明细、月度统计与调用记录为什么不相等</h3>
+<table>
+<thead><tr><th>查看位置</th><th>统计方式</th></tr></thead>
+<tbody>
+<tr><td>请求明细</td><td>按 UTC 日期筛选。北京时间 12 月 1 日 00:30 的请求，UTC 日期仍是 11 月 30 日。</td></tr>
+<tr><td>月度用量</td><td>按北京时间自然月汇总成功调用和已知用量，上例落在 12 月。切换单把 Key 后不能直接与整项目账单比较。</td></tr>
+<tr><td>HTTP 调用记录</td><td>只保留最近 30 天的请求，还可能有任务轮询等操作。旧月份可有用量但没有对应 HTTP 日志。</td></tr>
+</tbody></table>
+<p class="note">对账先对齐企业项目、月份和 Key 范围，再分别核对各模型的实报维度。不能用总请求数乘一个单价代替账单。</p>
+</section>
+<section id="bill">
+<div class="chapter"><span>36</span> 用量与对账</div>
+<h2>查看本月预估和已确认账单</h2>
+<p>点右上角 <a href="https://api.richbest.cn/workspace/app/?view=billing">企业账单</a>，或从「额度与用量」点「查看账单明细」。选月份后刷新，搜索项目名称或标识，核对账单号、状态、原价、优惠、调整和更新时间。</p>
+<figure class="wide"><a href="screens/billing.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/billing.png" alt="① 选择账期　② 看可见账单合计　③ 按项目核对原价、优惠、调整和更新时间"></a><figcaption>① 选择账期　② 看可见账单合计　③ 按项目核对原价、优惠、调整和更新时间</figcaption></figure>
+<p class="note"><strong>演示对账</strong>　宣传片制作项目当月原价 1.500000 元，减优惠 0.150000 元，加调整 0.000000 元，预估 1.350000 元。这里包含多个模型，前面图片估算的 0.36 元只是其中一项。</p>
+<table>
+<thead><tr><th>页面显示</th><th>怎么处理</th></tr></thead>
+<tbody>
+<tr><td>本月预估</td><td>按最近一次归集结果显示。待核对用量尚未全部定价，后续可能变化。</td></tr>
+<tr><td>待支付 / 已支付</td><td>按账单号向平台核对结算。上月未确认的账单仍标为预估，不计入待支付。</td></tr>
+<tr><td>未授权整张账单</td><td>只有部分 Key 权限。申请整项目账单授权，合计不会包含该项目。</td></tr>
+<tr><td>暂无可见账单</td><td>检查月份、月结是否启用、账单是否归集或确认。无可见金额不能视作免费。</td></tr>
+</tbody></table>
+<p>顶部只汇总可见账单。需要交付逐笔明细时，打开<a href="#member-export">导出完整对账包</a>。</p>
+</section>
+<section id="billing-api">
+<div class="chapter"><span>37</span> 用量与对账</div>
+<h2>读懂项目明细与账单响应</h2>
+<p>本页给对账与联调人员。以下为网站使用的同源客户会话查询示例。负责人及子用户可直接<a href="#bill">打开账单</a>即可。对外业务 Key 可查价目，不能通过 <code>/v1/pricing</code> 读取本月账单、调整项或付款状态。</p>
+<h3>1　获取可见项目和该月金额（负责人示例）</h3>
+<div class="sample"><div class="sampleTitle">工作台同源请求</div>
+<pre><code>GET /api/customer/enterprise/overview?month=2026-12</code></pre></div>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{
+  "month":"2026-12",
+  "projects":[
+    {"name":"promo","fullProject":true,"keyCount":2,
+     "statement":{"status":"estimated","subtotalYuan":"1.500000",
+       "discountYuan":"0.150000","adjustmentYuan":"0.000000",
+       "totalYuan":"1.350000","pendingCount":0}},
+    {"name":"trailer","fullProject":false,"statement":null}
+  ],
+  "billing":{"count":1,"totalYuan":"1.350000","pendingCount":0}
+}</code></pre></div>
+<p><code>estimated</code> 为本月预估，<code>confirmed</code> 为已确认待支付，<code>paid</code> 为已支付。历史可见账单还可核对 <code>paidYuan</code> 与 <code>unpaidYuan</code>。金额用十进制字符串，使用 Decimal 计算。<code>null</code> 表示无可见金额，<code>"0.000000"</code> 是已知零元。</p>
+<h3>2　用 projects[].name 读取该项目</h3>
+<div class="sample"><div class="sampleTitle">工作台同源请求</div>
+<pre><code>GET /api/customer/enterprise/project?projectName=promo&amp;month=2026-12&amp;limit=25</code></pre></div>
+<p>读取 <code>keys</code>、<code>models</code>、<code>quota</code>、<code>usage</code>、<code>dailyUsage</code> 和 <code>logs</code>。可选 <code>keyId</code> 按内部 ID 筛选。日志每页 1～100 条，默认 25 条。下一页传 <code>before=上页的nextBefore</code>，为空时停止。</p>
+<h3>3　响应失败时</h3>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{"code":"enterprise_project_not_found","message":"找不到已授权的项目"}}</code></pre></div>
+<p class="note warn"><strong>404</strong> 检查 <code>projectName</code> 是否使用授权项目标识。<strong>401</strong> 回工作台登录。<strong>403 enterprise_access_denied</strong> 核对负责人授权。<strong>422 billing_month_invalid</strong> 使用 <code>YYYY-MM</code> 的本月或历史账期。</p>
+</section>
+<section id="retry">
+<div class="chapter"><span>38</span> 异常处理与验收</div>
+<h2>断网或超时后，先确认有没有受理</h2>
+<p>幂等键是给一次生成操作分配的唯一编号。本手册使用 <code>ORDER_ID</code> 加操作后缀。新任务必须用新编号，保留原始订单与每次操作的对应关系，完整键长 1～128 个字符。</p>
+<figure class="compact"><a href="screens/recovery.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/recovery.png" alt="刷新后提示仍有待确认请求。先查看任务和用量，确认后再决定是否继续。"></a><figcaption>刷新后提示仍有待确认请求。先查看任务和用量，确认后再决定是否继续。</figcaption></figure>
+<h3>网页恢复</h3>
+<p>回到原标签页和原 Key。看到待确认横幅时，先核对记录，再点「还原参数」，按提示补齐必要字段。点击生成或测试才会继续。「放弃恢复」不会取消上游任务。关页、清理浏览器数据或切换 Key 后，恢复信息可能丢失。</p>
+<h3>企业后端的处理顺序</h3>
+<ol>
+<li><strong>已经有任务 ID</strong>　只查询状态。不要重新创建。</li>
+<li><strong>图片或录音识别，尚无结果</strong>　若已保存幂等键，核对用量后按接口规则使用同一业务 Key、同一操作、同一幂等键和完全相同的请求体找回结果。不要改动提示词、数组顺序或用户标识。</li>
+<li><strong>聊天、建组和普通写操作</strong>　没有同样的幂等保证。先核对结果和记录。收到 <code>outcomeUnknown: true</code> 或 <code>automaticRetry: false</code> 时停止自动重试，联系平台。</li>
+</ol>
+</section>
+<section id="errors">
+<div class="chapter"><span>39</span> 异常处理与验收</div>
+<h2>从状态码找到下一步</h2>
+<p>先看 HTTP 状态，再看 <code>error.code</code> 和 <code>error.message</code>。异步查询还要看任务 <code>status</code>。原始素材服务错误也可能在 <code>ResponseMetadata.Error</code> 中。</p>
+<h3>示例 · 请求了没有开通的模型</h3>
+<div class="sample"><div class="sampleTitle">JSON</div>
+<pre><code>{"error":{"message":"当前项目未启用该模型或没有可用渠道",
+          "type":"invalid_request_error","param":null,"code":"model_not_allowed"},
+ "request_id":"req_access01"}</code></pre></div>
+<table>
+<thead><tr><th>HTTP / 错误码</th><th>可执行的处理</th></tr></thead>
+<tbody>
+<tr><td>401 <code>missing_api_key</code>、<code>invalid_api_key</code>、<code>api_key_expired</code></td><td>从服务端核对 Bearer 头、有效期和轮换记录。无法获取原文时联系管理员。</td></tr>
+<tr><td>403 <code>api_key_ip_denied</code></td><td>检查绑定 IP、白名单和网络出口。换 IP 须轮换。</td></tr>
+<tr><td>403 <code>model_not_allowed</code></td><td>用原业务 Key 查模型。核对项目和模型 ID，缺少授权时申请开通。</td></tr>
+<tr><td>422 <code>image_parameter_unsupported</code></td><td>删除不支持的字段。国内 Seedream 不传 <code>negative_prompt</code>。</td></tr>
+<tr><td>409 <code>idempotency_key_conflict</code></td><td>同一键已用于不同内容。先恢复原请求，确认另发新任务才使用新键。</td></tr>
+<tr><td>409 <code>idempotency_request_in_progress</code></td><td>原提交正在处理。等待后使用原键和原请求查询，已拿到任务 ID 时直接查任务。</td></tr>
+<tr><td>409 <code>idempotency_outcome_unknown</code></td><td>结果未知。停止提交，请平台核对受理状态。</td></tr>
+<tr><td>429 <code>model_rate_limited</code> 或 <code>quota_exceeded</code></td><td>有 <code>Retry-After</code> 时按秒等待并降低并发。总存储或素材数已满时，核对项目和 Key 上限。</td></tr>
+<tr><td>402 <code>enterprise_credit_exceeded</code> 或 429 <code>enterprise_credit_peak_limited</code></td><td>暂停队列，核实授信、在途任务和付款登记。不要拆单或换 Key 重发。</td></tr>
+<tr><td>5xx 或中途断线</td><td>保留请求 ID，按<a href="#retry">断线处理</a>核实。收到明确的禁止重试提示时先停下。</td></tr>
+</tbody></table>
+<p class="note">提交工单时提供项目标识、脱敏 Key 前缀、模型 ID、带时区的时间、状态码、错误码、<code>X-Request-Id</code> 和任务 ID。隐去密钥、会话、验证码、个人信息和私有媒体链接。</p>
+</section>
+<section id="check">
+<div class="chapter"><span>40</span> 异常处理与验收</div>
+<h2>上线前一起走完一笔订单</h2>
+<p>企业负责人、开发和财务可以用这张清单交接。先完成只读检查。获得企业内部费用授权后，再发一笔小规模生成请求。下列操作在正式环境中可能计费。</p>
+<h3>负责人 · 项目与访问</h3>
+<ul class="checks"><li>用授权邮箱正常登录，项目名称、业务 Key 前缀和有效期正确。</li><li>办公试用和生产服务器用不同的 Key，各自绑定正确出口。</li><li>验证子用户只能看到指定项目。核实月结、账单范围和额度。</li></ul>
+<h3>开发 · 验证与保存</h3>
+<ul class="checks"><li>从目标服务器完成身份验证、模型目录和价格查询。</li><li>核实参考图、分辨率、脱敏用户标识和单次生成数量。</li><li>为图片生成和录音转写保存唯一幂等键、必要参数与任务 ID。</li><li>保存一份有效结果，验证临时 URL 过期后仍能打开自存文件。</li><li>用模拟响应检查 401、403、409、422、429 和网络中断处理。</li></ul>
+<h3>财务 · 核对与交接</h3>
+<ul class="checks"><li>按请求 ID 找到明细，核对成功数和真实单位，标出待核算项。</li><li>选对北京时间账期，核对可见项目的预估或确认金额。</li></ul>
+<h3>交接记录示例</h3>
+<table>
+<thead><tr><th>记录项</th><th>留存内容</th></tr></thead>
+<tbody>
+<tr><td>业务与项目</td><td>宣传片主视觉 · <code>promo</code> · 办公室用 Key 尾标 B1</td></tr>
+<tr><td>请求与结果</td><td><code>req_cover01</code> · <code>doubao-seedream-4.0</code> · 成功 1 张</td></tr>
+<tr><td>交付与对账</td><td>企业素材目录已归档 · 2026-12 · 等待账单确认</td></tr>
+</tbody></table>
+<p>常用入口　<a href="https://api.richbest.cn/workspace/app/">工作台</a>　<a href="https://api.richbest.cn/workspace/app/?view=quickstart">快速接入</a>　<a href="https://api.richbest.cn/workspace/studio/">创作空间</a>　<a href="https://api.richbest.cn/workspace/docs/">接入文档</a>　<a href="#start">返回目录</a></p>
+</section>
+
+  </main>
+</div>
+<dialog aria-label="查看操作截图">
+  <button id="close">关闭大图</button>
+  <img alt="">
+</dialog>
+</body>
+</html>

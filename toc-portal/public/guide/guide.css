@@ -1,0 +1,233 @@
+/* Shared reading and A4 layouts. Each numbered section is one lesson. */
+:root {
+  --blue: #155eef;
+  --ink: #102343;
+  --muted: #506482;
+  --line: #d7e0ed;
+  --paper: #f2f6fc;
+  --rust: #94370a;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  color: var(--ink);
+  line-height: 1.8;
+  scroll-padding-top: 84px;
+}
+* { box-sizing: border-box; }
+body, figure, h1, h2, h3, pre { margin: 0; }
+a { color: #134fbf; text-underline-offset: 4px; }
+a:hover { color: #062b85; }
+input, button { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 5px 10px; }
+:focus-visible { outline: 3px solid #d96313; outline-offset: 3px; }
+header {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+.bar, .layout {
+  margin: auto;
+  width: min(1232px, 94%);
+  display: flex;
+  gap: 24px;
+}
+.bar { min-height: 68px; align-items: center; font-size: 15px; }
+.bar a { text-decoration: none; }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 18px;
+  margin-right: auto;
+}
+#print, #close { background: var(--blue); color: white; border-radius: 6px; padding: 7px 16px; }
+#print:hover, #close:hover { background: #134fbf; }
+#menu, .printIndex { display: none; }
+.downloadGuide { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--muted); }
+.downloadGuide a { font-weight: 600; }
+.layout { justify-content: space-between; align-items: flex-start; }
+aside {
+  background: white;
+  position: sticky;
+  top: 69px;
+  height: calc(100vh - 69px);
+  width: 264px;
+  overflow-y: auto;
+  padding: 0 16px 44px 2px;
+  border-right: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+#search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 21px 0 4px;
+  padding: 8px 11px;
+  width: 100%;
+  font-size: 14px;
+  background: white;
+  border: 1px solid #b6c6da;
+  border-radius: 6px;
+}
+nav b:not([hidden]) { font-size: 14px; display: block; margin: 17px 0 4px 10px; }
+nav a:not([hidden]) {
+  text-decoration: none;
+  display: flex;
+  gap: 12px;
+  color: #354865;
+  font-size: 14px;
+  padding: 5px 10px;
+  border-left: 3px solid transparent;
+}
+nav a span { font-variant-numeric: tabular-nums; color: var(--muted); }
+nav a:hover, nav a[aria-current] { color: var(--blue); background: var(--paper); }
+nav a[aria-current] { border-color: var(--blue); font-weight: 700; }
+main { width: min(862px, calc(100% - 310px)); margin: 0 auto; min-width: 0; overflow-wrap: anywhere; }
+section { padding: 46px 0; border-bottom: 1px solid var(--line); }
+.chapter { color: #1752bd; display: flex; align-items: center; gap: 11px; font-size: 15px; font-weight: 700; }
+.chapter span { font-size: 18px; line-height: 1.35; border-right: 2px solid #95b5f6; padding-right: 10px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.35; }
+h1 { font-size: clamp(30px, 4vw, 46px); margin: 13px 0 20px; }
+h1 + p { font-size: 19px; }
+h2 { font-size: clamp(25px, 3vw, 33px); margin: 12px 0 21px; }
+h3 { font-size: 20px; margin-top: 28px; }
+p, ol, ul, table, .sample, figure, .pair, .twins { margin: 16px 0; }
+ol, ul { padding-left: 1.6em; }
+li { padding-left: 4px; margin: 7px 0; }
+li::marker { color: #164fc3; font-weight: 700; }
+.checks { list-style: none; padding-left: 0; }
+.checks label { cursor: pointer; }
+.checks input { accent-color: var(--blue); width: 17px; height: 17px; margin: 0 10px 0 0; vertical-align: middle; }
+.note { padding: 12px 18px; border-left: 4px solid var(--blue); background: #edf4ff; }
+.warn { border-color: #ca541a; color: #702905; background: #fff5eb; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.68; }
+td, th { text-align: left; padding: 11px 13px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--paper); }
+td:first-child { width: 28%; font-weight: 600; }
+td:nth-child(3) { width: 43%; }
+#start td:first-child { width: 20%; }
+#start td:nth-child(3) { width: 39%; }
+#errors td:first-child { width: 40%; }
+code, pre { font-family: Consolas, "SFMono-Regular", "Microsoft YaHei", monospace; }
+:not(pre) > code { color: #143e79; background: var(--paper); padding: 1px 3px; font-size: 0.94em; }
+.sample { background: #11233f; color: #f5f8ff; border-radius: 8px; }
+.sampleTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #c3d8fc;
+  padding: 5px 15px;
+  font-size: 14px;
+  border-bottom: 1px solid #37506c;
+}
+.sampleTitle button { color: white; }
+.sampleTitle button:hover { text-decoration: underline; }
+pre { padding: 14px 17px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
+.pair, .twins { display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 28px; align-items: center; }
+.twins { grid-template-columns: 1fr 1fr; align-items: start; }
+.registration { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+#member-errors td:first-child { width: 43%; }
+.pair > * > :first-child { margin-top: 0; }
+.pair > * > :last-child { margin-bottom: 0; }
+.pair figure, .twins figure { margin: 0; }
+figure { margin-inline: auto; text-align: center; }
+.zoom { display: block; cursor: zoom-in; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 7px; }
+.mid { max-width: 650px; }
+dialog {
+  max-width: 97vw;
+  max-height: 96vh;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  text-align: right;
+}
+dialog::backdrop { background: #081b3dd9; }
+dialog img { display: block; max-width: 94vw; max-height: 85vh; margin-top: 4px; cursor: zoom-in; }
+dialog img.full { max-width: none; max-height: none; cursor: zoom-out; }
+#close { position: sticky; top: 0; right: 0; }
+@media screen and (max-width: 940px) {
+  .bar { gap: 8px; min-height: 58px; font-size: 14px; }
+  .layout { display: block; width: 91%; }
+  aside { display: none; top: 59px; padding: 0 18px 30px; height: calc(100dvh - 59px); }
+  aside.open { display: block; position: fixed; left: 0; z-index: 2; width: min(345px, 95%); box-shadow: 15px 12px 45px #122d5826; }
+  nav a:not([hidden]) { padding-block: 8px; }
+  #menu { display: inline-block; color: #134fbf; }
+  main { width: 100%; }
+  section { padding: 29px 0; }
+}
+@media screen and (max-width: 660px) {
+  .brand { font-size: 14px; gap: 5px; }
+  .brand svg { width: 22px; }
+  .bar a:not(.brand) { display: none; }
+  .bar { gap: 3px; font-size: 13px; }
+  #print, #menu { padding: 7px; }
+  .pair, .twins { display: block; }
+  .pair figure, .twins figure { width: 86%; margin: 16px auto; }
+  table, figcaption { font-size: 13px; }
+  td, th { padding: 8px 5px; }
+  #start table, #start tbody, #start tr { display: block; }
+  #start thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #start tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  #start tr td { display: block; padding: 2px 0; border: 0; font-size: 15px; }
+  #start tr td:first-child { width: auto; font-size: 16px; }
+  #start tr td:last-child { width: auto; color: var(--muted); font-size: 14px; }
+  #start tr td:last-child::before { content: "完成标志　"; }
+  #start td a { display: inline-block; padding-block: 3px; }
+  h1 + p { font-size: 17px; }
+  pre { font-size: 13px; padding: 12px; }
+  .note { padding: 10px 12px; }
+}
+@page {
+  size: A4;
+  margin: 16mm 16mm 17mm;
+  @top-left { content: "星辰模型开放平台"; font: bold 10pt "Microsoft YaHei"; color: #155eef; }
+  @top-right { content: "企业接入与操作手册"; font: 9pt "Microsoft YaHei"; color: #506482; }
+  @bottom-left { content: "api.richbest.cn    /    演示数据 · 以项目授权和确认账单为准"; font: 8pt "Microsoft YaHei"; color: #506482; }
+  @bottom-right { content: counter(page) "  /  " counter(pages); font: 9pt Arial; color: #506482; }
+}
+@media print {
+  :root { font-size: 14.5px; line-height: 1.59; print-color-adjust: exact; }
+  header, aside, button, dialog, .sampleTitle button, .downloadGuide { display: none !important; }
+  .layout, main { display: block; width: 100%; }
+  section, .printIndex { break-before: page; padding: 12px 0 0; border: 0; border-top: 2px solid #155eef; }
+  #start { break-before: auto; }
+  .printIndex { display: block; }
+  .columns { columns: 2; column-gap: 35px; }
+  .columns > div { break-inside: avoid; padding-top: 9px; }
+  .columns h3 { margin: 0 0 6px; font-size: 17px; }
+  .columns a { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+  .columns span { color: #155eef; }
+  .chapter, .chapter span { font-size: 13px; }
+  h1 { font-size: 37px; }
+  h2 { font-size: 27px; margin: 8px 0 16px; }
+  h3 { font-size: 17px; margin-top: 17px; }
+  h1 + p { font-size: 17px; }
+  p, ol, ul, table, .sample, figure, .pair, .twins { margin-block: 11px; }
+  .pair { gap: 20px; }
+  li { margin: 5px 0; }
+  figure img { max-height: 460px; object-fit: contain; }
+  .mid img { max-height: 315px; }
+  .compact img { max-height: 345px; }
+  .small img { max-height: 145px; }
+  #upload p, #upload .sample, #upload figure { margin-block: 7px; }
+  #upload h3 { margin-top: 10px; }
+  #record img { max-height: 274px; }
+  #member-errors td, #member-use td { padding-block: 6px; }
+  #member-errors .pair img { max-height: 324px; }
+  #member-access .pair img { max-height: 345px; }
+  #member-api .sample { margin-block: 8px; }
+  figcaption { margin-top: 4px; font-size: 12px; }
+  .note { padding: 8px 12px; }
+  .sample { color: #0b274e; border-radius: 3px; background: #f0f4fa; }
+  .sampleTitle { font-size: 11px; font-weight: bold; color: #134fbf; border: 0; padding: 5px 11px 0; }
+  pre { font-size: 12.7px; line-height: 1.44; padding: 4px 11px 9px; }
+  table { font-size: 13.5px; line-height: 1.56; }
+  td, th { padding: 7px 9px; }
+  .checks input { display: none; }
+  .checks li::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 1px solid #52698a; margin-right: 10px; }
+  #errors td { padding-block: 6px; }
+}

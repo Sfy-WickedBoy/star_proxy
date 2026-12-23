@@ -213,6 +213,10 @@ it("企业复用快速接入和账号安全，授权模型排在前面，平台�
   render(<App />);
   await screen.findByRole("option", { name: /示例模型.*项目可用/ });
   expect(screen.getByLabelText("选择接入模型")).toHaveValue("studio-model");
+  const guide = screen.getByRole("link", { name: "企业接入指南" });
+  expect(guide).toHaveAttribute("href", "/workspace/guide/");
+  expect(guide).toHaveAttribute("target", "_blank");
+  expect(guide).toHaveAttribute("rel", "noopener noreferrer");
   await user.click(button("cURL"));
   expect(screen.getByText(/curl -X POST/)).toHaveTextContent("studio-model");
   await user.selectOptions(screen.getByLabelText("选择接入模型"), "demo-image");

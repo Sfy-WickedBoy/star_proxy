@@ -4,6 +4,12 @@
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
 
+## 企业接入指南
+
+从「接入文档」或企业工作台的「快速接入」点击「企业接入指南」，在新标签页打开 [企业接入与操作手册](https://api.richbest.cn/workspace/guide/)。可直接分享 [创建子用户](https://api.richbest.cn/workspace/guide/#members) 和 [子用户首次注册](https://api.richbest.cn/workspace/guide/#member-login) 等章节地址。页面支持目录搜索、放大截图、复制示例和打印为 PDF。
+
+源文件位于 `public/guide/`。这是公开页面，截图与账单使用模拟数据，示例只用占位凭证。受项目授权保护的专项说明仍从「账号安全 → 权限升级」查看。修改内容后运行 `npm test`，检查目录、截图、JSON 示例和入口。离线资料包的发布步骤见[部署说明](../deploy/volcengine/README.md#企业接入指南)。
+
 ## 申请和领取
 
 - 个人在「API Keys」点「申请开通」或「申请额度」。可一起提交，分别查看审核结果。启用自助创建时仍可直接新建。仅账户模式可先申请，待平台准备好个人共享项目后才能领取。

@@ -12,6 +12,59 @@ async function documentFor(file) {
   return new JSDOM(html, { url: origin }).window.document;
 }
 
+test("企业手册从文档页独立打开，目录、截图和请求示例完整", async () => {
+  const docs = await documentFor("docs/index.html");
+  const links = docs.querySelectorAll('a[href="/workspace/guide/"]');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].target, "_blank");
+  assert.ok(links[0].relList.contains("noopener") && links[0].relList.contains("noreferrer"));
+  const file = "guide/index.html";
+  const guide = await documentFor(file);
+  assert.equal(guide.querySelector("h1").textContent, "企业接入与操作手册");
+  assert.equal(guide.querySelector("iframe, form"), null);
+  const chapters = [...guide.querySelectorAll("main section")].map(section => section.id);
+  assert.equal(new Set(chapters).size, 40);
+  assert.deepEqual([...guide.querySelectorAll("nav a")].map(a => a.hash.slice(1)), chapters);
+  assert.equal(guide.querySelectorAll("figure img[alt]").length, 36);
+  for (const a of guide.querySelectorAll('a[href^="#"]')) {
+    assert.ok(guide.getElementById(a.hash.slice(1)), a.hash);
+  }
+  const base = new URL(`../dist/${file}`, import.meta.url);
+  for (const asset of guide.querySelectorAll("figure img, script[src], link[rel=stylesheet]")) {
+    const path = asset.getAttribute("src") || asset.getAttribute("href");
+    assert.ok((await readFile(new URL(path, base))).length > 0, path);
+  }
+  for (const id of ["members", "member-invite", "member-login", "member-use", "member-bill", "member-export",
+    "member-access", "member-errors", "image", "edit", "library", "project-access", "usage", "bill"]) {
+    assert.ok(guide.querySelector(`#${id} figure img[alt]`), id);
+  }
+  const members = guide.querySelector("#member-api");
+  assert.match(members.textContent, /PUT \/api\/customer\/enterprise\/members/);
+  const [, request, saved] = [...members.querySelectorAll(".sample")]
+    .filter(sample => sample.querySelector(".sampleTitle").textContent === "JSON")
+    .map(sample => JSON.parse(sample.querySelector("code").textContent));
+  assert.equal(saved.revision, request.revision + 1);
+  assert.deepEqual(saved.members, [{ email: request.email, projectNames: request.projectNames }]);
+  assert.match(request.currentPassword, /^<[^>]+>$/);
+  assert.match(guide.querySelector("#member-errors").textContent, /enterprise_revision_conflict/);
+  assert.doesNotMatch(guide.body.textContent, /seedance|\/api\/v3\/contents\/generations/i);
+  for (const example of guide.querySelectorAll(".sample")) {
+    const code = example.querySelector("code").textContent;
+    if (example.querySelector(".sampleTitle").textContent === "JSON") JSON.parse(code);
+    for (const [, body] of code.matchAll(/-d '([^']+)'/g)) JSON.parse(body);
+  }
+  assert.doesNotMatch(guide.body.textContent, /vap_live_[A-Za-z0-9_-]{12,}|\/api\/internal\//);
+});
+
+test("手册仅在离线资料已通过构建校验时显示下载入口", async () => {
+  const guide = await documentFor("guide/index.html");
+  const link = guide.querySelector("a[download]");
+  const archive = new URL("../dist/guide/enterprise-onboarding.zip", import.meta.url);
+  if (!link) return assert.rejects(readFile(archive), { code: "ENOENT" });
+  assert.equal(link.getAttribute("href"), "enterprise-onboarding.zip");
+  assert.deepEqual(await readFile(archive), await readFile(new URL("../../output/Enterprise-Onboarding.zip", import.meta.url)));
+});
+
 for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]) {
   test(`${path} 不执行 JavaScript 也能读取站名、页面身份和规范地址`, async () => {
     const doc = await documentFor(path.slice("/workspace/".length) + "index.html");

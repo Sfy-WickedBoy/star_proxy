@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -110,6 +111,24 @@ export async function renderPublicPages({ directory, template, manifest, catalog
   await writeFile(join(directory, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locations}\n</urlset>\n`);
 }
 
+// The printable site works without the separately approved offline handout.
+// Do not publish arbitrary files from output/ or expose the project-only video material.
+async function publishHandout() {
+  const archive = await readFile(new URL("../../output/Enterprise-Onboarding.zip", import.meta.url))
+    .catch(error => { if (error.code !== "ENOENT") throw error; });
+  if (!archive) return;
+  const approved = "740abb96c58c024bd1d36a044789d2586fd451cc3376bd669337b36a5a91b70b";
+  if (createHash("sha256").update(archive).digest("hex") !== approved) {
+    console.warn("离线资料包与已核对的版本不一致，跳过下载入口。");
+    return;
+  }
+  const page = "dist/guide/index.html";
+  const html = await readFile(page, "utf8");
+  const link = '<p class="downloadGuide"><a href="enterprise-onboarding.zip" download="企业接入资料包.zip">下载企业接入资料包 ↓</a><span>含完整手册、子用户指南、离线网页和模拟账单</span></p>';
+  await writeFile("dist/guide/enterprise-onboarding.zip", archive);
+  await writeFile(page, html.replace("<!-- enterprise-guide-download -->", link));
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const catalog = await readPublicCatalog("catalog.public.json");
   if (!catalog) console.warn("未提供 catalog.public.json，本次仅提供实时目录，不生成静态模型详情。");
@@ -118,5 +137,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     template: await readFile("dist/index.html", "utf8"),
     manifest: JSON.parse(await readFile("dist/.vite/manifest.json", "utf8")),
   });
+  await publishHandout();
   console.log(`已生成公开首页、模型广场、文档、${catalog?.data.length ?? 0} 个模型详情页和站点地图`);
 }

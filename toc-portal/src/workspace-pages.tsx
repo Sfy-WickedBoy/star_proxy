@@ -4,6 +4,7 @@ import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, K
 import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
 import { listedModel } from "./catalog-filters";
 import { Limits, ProjectLimits } from "./enterprise-workspace";
+import { EnterpriseGuideLink } from "./enterprise-guide-link";
 import type { Details, Enterprise, Quota } from "./use-enterprise";
 import ProjectAccess from "./project-access";
 import { CopyButton } from "./copy-button";
@@ -207,7 +208,10 @@ export function QuickstartPage({ enterprise, accountOnly, models: allModels, loa
           <article><span>2</span><div><b>确认可用模型</b><p>先运行“查询可用模型”，再选择返回列表中的模型。</p></div></article>
           <article><span>3</span><div><b>从服务端调用</b><p>使用业务 Key 鉴权，工作台登录态不能替代它。</p></div></article>
           <div className="quickWarning"><ShieldCheck size={18} /><span>把 Key 保存在服务端，不要写进网页代码、公开仓库或 URL。</span></div>
-          <a className="quickDocsLink" href="/workspace/docs/">阅读 API 文档 <span aria-hidden="true">→</span></a>
+          <div className="quickDocLinks">
+            {enterprise && <EnterpriseGuideLink />}
+            <a className="quickDocsLink" href="/workspace/docs/">阅读 API 文档 <span aria-hidden="true">→</span></a>
+          </div>
         </aside>
       </div>
     </section>
