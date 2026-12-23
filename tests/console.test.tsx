@@ -924,7 +924,7 @@ describe("内部控制台", () => {
     await user.selectOptions(screen.getByLabelText("企业项目"), "customer_b");
     expect(await screen.findByText("当前不限额")).toBeInTheDocument();
     const keyForm = within(screen.getByRole("heading", { name: "API Key 子额度" }).closest("form")!);
-    expect(keyForm.getByRole("combobox", { name: "查询 QPM" })).toBeDisabled();
+    expect(keyForm.getByRole("combobox", { name: "查询 RPM" })).toBeDisabled();
     expect(keyForm.queryByRole("textbox")).not.toBeInTheDocument();
     expect(keyForm.getByRole("button", { name: "保存 Key 子额度" })).toBeDisabled();
   });
@@ -944,10 +944,10 @@ describe("内部控制台", () => {
     await waitFor(() => expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeEnabled());
     await user.selectOptions(within(form).getByLabelText("选择 Key"), "key-b");
     expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeDisabled();
-    expect(within(form).getByRole("combobox", { name: "查询 QPM" })).toBeDisabled();
-    expect(within(form).queryByRole("textbox", { name: "自定义查询 QPM" })).not.toBeInTheDocument();
+    expect(within(form).getByRole("combobox", { name: "查询 RPM" })).toBeDisabled();
+    expect(within(form).queryByRole("textbox", { name: "自定义查询 RPM" })).not.toBeInTheDocument();
     resolveKey(jsonResponse({ quota: { readQpm: 12 } }));
-    expect(await within(form).findByRole("textbox", { name: "自定义查询 QPM" })).toHaveValue("12");
+    expect(await within(form).findByRole("textbox", { name: "自定义查询 RPM" })).toHaveValue("12");
     expect(within(form).getByRole("button", { name: "保存 Key 子额度" })).toBeEnabled();
   });
 
@@ -957,17 +957,18 @@ describe("内部控制台", () => {
     await user.click(screen.getByRole("button", { name: "额度与用量" }));
     await screen.findByText("额度已启用");
     const form = within(screen.getByRole("heading", { name: "项目总额度" }).closest("form")!);
-    expect(form.getAllByRole("combobox")).toHaveLength(8);
+    expect(form.getAllByRole("combobox")).toHaveLength(9);
     expect(form.queryByRole("spinbutton")).not.toBeInTheDocument();
-    const readQpm = form.getByRole("combobox", { name: "查询 QPM" });
+    const readQpm = form.getByRole("combobox", { name: "查询 RPM" });
     expect(readQpm).toHaveValue("100");
     await user.selectOptions(readQpm, "不限额");
     await user.selectOptions(form.getByRole("combobox", { name: "最大写并发" }), "5");
-    await user.selectOptions(form.getByRole("combobox", { name: "写入 QPM" }), "custom");
-    const writeQpm = form.getByRole("textbox", { name: "自定义写入 QPM" });
+    await user.selectOptions(form.getByRole("combobox", { name: "写入 RPM" }), "custom");
+    const writeQpm = form.getByRole("textbox", { name: "自定义写入 RPM" });
     expect(writeQpm).toHaveValue("20");
     await user.clear(writeQpm);
     await user.type(writeQpm, "15");
+    await user.selectOptions(form.getByRole("combobox", { name: "文本与向量 TPM" }), "200000000");
     await user.selectOptions(form.getByRole("combobox", { name: "每日上传量（GiB）" }), "custom");
     await user.type(form.getByRole("textbox", { name: "自定义每日上传量（GiB）" }), "1.25");
     await user.click(form.getByRole("button", { name: "保存项目额度" }));
@@ -975,27 +976,27 @@ describe("内部控制台", () => {
     const call = calls.find((item) => item.path === "/api/internal/project/quota" && item.init?.method === "PUT");
     expect(new Headers(call?.init?.headers).get("x-csrf-token")).toBe("csrf-test");
     expect(JSON.parse(String(call?.init?.body))).toMatchObject({
-      projectName: "customer_a", enabled: true, readQpm: null, writeQpm: 15, maxConcurrency: 5,
+      projectName: "customer_a", enabled: true, readQpm: null, writeQpm: 15, tpm: 200000000, maxConcurrency: 5,
       dailyUploadBytes: 1.25 * 1024 ** 3, totalStorageBytes: 1024,
     });
   });
 
-  it("Key 子额度拒绝超限和非整数 QPM，切回继承项目和常用值后可保存", async () => {
+  it("Key 子额度拒绝超限和非整数 RPM，切回继承项目和常用值后可保存", async () => {
     const { calls } = installFetch();
     const user = await login();
     await user.click(screen.getByRole("button", { name: "额度与用量" }));
     const form = within(screen.getByRole("heading", { name: "API Key 子额度" }).closest("form")!);
     const save = form.getByRole("button", { name: "保存 Key 子额度" });
     await waitFor(() => expect(save).toBeEnabled());
-    const read = form.getByRole("combobox", { name: "查询 QPM" });
-    const write = form.getByRole("combobox", { name: "写入 QPM" });
+    const read = form.getByRole("combobox", { name: "查询 RPM" });
+    const write = form.getByRole("combobox", { name: "写入 RPM" });
     expect(within(read).getByRole("option", { name: /300 次/ })).toBeDisabled();
     await user.selectOptions(read, "custom");
-    const customRead = form.getByRole("textbox", { name: "自定义查询 QPM" });
+    const customRead = form.getByRole("textbox", { name: "自定义查询 RPM" });
     await user.clear(customRead);
     await user.type(customRead, "101");
     await user.selectOptions(write, "custom");
-    const customWrite = form.getByRole("textbox", { name: "自定义写入 QPM" });
+    const customWrite = form.getByRole("textbox", { name: "自定义写入 RPM" });
     await user.type(customWrite, "1.5");
     expect(customRead).toBeInvalid();
     expect(customWrite).toBeInvalid();
@@ -1010,7 +1011,7 @@ describe("内部控制台", () => {
     await user.click(save);
     await waitFor(() => expect(updates()).toHaveLength(1));
     expect(JSON.parse(String(updates()[0].init?.body))).toEqual({
-      keyId: "key-a", readQpm: null, writeQpm: 10, maxConcurrency: null,
+      keyId: "key-a", readQpm: null, writeQpm: 10, tpm: null, maxConcurrency: null,
       dailyAssetCreates: null, dailyUploadFiles: null, dailyUploadBytes: 5 * 1024 ** 3,
     });
   });

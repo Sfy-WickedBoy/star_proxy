@@ -47,6 +47,12 @@ def test_fixed_segments_ignore_network_chunk_boundaries(chunk_size):
         counter.append("later")
 
 
+def test_long_input_repeated_blocks_and_tail_preserve_counts():
+    blocks = [str(i).ljust(SEGMENT_CODEPOINTS, "界") for i in range(70)]
+    parts = blocks + blocks[::-1] + ["结尾"]
+    assert count_segmented_tokens("".join(parts)) == sum(map(count_platform_tokens, parts))
+
+
 def test_fixed_segments_do_not_depend_on_supplier_splitting():
     left, right = "hel", "lo world"
     assert count_platform_tokens(left) + count_platform_tokens(right) != count_platform_tokens(left + right)

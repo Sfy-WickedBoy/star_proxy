@@ -477,7 +477,7 @@ def get_project_quota(
 def update_project_quota(payload: ProjectQuotaUpdate, request: Request, admin: AdminDependency) -> dict:
     source_ip = request.client.host if request.client else None
     return {"quota": request.app.state.quota.set_project_quota(
-        payload.model_dump(), source_ip, actor_id=admin.id, actor=admin.username,
+        payload.model_dump(exclude=set() if "tpm" in payload.model_fields_set else {"tpm"}), source_ip, actor_id=admin.id, actor=admin.username,
         user_agent=request.headers.get("user-agent"),
     )}
 
@@ -495,7 +495,7 @@ def get_api_key_quota(
 def update_api_key_quota(payload: ApiKeyQuotaUpdate, request: Request, admin: AdminDependency) -> dict:
     source_ip = request.client.host if request.client else None
     return {"quota": request.app.state.quota.set_key_quota(
-        payload.model_dump(), source_ip, actor_id=admin.id, actor=admin.username,
+        payload.model_dump(exclude=set() if "tpm" in payload.model_fields_set else {"tpm"}), source_ip, actor_id=admin.id, actor=admin.username,
         user_agent=request.headers.get("user-agent"),
     )}
 

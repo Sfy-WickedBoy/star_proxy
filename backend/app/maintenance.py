@@ -1,6 +1,47 @@
 import asyncio
+import secrets
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
+
+import anyio
+from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+
+class MaintenanceMiddleware:
+    """Keep the maintenance slot until streaming and audit writes finish."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request_id = f"req_{secrets.token_hex(16)}"
+        scope.setdefault("state", {})["request_id"] = request_id
+        gate = getattr(scope["app"].state, "maintenance_gate", None) if scope["path"] != "/health" else None
+
+        async def with_id(message: Message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).setdefault("X-Request-Id", request_id)
+            await send(message)
+
+        if gate is not None and not await gate.begin_request():
+            response = JSONResponse(
+                status_code=503,
+                content={"error": {"code": "system_maintenance", "message": "系统正在恢复数据库，请稍后重试"}},
+                headers={"Retry-After": "3"},
+            )
+            await response(scope, receive, with_id)
+            return
+        try:
+            await self.app(scope, receive, with_id)
+        finally:
+            if gate is not None:
+                with anyio.CancelScope(shield=True):
+                    await gate.finish_request()
 
 
 class MaintenanceGate:

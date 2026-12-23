@@ -139,7 +139,7 @@ describe("TXT 开通单", () => {
     await user.click(screen.getByRole("checkbox", { name: /GLM 5.2/ }));
     await user.type(screen.getByLabelText("各模型推理 QPS"), "5");
     await user.click(screen.getByText(/项目额度 ·/));
-    await user.selectOptions(screen.getByLabelText("查询 QPM"), "60");
+    await user.selectOptions(screen.getByLabelText("查询 RPM"), "60");
     await user.selectOptions(screen.getByLabelText("来源 IP 策略"), "allowlist");
     await user.type(screen.getByLabelText("客户服务器公网出口 IP"), "192.0.2.3");
     const labels = ["当前超级管理员密码", "火山 SK", "方舟 API Key"];
@@ -310,7 +310,7 @@ describe("客户开通中心", () => {
     expect(await screen.findByLabelText("客户名称")).toHaveValue(template.customerName);
     expect(screen.getByLabelText("火山项目名")).toHaveValue("example-film");
     expect(screen.getByLabelText("各模型推理 QPS")).toHaveValue(3);
-    expect(screen.getByLabelText("查询 QPM")).toHaveValue("60");
+    expect(screen.getByLabelText("查询 RPM")).toHaveValue("60");
     await user.selectOptions(screen.getByLabelText("来源 IP 策略"), "allowlist");
     await user.type(screen.getByLabelText("客户服务器公网出口 IP"), "203.0.113.9{Enter}2001:db8::/48");
     await user.click(screen.getByRole("button", { name: /校验并预览/ }));

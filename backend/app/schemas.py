@@ -410,6 +410,7 @@ class ProjectQuotaUpdate(ApiModel):
     enabled: bool = False
     read_qpm: int | None = Field(default=None, ge=1)
     write_qpm: int | None = Field(default=None, ge=1)
+    tpm: int | None = Field(default=None, strict=True, ge=1, le=2**53 - 1)
     max_concurrency: int | None = Field(default=None, ge=1)
     daily_asset_creates: int | None = Field(default=None, ge=1)
     daily_upload_files: int | None = Field(default=None, ge=1)
@@ -422,6 +423,7 @@ class ApiKeyQuotaUpdate(ApiModel):
     key_id: str = Field(min_length=1)
     read_qpm: int | None = Field(default=None, ge=1)
     write_qpm: int | None = Field(default=None, ge=1)
+    tpm: int | None = Field(default=None, strict=True, ge=1, le=2**53 - 1)
     max_concurrency: int | None = Field(default=None, ge=1)
     daily_asset_creates: int | None = Field(default=None, ge=1)
     daily_upload_files: int | None = Field(default=None, ge=1)

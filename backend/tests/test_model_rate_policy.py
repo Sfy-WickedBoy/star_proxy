@@ -4,10 +4,10 @@ from app.model_rate_limit import canonical_model, rate_policy, effective_rate
 
 
 @pytest.mark.parametrize("model,modality,operation,expected", [
-    ("doubao-seed-2.0-pro", "text", "inference", (5, 50)),
-    ("doubao-seed-2.0-lite", "text", "inference", (10, 50)),
-    ("deepseek-v4.1-flash", "text", "inference", (10, 50)),
-    ("model-fast", "embedding", "inference", (10, 50)),
+    ("doubao-seed-2.0-pro", "text", "inference", (5, 200)),
+    ("doubao-seed-2.0-lite", "text", "inference", (10, 200)),
+    ("deepseek-v4.1-flash", "text", "inference", (10, 200)),
+    ("model-fast", "embedding", "inference", (10, 200)),
     ("doubao-seedream-4.0", "image", "inference", (2, 20)),
     ("doubao-seedance-2.0-fast", "video", "inference", (1, 10)),
     ("doubao-seed-tts-2.0", "audio", "inference", (2, 20)),

@@ -571,6 +571,16 @@ class ModelRoute:
     capacity_lease: ChannelCapacityLease | None = None
 
 
+class _BorrowedTransport(httpx.AsyncBaseTransport):
+    """Each request owns its cookies and timeout. Only the relay closes the pool."""
+
+    def __init__(self, pool: httpx.AsyncBaseTransport) -> None:
+        self.pool = pool
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await self.pool.handle_async_request(request)
+
+
 class ProviderRelay:
     @staticmethod
     def validate_deepseek_text_payload(route: ModelRoute, operation: str, payload: dict[str, Any]) -> None:
@@ -606,6 +616,7 @@ class ProviderRelay:
         self.vault = CredentialVault(settings, database.path)
         self.media_resources = PlatformMediaResources(database, self.vault)
         self.transport: httpx.AsyncBaseTransport | None = None
+        self._pool: httpx.AsyncHTTPTransport | None = None
         self._image_jobs: set[asyncio.Task] = set()
         self._video_cancel_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.dynamic_weights = DynamicWeights(database)
@@ -736,6 +747,16 @@ class ProviderRelay:
             "outcomeUnknown": submitted, "automaticRetry": False,
         })
 
+    def _request_transport(self) -> httpx.AsyncBaseTransport:
+        if self.transport is not None:
+            return self.transport
+        if self._pool is None:
+            self._pool = httpx.AsyncHTTPTransport(
+                limits=httpx.Limits(max_connections=5000, max_keepalive_connections=256, keepalive_expiry=30),
+                retries=0,
+            )
+        return _BorrowedTransport(self._pool)
+
     async def aclose(self) -> None:
         # Deployment must drain requests first. If shutdown still interrupts a
         # job, retain an ambiguous outcome rather than silently allowing a retry.
@@ -744,6 +765,9 @@ class ProviderRelay:
             job.cancel()
         if jobs:
             await asyncio.gather(*jobs, return_exceptions=True)
+        if self._pool is not None:
+            await self._pool.aclose()
+            self._pool = None
 
     def recover_interrupted_images(self) -> None:
         """Single-instance restart recovery: never replay a possibly paid POST."""
@@ -1725,7 +1749,7 @@ class ProviderRelay:
                 timeout=self._model_timeout(connect_budget=connect_budget, generation=method == "POST" and (
                     route.modality in {"text", "image", "audio"} or path == "/contents/generations/tasks"
                 )),
-                transport=self.transport,
+                transport=self._request_transport(),
             ) as client:
                 submitted = method == "POST"
                 async with self._capacity_dispatch(route):
@@ -1813,7 +1837,7 @@ class ProviderRelay:
         submitted = False
         try:
             async with httpx.AsyncClient(timeout=self._model_timeout(generation=method == "POST", connect_budget=connect_budget),
-                                         transport=self.transport) as client:
+                                         transport=self._request_transport()) as client:
                 submitted = method == "POST"
                 async with self._capacity_dispatch(route):
                     response = await client.request(method, url, headers=headers,
@@ -2238,7 +2262,7 @@ class ProviderRelay:
         try:
             async with httpx.AsyncClient(
                 timeout=self._model_timeout(generation=True, connect_budget=connect_budget),
-                transport=self.transport,
+                transport=self._request_transport(),
             ) as client:
                 async with self._capacity_dispatch(route):
                     response = await client.post(
@@ -2341,7 +2365,7 @@ class ProviderRelay:
         try:
             async with httpx.AsyncClient(
                 timeout=self._model_timeout(generation=not path.endswith("/query"), connect_budget=connect_budget),
-                transport=self.transport,
+                transport=self._request_transport(),
             ) as client:
                 async with self._capacity_dispatch(route):
                     response = await client.post(
@@ -2594,7 +2618,7 @@ class ProviderRelay:
             try:
                 async with httpx.AsyncClient(
                     timeout=self._model_timeout(generation=True, connect_budget=connect_budget),
-                    transport=self.transport,
+                    transport=self._request_transport(),
                 ) as client:
                     async with self._capacity_dispatch(candidate):
                         response = await client.post(
@@ -3201,7 +3225,7 @@ class ProviderRelay:
         try:
             client = httpx.AsyncClient(
                 timeout=self._model_timeout(stream=True, connect_budget=connect_budget),
-                transport=self.transport,
+                transport=self._request_transport(),
             )
         except ssl.SSLError as error:
             raise self._ssl_error(submitted=False) from error
