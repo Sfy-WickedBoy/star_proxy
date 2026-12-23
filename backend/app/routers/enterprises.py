@@ -246,20 +246,36 @@ def request_history(
 
 @router.get("/api/customer/bill-details")
 def bill_details(request: Request, filters: Annotated[BillQuery, Query()]):
+    return read_bill_details(request, filters)
+
+
+@router.post("/api/customer/bill-details")
+def read_bill_details(request: Request, filters: BillQuery):
+    # The body form supports large batches without URL truncation. The customer
+    # middleware also requires the session's CSRF token and origin for POST.
     with request.app.state.database.connect() as db:
-        if filters.projectName is None:
+        if not filters.projectName:
             db.execute("BEGIN")
             return bill_response(db, filters, account=request.state.toc_principal.account_id)
-        _, projects = _scope(db, request, filters.projectName)
-        project = projects[filters.projectName]
-        if not project["fullProject"]:
-            raise ApiError("未授权整张账单", 403, "enterprise_bill_denied")
-        enterprise.check_key(project, filters.keyId)
+        names = list(dict.fromkeys(filters.projectName))
+        _, projects = _scope(db, request, names[0] if len(names) == 1 else None)
         month, _, _ = enterprise.period(filters.month)
-        statement = enterprise.visible_statement(db, filters.projectName, month)
-        if not statement:
-            raise ApiError("暂无可见账单", 404, "enterprise_bill_not_found")
-        return bill_response(db, filters, statement=statement)
+        statements = []
+        allowed_keys = set()
+        for name in names:
+            project = projects.get(name)
+            if not project:
+                raise ApiError("找不到已授权的项目", 404, "enterprise_project_not_found")
+            if not project["fullProject"]:
+                raise ApiError("未授权整张账单", 403, "enterprise_bill_denied")
+            statement = enterprise.visible_statement(db, name, month)
+            if not statement:
+                raise ApiError("所选项目在该账期暂无可见账单", 404, "enterprise_bill_not_found")
+            statements.append(statement)
+            allowed_keys.update(key["id"] for key in project["keys"])
+        if set(filters.keyId) - allowed_keys:
+            raise ApiError("找不到已授权的 Key", 404, "enterprise_key_not_found")
+        return bill_response(db, filters, statements=statements)
 
 COMMITMENT = ("本企业确认已获授权申请本项目的受限生成服务，仅按已申报用途和供应商许可使用，"
               "对本企业及授权使用者的输入素材、生成内容和传播行为承担相应责任。"

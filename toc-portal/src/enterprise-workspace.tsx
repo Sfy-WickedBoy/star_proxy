@@ -35,6 +35,7 @@ function Portfolio({ data, billing, open }: { data: Overview; billing: boolean; 
   const { projects, billing: totals } = data;
   const current = data.month === data.currentMonth;
   const [filter, setFilter] = useState("");
+  const billable = projects.filter(p => p.fullProject && p.statement);
   const visible = projects.filter((p) => (p.displayName + " " + p.name).toLowerCase().includes(filter.toLowerCase().trim()));
   if (!projects.length) return <div className="emptyPanel"><Layers3 /><h2>暂无可查看的企业项目</h2>
     <p>请联系平台管理员核对项目和 Key 授权。</p></div>;
@@ -51,6 +52,7 @@ function Portfolio({ data, billing, open }: { data: Overview; billing: boolean; 
       <div><span><CircleDollarSign size={18} />{current ? "本月预估" : "账单合计"}</span>
         <strong>{amount(totals.totalYuan)}</strong><small>仅汇总可见账单</small></div>
     </div>
+    {billing && billable.length > 1 && <CallBill projects={billable} month={data.month} />}
     <section className="entPanel">
       <div className="entHeading"><h2>{billing ? "项目账单" : "全部项目"}</h2>
         <input type="search" aria-label="搜索项目" placeholder="搜索项目名称或标识" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>

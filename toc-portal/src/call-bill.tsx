@@ -1,140 +1,159 @@
 import { useState } from "react";
-import { customerApi } from "./api";
-import { friendlyError, money } from "./portal-utils";
+import {
+  DownloadRegular, FileChartColumnRegular, FilterRegular, FullscreenRegular, Settings2Regular,
+} from "@mingcute/react/core-regular";
+import { ChevronDown, LoaderCircle, Refresh } from "./icons";
+import { money } from "./portal-utils";
 import { useCustomerData } from "./use-customer-data";
+import { BillDialog, SettingsDialog } from "./bill-settings";
+import { FilterTags, MainFilters } from "./bill-filters";
+import { BillQueryDialog } from "./bill-export";
+import { BillTable } from "./bill-table";
+import {
+  billPath, filterEntries, groupNames, readSettings, settingsKey, visibleColumns,
+  type Bill, type BillGroup, type Filters, type Period, type ProjectOption, type Sort, type TableSettings,
+} from "./bill-options";
 import "./call-bill.css";
 
-const labels = { rated: "已计价", pending: "待核对", released: "未扣费", adjustment: "人工调整" };
-type Bill = {
-  items: {
-    id: string; occurred: string; status: keyof typeof labels; amountYuan: string | null;
-    originalYuan: string | null; keyId: string | null; keyName: string | null; model: string | null;
-    usage: string; breakdown: string[]; requestId: string | null; taskId: string | null; lateFrom: string | null;
-  }[];
-  count: number; pending: number; totalYuan: string | null; pageSize: number; state: string;
-  keys: Record<string, string>; models: string[];
-};
+type Props = { project?: string; projects?: ProjectOption[]; month?: string };
+type Mode = "filters" | "settings" | "export";
 
-export function CallBill({ project, month }: { project?: string; month?: string }) {
+function beijingDay(offset = 0) {
+  return new Date(new Date().getTime() + 8 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
+}
+
+export function CallBill({ project, projects, month }: Props) {
   const [open, setOpen] = useState(false);
-  const now = new Date().getTime() + 8 * 3600000;
-  const current = new Date(now).toISOString().slice(0, 7);
-  const yesterday = new Date(now - 86400000).toISOString().slice(0, 10);
-  const [period, setPeriod] = useState(current);
-  const [daily, setDaily] = useState(false);
-  const selected = daily ? yesterday.slice(0, 7) : month || period;
+  const scope = projects ?? (project ? [{ name: project, displayName: project }] : []);
   return <section className="callBill">
-    <button className="textButton" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? "收起逐笔账单" : "查看逐笔账单与导出"}</button>
-    {open && <>
-      <div className="billSummary">
-        <button className="button" aria-pressed={daily} onClick={() => setDaily(true)}>昨日账单 · {yesterday}</button>
-        <button className="button" aria-pressed={!daily} onClick={() => setDaily(false)}>整月明细</button>
-        {!project && !daily && <label>账期 <input type="month" max={current} min="2000-01" value={period}
-          onChange={e => setPeriod(e.target.value)} /></label>}
-      </div>
-      {selected && <Details key={daily ? yesterday : selected} month={selected} project={project}
-        day={daily ? yesterday : undefined} />}
-    </>}
+    {open ? <Details key={JSON.stringify([month, ...scope.map(p => p.name)])}
+      projects={scope} month={month} close={() => setOpen(false)} /> :
+      <button type="button" className="billOpen" aria-expanded={false} onClick={() => setOpen(true)}>
+        <FileChartColumnRegular size={18} />{projects ? "跨项目对账与导出" : "查看逐笔账单与导出"}<ChevronDown size={16} />
+      </button>}
   </section>;
 }
 
-function Details({ month, project, day }: { month: string; project?: string; day?: string }) {
-  const [filters, setFilters] = useState<Record<string, string>>({});
+function Details({ month, projects, close }: { month?: string; projects: ProjectOption[]; close: () => void }) {
+  const today = beijingDay().slice(0, 7);
+  const yesterday = beijingDay(-1);
+  const [monthly, setMonthly] = useState(month || today);
+  const [period, setPeriod] = useState<Period>({ month: monthly, projects });
+  const [filters, setFilters] = useState<Filters>({});
+  const [group, setGroup] = useState<BillGroup>("detail");
+  const [sort, setSort] = useState<Sort>();
   const [page, setPage] = useState(1);
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState("");
-  const params = new URLSearchParams({ month });
-  if (day) {
-    params.set("startDate", day);
-    params.set("endDate", day);
+  const [size, setSize] = useState(25);
+  const [mode, setMode] = useState<Mode>();
+  const [full, setFull] = useState(false);
+  const [layouts, setLayouts] = useState<Record<string, TableSettings>>({});
+  const [warning, setWarning] = useState(false);
+  const daily = filters.startDate === yesterday && filters.endDate === yesterday;
+  const multi = projects.length > 1;
+  const enterprise = projects.length > 0;
+  const layoutKey = settingsKey(period, group);
+  const settings = layouts[layoutKey] ?? readSettings(layoutKey, group, period.projects.length > 1);
+  const { data, error, loading, reload } = useCustomerData<Bill>(period.month && (!enterprise || period.projects.length) ?
+    billPath(period, filters, group, sort, { page, pageSize: size }) : null);
+  const columns = visibleColumns(data?.columns ?? [], settings.visible);
+  const pages = data ? Math.ceil(data.rowCount / data.pageSize) : 0;
+  const count = filterEntries(filters).length;
+  const scopeText = period.projects.length > 1 ? period.projects.length + " 个项目" : period.projects[0]?.name ?? "个人钱包";
+
+  function update(next: Filters, range = period) {
+    setFilters(next); setPeriod(range); setPage(1); setMode(undefined);
   }
-  if (project) params.set("projectName", project);
-  for (const [key, value] of Object.entries(filters)) if (value.trim()) params.set(key, value.trim());
-  const path = "/api/customer/bill-details?" + params;
-  const invalid = filters.startDate && filters.endDate && filters.startDate > filters.endDate;
-  const { data, error, reload, loading } = useCustomerData<Bill>(invalid ? null : path + "&page=" + page);
-  function change(name: string, value: string) {
-    setFilters({ ...filters, [name]: value });
-    setPage(1);
-    setFailure("");
-  }
-  async function download() {
-    setSaving(true);
-    setFailure("");
+  function layout(next: TableSettings) {
+    setLayouts({ ...layouts, [layoutKey]: next });
     try {
-      const file = await customerApi<Blob>(path + "&format=csv");
-      if (!(file instanceof Blob)) throw new Error("下载失败，请重试。");
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = "账单-" + (project || "个人") + "-" + (day || month) + ".csv";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    } catch (reason) {
-      setFailure(friendlyError(reason, "导出失败，请重试。"));
-    } finally {
-      setSaving(false);
-    }
+      // Only field identifiers and display switches, never account or bill data.
+      localStorage.setItem(layoutKey, JSON.stringify(next));
+      setWarning(false);
+    } catch { setWarning(true); }
+    setMode(undefined);
   }
-  const pages = data ? Math.ceil(data.count / data.pageSize) : 0;
-  return <>
-    <p>按北京时间筛选{project ? "调用或调整日期，跨月补记按原调用时间显示" : "调用日期"}。导出包含全部匹配记录。</p>
-    <fieldset disabled={saving}>
-      {!day && <><label>开始日期<input type="date" value={filters.startDate || ""} onChange={e => change("startDate", e.target.value)} /></label>
-      <label>结束日期<input type="date" value={filters.endDate || ""} onChange={e => change("endDate", e.target.value)} /></label></>}
-      <label>API Key<select value={filters.keyId || ""} onChange={e => change("keyId", e.target.value)}>
-        <option value="">全部 Key</option>
-        {Object.entries(data?.keys ?? {}).map(([id, name]) => <option key={id} value={id}>{name} · {id}</option>)}
-        {filters.keyId && !data?.keys[filters.keyId] && <option>{filters.keyId}</option>}
-      </select></label>
-      <label>模型<select value={filters.model || ""} onChange={e => change("model", e.target.value)}>
-        <option value="">全部模型</option>
-        {data?.models.map(m => <option key={m}>{m}</option>)}
-        {filters.model && !data?.models.includes(filters.model) && <option>{filters.model}</option>}
-      </select></label>
-      <label>计费状态<select value={filters.status || ""} onChange={e => change("status", e.target.value)}>
-        <option value="">全部状态</option>
-        <option value="rated">已计价</option><option value="pending">待核对</option>
-        {project ? <option value="adjustment">人工调整</option> : <option value="released">未扣费</option>}
-      </select></label>
-      <label>请求或任务 ID<input type="search" placeholder="精确匹配" value={filters.reference || ""}
-        onChange={e => change("reference", e.target.value)} /></label>
-      <button className="textButton" onClick={() => { setFilters({}); setPage(1); setFailure(""); reload(); }}>重置筛选</button>
-    </fieldset>
-    {invalid && <p role="alert">开始日期不能晚于结束日期</p>}
-    {loading && <p role="status">正在读取账单…</p>}
-    {error && <p role="alert">{error} <button className="textButton" onClick={reload}>重试</button></p>}
-    {failure && <p role="alert">{failure}</p>}
+  const content = <div className="billPanel">
+    <div className="billHeading">
+      <div className="billTitle">
+        {!full && <h2>分账明细</h2>}
+        <span>{scopeText} · {period.month} · 北京时间</span>
+      </div>
+      <div className="billActions">
+        <button type="button" className="billIcon" title="刷新账单" aria-label="刷新账单" disabled={loading} onClick={reload}>
+          <Refresh size={18} className={loading ? "spin" : ""} /></button>
+        {!full && <button type="button" className="billIcon" title="全屏查看" aria-label="全屏查看" onClick={() => setFull(true)}>
+          <FullscreenRegular size={18} /></button>}
+        <button type="button" className="button" disabled={!data} onClick={() => setMode("settings")}>
+          <Settings2Regular size={17} />表格设置</button>
+        <button type="button" className="button primary" disabled={!data} onClick={() => setMode("export")}>
+          <DownloadRegular size={17} />导出账单</button>
+        {!full && <button type="button" className="billIcon" aria-label="收起逐笔账单" title="收起逐笔账单"
+          aria-expanded={true} onClick={close}><ChevronDown size={18} /></button>}
+      </div>
+    </div>
+
+    <div className="billPeriod">
+      <div className="billSegments" role="group" aria-label="账单日期">
+        <button type="button" aria-pressed={!filters.startDate && !filters.endDate}
+          onClick={() => update({ ...filters, startDate: "", endDate: "" }, { ...period, month: monthly })}>整月明细</button>
+        <button type="button" aria-pressed={daily} onClick={() => update({ ...filters, startDate: yesterday, endDate: yesterday },
+          { ...period, month: yesterday.slice(0, 7) })}>昨日账单 · {yesterday}</button>
+      </div>
+      {!enterprise && !daily && <input type="month" aria-label="账期" max={today} min="2000-01" value={monthly}
+        onChange={e => { setMonthly(e.target.value);
+          update({ ...filters, startDate: "", endDate: "" }, { ...period, month: e.target.value }); }} />}
+      <div className="billSegments" role="group" aria-label="统计方式">
+        {Object.entries(groupNames).map(([value, name]) => value === "project" && !enterprise ? null :
+          <button key={value} type="button" aria-pressed={group === value} onClick={() => {
+            setGroup(value as BillGroup); setSort(undefined); setPage(1);
+          }}>{name}</button>)}
+      </div>
+    </div>
+    <div className="billQuick">
+      <MainFilters filters={filters} change={update} data={data} enterprise={enterprise} />
+      <button type="button" className="button" disabled={!data} onClick={() => setMode("filters")}>
+        <FilterRegular size={16} />更多筛选{count ? " (" + count + ")" : ""}</button>
+      {(count > 0 || period.projects.length !== projects.length) && <button type="button" className="billLink"
+        onClick={() => update({}, { month: monthly, projects })}>重置</button>}
+    </div>
+    {multi && period.projects.length < projects.length && <div className="billChips">
+      <button type="button" aria-label="恢复全部项目" onClick={() => update(filters, { ...period, projects })}>
+        <span>已选项目 · {period.projects.map(p => p.displayName).join("、")}</span> ×</button></div>}
+    <FilterTags data={data} filters={filters} change={update} />
+    {warning && <p className="billHint">当前浏览器无法保存设置，本次查看仍然有效。</p>}
+    {!period.month && <p className="billBlank">请选择账期</p>}
+    {loading && <div role="status" className="billBlank"><LoaderCircle size={20} className="spin" />正在读取账单…</div>}
+    {error && <div role="alert" className="billBlank">{error}<button type="button" className="billLink" onClick={reload}>重试</button>
+      <button type="button" className="billLink" onClick={() => update({}, { month: monthly, projects })}>返回整月</button></div>}
     {data && <>
       <div className="billSummary">
-        <span>{data.state} · {data.count} 笔 · {data.pending} 笔待核对</span>
-        <strong>筛选合计 {data.totalYuan == null ? "—" : money(data.totalYuan)}</strong>
-        <button className="button primary" disabled={saving || !data.count} onClick={download}>
-          {saving ? "正在导出…" : "按筛选导出 CSV"}</button>
+        <span className="billAmount">筛选合计 <strong>{data.totalYuan == null ? "—" : money(data.totalYuan)}</strong></span>
+        <span>{data.count.toLocaleString("zh-CN")} 笔{group !== "detail" ? " · " + data.rowCount + " 行" : ""}</span>
+        {data.pending > 0 && <span className="billPending">{data.pending} 笔待核对，未计入合计</span>}
+        <span>{data.state}</span>
       </div>
-      {!data.count ? <p>没有符合条件的账单记录</p> : <div className="billScroll" tabIndex={0}>
-        <table aria-label="逐笔账单"><thead><tr>
-          <th>北京时间</th><th>模型 / 用量</th><th>API Key</th><th>请求 / 任务 ID</th><th>计费状态</th><th>金额（元）</th>
-        </tr></thead><tbody>
-          {data.items.map(row => <tr key={row.id}>
-            <td>{row.occurred}{row.lateFrom && <small>补记自 {row.lateFrom}</small>}</td>
-            <td>{row.model || "—"}<small>{row.usage}</small>
-              {!!row.breakdown?.length && <details><summary>计费项明细</summary>
-                {row.breakdown.map(detail => <small key={detail}>{detail}</small>)}
-              </details>}</td>
-            <td>{row.keyName || "—"}<small>{row.keyId}</small></td>
-            <td>{row.requestId || row.taskId || "—"}{row.requestId && <small>{row.taskId}</small>}</td>
-            <td>{labels[row.status]}</td>
-            <td><b>{row.amountYuan ?? "—"}</b>
-              {row.originalYuan && row.originalYuan !== row.amountYuan && <small>原价 {row.originalYuan}</small>}</td>
-          </tr>)}
-        </tbody></table>
-      </div>}
-      {pages > 1 && <div className="billSummary">
-        <button className="button" disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
-        {page} / {pages}
-        <button className="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>下一页</button>
-      </div>}
+      {data.items.length ? <BillTable data={data} settings={settings} columns={columns}
+        sort={sort ?? { sortBy: group === "detail" ? "occurred" : "amountYuan", order: "desc" }}
+        onSort={next => { setSort(next); setPage(1); }} /> :
+        <div className="billBlank">没有符合条件的账单记录
+          {count > 0 && <button type="button" className="billLink" onClick={() => update({})}>清空筛选</button>}</div>}
+      <div className="billFooter">
+        <span>{group === "detail" ? "点击任意一行查看费用明细" : "仅汇总已知用量和金额，未提供的指标留空"}</span>
+        <div className="billActions">
+          <select value={size} aria-label="每页行数" onChange={e => { setSize(Number(e.target.value)); setPage(1); }}>
+            {[25, 50, 100].map(n => <option key={n} value={n}>{n} 行 / 页</option>)}
+          </select>
+          <button type="button" className="button" disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
+          <span>{page} / {Math.max(1, pages)}</span>
+          <button type="button" className="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+        </div>
+      </div>
+      {mode === "settings" && <SettingsDialog columns={data.columns} settings={{ ...settings, visible: columns.map(c => c.id) }}
+        apply={layout} close={() => setMode(undefined)} group={group} multi={period.projects.length > 1} />}
+      {(mode === "filters" || mode === "export") && <BillQueryDialog exporting={mode === "export"} data={data} projects={projects}
+        visible={columns.map(c => c.id)} period={period} filters={filters} group={group} sort={sort}
+        close={() => setMode(undefined)} apply={update} />}
     </>}
-  </>;
+  </div>;
+  return full ? <BillDialog title="分账明细" variant="billFull" close={() => setFull(false)}>{content}</BillDialog> : content;
 }
