@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { customerApi, type CustomerApiKey } from "./api";
 import { X } from "./icons";
 import { friendlyError, timeLabel } from "./portal-utils";
@@ -22,17 +22,18 @@ type Props = {
   onSaved: (changes: Partial<CustomerApiKey>, secret?: string) => void;
 };
 
-export function KeyDialog({ titleId, onClose, children, busy = false, closeLabel }: {
-  titleId: string; onClose: () => void; children: ReactNode; busy?: boolean; closeLabel?: string;
+export function KeyDialog({ titleId, onClose, children, busy = false, closeLabel, className = "" }: {
+  titleId: string; onClose: () => void; children: ReactNode; busy?: boolean; closeLabel?: string; className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close before React detaches the dialog so the browser can return focus to its trigger.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
     return () => dialog.close?.();
   }, []);
-  return <dialog ref={ref} className="secretDialog keyDialog" aria-labelledby={titleId}
+  return <dialog ref={ref} className={("secretDialog keyDialog " + className).trim()} aria-labelledby={titleId}
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <button className="modalClose" type="button" aria-label={closeLabel ?? (titleId === "secret-title" ? "关闭密钥提示" : "关闭访问设置")}
       disabled={busy} onClick={onClose}><X size={18} /></button>

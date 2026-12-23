@@ -435,7 +435,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
           )}
           {activeView === "security" && bindingError && <div className="inlineError pageAlert" role="alert">{bindingError}
             <button type="button" className="textButton" onClick={dismissError}>关闭提示</button></div>}
-          {activeView === "security" && <SecurityPage account={account} enterprise={Boolean(enterprise)} onLogout={onLogout} onBound={onBound} />}
+          {activeView === "security" && <SecurityPage account={account} enterprise={enterprise} onLogout={onLogout} onBound={onBound} />}
         </main>
       </div>
     </div>

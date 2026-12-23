@@ -7,7 +7,6 @@ import { MonthlyModels } from "./usage-charts";
 import { useCustomerData } from "./use-customer-data";
 import type { Details, Enterprise, Overview, Project, Quota } from "./use-enterprise";
 import "./enterprise-workspace.css";
-import ProjectAccess from "./project-access";
 
 const statusLabels = { estimated: "预估", confirmed: "待支付", paid: "已支付" };
 const quotaLabels: Record<string, string> = {
@@ -138,8 +137,7 @@ export function ProjectLimits({ data }: { data: Details }) {
 export function ProjectOverview({ scope, onBilling }: { scope: Enterprise; onBilling: () => void }) {
   const project = scope.project!;
   const bill = project.statement;
-  return <><ProjectAccess key={project.name} project={project.name} refresh={scope.refresh} />
-  <section className="walletOverview" aria-label="项目用量与账单">
+  return <section className="walletOverview" aria-label="项目用量与账单">
     <div className="walletAvailable"><span><BarChart3 size={20} />月度成功调用</span>
       <strong>{number(calls(project.usage))} 次</strong><small>{scope.month} · 全部授权 Key</small></div>
     <div className="walletReserve"><span><Wallet size={18} />{bill ? statusLabels[bill.status] : "项目账单"}</span>
@@ -147,7 +145,7 @@ export function ProjectOverview({ scope, onBilling }: { scope: Enterprise; onBil
       <small>{!project.fullProject ? "未授权整张账单" : !bill ? "暂无可见账单" : scope.month + " · 仅本项目"}</small></div>
     <div className="walletRule"><CircleDollarSign size={20} /><div><b>企业按月结算</b>
       <span>项目费用以确认账单为准。</span><button className="textButton" onClick={onBilling}>查看账单明细 →</button></div></div>
-  </section></>;
+  </section>;
 }
 
 export function ProjectAside({ data, onKeys }: { data: Details; onKeys: () => void }) {

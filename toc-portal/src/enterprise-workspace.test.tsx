@@ -163,6 +163,50 @@ it("切换项目只改变模型卡片的优先级，分类控件顺序保持不�
   noPersonalRequests();
 });
 
+it("权限升级只在企业账号安全中显示，换项目或切回个人时清空申请和授权信息", async () => {
+  const user = userEvent.setup();
+  const checked: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const url = new URL(path, window.location.href);
+    if (url.pathname === "/api/customer/auth/session") {
+      return json({ ...session, account: { ...account, personalWorkspaceReady: true } });
+    }
+    if (url.pathname === "/api/customer/enterprise/access") {
+      const project = url.searchParams.get("projectName")!;
+      checked.push(project);
+      return json({ owner: true, enabled: false, status: null, commitment: project + " 的责任条款。" });
+    }
+    return api(path, init);
+  });
+  window.history.replaceState(null, "", "/workspace/app/?view=usage");
+  render(<App />);
+  await screen.findByRole("region", { name: "项目用量与账单" });
+  expect(screen.queryByText(/权限升级|专项服务|责任书/)).toBeNull();
+  expect(checked).toEqual([]);
+
+  await user.click(button("账号安全"));
+  const trigger = await screen.findByRole("button", { name: "权限升级" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText(/责任条款|统一社会信用代码/)).toBeNull();
+  await user.click(trigger);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(account.enterprise.name)).toBeVisible();
+  expect(dialog.getByText("studio 的责任条款。")).toBeVisible();
+  await user.click(button("填写申请资料"));
+  await user.type(screen.getByLabelText("负责人姓名"), "李明");
+  fireEvent.change(screen.getByLabelText("切换项目"), { target: { value: "commercial" } });
+  await user.click(await screen.findByRole("button", { name: "权限升级" }));
+  expect(screen.getByText("commercial 的责任条款。")).toBeVisible();
+  expect(screen.queryByText("studio 的责任条款。")).toBeNull();
+  await user.click(button("填写申请资料"));
+  expect(screen.getByLabelText("负责人姓名")).toHaveValue("");
+  await user.click(button("关闭权限升级"));
+  await user.click(button("个人工作台"));
+  await screen.findByText("返回企业工作台");
+  expect(screen.queryByRole("button", { name: "权限升级" })).toBeNull();
+  expect(checked).toEqual(["studio", "commercial"]);
+});
+
 it("企业复用快速接入和账号安全，授权模型排在前面，平台示例不触发真实请求", async () => {
   const user = userEvent.setup();
   window.history.replaceState(null, "", "/workspace/app/?view=quickstart");

@@ -4,7 +4,8 @@ import { AlertCircle, BadgeCheck, BarChart3, Check, CheckCircle2, Code2, Copy, K
 import { accountName, customerApi, type CustomerAccount, type CustomerApiKey, type LoginMethods, type TocModel } from "./api";
 import { listedModel } from "./catalog-filters";
 import { Limits, ProjectLimits } from "./enterprise-workspace";
-import type { Details, Quota } from "./use-enterprise";
+import type { Details, Enterprise, Quota } from "./use-enterprise";
+import ProjectAccess from "./project-access";
 import { CopyButton } from "./copy-button";
 import { exampleEndpoints } from "./model-examples";
 import { RequestExample } from "./request-example";
@@ -214,7 +215,7 @@ export function QuickstartPage({ enterprise, accountOnly, models: allModels, loa
 }
 
 export function SecurityPage({ account, enterprise, onLogout, onBound }: {
-  enterprise: boolean;
+  enterprise: Enterprise | null;
   account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
 }) {
   const [binding, setBinding] = useState<"phone" | "wechat" | null>(null);
@@ -256,6 +257,12 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
           </div>
           <span className="verifiedBadge"><CheckCircle2 size={15} />{account.username && !account.wechatBound && !account.phoneMasked ? "已登录" : "已验证"}</span>
           <div className="securityBoundary"><div><b>工作台登录</b><span>{enterprise ? "查看已授权的项目、Key 和调用记录。" : "管理 API Key、额度和调用记录。"}</span></div><div><b>模型调用 Key</b><span>从服务端发起模型请求，可单独停用。</span></div></div>
+          {enterprise && account.enterprise && (enterprise.project
+            ? <ProjectAccess key={enterprise.project.name} company={account.enterprise.name}
+                project={enterprise.project.name} displayName={enterprise.project.displayName} refresh={enterprise.refresh} />
+            : enterprise.overview.error && <p className="inlineError" role="alert">项目权限暂不可用
+                <button type="button" className="textButton" onClick={enterprise.refresh}>重新加载</button>
+              </p>)}
         </section>
         <aside className="sessionControl">
           <span className="sessionControlIcon"><LogOut size={19} /></span>

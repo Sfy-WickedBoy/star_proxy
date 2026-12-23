@@ -119,11 +119,3 @@
   .contextIdentity b { max-width: 35%; }
   .contextIdentity select { padding-right: 5px; }
 }
-
-.projectAccess { margin-bottom: 16px; min-width: 0; }
-.projectAccess summary { cursor: pointer; color: var(--blue); font-weight: 600; overflow-wrap: anywhere; }
-.projectAccess fieldset { display: grid; gap: 14px; min-width: 0; max-width: 48rem; border: 0; padding: 0; margin: 16px 0 0; }
-.projectAccess legend { padding: 0 0 14px; }
-.projectAccess :is(input:not([type=checkbox]), textarea) { display: block; width: 100%; margin-top: 6px; }
-.projectAccess textarea { min-height: 90px; resize: vertical; }
-.projectAccess pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; line-height: 1.7; }
