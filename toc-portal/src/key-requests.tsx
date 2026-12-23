@@ -107,6 +107,7 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
             <textarea name="networks" required={enterprise} rows={2} maxLength={4096} spellCheck={false} autoCapitalize="none"
               defaultValue={item?.allowedIps.join("\n")} placeholder="每行一个，例如 192.0.2.10" />
           </label>
+          <p>每把 Key 只能绑定一个出口 IP。填写网段时，仅首个通过验证的地址可用。</p>
         </>}
         {(credit || (kind === "personal_key" && !item)) && <label>{credit ? "试用额度（元）" : "同时申请试用额度（元，选填，单独审批）"}
           <input name="amount" inputMode="decimal" pattern="[0-9]{1,9}(\.[0-9]{1,6})?" maxLength={16} required={credit} defaultValue={item?.amountYuan ?? ""} />

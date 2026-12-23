@@ -89,7 +89,7 @@ def test_american_first_call_no_browser_network_mask_and_rearm(tmp_path, setting
         assert evidence["statusCode"] == 200 and evidence["windowMinutes"] == 0
         assert "8.8.8.8" not in json.dumps(incident)
         call(c, secret, "::ffff:8.8.8.8")
-        call(c, secret, "2600:1f18::1")
+        call(c, secret, "2600:1f18::1", 403)
         geo = scan(c)["geography"]
         assert geo["normalCountries"] == ["CN"]
         assert geo["identified"] == geo["total"] == 3 and not geo["failures"]
@@ -98,7 +98,7 @@ def test_american_first_call_no_browser_network_mask_and_rearm(tmp_path, setting
         assert updated["evidence"]["network"] == "2600:1f18::/48"
         assert not updated["warned"] and not updated["limitedAt"]
         assert decide(c, updated, "dismiss", reason="shared_gateway").is_success
-        call(c, secret, "8.8.4.4")
+        call(c, secret, "8.8.4.4", 403)
         scan(c)
         assert not get(c, rule="unexpected_country")["items"]
         with c.app.state.database.connect() as db:
@@ -120,7 +120,8 @@ def test_region_policy_denied_key_and_untrusted_headers(tmp_path, settings_facto
         create_project(c)
         kid, key = create_key(c)
         call(c, key, "223.5.5.5")
-        call(c, key, "1.1.1.1")
+        _, australian = create_key(c, name="Australia")
+        call(c, australian, "1.1.1.1")
         call(c, "unrecognized", "8.8.8.8", 401)
         assert scan(c)["pending"] == 0
         policy = {"revision": 0, "allowedIps": ["223.5.5.5"], "expiresAt": None, "currentPassword": PASSWORD}
@@ -141,11 +142,12 @@ def test_geography_file_failure_does_not_stop_other_rules(tmp_path, settings_fac
         with gateway(settings_factory, tmp_path) as c:
             create_project(c)
             _, key = create_key(c)
-            for ip in ("8.8.8.8", "8.8.4.4", "8.8.4.5"):
-                call(c, key, ip)
+            call(c, key, "8.8.8.8")
+            for ip in ("8.8.4.4", "8.8.4.5"):
+                call(c, key, ip, 403)
             summary = scan(c)
             assert summary["degraded"] and summary["geography"]["version"] is None
-            assert {incident["rule"] for incident in get(c)["items"]} == {"network_spread"}
+            assert {incident["rule"] for incident in get(c)["items"]} == {"access_denied"}
     finally:
         country_index.cache_clear()
 

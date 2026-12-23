@@ -7,6 +7,7 @@ import type { AdminApi } from "./admin-api";
 type KeyPolicy = {
   revision: number;
   allowedIps: string[];
+  boundIp: string | null;
   expiresAt: string | null;
   effectiveExpiresAt: string | null;
   otherRestrictions: boolean;
@@ -127,7 +128,9 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
     <form className="stackForm" onSubmit={(event) => void submit(event)}>
       <div><b>{item.name}</b>{policy && <> · <code>{policy.keyPrefix}</code></>}</div>
       {!policy && !problem && <p role="status">正在读取访问设置…</p>}
-      {policy && (rotate ? <p role="alert">旧密钥将立即失效，正在使用它的应用需要更新。访问限制、额度和调用历史将保留。新密钥只显示一次。</p> : <>
+      {policy && (rotate ? <p role="alert">旧密钥将立即失效，正在使用它的应用需要更新。白名单、有效期、额度和调用历史将保留。新密钥只显示一次，首次验证时重新绑定出口 IP。</p> : <>
+        <p>绑定 IP <code>{policy.boundIp ?? "等待首次验证"}</code><br />
+          每把 Key 只能使用一个出口 IP。修改白名单不会解除绑定，更换出口需轮换密钥。</p>
         {item.isPersonal && <p>个人密钥仅允许用户本人轮换。管理员与用户的限制同时生效。</p>}
         {!item.isPersonal && (policy.customerRef ? <p>客户编号 <b>{policy.customerRef}</b></p> :
           <label>客户编号（可选）
@@ -141,12 +144,12 @@ export default function KeyAccessDialog({ item, adminApi, onClose, onSaved }: Di
           <textarea value={ips} spellCheck={false} disabled={busy} rows={3} maxLength={4096}
             placeholder={"203.0.113.10\n2001:db8::/48"} onChange={(event) => { setIps(event.target.value); setConfirmUnrestricted(false); }} />
           <small>服务器出口 IP 或 CIDR 网段，每行一条，最多 64 条。{item.isPersonal
-            ? "留空表示管理端不限制来源。" : "全部放行需留空并确认，不能填写 /0。"}</small>
+            ? "留空表示管理端不额外设置白名单。" : "不设白名单需留空并确认，不能填写 /0。"}</small>
         </label>
         {!item.isPersonal && !ips.trim() && <label className="keyIpConsent">
           <input type="checkbox" required disabled={busy} checked={confirmUnrestricted}
             onChange={(event) => setConfirmUnrestricted(event.target.checked)} />
-          确认允许任何 IP 使用这把 Key
+          确认允许任何 IP 首次绑定，已有绑定不变
         </label>}
         {!item.isPersonal && ips.trim() && (policy.arkVideoSafetyRequired
           ? <p>项目已设为必填脱敏 ID。国内视频请求通过 IP 白名单校验后，仍需提供用户标识。</p>

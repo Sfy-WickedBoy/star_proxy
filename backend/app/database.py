@@ -351,6 +351,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
     name TEXT NOT NULL,
     key_prefix TEXT NOT NULL,
     key_hash TEXT NOT NULL UNIQUE,
+    bound_ip TEXT,
     project_name TEXT NOT NULL,
     toc_account_id TEXT,
     customer_ref TEXT,
@@ -1966,6 +1967,8 @@ class Database:
                 connection.execute("ALTER TABLE api_keys ADD COLUMN customer_ref TEXT")
             if "generation" not in api_key_columns:
                 connection.execute("ALTER TABLE api_keys ADD COLUMN generation INTEGER NOT NULL DEFAULT 1")
+            if "bound_ip" not in api_key_columns:
+                connection.execute("ALTER TABLE api_keys ADD COLUMN bound_ip TEXT")
             # Invalidate both the grant and any open editor when the Key's
             # ownership changes. Rotating the secret does not change ownership.
             connection.execute("""
@@ -3082,6 +3085,7 @@ class Database:
         with self.connect() as connection:
             row = connection.execute(
                 "SELECT k.id,k.project_name AS projectName,k.key_prefix,k.generation,k.customer_ref,k.toc_account_id,"
+                "k.bound_ip,COALESCE(policy.revision,0) AS access_revision,"
                 "project.ark_video_safety_required,ob.credential_ref AS onboarding_ref,"
                 "policy.operator_networks,policy.operator_expiry,"
                 "policy.owner_networks,policy.owner_expiry FROM api_keys k "
@@ -3095,6 +3099,18 @@ class Database:
                 (key_hash,),
             ).fetchone()
         return self._dict(row)
+
+    def bind_api_key_ip(self, key_id: str, generation: int, access_revision: int, ip: str) -> bool:
+        # Only first use takes a write lock. A concurrent request may already
+        # have bound the same address, but never claim a rotated Key or stale policy.
+        with self.connect() as connection:
+            return connection.execute(
+                """UPDATE api_keys SET bound_ip=?
+                   WHERE id=? AND status='active' AND generation=?
+                     AND (bound_ip IS NULL OR bound_ip=?)
+                     AND COALESCE((SELECT revision FROM api_key_access WHERE key_id=api_keys.id),0)=?""",
+                (ip, key_id, generation, ip, access_revision),
+            ).rowcount == 1
 
     def find_api_key_any_status(self, key_hash: str) -> dict[str, Any] | None:
         with self.connect() as connection:

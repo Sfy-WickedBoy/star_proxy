@@ -8,7 +8,8 @@
 
 以下接口仅供工作台同源工具使用。访问需要有效客户会话，响应禁止缓存。
 
-- `GET /api/customer/studio/keys` 返回 `accountId` 和 `keys`。每项含 `id`、`name`、脱敏的 `keyPrefix`、来源 `scope`（`personal` 或 `enterprise`）和 `unavailableReason`。本人创建的业务 Key 可附带钱包可用金额 `availableYuan` 与核对标记 `reviewRequired`，企业来源提供项目显示名 `project`。列表不提供完整密钥。
+- `GET /api/customer/studio/keys` 返回 `accountId` 和 `keys`。每项含 `id`、`name`、脱敏的 `keyPrefix`、来源 `scope`（`personal` 或 `enterprise`）和 `unavailableReason`。本人创建的业务 Key 可附带钱包可用金额 `availableYuan` 与核对标记 `reviewRequired`，企业来源提供项目显示名 `project`。查看列表不会绑定 IP，也不会返回完整密钥。
+- 创作空间与直接调用 API 共用同一绑定。选中未绑定的 Key 并通过验证后，只有当前出口 IP 可用，其他出口将收到 `403 api_key_ip_denied`。为服务器和浏览器准备不同的 Key。
 - 选中后，工具在原操作路径前加 `/api/customer/studio`，例如 `GET /api/customer/studio/api/auth/me`、`GET /api/customer/studio/v1/models`、`POST /api/customer/studio/api/v3/contents/generations/tasks`。每次请求带 `X-Studio-Key-Id` 和当前会话的 `X-CSRF-Token`，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。
 - 每次调用重新确认账号、授权、Key 状态、来源限制和有效期。项目模型权限、项目与 Key 额度及个人钱包预占规则继续生效。可用余额耗尽后仍可查询已提交任务。请求记录关联工作台账号、业务 Key 及项目。
 - 缺少选择返回 `400 studio_key_required`，混用凭据返回 `400 studio_mixed_auth`，未登录或会话过期返回 `401 customer_session_required`，校验失败返回 `403 customer_csrf_failed`，无权使用或已停用返回 `404 studio_key_unavailable`。发生会话变更时清除选择，重新登录或选择后手动继续。不会自动切换到其他 Key 或重放提交。结果 URL 可能过期，请及时保存。
@@ -194,7 +195,7 @@ curl "$BASE_URL/api/customer/keys" \
 
 ### 白名单、到期与轮换
 
-先读取 `access`。使用返回的整数 `revision` 提交修改，冲突时返回 `409 api_key_revision_conflict`。请先重新读取并核对新策略。`allowedIps` 最多包含 64 条 IPv4、IPv6 或网络起始地址正确的 CIDR，空数组解除本人设置的来源限制。`expiresAt` 是带时区的未来时间，传 `null` 解除本人设置的到期限制。
+先读取 `access`。只读字段 `boundIp` 是已绑定的出口 IP，未绑定时为 `null`。使用返回的整数 `revision` 提交修改，冲突时返回 `409 api_key_revision_conflict`。请先重新读取并核对新策略。`allowedIps` 最多包含 64 条 IPv4、IPv6 或网络起始地址正确的 CIDR，空数组清除本人设置的白名单。白名单限定首次绑定范围，绑定后仍会逐次校验。修改白名单不会解除绑定，排除已绑定地址后会拒绝所有来源。`expiresAt` 是带时区的未来时间，传 `null` 解除本人设置的到期限制。
 
 ```json
 {
@@ -204,9 +205,9 @@ curl "$BASE_URL/api/customer/keys" \
 }
 ```
 
-请将示例地址换成应用服务器的真实出口地址。个人规则和管理员规则分别校验，取最早到期时间。`otherRestrictions` 表示另一方也设置了限制。`effectiveExpiresAt`、`hasIpLimits`、`canRotate` 和 `keyPrefix` 分别表示实际到期时间、是否限制 IP、能否轮换和当前前缀。到期或网络不符会在计费前返回 `401 api_key_expired` 或 `403 api_key_ip_denied`。非法到期时间返回 `422 invalid_key_expiry`。
+请将示例地址换成应用服务器的真实出口地址。个人规则和管理员规则分别校验，取最早到期时间。`otherRestrictions` 表示另一方也设置了限制。`effectiveExpiresAt`、`hasIpLimits`、`canRotate` 和 `keyPrefix` 分别表示实际到期时间、是否另设 IP 白名单、能否轮换和当前前缀。到期或网络不符会在计费前返回 `401 api_key_expired` 或 `403 api_key_ip_denied`。非法到期时间返回 `422 invalid_key_expiry`。
 
-轮换保留原 ID、项目、访问规则、用量和账本，旧密钥立即失效。已停用的密钥不能轮换，返回 `409 api_key_rotation_forbidden`。安全记录包含 `id`、`action`、`createdAt`、可空的 `sourceIp` 和 `keyName`。下一页使用上一页最后一条的 `id` 作为 `before`。记录可用于核对登录、绑定、密码重置、退出和密钥变更。
+轮换后旧密钥立即失效，新密钥首次鉴权时重新绑定一个出口 IP。原 ID、项目、白名单、有效期、用量和账本保留。已停用的密钥不能轮换，返回 `409 api_key_rotation_forbidden`。安全记录包含 `id`、`action`、`createdAt`、可空的 `sourceIp` 和 `keyName`。下一页使用上一页最后一条的 `id` 作为 `before`。记录可用于核对登录、绑定、密码重置、退出和密钥变更。
 
 停用示例：
 

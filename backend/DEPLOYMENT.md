@@ -103,9 +103,9 @@
 
 | `access.mode` | `allowedIps` | 签发时的处理 |
 | --- | --- | --- |
-| `pending` | `[]` | 暂不签发。普通管理员收到出口 IP 后补录，或明确确认不限来源 |
-| `allowlist` | 例如 `["203.0.113.8","2001:db8::/48"]` | 1 至 64 个 IPv4、IPv6 或严格 CIDR。网段须从网络地址开始，不能使用 `/0`。任一匹配即可 |
-| `unrestricted` | `[]` | 即使开通单已指定不限来源，普通管理员仍需勾选确认。后端校验确认标记后才签发，调用时仍要求有效的 Bearer Key |
+| `pending` | `[]` | 暂不签发。普通管理员收到出口 IP 后补录，或明确确认不设白名单 |
+| `allowlist` | 例如 `["203.0.113.8","2001:db8::/48"]` | 1 至 64 个 IPv4、IPv6 或严格 CIDR。网段须从网络地址开始，不能使用 `/0`。仅绑定名单中首个通过鉴权的 IP |
+| `unrestricted` | `[]` | 普通管理员须确认不设白名单。首次鉴权仍绑定单个 IP |
 
 **异常处理**
 
@@ -217,11 +217,18 @@ curl https://api.example.com/health
 - `api.richbest.cn` 的 `/api/internal/*` 仅接受管理员 Session 和 CSRF，响应强制禁止缓存；
 - `ADMIN_IP_ALLOWLIST` 在管理登录和会话校验前生效，默认留空。最多 64 个 IPv4、IPv6 或严格 CIDR，英文逗号分隔。超级管理员可从安全管理查看当前来源和生效名单。请保留服务器控制台恢复通道。
 - 应用以直接连接地址为准，仅从 `TRUSTED_PROXY_CIDRS` 内的直连网关接受一条 `X-Real-IP`。网关必须覆盖该头。使用 `uvicorn app.main:app --no-proxy-headers --no-access-log`，后端 8000 端口不对外发布。多级代理需先在入口核实来源和地址重写，避免将所有客户识别为负载均衡器。
-- 普通管理员通过 `POST /api/internal/apikey/create` 签发企业 Key，需 Session、CSRF、`currentPassword`、`projectName`、`name` 和 `allowedIps`，可选 `customerRef`。Key、来源策略和审计在同一事务写入。填写 IP 或 CIDR 数组，禁止用 `/0` 或多个网段覆盖整个 IPv4 或 IPv6 地址空间。允许所有来源须同时传 `allowedIps: []` 和 `confirmUnrestricted: true`，保存空白名单时也须明确确认。升级不改变存量 Key 的来源设置。逐一核对未限制的 Key，确认客户实际出口后再收紧。
+- 普通管理员通过 `POST /api/internal/apikey/create` 签发企业 Key，需 Session、CSRF、`currentPassword`、`projectName`、`name` 和 `allowedIps`，可选 `customerRef`。Key、来源策略和审计在同一事务写入。填写 IP 或 CIDR 数组，禁止用 `/0` 或多个网段覆盖整个 IPv4 或 IPv6 地址空间。不设白名单须同时传 `allowedIps: []` 和 `confirmUnrestricted: true`，保存空白名单时也须明确确认。所有策略均强制每把 Key 绑定一个 IP。
 - 普通管理员通过 `GET/PUT /api/internal/apikey/{id}/access` 查询和更新 `allowedIps`、`expiresAt`，写入须附 `revision` 和 `currentPassword`。`POST /api/internal/apikey/{id}/rotate` 仅对启用的企业 Key 开放，要求同样的版本与口令。版本冲突返回 409，刷新后重试。个人 Key 只由本人轮换，用户侧规则无法覆盖管理限制。详见 [客户接口](docs/client-api/toc-workspace.md)。
 - 超级管理员可按 `GET /api/internal/admin/audits?keysOnly=true&limit=100` 查看密钥操作，带上本页末项 ID 作为 `before` 继续。账户安全事件只向本人公开。密钥轮换保留 ID 与历史用量，明文仅在创建和轮换成功时返回一次。
 - Cookie 的 `Secure` 属性在生产必须开启。本地纯 HTTP 验收时才临时设置 `ADMIN_COOKIE_SECURE=false`。
 - `toc-workspace` 只提供静态资源，不保存账户或 API Key。`/api/customer/*` 的客户 Session Cookie 与 `/api/internal/*` 管理员 Cookie 相互隔离，工作台前端不会把完整业务 Key 写入浏览器持久存储。
+
+### 下游业务 Key 单 IP 绑定升级
+
+1. 升级前备份 SQLite，检查网关覆盖的 `X-Real-IP` 与实际出口相符。核对定时任务、健康探测、创作空间及多出口应用，避免抢先绑定。推荐提前将白名单收窄为一个固定出口，多个出口分别签发 Key。只需检查服务状态时用匿名 `GET /health`。
+2. 同步发布 API 和前端，避免新旧 API 混跑。启动幂等添加可空列 `api_keys.bound_ip`，保留原有白名单。历史日志可能含被拒请求，升级不从日志推断绑定。企业和个人 Key 均由首次通过鉴权的请求原子绑定。可信代理未提供唯一有效地址时拒绝访问。IPv4 映射的 IPv6 地址按 IPv4 处理。
+3. 从预定出口请求 `GET /api/auth/me`，通过访问设置的只读字段 `boundIp` 核对，未绑定时为 `null`。`hasIpLimits` 仅表示是否另设白名单。其他来源应返回 `403 api_key_ip_denied`。如需迁移出口，先调整白名单，再轮换并从新地址验证。白名单排除当前绑定地址时，原密钥将无法调用。
+4. 回滚旧 API 会停止执行单 IP 绑定，保留新列并先核对静态白名单。恢复备份会恢复到快照时的绑定状态，恢复旧版快照或在旧版轮换密钥后，重新开放流量前应核对绑定及密钥版本。
 
 ### ToC 发布与回滚
 
@@ -277,7 +284,7 @@ curl https://api.example.com/health
 | 异常 IP 地区 | 已识别的 Key 首次使用中国大陆（`CN`）以外的已知公网出口，例如美国（`US`）。按项目、Key 版本和地区合并 | `KEY_RISK_NORMAL_COUNTRIES` |
 | 短时相似请求 | 同一项目、客户和类型近 10 分钟内，含最新请求共 20 次，其他每次与最新输入的相似度至少 85% | `KEY_RISK_SIMILAR_MINUTES`、`KEY_RISK_SIMILAR_CALLS`、`KEY_RISK_SIMILAR_PERCENT` |
 | 多网段共用 | 同一版本近 10 分钟至少 12 次 HTTP 2xx 成功调用，涉及至少 5 个网段。IPv4 按 /24、IPv6 按 /48 合并 | `KEY_RISK_NETWORK_CALLS`、`KEY_RISK_NETWORKS` |
-| 反复被拒 | 同一版本近 10 分钟因白名单、过期或已知失效 Key 被拒至少 8 次 | `KEY_RISK_DENIALS` |
+| 反复被拒 | 同一版本近 10 分钟因 IP 绑定、白名单、过期或已知失效 Key 被拒至少 8 次 | `KEY_RISK_DENIALS` |
 | 短时批量生成 | 近 10 分钟单把 Key 至少 60 次符合条件的单轮生成，实际输出合计至少 60,000 Token，且占成功文本调用至少 80%。或成功文本调用总数达到 240 次 | `KEY_RISK_BURST_CALLS`、`KEY_RISK_BURST_TOKENS`、`KEY_RISK_VOLUME_CALLS` |
 | 跨 Key 批量生成 | 同一项目、同一客户的多把 Key 各自未达短时阈值，合并后命中短时规则 | 沿用短时阈值 |
 | 持续批量生成 | 同一项目、同一客户近 24 小时至少 300 次符合条件的单轮生成，占比至少 80%，实际输出合计至少 300,000 Token，涉及至少 6 个不同 UTC 小时时段 | `KEY_RISK_DAILY_CALLS`、`KEY_RISK_DAILY_TOKENS`、`KEY_RISK_DAILY_HOURS` |

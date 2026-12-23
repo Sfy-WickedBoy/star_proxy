@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from app.errors import ApiError
 from app.main import create_app
 from app.network_policy import allowed, normalize_networks, resolve_client
+from app.security import hash_api_key
 from conftest import ADMIN_HEADERS, UNRESTRICTED_KEY, create_key, create_project
 from test_toc_api_keys import customer_headers, ready_client, seed_customer_session
 
@@ -51,6 +52,52 @@ def test_ip_configuration_and_direct_peer(settings_factory, tmp_path):
         for malformed in ({}, {"X-Real-IP": "bad"}, {"X-Real-IP": "192.0.2.5,10.0.0.1"},
                           [("X-Real-IP", "192.0.2.5"), ("X-Real-IP", "198.51.100.4")]):
             assert client.post(path, json={}, headers=malformed).status_code == 403
+
+
+def test_first_ip_persists_across_endpoints_reactivation_and_restart(settings_factory, tmp_path):
+    settings = settings_factory(tmp_path / "bind.db", trusted_proxy_cidrs="10.30.0.2")
+    first, other = "192.0.2.5", "192.0.2.6"
+    with TestClient(create_app(settings), client=("10.30.0.2", 8000)) as client:
+        create_project(client)
+        key, token = create_key(client)
+        path = f"/api/internal/apikey/{key}/access"
+        auth = {"Authorization": "Bearer " + token}
+        for values in ([], ["bad"], [first, other], [first + "," + other]):
+            headers = [*auth.items(), ("X-Forwarded-For", first), *(("X-Real-IP", ip) for ip in values)]
+            assert client.get("/api/auth/me", headers=headers).status_code == 403
+        assert client.get(path, headers=ADMIN_HEADERS).json()["boundIp"] is None
+        assert client.get("/v1/models", headers={**auth, "X-Real-IP": "::ffff:" + first}).status_code == 200
+        assert client.get(path, headers=ADMIN_HEADERS).json()["boundIp"] == first
+        db = client.app.state.database
+        assert db.disable_api_key(key)
+        assert db.enable_api_key(key)
+        assert client.get("/api/auth/me", headers={**auth, "X-Real-IP": first}).status_code == 200
+        for endpoint in ("/api/auth/me", "/api/asset-group/list", "/v1/models", "/v1/pricing"):
+            denied = client.get(endpoint, headers={**auth, "X-Real-IP": other, "X-Forwarded-For": first})
+            assert denied.status_code == 403 and denied.json()["error"]["code"] == "api_key_ip_denied"
+            assert first not in denied.text
+        with db.connect() as conn:
+            assert not conn.execute("SELECT 1 FROM inference_usage").fetchone()
+    with TestClient(create_app(settings), client=(other, 9000)) as direct:
+        forged = {**auth, "X-Real-IP": first, "X-Forwarded-For": first}
+        assert direct.get("/v1/models", headers=forged).status_code == 403
+        assert direct.app.state.database.find_api_key(hash_api_key(token))["bound_ip"] == first
+
+
+def test_stale_first_use_cannot_claim_new_policy_or_rotated_key(client_factory, tmp_path):
+    with client_factory(tmp_path / "race.db") as client:
+        create_project(client)
+        key, token = create_key(client)
+        db = client.app.state.database
+        path = f"/api/internal/apikey/{key}"
+        old = db.find_api_key(hash_api_key(token))
+        payload = {**UNRESTRICTED_KEY, "revision": 0, "expiresAt": None}
+        assert client.put(path + "/access", headers=ADMIN_HEADERS, json=payload).status_code == 200
+        assert not db.bind_api_key_ip(key, old["generation"], old["access_revision"], "192.0.2.1")
+        result = client.post(path + "/rotate", headers=ADMIN_HEADERS,
+                             json={"currentPassword": payload["currentPassword"], "revision": 1}).json()
+        assert not db.bind_api_key_ip(key, old["generation"], result["revision"], "192.0.2.1")
+        assert db.find_api_key(hash_api_key(result["secret"]))["bound_ip"] is None
 
 
 def test_business_issuance_requires_a_deliberate_source_policy_and_reauthentication(client_factory, tmp_path):
@@ -195,7 +242,7 @@ def test_business_key_policy_reauth_expiry_rotation_and_audit(settings_factory, 
         path = "/api/internal/apikey/" + key
         current = client.get(path + "/access", headers=ADMIN_HEADERS).json()
         assert current["allowedIps"] == [] and current["canRotate"] and current["revision"] == 0
-        auth = {"Authorization": "Bearer " + original}
+        auth = {"Authorization": "Bearer " + original, "X-Real-IP": "203.0.113.3"}
         assert client.get("/api/auth/me", headers=auth).status_code == 200
         payload = {"revision": 0, "allowedIps": ["203.0.113.0/24", "2001:db8::1"],
                    "expiresAt": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
@@ -213,16 +260,19 @@ def test_business_key_policy_reauth_expiry_rotation_and_audit(settings_factory, 
             blocked = client.get(endpoint, headers=bypass)
             assert blocked.status_code == 403
             assert blocked.json()["error"]["code"] == "api_key_ip_denied"
-        for ip in ("203.0.113.3", "2001:db8::1"):
-            assert client.get("/api/auth/me", headers={**auth, "X-Real-IP": ip}).status_code == 200
+        assert update.json()["boundIp"] == "203.0.113.3"
+        assert client.get("/api/auth/me", headers=auth).status_code == 200
+        assert client.get("/api/auth/me", headers={**auth, "X-Real-IP": "2001:db8::1"}).status_code == 403
         rotated = client.post(path + "/rotate", headers=ADMIN_HEADERS,
                               json={"revision": 1, "currentPassword": payload["currentPassword"]})
         assert rotated.status_code == 200 and rotated.headers["cache-control"] == "no-store"
         secret = rotated.json()["secret"]
         assert secret != original and rotated.json()["allowedIps"] == payload["allowedIps"]
         assert client.get("/api/auth/me", headers=auth).status_code == 401
-        auth = {"Authorization": "Bearer " + secret, "X-Real-IP": "203.0.113.3"}
+        assert rotated.json()["boundIp"] is None
+        auth = {"Authorization": "Bearer " + secret, "X-Real-IP": "2001:db8::1"}
         assert client.get("/api/auth/me", headers=auth).json()["apiKeyId"] == key
+        assert client.get("/api/auth/me", headers={**auth, "X-Real-IP": "203.0.113.3"}).status_code == 403
         db = client.app.state.database
         db.initialize()
         with db.connect() as connection:

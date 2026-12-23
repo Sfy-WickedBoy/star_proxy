@@ -200,7 +200,7 @@ function Detail({ value, api, project, select, onPrepare, done, reload }: {
         <div><dt>申请人</dt><dd>{value.applicant}</dd><small>{value.accountId}</small></div>
         <div><dt>企业 / 项目</dt><dd>{[r.company, r.projectName].filter(Boolean).join(" · ") || "个人账户"}</dd></div>
         <div><dt>申请内容</dt><dd>{r.days ? "有效期 " + r.days + " 天" : "试用额度 ¥" + r.amountYuan}</dd></div>
-        {r.days && <div><dt>出口 IP</dt><dd>{r.allowedIps.join("、") || "未限制来源"}</dd></div>}
+        {r.days && <div><dt>出口 IP</dt><dd>{r.allowedIps.join("、") || "无白名单"} · 首次验证绑定一个 IP</dd></div>}
         <div className="obWide"><dt>用途</dt><dd>{r.purpose}</dd></div>
       </dl>
       {stats.keyCount !== undefined && <div className="obTags">

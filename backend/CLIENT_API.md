@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.11.0 · 更新日期：2026-12-22　[HTML 阅读版](CLIENT_API.html)
+版本：6.11.0 · 更新日期：2026-12-23　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -10,6 +10,8 @@
 ### 准备业务 Key
 - **企业项目（ToB）**　负责人可在登录页选择「企业首次接入」，用已验证邮箱[申请首把 Key](docs/client-api/toc-workspace.md#开通申请与领取)。已有授权的企业可在[工作台](docs/client-api/toc-workspace.md#企业工作台)切换项目、申请增发，也可联系管理员签发 Key 并开通模型。登录后使用 `GET /api/customer/enterprise/usage` 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。
 - **个人用户（ToC）**　注册[自助工作台](#toc-自助工作台账户与会话)后，在「API Keys」申请开通或按平台设置自助创建 Key。工作台 Cookie 不能替代业务 Key。
+
+**每把 Key 只能绑定一个出口 IP。** 企业和个人 Key 首次通过鉴权时自动绑定，包括下方的验证请求和创作空间里的验证。请直接从正式调用服务器执行验证，避免在个人电脑上先行绑定。多个出口请分别使用独立的 Key。更换出口需[轮换密钥](docs/client-api/toc-workspace.md#白名单到期与轮换)。
 
 在自己的服务器上用 Bash 验证 Key。每个应用使用独立的 Key，请勿将它放进浏览器、公开仓库或 URL。
 

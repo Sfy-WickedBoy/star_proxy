@@ -153,7 +153,7 @@ function explanation({ rule, evidence: e }: Incident) {
   }
   if (rule === "network_spread") return `至少 ${e.minCalls} 次成功调用且涉及 ${e.minNetworks} 个网段。IPv4 按 /24，IPv6 按 /48 合并。`;
   if (rule === "access_denied") {
-    const denial = ({ api_key_ip_denied: "来源 IP 不在白名单内", api_key_expired: "密钥已过期",
+    const denial = ({ api_key_ip_denied: "来源 IP 未通过绑定或白名单校验", api_key_expired: "密钥已过期",
       invalid_api_key: "密钥已失效或被停用" } as Record<string, string>)[e.errorCode ?? ""] ?? "访问被拒";
     return `白名单拦截、密钥过期或失效累计达到 ${e.minDenials} 次。最近一次因${denial}被拒（${e.errorCode}）。`;
   }

@@ -109,14 +109,14 @@ export function KeysPage({ project, onUsage, onQuickstart, approvalRequired, chi
           <div className="keyCreateHint"><ShieldCheck size={17} /><span>完整 Key 只显示一次。创建后请立即复制，并保存在服务端。</span></div>
         </aside>}
         <section className="keyCollection" aria-label={project ? "项目 API Key" : "账户 API Key"}>
-          <div className="keyCollectionHead"><div><h2>{project ? "项目 API Keys" : "你的 API Keys"}</h2><p>停用后无法继续调用，历史记录仍会保留。</p></div></div>
+          <div className="keyCollectionHead"><div><h2>{project ? "项目 API Keys" : "你的 API Keys"}</h2><p>每把 Key 只绑定首次验证的出口 IP。多个出口请分别使用不同的 Key。</p></div></div>
           {loading ? <div className="listLoading"><LoaderCircle className="spin" />正在加载 Key…</div> : keys.length === 0 ? <div className="emptyPanel compactEmpty"><KeyRound size={22} /><b>还没有 API Key</b><p>{project ? "请联系管理员核对项目授权。" : "创建 Key 后，即可从服务端调用模型。"}</p></div> : (
             <div className="keyCardList">
               {keys.map((key) => <article className="keyRow" key={key.id}>
                 <div className="keyCardHeading"><div className="keyName"><span className="keyRowIcon"><KeyRound size={16} /></span><b>{key.name}</b></div><span className={`statusBadge ${key.status}`}>{key.status === "deleted" ? "已注销" : key.status !== "active" ? "已停用" : key.effectiveExpiresAt && new Date(key.effectiveExpiresAt) <= new Date() ? "已到期" : "可用"}</span>{!project && key.status === "active" && <button className="quietDanger" disabled={busy} onClick={() => void disableKey(key)}>停用</button>}</div>
                 <code className="keyPrefix">{key.keyPrefix}</code>
                 {(project || key.hasIpLimits || key.effectiveExpiresAt) && <div className="keyMeta">
-                  {key.hasIpLimits ? <span>已限制来源 IP</span> : project && <span>未限制来源 IP</span>}
+                  {key.hasIpLimits ? <span>已设置 IP 白名单</span> : project && <span>无额外 IP 白名单</span>}
                   {key.effectiveExpiresAt ? <span>到期时间 {timeLabel(key.effectiveExpiresAt)}</span> : project && <span>未设到期时间</span>}
                 </div>}
                 {project && key.status !== "deleted" && <Limits quota={key.quota ?? null} />}

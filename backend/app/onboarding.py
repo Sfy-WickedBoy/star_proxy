@@ -34,7 +34,7 @@ class AccessPolicy(StrictForm):
     def check_ips(self):
         self.allowedIps = normalize_networks(self.allowedIps)
         if (self.mode == "allowlist") != bool(self.allowedIps) or covers_all_addresses(self.allowedIps):
-            raise ValueError("指定来源须填写 IP，其他策略不接受地址。全部放行请明确选择不限制 IP")
+            raise ValueError("指定来源须填写有限的 IP 或网段，其他策略不接受地址。每把 Key 仅绑定一个出口 IP")
         return self
 
 
@@ -179,12 +179,12 @@ def issue_key(
     """Use the caller's transaction. Only the response to this call receives the bearer secret."""
     if spec.access.mode == "pending":
         if not change.access or change.access.mode == "pending":
-            raise ApiError("请补充客户出口 IP 或明确选择不限制 IP", 422, "onboarding_ip_pending")
+            raise ApiError("请补充客户出口 IP 或明确选择不设白名单", 422, "onboarding_ip_pending")
         spec.access = change.access
     elif change.access is not None:
         raise ApiError("不能更改已确认的来源策略", 409, "onboarding_access_fixed")
     if spec.access.mode == "unrestricted" and not change.confirmUnrestricted:
-        raise ApiError("请明确确认允许任何 IP 使用这把 Key", 422, "onboarding_unrestricted_unconfirmed")
+        raise ApiError("请确认允许任意 IP 首次绑定", 422, "onboarding_unrestricted_unconfirmed")
     if change.expiresAt is not None:
         if not spec.expiresAt or spec.expiresAt.timestamp() > time.time():
             raise ApiError("仅能重新指定已过期的到期时间", 409, "onboarding_expiry_fixed")

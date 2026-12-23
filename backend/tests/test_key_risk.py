@@ -75,9 +75,15 @@ def test_live_network_detection_with_no_browser_and_reauthenticated_isolated_sus
         create_project(client)
         key, secret = enterprise_key(client)
         other, untouched = create_key(client, name="unrelated")
-        call(client, secret, "192.0.2.2")
-        call(client, secret, "::ffff:192.0.2.101")
-        call(client, secret, "192.0.2.45")
+        # Successful traffic from before single-IP binding must still be
+        # reviewed alongside the first authenticated request after upgrade.
+        with client.app.state.database.connect() as db:
+            for ip in ("192.0.2.2", "::ffff:192.0.2.101", "192.0.2.45"):
+                db.execute("""
+                    INSERT INTO request_logs(api_key_id,project_name,action,status_code,duration_ms,log_type,
+                        request_id,method,route_template,success,source_ip,key_generation,key_prefix,subject)
+                    VALUES (?,'drama_prod','auth',200,1,'http',?,'GET','/api/auth/me',1,?,1,?,'customer:C-ACME')
+                """, (key["id"], "legacy-" + ip, ip, key["keyPrefix"]))
         call(client, untouched, "198.51.100.23")
         assert scan(client)["pending"] == 0
         request_id = call(client, secret, "2001:db8:4:abc::5")
@@ -114,7 +120,7 @@ def test_live_network_detection_with_no_browser_and_reauthenticated_isolated_sus
         assert decide(client, incident, "suspend", generation=2).status_code == 409
         assert decide(client, incident, "retry").status_code == 409
         assert decide(client, {**incident, "id": 9999}, "resolve").status_code == 404
-        call(client, secret, "192.0.2.2")
+        call(client, secret, "2001:db8:4:abc::5")
         assert scan(client)["opened"] == 0
         assert get(client)["items"][0]["evidence"]["calls"] == 5
         assert decide(client, incident, "suspend", reason="authorized_usage").status_code == 422
@@ -124,7 +130,7 @@ def test_live_network_detection_with_no_browser_and_reauthenticated_isolated_sus
         assert decide(client, incident, "suspend", reason="possible_leak").json()["status"] == "suspended"
         assert decide(client, incident, "dismiss").status_code == 409
         call(client, secret, "192.0.2.3", 401)
-        call(client, untouched, "192.0.2.4")
+        call(client, untouched, "198.51.100.23")
         assert get(client)["total"] == 0
         closed, = get(client, status="closed")["items"]
         assert closed["closedBy"] == "test-admin" and not closed["canSuspend"]
@@ -219,6 +225,7 @@ def test_failed_rotation_rolls_back_marker_and_deleted_key_remains_identifiable(
     with gateway(settings_factory, tmp_path) as client:
         create_project(client)
         key, secret = enterprise_key(client)
+        call(client, secret, "192.0.2.3")
         database = client.app.state.database
         with database.connect() as db:
             db.execute("""CREATE TRIGGER fail_rotate BEFORE INSERT ON admin_audit_logs
@@ -229,6 +236,7 @@ def test_failed_rotation_rolls_back_marker_and_deleted_key_remains_identifiable(
         with database.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM key_risk_retired").fetchone()[0] == 0
             db.execute("DROP TRIGGER fail_rotate")
+        call(client, secret, "192.0.2.4", 403)
         call(client, secret, "192.0.2.3")
         assert database.disable_api_key(key["id"]) and database.delete_api_key(key["id"]) == "deleted"
         for _ in range(2):
@@ -647,8 +655,9 @@ def test_failed_delivery_can_be_retried_and_decision_is_atomic(tmp_path, setting
     with gateway(settings_factory, tmp_path) as client:
         create_project(client)
         key, secret = enterprise_key(client)
-        for ip in ("192.0.2.1", "192.0.2.2", "198.51.100.1"):
-            call(client, secret, ip)
+        call(client, secret, "192.0.2.1")
+        for ip in ("192.0.2.2", "198.51.100.1"):
+            call(client, secret, ip, 403)
         scan(client)
         # The lifespan worker was created without a webhook endpoint. Only
         # exercise the offline requeue operation here, never send a real request.

@@ -57,11 +57,11 @@ def covers_all_addresses(networks: list[str]) -> bool:
 
 
 def require_business_ip_policy(networks: list[str], confirm_unrestricted: bool) -> None:
-    """Only an explicit, unambiguous decision can open a business Key to all sources."""
+    """Require explicit consent to allow first-use binding without an allowlist."""
     if networks and (confirm_unrestricted or covers_all_addresses(networks)):
-        raise ApiError("请提供有限的出口 IP 或网段。全部放行请单独确认不限制 IP。", 422, "invalid_key_allowlist")
+        raise ApiError("请提供有限的出口 IP 或网段。不设白名单时需单独确认。", 422, "invalid_key_allowlist")
     if not networks and not confirm_unrestricted:
-        raise ApiError("请填写客户出口 IP，或明确确认允许任何 IP 使用这把 Key", 422, "key_ip_policy_required")
+        raise ApiError("请填写客户出口 IP，或确认允许任意 IP 首次绑定", 422, "key_ip_policy_required")
 
 
 @lru_cache(maxsize=512)

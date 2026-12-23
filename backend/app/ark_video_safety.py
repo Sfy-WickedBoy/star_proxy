@@ -108,7 +108,7 @@ def record_attribution(connection: sqlite3.Connection, task_id: str, principal: 
     # and label in the same transaction that inserts the new task.
     row = connection.execute(
         """SELECT a.operator_networks,a.operator_expiry,a.owner_networks,a.owner_expiry,
-                  k.toc_account_id,p.ark_video_safety_required,l.label
+                  k.toc_account_id,k.bound_ip,p.ark_video_safety_required,l.label
            FROM api_keys k JOIN projects p ON p.name=k.project_name COLLATE NOCASE
            LEFT JOIN api_key_access a ON a.key_id=k.id
            LEFT JOIN ark_video_ip_labels l ON l.key_id=k.id AND l.source_ip=?

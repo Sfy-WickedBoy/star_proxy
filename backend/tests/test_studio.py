@@ -1,7 +1,9 @@
 import json
 import time
+from contextlib import closing
 
 import httpx
+from fastapi.testclient import TestClient
 
 from conftest import ADMIN_HEADERS, FakeVolcengine, create_key, create_project
 from test_enterprises import activate, change, client, grant, invite  # noqa: F401
@@ -54,6 +56,21 @@ def test_only_authorized_keys_and_never_a_public_authentication_shortcut(client)
     assert denied.status_code == 404
     assert denied.json()["error"]["code"] == "studio_key_unavailable"
     assert c.get(PREFIX + "/v1/models", headers=headers).status_code == 200
+
+
+def test_studio_picker_does_not_claim_ip_and_shares_binding_with_bearer(client):
+    key, secret = create_key(client, name="server")
+    invite(client, grant(client.film, key))
+    activate(client)
+    assert all(not item["unavailableReason"] for item in client.get(KEYS).json()["keys"])
+    bearer = {"Authorization": "Bearer " + secret}
+    with closing(TestClient(client.app, client=("192.0.2.5", 8888))) as server:
+        assert server.get("/v1/models", headers=bearer).status_code == 200
+        assert server.get("/api/auth/me", headers=bearer).status_code == 200
+    option = next(item for item in client.get(KEYS).json()["keys"] if item["id"] == key)
+    assert "绑定 IP" in option["unavailableReason"] and "192.0.2.5" not in str(option)
+    denied = client.get(ME, headers=studio_headers(client, key))
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "api_key_ip_denied"
 
 
 def test_customer_write_csrf_live_grant_quota_and_source(client):
@@ -122,6 +139,16 @@ def test_personal_and_enterprise_in_same_picker(tmp_path, client_factory):
         assert [(k["scope"], k["id"]) for k in choices.json()["keys"]] == [
             ("personal", own), ("enterprise", film)]
         assert c.get(ME, headers={**h, "X-Studio-Key-Id": own}).json()["apiKeyId"] == own
+        with closing(TestClient(c.app, client=("192.0.2.5", 8888))) as server:
+            bearer = {"Authorization": "Bearer " + key["secret"]}
+            assert server.get("/api/auth/me", headers=bearer).status_code == 403
+            path = f"/api/customer/keys/{own}"
+            access = c.get(path + "/access", headers=h).json()
+            assert access["boundIp"] == "127.0.0.1"
+            rotated = c.post(path + "/rotate", headers=h, json={"revision": access["revision"]}).json()
+            assert rotated["boundIp"] is None
+            assert server.get("/api/auth/me", headers={"Authorization": "Bearer " + rotated["secret"]}).status_code == 200
+            assert c.get(ME, headers={**h, "X-Studio-Key-Id": own}).status_code == 403
         assert c.get(KEYS, headers=customer_headers(other)).json()["keys"] == []
         for kid in (film, own):
             assert c.get(ME, headers={**customer_headers(other, write=True), "X-Studio-Key-Id": kid}).status_code == 404

@@ -1074,7 +1074,7 @@ describe("公开浏览、短信验证和密钥管理", () => {
       createdAt: "2026-01-01T00:00:00Z", lastUsedAt: null };
     await openWorkspace({ keys: [key] });
     const normal = apiHandler;
-    let policy = { revision: 0, allowedIps: [] as string[], hasIpLimits: false, keyPrefix: key.keyPrefix,
+    let policy = { revision: 0, allowedIps: [] as string[], boundIp: "203.0.113.5", hasIpLimits: false, keyPrefix: key.keyPrefix,
       expiresAt: null, effectiveExpiresAt: null, otherRestrictions: true, canRotate: true };
     apiHandler = async (url, init) => {
       if (url === "/api/customer/keys/personal-key/access") {
@@ -1087,7 +1087,7 @@ describe("公开浏览、短信验证和密钥管理", () => {
       }
       if (url === "/api/customer/keys/personal-key/rotate") {
         expect(JSON.parse(String(init?.body))).toEqual({ revision: 1 });
-        return jsonResponse({ ...policy, secret: syntheticSecret, keyPrefix: "replacement…" });
+        return jsonResponse({ ...policy, boundIp: null, secret: syntheticSecret, keyPrefix: "replacement…" });
       }
       if (url.startsWith("/api/customer/security/events")) {
         const older = url.endsWith("?before=25");
@@ -1100,12 +1100,14 @@ describe("公开浏览、短信验证和密钥管理", () => {
     const settings = await screen.findByRole("button", { name: "开发环境 访问设置" });
     await user.click(settings);
     await pasteInto(user, await screen.findByLabelText("IP 白名单"), "203.0.113.5\n2001:db8::/48");
+    expect(screen.getByText(/修改白名单不会解除绑定/)).toHaveTextContent("203.0.113.5");
     expect(screen.getByRole("button", { name: "轮换密钥" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "保存设置" }));
-    expect(await screen.findByText("已限制来源 IP")).toBeVisible();
+    expect(await screen.findByText("已设置 IP 白名单")).toBeVisible();
     await user.click(settings);
     await user.click(await screen.findByRole("button", { name: "轮换密钥" }));
     expect(screen.getByRole("alert")).toHaveTextContent("立即停用旧密钥");
+    expect(screen.getByRole("alert")).toHaveTextContent("重新绑定出口 IP");
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/rotate"))).toBe(false);
     await user.click(screen.getByRole("button", { name: "确认轮换" }));
     expect(await screen.findByText(syntheticSecret)).toBeVisible();

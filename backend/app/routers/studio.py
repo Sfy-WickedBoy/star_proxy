@@ -22,6 +22,7 @@ def _keys(request: Request, key_id: str | None = None) -> list[dict]:
         company = enterprise.membership(db, user.account_id, user.session_id)
         sql = """
             SELECT k.id,k.name,k.key_prefix,k.generation,k.status,k.customer_ref,k.toc_account_id,
+                   k.bound_ip,COALESCE(policy.revision,0) AS access_revision,
                    k.project_name AS projectName,p.display_name,p.ark_video_safety_required,
                    ob.credential_ref AS onboarding_ref,
                    policy.operator_networks,policy.operator_expiry,policy.owner_networks,policy.owner_expiry,

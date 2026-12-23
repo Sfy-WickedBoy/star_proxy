@@ -89,15 +89,15 @@ def test_explicit_user_precedes_ip_even_before_enforcement(tmp_path):
         tasks = []
         for index, (token, ip, user) in enumerate((
             (secret, FIRST, "artist_1"), (secret, FIRST, "artist_2"),
-            (secret, SECOND, "artist_1"), (sibling, SECOND, "artist_1"),
+            (secret, FIRST, "artist_1"), (sibling, SECOND, "artist_1"),
         )):
             response = submit(gateway, token, ip, f"job-{index}", safety_identifier=user)
             assert response.status_code == 200
             entry = trace(admin, response.json()["id"])[0]
             assert entry["kind"] == "end_user" and entry["sourceIp"] is None and entry["ipLabel"] is None
             tasks.append(entry)
-        first, other, moved, another_key = [item["safety_identifier"] for item in submitted]
-        assert first == moved == another_key and first != other
+        first, other, repeated, another_key = [item["safety_identifier"] for item in submitted]
+        assert first == repeated == another_key and first != other
         assert len({task["fingerprint"] for task in tasks}) == 2
         assert {r["taskId"] for r in trace(admin, first)} == {tasks[i]["taskId"] for i in (0, 2, 3)}
         assert submit(gateway, secret, FIRST, "job-0", safety_identifier="artist_2").status_code == 409
@@ -117,10 +117,17 @@ def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
         first = submit(gateway, secret, FIRST, "a")
         assert first.status_code == 200 and set(first.json()) == {"id"}
         task = first.json()["id"]
-        second = submit(gateway, secret, SECOND, "b").json()["id"]
+        assert submit(gateway, secret, SECOND, "b").status_code == 403
+        assert submit(gateway, secret, SECOND, "b", safety_identifier="artist_1").status_code == 403
+        assert submit(gateway, secret, "2001:db8::3", "d").status_code == 403
+        other, other_secret = create_key(admin, PROJECT, "second")
+        assert set_ips(admin, other, labels=LABELS).status_code == 200
+        second = submit(gateway, other_secret, SECOND, "b").json()["id"]
         third = submit(gateway, secret, "::ffff:192.0.2.1", "c").json()["id"]
-        fourth = submit(gateway, secret, "2001:0db8:0:0::3", "d").json()["id"]
-        assert submit(gateway, secret, "2001:db8::3", "e").status_code == 200
+        ipv6, ipv6_secret = create_key(admin, PROJECT, "ipv6")
+        assert set_ips(admin, ipv6).status_code == 200
+        fourth = submit(gateway, ipv6_secret, "2001:0db8:0:0::3", "d").json()["id"]
+        assert submit(gateway, ipv6_secret, "2001:db8::3", "e").status_code == 200
         ids = [r["safety_identifier"] for r in requests]
         assert len(ids) == 5 and ids[0] == ids[2] and ids[3] == ids[4] and len(set(ids)) == 3
         assert not any(v in str(requests) for v in (FIRST, SECOND, "ART-1", "2001:db8"))
@@ -147,7 +154,8 @@ def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
         assert trace(admin, task) == [entry] and not trace(admin, first.headers["x-request-id"])
         admin.app.state.provider_relay.transport = httpx.MockTransport(
             lambda _: httpx.Response(200, json={"status": "running"}))
-        public = gateway.get(TASKS + "/" + task, headers={**headers(secret), "X-Real-IP": SECOND})
+        assert gateway.get(TASKS + "/" + task, headers={**headers(secret), "X-Real-IP": SECOND}).status_code == 403
+        public = gateway.get(TASKS + "/" + task, headers={**headers(secret), "X-Real-IP": FIRST})
         assert public.status_code == 200
         assert not any(v in public.text for v in (FIRST, "ART-1", ids[0], entry["fingerprint"], "sourceIp"))
 
@@ -156,13 +164,14 @@ def test_replay_and_rotation_preserve_original_ip_and_scope(tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         requests = record_submissions(admin)
         first = submit(gateway, secret, FIRST, "same")
-        replay = submit(gateway, secret, SECOND, "same")
+        assert submit(gateway, secret, SECOND, "same").status_code == 403
+        replay = submit(gateway, secret, FIRST, "same")
         assert first.json() == replay.json() and len(requests) == 1
-        assert submit(gateway, secret, SECOND, "same", duration=4).status_code == 409
+        assert submit(gateway, secret, FIRST, "same", duration=4).status_code == 409
         assert trace(admin, replay.headers["x-request-id"])[0]["sourceIp"] == FIRST
         logs = admin.get("/api/internal/call-logs", headers=ADMIN_HEADERS,
                          params={"search": replay.headers["x-request-id"]}).json()["items"]
-        assert logs[0]["sourceIp"] == SECOND and logs[0]["requestParams"]["videoTaskReplay"] is True
+        assert logs[0]["sourceIp"] == FIRST and logs[0]["requestParams"]["videoTaskReplay"] is True
         original_id = requests[0]["safety_identifier"]
         other, other_secret = create_key(admin, PROJECT, "another-key")
         assert set_ips(admin, other).status_code == 200
@@ -182,29 +191,30 @@ def test_concurrent_requests_cannot_swap_source_on_one_key(tmp_path, monkeypatch
         TestClient(admin.app, client=("10.1.2.3", 8001))
     ) as second_client:
         relay = admin.app.state.provider_relay
-        measure = relay._measure_video_input_metrics
+        bind = relay.database.bind_api_key_ip
         barrier = threading.Barrier(2)
 
         def overlap(*args):
             barrier.wait(timeout=10)
-            return measure(*args)
+            return bind(*args)
 
-        monkeypatch.setattr(relay, "_measure_video_input_metrics", overlap)
+        monkeypatch.setattr(relay.database, "bind_api_key_ip", overlap)
         submitted = record_submissions(admin)
         with ThreadPoolExecutor(max_workers=2) as workers:
-            def simultaneous(token_a, token_b):
-                a = workers.submit(submit, first_client, secret, FIRST, token_a)
-                b = workers.submit(submit, second_client, secret, SECOND, token_b)
-                return a.result(timeout=20), b.result(timeout=20)
-
-            first, second = simultaneous("separate-a", "separate-b")
-            assert first.status_code == second.status_code == 200
-            assert trace(admin, first.json()["id"])[0]["ipLabel"] == "ART-1"
-            assert trace(admin, second.json()["id"])[0]["ipLabel"] == "ART-2"
-            assert len({request["safety_identifier"] for request in submitted}) == 2
-            left, right = simultaneous("shared", "shared")
+            a = workers.submit(submit, first_client, secret, FIRST, "separate-a")
+            b = workers.submit(submit, second_client, secret, SECOND, "separate-b")
+            first, second = a.result(timeout=20), b.result(timeout=20)
+            assert sorted([first.status_code, second.status_code]) == [200, 403]
+            winner, loser, result, label = ((FIRST, SECOND, first, "ART-1") if first.status_code == 200
+                                             else (SECOND, FIRST, second, "ART-2"))
+            assert trace(admin, result.json()["id"])[0]["ipLabel"] == label
+            assert submit(first_client, secret, loser, "shared").status_code == 403
+            assert len(submitted) == 1
+            a = workers.submit(submit, first_client, secret, winner, "shared")
+            b = workers.submit(submit, second_client, secret, winner, "shared")
+            left, right = a.result(timeout=20), b.result(timeout=20)
         assert left.status_code == right.status_code == 200 and left.json() == right.json()
-        assert len(submitted) == 3
+        assert len(submitted) == 2
         created = trace(admin, left.json()["id"])[0]
         hits = trace(admin, submitted[-1]["safety_identifier"])
         assert {hit["sourceIp"] for hit in hits} == {created["sourceIp"]} and len(hits) == 2
@@ -228,7 +238,8 @@ def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(tmp_path):
         assert trace(admin, explicit)[0]["kind"] == "end_user"
         assert set_policy(admin, False).status_code == 200
         assert set_ips(admin, key, networks=[], confirmUnrestricted=True).json()["videoIpLabels"] == []
-        original = submit(gateway, secret, FIRST, "fallback").json()["id"]
+        assert submit(gateway, secret, FIRST, "fallback").status_code == 403
+        original = submit(gateway, secret, SECOND, "fallback").json()["id"]
         assert submit(gateway, secret, SECOND, "fallback2").status_code == 200
         assert trace(admin, original)[0]["kind"] == "key"
         assert requests[-1]["safety_identifier"] == requests[-2]["safety_identifier"]
@@ -249,7 +260,10 @@ def test_upstream_limit_points_to_ip_by_request_or_report(tmp_path):
         denied = submit(gateway, secret, FIRST, "limited")
         assert denied.status_code == 429 and denied.json()["error"]["code"] == "safety_identifier_rate_limited"
         assert not any(value in denied.text for value in (reported[0], FIRST, "ART-1"))
-        assert submit(gateway, secret, SECOND, "ok").status_code == 200
+        assert submit(gateway, secret, SECOND, "ok").status_code == 403
+        other, token = create_key(admin, PROJECT, "second")
+        assert set_ips(admin, other).status_code == 200
+        assert submit(gateway, token, SECOND, "ok").status_code == 200
         hits = trace(admin, reported[0])
         assert len(hits) == 1 and hits[0]["sourceIp"] == FIRST
         assert trace(admin, denied.headers["x-request-id"]) == trace(admin, hits[0]["fingerprint"]) == hits
@@ -303,11 +317,14 @@ def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp
         with relay.database.connect() as c:
             assert not c.execute("SELECT 1 FROM inference_tasks").fetchone()
             assert not c.execute("SELECT 1 FROM ark_video_task_sources").fetchone()
-        assert submit(gateway, secret, SECOND, "next", **fields).status_code == 200
+        assert submit(gateway, secret, SECOND, "next", **fields).status_code == 403
+        rotated = admin.post(f"/api/internal/apikey/{key}/rotate", headers=ADMIN_HEADERS,
+                             json={"revision": 1, "currentPassword": PASSWORD})
+        assert submit(gateway, rotated.json()["secret"], SECOND, "next", **fields).status_code == 200
         assert len(requests) == 1
 
 
-def test_personal_and_overseas_channels_have_no_ip_binding(tmp_path):
+def test_personal_and_overseas_channels_have_no_video_ip_attribution(tmp_path):
     with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
                       toc_cookie_secure=False) as admin, closing(TestClient(admin.app, client=(FIRST, 8080))) as direct:
         personal, personal_token, _, _ = _configure_toc_video(admin)
