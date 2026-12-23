@@ -1,6 +1,6 @@
 # Vega-Image（腾讯云 TokenHub）
 
-[文档首页](../../CLIENT_API.md) · [模型目录](models.md) · [逐模型示例](model-reference.md) · [Vega Video Lite](vega.md)
+[文档首页](../../CLIENT_API.md) · [模型目录](models.md) · [逐模型示例](model-reference.md)
 
 当前开放 Vega-Image Lite、Flash、Pro 三个别名：`vega-image-1.0-lite`、`vega-image-1.0-flash`、`vega-image-1.0-pro`，分别固定映射至 TokenHub 的 `wand-vega-image-lite`、`wand-vega-image-flash`、`wand-vega-image-pro`。Vega-VL Lite、Flash、Pro 已停止新请求，历史任务与用量仍保留。
 

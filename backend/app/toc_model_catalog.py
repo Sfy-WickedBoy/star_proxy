@@ -347,6 +347,10 @@ def _request_limits(model: dict[str, Any], prices: list[dict[str, Any]]) -> dict
     }
 
 
+def _public_catalog(models):
+    return [model for model in models if model.get("modality") in {"text", "image", "embedding", "audio"}]
+
+
 class TocModelCatalog:
     """Build the account-independent, public model catalog for one shared project."""
 
@@ -366,7 +370,7 @@ class TocModelCatalog:
             return self._guest_snapshot
 
     def list_models(self, project_name: str | None) -> dict[str, Any]:
-        catalog = self.provider_relay.catalog()
+        catalog = _public_catalog(self.provider_relay.catalog())
         price_book = self.billing.public_rates(project_name, catalog, include_references=True)
         rates_by_model = {
             str(rate.get("id")): rate

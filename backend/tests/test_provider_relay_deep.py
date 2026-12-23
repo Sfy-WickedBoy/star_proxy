@@ -527,7 +527,7 @@ def test_image_failure_in_progress_failed_replay_and_modality(tmp_path: Path) ->
         assert mismatch.json()["error"]["code"] == "model_modality_mismatch"
 
 
-def test_video_validation_and_task_access_boundaries(tmp_path: Path) -> None:
+def test_video_validation_and_task_access_boundaries(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         key_id, secret, _ = provision(
             client,

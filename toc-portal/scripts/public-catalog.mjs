@@ -60,6 +60,7 @@ export function validateCatalog(value) {
   const seen = new Set();
   for (const model of value.data) {
     record(model, "id displayName releaseDate compatibilityOnly manufacturer modality capabilities prices catalogSalesPrices referencePrices specifications requestLimits");
+    assert.notEqual(model.modality, "video", "禁止发布受限模型");
     const id = model.id;
     assert.ok(typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) &&
       !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(id), "无效的模型路径");

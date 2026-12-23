@@ -331,7 +331,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
   const alerts = useRequestAlerts(enterprise ? "enterprise" : "personal");
   const grants = enterprise?.details.data?.models;
   const models = useMemo(() => {
-    const all = catalog.data?.data ?? [];
+    const all = catalog.data?.data.filter(item => item.modality !== "video") ?? [];
     return company ? projectCatalog(all, grants) : all;
   }, [catalog.data, company, grants]);
   const catalogState = {

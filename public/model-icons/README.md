@@ -19,7 +19,7 @@
 
 模型自身没有独立品牌图标时使用所属模型家族或供应商图标：
 
-- Seedream、Seedance → 豆包
+- Seedream → 豆包
 - Wan → 阿里百炼
 - Veo → Gemini
 - Llama → Meta

@@ -381,7 +381,7 @@ def test_retired_maxmodel_cannot_rotate_credentials_or_appear_in_model_groups(tm
         assert model["provider"] == "modeltop"
 
 
-def test_tokenhub_video_uses_fixed_route_and_preserves_unknown_seconds(tmp_path: Path) -> None:
+def test_tokenhub_video_uses_fixed_route_and_preserves_unknown_seconds(mock_video_grant, tmp_path: Path) -> None:
     import json
     import httpx
 
@@ -414,7 +414,7 @@ def test_tokenhub_video_uses_fixed_route_and_preserves_unknown_seconds(tmp_path:
             assert usage is not None and usage[0] is None
 
 
-def test_pending_vod_video_is_retained_but_no_longer_queried(tmp_path: Path) -> None:
+def test_pending_vod_video_is_retained_but_no_longer_queried(mock_video_grant, tmp_path: Path) -> None:
     import json
     import httpx
 
@@ -616,7 +616,7 @@ def test_selected_channel_failure_never_retries_another_channel(tmp_path: Path) 
         assert sum(item["failureCount"] for item in stats) == 1
 
 
-def test_image_and_video_use_one_selected_channel(tmp_path: Path) -> None:
+def test_image_and_video_use_one_selected_channel(mock_video_grant, tmp_path: Path) -> None:
     import httpx
 
     cases = (
@@ -746,7 +746,7 @@ def test_weighted_migration_preserves_legacy_group_and_rolls_back_invalid_rows(t
                 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_model_discovery_is_stable_and_uses_available_common_capabilities(tmp_path: Path) -> None:
+def test_model_discovery_is_stable_and_uses_available_common_capabilities(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         _, key, byteplus = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.5", upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -768,7 +768,7 @@ def test_model_discovery_is_stable_and_uses_available_common_capabilities(tmp_pa
         assert "4k" in model["capabilities"]["resolutions"]
 
 
-def test_concurrent_video_idempotency_creates_one_upstream_task(tmp_path: Path) -> None:
+def test_concurrent_video_idempotency_creates_one_upstream_task(mock_video_grant, tmp_path: Path) -> None:
     import asyncio
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -811,7 +811,7 @@ def test_concurrent_video_idempotency_creates_one_upstream_task(tmp_path: Path) 
         assert len(calls) == 2
 
 
-def test_channel_bound_asset_in_multi_channel_group_is_rejected_before_upstream(tmp_path: Path) -> None:
+def test_channel_bound_asset_in_multi_channel_group_is_rejected_before_upstream(mock_video_grant, tmp_path: Path) -> None:
     import httpx
 
     with relay_client(tmp_path) as client:
@@ -868,7 +868,7 @@ def test_embedding_and_audio_pick_once_and_record_selected_channel(tmp_path: Pat
             assert usage[0] == min(first["id"], second["id"])
 
 
-def test_retired_vega_models_and_vod_writes_never_call_provider(tmp_path: Path) -> None:
+def test_retired_vega_models_and_vod_writes_never_call_provider(mock_video_grant, tmp_path: Path) -> None:
     import httpx
     from app.database import BUILTIN_DISABLED_MODEL_ALIASES
 

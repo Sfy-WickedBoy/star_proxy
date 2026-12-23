@@ -45,7 +45,8 @@ beforeEach(() => {
     if (!key || headers.get("X-CSRF-Token") !== csrf) throw new Error("missing key ID or CSRF");
     if (controls.revoke) return Response.json({ error: { code: "studio_key_unavailable" } }, { status: 404 });
     if (path === prefix + "/api/auth/me") return controls.fail ?
-      Response.json({}, { status: controls.fail }) : Response.json({ authenticated: true, apiKeyId: key });
+      Response.json({}, { status: controls.fail }) : Response.json({ authenticated: true, apiKeyId: key, videoAccess: true });
+    if (path === prefix + "/v1/models") return Response.json({ data: [{id:"example",modality:"video"}] });
     if (path === videoPath && init.method === "POST" && headers.has("Idempotency-Key"))
       return Response.json({ id: "job-a", status: "queued" });
     if (path === videoPath + "/job-a") return Response.json({

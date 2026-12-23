@@ -362,7 +362,7 @@ def test_image_connection_failure_retries_one_logical_task(tmp_path):
             assert all(row['response_mode'] == 'sync' and row['score_duration_ms'] is not None for row in metrics)
 
 
-def test_video_connection_failure_retries_one_logical_task(tmp_path):
+def test_video_connection_failure_retries_one_logical_task(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, key, first = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -400,7 +400,7 @@ def test_video_connection_failure_retries_one_logical_task(tmp_path):
             assert all(row['response_mode'] == 'async_submit' and row['score_duration_ms'] == row['duration_ms'] for row in metrics)
 
 
-def test_concurrent_video_key_does_not_duplicate_safe_fallback_submission(tmp_path):
+def test_concurrent_video_key_does_not_duplicate_safe_fallback_submission(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, key, first = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -425,7 +425,7 @@ def test_concurrent_video_key_does_not_duplicate_safe_fallback_submission(tmp_pa
             assert connection.execute("SELECT COUNT(*) FROM inference_usage WHERE task_id=(SELECT id FROM inference_tasks WHERE idempotency_key='parallel-safe-video')").fetchone()[0] == 0
 
 
-def test_video_ambiguous_read_timeout_does_not_switch_channels(tmp_path):
+def test_video_ambiguous_read_timeout_does_not_switch_channels(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, key, first = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -530,7 +530,7 @@ def test_retry_connect_timeout_uses_remaining_budget(tmp_path, monkeypatch):
         assert budgets == [10, 8]
 
 
-def test_missing_video_task_id_is_not_treated_as_successful_probe(tmp_path):
+def test_missing_video_task_id_is_not_treated_as_successful_probe(mock_video_grant, tmp_path):
     with relay_client(tmp_path, model_channel_failure_threshold=1) as client:
         _, key, channel = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0", upstream_model="ignored")
         relay = client.app.state.provider_relay

@@ -56,7 +56,6 @@ export function modelProfile(model: TocModel) {
         specs.maxAudios && `${specs.maxAudios} 段音频`].filter(Boolean);
       if (limits.length) facts.push(["参考素材上限", limits.join("、")]);
       facts.push(["任务方式", caps.cancelSupported ? "异步，支持取消" : "异步查询"]);
-      routes.push(["POST", endpoints.video.path, "创建视频任务"], ["GET", endpoints.video.path + "/{taskId}", "查询任务结果"]);
       break;
     }
     case "embedding":

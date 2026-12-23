@@ -186,7 +186,7 @@ def test_unknown_generation_is_pending_billing_not_free(tmp_path):
             assert tuple(row) == ("pending","provider_outcome_unknown",None,None)
 
 
-def test_all_model_operations_use_execution_or_metadata_policy(tmp_path):
+def test_all_model_operations_use_execution_or_metadata_policy(mock_video_grant, tmp_path):
     from dataclasses import replace
     with relay_client(tmp_path,model_generation_timeout_seconds=900) as client:
         principal, _ = setup_image(client)

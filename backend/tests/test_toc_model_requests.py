@@ -285,7 +285,7 @@ def test_toc_client_disconnect_keeps_stream_reservation_pending(tmp_path: Path) 
     assert int(wallet["reservedMicros"]) == reservation["reserved_micro"] > 0
 
 
-def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(tmp_path: Path) -> None:
+def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(historical_video_wallet, tmp_path: Path) -> None:
     upstream_status = {"value": "succeeded"}
     calls: list[str] = []
 
@@ -390,7 +390,7 @@ def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(tmp_pa
         assert wallet_after_cancel == wallet_after_success
 
 
-def test_toc_video_submit_timeout_keeps_unknown_reservation(tmp_path: Path) -> None:
+def test_toc_video_submit_timeout_keeps_unknown_reservation(historical_video_wallet, tmp_path: Path) -> None:
     def timeout(_: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("submit response lost")
 
@@ -424,7 +424,7 @@ def test_toc_video_submit_timeout_keeps_unknown_reservation(tmp_path: Path) -> N
     assert int(wallet["reservedMicros"]) == reservation["reserved_micro"] > 0
 
 
-def test_toc_video_usage_is_recovered_after_wallet_service_restart(tmp_path: Path) -> None:
+def test_toc_video_usage_is_recovered_after_wallet_service_restart(historical_video_wallet, tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             return httpx.Response(200, json={"id": "ark-recovery-task", "status": "queued"})
@@ -510,3 +510,17 @@ def test_existing_tob_model_calls_bypass_toc_wallet_reservations(tmp_path: Path)
 
     assert response.status_code == 200, response.text
     assert toc_reservations == 0
+
+
+def test_personal_key_cannot_submit_even_with_legacy_video_channel(tmp_path):
+    with relay_client(tmp_path, toc_shared_project_name="toc_shared") as client:
+        _, token, _, _ = _configure_toc_video(client)
+        headers = {"Authorization": "Bearer " + token, "Idempotency-Key": "blocked"}
+        assert "seedance" not in client.get("/v1/models", headers=headers).text
+        assert "seedance" not in client.get("/v1/pricing", headers=headers).text
+        response = client.post("/api/v3/contents/generations/tasks", headers=headers, json={
+            "model": "doubao-seedance-2.5", "safety_identifier": "test-user",
+            "content": [{"type": "text", "text": "paper boat"}]})
+        assert response.status_code == 403
+        with client.app.state.database.connect() as db:
+            assert not db.execute("SELECT 1 FROM toc_usage_reservations").fetchone()

@@ -28,7 +28,7 @@ def media(kind, role):
     (SEEDANCE_26, "4k", "doubao-seedance-2-6-261215"),
     (FLASH, "480p", "doubao-seedance-2-5-flash-261115"),
 ])
-def test_video_replay_and_measurement(tmp_path, monkeypatch, alias, resolution, upstream):
+def test_video_replay_and_measurement(mock_video_grant, tmp_path, monkeypatch, alias, resolution, upstream):
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *a, **kw: Decimal("29.875"))
     calls = []
 
@@ -86,7 +86,7 @@ def test_video_replay_and_measurement(tmp_path, monkeypatch, alias, resolution, 
 
 
 @pytest.mark.parametrize("alias", [SEEDANCE_26, FLASH])
-def test_identifier_and_task_ownership_on_failure_and_cancellation(tmp_path, alias):
+def test_identifier_and_task_ownership_on_failure_and_cancellation(mock_video_grant, tmp_path, alias):
     calls = []
     identifiers = []
 
@@ -138,7 +138,7 @@ def test_identifier_and_task_ownership_on_failure_and_cancellation(tmp_path, ali
 @pytest.mark.parametrize("alias,unsupported,limits", [
     (SEEDANCE_26, "480p", (30, 10, 10)), (FLASH, "1080p", (10, 5, 5)),
 ])
-def test_reject_incompatible_options_before_submission(tmp_path, alias, unsupported, limits):
+def test_reject_incompatible_options_before_submission(mock_video_grant, tmp_path, alias, unsupported, limits):
     first = media("image", "first_frame")
     last = media("image", "last_frame")
     video = media("video", "reference_video")
@@ -180,7 +180,7 @@ def test_reject_incompatible_options_before_submission(tmp_path, alias, unsuppor
 @pytest.mark.parametrize("alias,task,kind", [
     (SEEDANCE_26, "edit", "video"), (FLASH, "extend", "video"), (FLASH, "reference", "audio"),
 ])
-def test_omni_reference_submission(tmp_path, monkeypatch, alias, task, kind):
+def test_omni_reference_submission(mock_video_grant, tmp_path, monkeypatch, alias, task, kind):
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *a, **kw: Decimal("4"))
     calls = []
 
@@ -199,7 +199,7 @@ def test_omni_reference_submission(tmp_path, monkeypatch, alias, task, kind):
         assert {k: body[k] for k in payload} == payload
 
 
-def test_media_duration_limits_before_upstream_and_separate_audio_video_totals(tmp_path, monkeypatch):
+def test_media_duration_limits_before_upstream_and_separate_audio_video_totals(mock_video_grant, tmp_path, monkeypatch):
     def measure(url, kind, **kwargs):
         return Decimal(url.rsplit("/", 1)[1])
 
@@ -241,7 +241,7 @@ def test_media_duration_limits_before_upstream_and_separate_audio_video_totals(t
 @pytest.mark.parametrize("alias,kind,source_type", [
     (SEEDANCE_26, "video", "tos"), (FLASH, "audio", "external_url"),
 ])
-def test_local_measurement_uses_only_active_assets_in_the_routed_project(
+def test_local_measurement_uses_only_active_assets_in_the_routed_project(mock_video_grant,
     tmp_path, monkeypatch, alias, kind, source_type,
 ):
     measured, submitted = [], []
@@ -306,7 +306,7 @@ def test_simple_price_api_uses_model_resolutions(tmp_path):
             assert values[options[0]] is None
 
 
-def test_catalog_upgrade_preserves_existing_access_and_price_history(tmp_path):
+def test_catalog_upgrade_preserves_existing_access_and_price_history(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         old_alias = "doubao-seedance-2.5"
         _, key, _ = provision(client, provider="volcengine_ark", alias=old_alias, upstream_model="ignored")

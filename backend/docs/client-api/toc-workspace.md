@@ -13,13 +13,13 @@
 
 ## 创作空间
 
-在 `/workspace/studio/` 选择视频生成、素材库、模型测试或任务记录后，网站可复用当前登录状态。选择一把业务 Key 即可进入。已勾选企业 Key 的负责人（含已有授权）可直接使用对应 Key，操作包含项目素材读写、模型调用及相应任务的查询和取消。调用消耗所选 Key 的额度。授权不覆盖同项目内未勾选的 Key。
+在 `/workspace/studio/` 选择素材库或模型测试后，网站可复用当前登录状态。选择一把业务 Key 即可进入。已勾选企业 Key 的负责人（含已有授权）可直接使用对应 Key，操作包含项目素材读写、模型调用及相应任务的查询和取消。调用消耗所选 Key 的额度。授权不覆盖同项目内未勾选的 Key。
 
 以下接口仅供工作台同源工具使用。访问需要有效客户会话，响应禁止缓存。
 
 - `GET /api/customer/studio/keys` 返回 `accountId` 和 `keys`。每项含 `id`、`name`、脱敏的 `keyPrefix`、来源 `scope`（`personal` 或 `enterprise`）和 `unavailableReason`。本人创建的业务 Key 可附带钱包可用金额 `availableYuan` 与核对标记 `reviewRequired`，企业来源提供项目显示名 `project`。查看列表不会绑定 IP，也不会返回完整密钥。
 - 创作空间与直接调用 API 共用同一绑定。选中未绑定的 Key 并通过验证后，只有当前出口 IP 可用，其他出口将收到 `403 api_key_ip_denied`。为服务器和浏览器准备不同的 Key。
-- 选中后，工具在原操作路径前加 `/api/customer/studio`，例如 `GET /api/customer/studio/api/auth/me`、`GET /api/customer/studio/v1/models`、`POST /api/customer/studio/api/v3/contents/generations/tasks`。每次请求带 `X-Studio-Key-Id` 和当前会话的 `X-CSRF-Token`，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。
+- 选中后，工具在原操作路径前加 `/api/customer/studio`，例如 `GET /api/customer/studio/api/auth/me`、`GET /api/customer/studio/v1/models`。每次请求带 `X-Studio-Key-Id` 和当前会话的 `X-CSRF-Token`，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。
 - 每次调用重新确认账号、授权、Key 状态、来源限制和有效期。项目模型权限、项目与 Key 额度及个人钱包预占规则继续生效。可用余额耗尽后仍可查询已提交任务。请求记录关联工作台账号、业务 Key 及项目。
 - 缺少选择返回 `400 studio_key_required`，混用凭据返回 `400 studio_mixed_auth`，未登录或会话过期返回 `401 customer_session_required`，校验失败返回 `403 customer_csrf_failed`，无权使用或已停用返回 `404 studio_key_unavailable`。发生会话变更时清除选择，重新登录或选择后手动继续。不会自动切换到其他 Key 或重放提交。结果 URL 可能过期，请及时保存。
 
@@ -56,7 +56,7 @@
 - `models` 按 `model` 汇总同一范围的请求。各模型与各时段都返回请求数 `requests`、成功数 `calls` 和失败数 `failed`。其他状态的数量为 `requests - calls - failed`。
 - 每项的 `tokens`、`images`、`videoSeconds`、`audioSeconds`、`characters` 只合计成功请求已返回的总 Token、生成图片张数、视频秒数、音频秒数和输入字符数。某个指标没有已知值时返回 `null`，明确返回的零值保留为 0。
 
-- 可以识别所属 Key 和模型的同步推理失败、提交失败和已确认失败的任务都计入失败次数。视频、图片和转写在创建任务前被拒也会计入。幂等重放与轮询不会重复计数。提交结果未确认时，`unknown` 归入其他状态。
+- 可以识别所属 Key 和模型的同步推理失败、提交失败和已确认失败的任务都计入失败次数。图片和转写在创建任务前被拒也会计入。幂等重放与轮询不会重复计数。提交结果未确认时，`unknown` 归入其他状态。
 - 例如，Mini 提交被拒、Fast 成功各一次，统计为 2 次请求、1 次成功、1 次失败。失败请求不计费。总 Token 只取成功请求中上游实报的总量。
 
 ## 开通申请与领取
@@ -153,21 +153,21 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 - 可选的 `releaseDate` 为固定版本日期，格式为 `YYYY-MM-DD`。`compatibilityOnly=true` 表示沿用已有配置的兼容 ID，没有固定日期。模型广场分开展示 [DeepSeek V4.1 Flash 的两个标准版](models.md#deepseek-v41-flash-版本选择)，企业项目已开通的兼容 ID 也会保留。
 - `capabilities`：平台模型目录公开的能力信息；模型被列入目录不代表当前项目已配置可调用渠道。实际调用仍会检查项目渠道和请求能力。
 - `specifications` 可选，提供模型自身的公开规格，如 `inputTypes`、`resolutions`、`durationMin`、`durationMax`、`formats`、`maxInputImages` 或向量维度 `dimensions`。仅返回目录中已知的字段，个人调用还受 `requestLimits` 限制。
-- `prices` 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价。例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如视频分辨率。显式配置的 `0.000000` 与缺少价目不同。
+- `prices` 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价。例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如图片规格。显式配置的 `0.000000` 与缺少价目不同。
 - `catalogSalesPrices` 可选。当 `prices` 为空但已有可展示的销售价时返回，与 `prices` 的单项结构相同。仅供查阅，可能只有部分计价项。
 - `referencePrices` 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 `metric`、`dimension`、`unitSize`、`unit`、人民币十进制字符串 `unitPriceYuan` 和参考价月份 `sourceMonth`。外币价格按当时汇率折算。参考价不套用项目折扣，不补齐部分售价，也不进入 `/v1/pricing`、钱包预占或结算。两种展示字段都不会开放调用权限。
-- `requestLimits`：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）；视频请求体最多 64 KiB、时长不超过 10 秒且不超过模型自身上限、分辨率不超过 720p。视频 `supportedResolutions` 列出同时受模型支持且已配置售价的具体档位；请求只能使用其中一项。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。
+- `requestLimits`：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。
 - `month`：价目适用的当前自然月。目录不返回渠道、供应商凭证、上游模型 ID、Base URL、权重或内部路由信息。
 
 目录查询需要有效的 `toc_session` Cookie，并设置 `Cache-Control: no-store`。已登录账户失效时返回 HTTP 401；共享项目、邮件等 ToC 前置配置不就绪时返回 HTTP 503 `toc_workbench_unavailable`。目录可用不代表所有请求参数都可接受；服务端会对 ToC 模型请求强制执行计量和最高预占额所需的输入上限。
 
 ### 模型调用、预占与结算
 
-模型调用始终使用 `Authorization: Bearer <vap_live_* 业务 Key>`。文本可使用 `/v1/chat/completions` 或 `/v1/responses`；图片生成使用 `/v1/images/generations`；模型目录中的视频模型使用 `/api/v3/contents/generations/tasks`，随后以返回的任务 ID 查询 `/api/v3/contents/generations/tasks/{taskId}`。若项目没有为请求模型配置可用渠道，调用固定返回 HTTP 403 `model_not_allowed`；目录展示不会绕过该检查。图片和视频创建请求必须带 `Idempotency-Key`；同一业务 Key、同一接口和同一幂等键只能对应同一请求体，换请求体返回 HTTP 409 `idempotency_key_conflict`。ToC 视频请求不支持 `frames`、草稿任务、视频或音频参考输入；可以提供最多 4 张模型支持的图片参考。图片请求的尺寸必须能映射到已定价的标准 2K 档。
+模型调用始终使用 `Authorization: Bearer <vap_live_* 业务 Key>`。文本可使用 `/v1/chat/completions` 或 `/v1/responses`；图片生成使用 `/v1/images/generations`。若项目没有为请求模型配置可用渠道，调用固定返回 HTTP 403 `model_not_allowed`；目录展示不会绕过该检查。图片创建请求必须带 `Idempotency-Key`；同一业务 Key、同一接口和同一幂等键只能对应同一请求体，换请求体返回 HTTP 409 `idempotency_key_conflict`。图片请求的尺寸必须能映射到已定价的标准 2K 档。
 
 每次请求在转发前按当前有效价目快照计算有限最高费用，并从账户共享可用余额原子预占；不同 Key 共用同一可用余额。最高预占超过 10 元、缺少价目或计量字段不完整时，服务端在调用上游前拒绝请求。余额不足返回 HTTP 402 `toc_wallet_balance_insufficient`；请求参数超过目录限制返回 HTTP 413 或 422；账户因真实费用异常超出预占额而被冻结时，返回 HTTP 423 `toc_wallet_frozen`。
 
-同步与流式文本、图片和视频任务都按 `inference_usage` 中供应商成功返回的真实用量结算，价格使用受理时的快照。明确未受理或确认失败且无成功用量时释放预占；连接中断、结果未知、用量缺失或计量维度不完整时保持预占并标记 `pending_review`，不会按零扣款。视频轮询和后台恢复会继续检查已关联任务；系统不会因重启自动释放结果未知的预占。客户钱包可查询待处理预占和 `reviewRequired` 状态；真实费用超过该请求预占时账户模型调用会暂停，等待管理员核对。
+同步与流式文本、图片任务都按 `inference_usage` 中供应商成功返回的真实用量结算，价格使用受理时的快照。明确未受理或确认失败且无成功用量时释放预占；连接中断、结果未知、用量缺失或计量维度不完整时保持预占并标记 `pending_review`，不会按零扣款。客户钱包可查询待处理预占和 `reviewRequired` 状态；真实费用超过该请求预占时账户模型调用会暂停，等待管理员核对。
 
 超额待核对记录仅允许获授权的普通管理员在管理控制台中处理。管理员核对时，系统重新按该请求保存的成功用量和受理时价目快照计算费用，不允许手工输入结算金额；结算会消费原预占，并从账户可用余额扣除超过预占的部分。可用余额不足时结算返回 HTTP 409 `toc_wallet_balance_insufficient` 并保留预占和冻结，管理员须先发放免费额度再重试。结算操作要求当前管理员密码、记录核对说明，写入不可变账本及审计；账户所有待核对记录都结清后才解除模型调用冻结。结果未知或系统计量不足的记录不能由该操作按零释放。ToC 共享项目必须保持 B2B 月结关闭，避免与账户钱包重复计费。
 

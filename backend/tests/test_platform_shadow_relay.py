@@ -98,7 +98,7 @@ def test_audio_generation_uses_local_duration_and_reported_tokens(tmp_path):
         assert row["provider_request_id"] == "private-supplier-id"
 
 
-def test_video_task_uses_locally_measured_output_duration_and_reported_tokens(tmp_path, monkeypatch):
+def test_video_task_uses_locally_measured_output_duration_and_reported_tokens(mock_video_grant, tmp_path, monkeypatch):
     from app import provider_relay as provider_relay_module
 
     def measured(url, kind, **kwargs):
@@ -210,7 +210,7 @@ def test_multimodal_embedding_rejects_unmeasurable_video_before_supplier_request
         assert calls == []
 
 
-def test_undocumented_video_output_host_preserves_success_and_marks_usage_pending(tmp_path):
+def test_undocumented_video_output_host_preserves_success_and_marks_usage_pending(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, key, _ = provision(client, provider="vega", alias="vega-1.0-lite", upstream_model="ignored")
 

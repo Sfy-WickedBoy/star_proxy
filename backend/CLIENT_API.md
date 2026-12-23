@@ -2,7 +2,7 @@
 
 版本：6.11.0 · 更新日期：2026-12-23　[HTML 阅读版](CLIENT_API.html)
 
-使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
+使用业务 API Key 调用文本、图片、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
 [按模型查阅](#按模型查阅) · [接口总览](#接口总览) · [错误与安全重试](docs/client-api/errors.md)
 
@@ -22,7 +22,7 @@ curl "$BASE_URL/api/auth/me" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-**验证成功**　响应包含 `authenticated=true` 和 `apiKeyId`。调用国内 Seedance 前，请同时检查 [`arkVideoSafetyRequired`](docs/client-api/basics.md#验证-api-key)。新建企业项目默认必填[视频用户标识](docs/client-api/videos.md#视频用户标识)，个人工作台默认自动补齐。已有项目沿用原设置。收到 `X-Account-Risk: warning` 时请立即提醒对应用户。遇到 `429 account_risk_limited` 请停止重试，详见[账号异常告警与恢复](docs/client-api/errors.md#账号异常告警与恢复)。
+**验证成功**　响应包含 `authenticated=true` 和 `apiKeyId`。详见[鉴权与通用约定](docs/client-api/basics.md)。
 
 ### 查询可用模型和价格
 先用业务 Key 查询所属项目已开通的模型，再查看 `glm-5.2` 的人民币税前价目。这两次查询不会触发模型生成。
@@ -64,11 +64,9 @@ curl "$BASE_URL/v1/chat/completions" \
 | Coze | [Coze-2.2-Turbo](docs/client-api/model-reference.md#coze-22-turbo) |
 | Doubao Seed | [2.1 Pro](docs/client-api/model-reference.md#doubao-seed-21-pro) · [2.1 Turbo](docs/client-api/model-reference.md#doubao-seed-21-turbo) · [完整模型目录](docs/client-api/models.md#模型与接口对照表) |
 | Seedream 图片 | [5.0 Pro](docs/client-api/model-reference.md#doubao-seedream-50-pro) · [4.0](docs/client-api/model-reference.md#doubao-seedream-40) · [Dola 5.0 Flash](docs/client-api/model-reference.md#dola-seedream-50-flash) |
-| Seedance 视频 | [2.6](docs/client-api/model-reference.md#doubao-seedance-26) · [2.5 Flash](docs/client-api/model-reference.md#doubao-seedance-25-flash) · [2.5](docs/client-api/model-reference.md#doubao-seedance-25) · [2.0](docs/client-api/model-reference.md#doubao-seedance-20) · [Dreamina 2.5](docs/client-api/model-reference.md#dreamina-seedance-25) |
-| Wan / MiniMax 视频 | [wan3.0-video](docs/client-api/model-reference.md#wan30-video) · [minimax-h3](docs/client-api/model-reference.md#minimax-h3) |
 | 向量 | [doubao-embedding-vision](docs/client-api/model-reference.md#doubao-embedding-vision) |
 | 语音与音频 | [语音合成](docs/client-api/model-reference.md#doubao-seed-tts-20) · [录音识别](docs/client-api/model-reference.md#doubao-seedasr-20) · [音频生成](docs/client-api/model-reference.md#doubao-seed-audio-10) |
-| 腾讯云 TokenHub Vega 模型 | [Vega-Image 参数](docs/client-api/vega-image-vl.md) · [Vega Video Lite](docs/client-api/vega.md) |
+| 腾讯云 TokenHub Vega 模型 | [Vega-Image 参数](docs/client-api/vega-image-vl.md) |
 | MaxModel | [当前 113 个模型目录、厂商组与 endpoint 对照](MAXMODEL_MODEL_CATALOG.md) |
 | 阿里百炼 Qwen 同名模型 | `qwen3.7-max`、`qwen3.7-plus`、`qwen3.8-flash`、`qwen3.8-max`、`qwen3-coder-flash`、`qwen3-vl-plus`、`qwen-flash`、`qwen-max`、`qwen-plus`、`text-embedding-v3`、`text-embedding-v4`。仅当前官方可调用地域开放，详见[目录和能力](MAXMODEL_MODEL_CATALOG.md#阿里百炼当前可直连的同名模型) |
 
@@ -87,10 +85,9 @@ curl "$BASE_URL/v1/chat/completions" \
 | 上传图片、视频、音频 | [上传文件](docs/client-api/assets.md#上传本地素材) |
 | 火山素材组管理 | [创建](docs/client-api/assets.md#创建素材组) · [列表](docs/client-api/assets.md#查询素材组列表) · [详情](docs/client-api/assets.md#查询单个素材组) · [修改](docs/client-api/assets.md#修改素材组) · [删除](docs/client-api/assets.md#删除素材组) |
 | 火山素材管理 | [登记](docs/client-api/assets.md#登记素材) · [列表](docs/client-api/assets.md#查询素材列表) · [状态](docs/client-api/assets.md#查询单个素材) · [修改名称](docs/client-api/assets.md#修改素材名称) · [删除](docs/client-api/assets.md#删除素材) |
-| TokenHub 视频及图片任务 | [Vega Video Lite](docs/client-api/vega.md) · [Vega-Image](docs/client-api/vega-image-vl.md) |
 | 流程与媒体限制 | [素材规格及处理流程](docs/client-api/assets.md#素材接口概览) |
 
-同一项目的所有有效业务 Key 共享已开通的模型，各自校验 IP 白名单、有效期和额度。`safety_identifier` 用于视频用户追踪，不能替代来源校验。使用私有素材时，收到 `503 asset_account_scope_mismatch` 或 `422 provider_resource_route_ambiguous` 请联系管理员核对账号与渠道归属。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
+同一项目的有效业务 Key 共享常规模型权限。专项服务另按企业与业务 Key 核验授权，各自校验 IP 白名单、有效期和额度。使用私有素材时，收到 `503 asset_account_scope_mismatch` 或 `422 provider_resource_route_ambiguous` 请联系管理员核对账号与渠道归属。请勿换用其他 Key 重试，避免跨账号使用素材或重复提交任务。
 
 ## 接口总览
 素材访问范围取决于业务 Key 所属项目。无需传入火山账号、项目名或上游密钥。遇到 `503 volc_project_credentials_unavailable` 时，请联系管理员核查当前项目的素材访问凭证。收到 `502 volc_response_rejected` 时，请先核对写入结果，避免重复创建。
@@ -126,20 +123,15 @@ curl "$BASE_URL/v1/chat/completions" \
 | `GET` | `/v1/audio/transcriptions/{taskId}` | 查询录音识别任务 |
 | `POST` | `/v1/audio/generations` | 根据提示词生成音频 |
 | `GET` | `/v1/media/{token}` | 读取成功模型结果关联的短期媒体 |
-| `POST` | `/api/v3/contents/generations/tasks` | 创建统一异步视频任务 |
-| `GET` | `/api/v3/contents/generations/tasks/{taskId}` | 查询异步视频任务 |
-| `DELETE` | `/api/v3/contents/generations/tasks/{taskId}` | 取消支持取消的视频任务 |
 
 ## 调用前必须知道
 - **密钥安全**　业务 Key 只保存在自己的服务器上，不下发给终端用户。如怀疑泄露，请立即停用，提供请求 ID 和时间协助排查，切勿发送完整密钥。
 - **使用范围**　请在授权范围内调用，不得擅自转售、转交密钥或将输出用于未经授权的模型蒸馏。大规模评测或批处理前，请与服务方核对用途、出口网段和配额。
 - **调用记录**　平台按 Key 记录请求 ID、接口、时间、来源 IP、客户端类型、模型和结果状态，滚动保留 30 天。新调用日志不保存提示词或模型回复正文。异常事件、账单、任务与安全审计另行管理。
 - **请求参数**　使用 `/v1/models` 返回的公开模型 ID。不得在请求中指定 `provider`、供应商 Key、供应商项目名、渠道 ID、Base URL 覆盖值或真实上游模型 ID。
-- **任务归属**　同一项目的 Key 共享模型授权，图片幂等、视频和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。
-- **国内 Seedance 视频**　若 `GET /api/auth/me` 返回 `arkVideoSafetyRequired: true`，企业后端须按登录账号在请求体顶层填入 [`safety_identifier`](docs/client-api/videos.md#视频用户标识)。普通视频、样片和样片转成片都要传，即使已配置 IP 白名单。每个账号使用独立、固定的脱敏 ID。即使允许自动补齐，企业传入的有效 ID 也优先于出口 IP。个人 Key 始终按所属账号识别。必填时漏传会返回 `422 safety_identifier_required`，请[核对账号映射后再提交](docs/client-api/videos.md#客户端如何提醒用户补填)。
-- **国内 Seedance 输出声音**　先查看 `/v1/models` 中的 `capabilities.generateAudio`。支持此开关的模型（包括 2.0 Mini）默认生成有声视频。需要无声视频时，在[创建请求](docs/client-api/videos.md#可选字段)中传入 `"generate_audio": false`。
-- **返回方式**　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片和视频创建成功只返回任务 ID，请轮询至任务结束，`succeeded` 表示成功。
-- **防止重复提交**　创建图片或视频前，请保存 `Idempotency-Key` 和原始请求。批量发起多个独立任务时，每个请求使用独立的键。恢复原请求时复用原业务 Key、幂等键和请求体。未传幂等键的请求可能重复生成并计费。
+- **任务归属**　同一项目的 Key 共享常规模型授权，图片幂等和录音识别任务访问按业务 Key 隔离。同项目的另一枚 Key 也不能查询原 Key 的任务。
+- **返回方式**　部分文本模型支持流式，图片支持同步 JSON，Vega 另有异步图片接口。异步图片创建成功只返回任务 ID，请轮询至任务结束，`succeeded` 表示成功。
+- **防止重复提交**　创建图片前，请保存 `Idempotency-Key` 和原始请求。批量发起多个独立任务时，每个请求使用独立的键。恢复原请求时复用原业务 Key、幂等键和请求体。未传幂等键的请求可能重复生成并计费。
 - **断线恢复**　超时或断线后仍可能生成并扣费，请勿换键或开启 SDK 自动重试。长耗时任务请勿设置 30 秒总超时，见[等待时间与断线恢复](docs/client-api/errors.md#等待时间)。
 
 ## 限流与重试
@@ -150,11 +142,10 @@ curl "$BASE_URL/v1/chat/completions" \
 | 文本、向量 | 5 | 50 |
 | 名称含 Lite、Mini、Flash 或 Fast 的文本、向量模型 | 10 | 50 |
 | 图片、语音、取消任务 | 2 | 20 |
-| 视频创建 | 1 | 10 |
 | 异步查询 | 5 | 20 |
 
 - `429 model_rate_limited` 表示超出本地速率，平台在预占模型额度和创建任务前拒绝请求。`429 provider_channel_capacity_limited` 表示项目内所有兼容且健康的渠道均已满载，同项目的模型及业务 Key 共享渠道 QPS 和并发上限。这两种本地拒绝均未调用上游。
-- **重试时机**　这两种[平台限流](docs/client-api/errors.md#模型-qps-限流)有别于供应商返回的 `429`。请按 `Retry-After` 指定的整数秒数等待后再重试。图片和视频须沿用原 `Idempotency-Key` 和请求体。
+- **重试时机**　这两种[平台限流](docs/client-api/errors.md#模型-qps-限流)有别于供应商返回的 `429`。请按 `Retry-After` 指定的整数秒数等待后再重试。图片须沿用原 `Idempotency-Key` 和请求体。
 - **企业授信**　收到 `402 enterprise_credit_exceeded`、`429 enterprise_credit_peak_limited`、`403 enterprise_cost_unconfigured` 或 `503 enterprise_credit_unavailable` 时，请暂停批处理并联系管理员，关闭自动重试。可继续查询或取消已受理的任务。详见[企业授信限制](docs/client-api/errors.md#企业授信限制)。
 
 ## 平台用量
@@ -162,10 +153,10 @@ curl "$BASE_URL/v1/chat/completions" \
 
 - **输入和输出**　Chat 常用 `prompt_tokens` 和 `completion_tokens`，Responses 常用 `input_tokens` 和 `output_tokens`。各接口均保留上游字段名，同一方向的字段不要相加。
 - **总量**　Embeddings 常见 `prompt_tokens` 和 `total_tokens`。上游只提供 `total_tokens` 时只记总量。没有可返回的指标时，响应可省略整个 `usage`。
-- **媒体指标**　图片、视频和音频可同时返回上游实报的 Token 和平台确认的图片数、媒体秒数或字符数。
-- **读取时机**　流式 Chat 和 Responses 在正常终止事件中返回最终用量，异常或断流不算成功。图片、视频和录音识别异步任务仅在查询状态为 `succeeded` 时返回用量。失败或取消不产生客户账单用量。
+- **媒体指标**　图片和音频可同时返回上游实报的 Token 和平台确认的图片数、媒体秒数或字符数。
+- **读取时机**　流式 Chat 和 Responses 在正常终止事件中返回最终用量，异常或断流不算成功。图片和录音识别异步任务仅在查询状态为 `succeeded` 时返回用量。失败或取消不产生客户账单用量。
 - **待核算**　平台仅从允许列表中的域名读取媒体。无法安全读取或计量时，仍返回结果 URL 和已收到的 Token，省略未测得的指标并标记 `platform_usage_status: "pending"`。
-- **媒体保存**　新生成的图片、视频和音频直接返回供应商 HTTPS URL，本站不代理，也不自动保存到 TOS。有效期由供应商决定，请及时下载转存。域名和签名参数可能可见，请勿将完整 URL 写入日志。`/v1/media/{token}` 仅兼容以前发出的短期链接。
+- **媒体保存**　新生成的图片和音频直接返回供应商 HTTPS URL，本站不代理，也不自动保存到 TOS。有效期由供应商决定，请及时下载转存。域名和签名参数可能可见，请勿将完整 URL 写入日志。`/v1/media/{token}` 仅兼容以前发出的短期链接。
 - **语音合成**　音频二进制正文与 `Content-Type` 保持原格式。响应头含 `X-Platform-Request-Id`、`X-Platform-Usage-Status`、`X-Platform-Meter-Version`。字符数和上游实报的 Token 通过独立的[语音合成响应头](docs/client-api/audio.md#语音合成)提供。
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
@@ -181,9 +172,8 @@ curl "$BASE_URL/v1/chat/completions" \
 
 个人 `GET /api/customer/usage` 和企业 `GET /api/customer/enterprise/usage` 同时返回请求明细与[用量统计](docs/client-api/toc-workspace.md#用量统计)。`limit` 只限制明细条数。注册、会话与 CSRF、模型广场、Key 生命周期、钱包与错误响应见 [ToC 工作台客户 API](docs/client-api/toc-workspace.md)。
 
-## Seedance、Vega 与旧接口
-- **国内 Seedance**　`doubao-seedance-2.6` 和 `doubao-seedance-2.5-flash` 均支持 4～30 秒，分辨率和参考素材限制见[视频参数](docs/client-api/videos.md#seedance-26-与-25-flash)。仅 `doubao-seedance-2.5` 支持 [Draft 样片转成片](docs/client-api/videos.md#seedance-25-draft样片转成片)。先核对 `/v1/models` 的 `draft` 能力，通过同一接口生成 480p 样片，再引用本站样片 ID 生成 1080p 成片。两次任务分别按平台本地测得的输出视频秒数计量。
-- **腾讯云 TokenHub**　当前仅支持 [Vega Video Lite](docs/client-api/vega.md) 和三款 [Vega-Image](docs/client-api/vega-image-vl.md)。其余四款 Vega 视频和三款 Vega-VL 已停止新请求。TokenHub 未确认视频计费秒数，平台不按请求时长估算。
+## Vega 与旧接口
+- **腾讯云 TokenHub**　当前支持三款 [Vega-Image](docs/client-api/vega-image-vl.md) 图片模型。
 - **Vega-Image**　平台通过 TokenHub API Key 对接，客户只提交星辰平台业务 Key。支持异步任务和同步兼容入口，结果 URL 有效期为 12 小时。
 - **云点播（VOD）**　云点播渠道、TC3 适配和 `/v1/vega/{action}` 素材与活体接口已退役。旧路径经业务 Key 鉴权后返回 HTTP 410 `legacy_vod_retired`，不会调用云点播或 TokenHub。历史任务、资源与计量保留原归属，旧素材任务仅可按原任务凭证路径查询。
 
@@ -194,5 +184,4 @@ curl "$BASE_URL/v1/chat/completions" \
 | 查询价格 | `GET /v1/pricing` | 金额按十进制字符串处理。`configured=false` 或价格为空不表示免费 |
 | 文本生成 | `POST /v1/chat/completions` 或 `/v1/responses` | 根据模型能力选择接口和流式模式，不把公开别名转换成供应商 Model ID |
 | 图片生成 | `POST /v1/images/generations` | Seedream 不发送 `negative_prompt`。Seedream 4.0 的参考图与生成图合计最多 15 张，详见[图片生成](docs/client-api/images.md) |
-| 异步视频 | `/api/v3/contents/generations/tasks*` | 国内 Seedance 按项目要求传入[视频用户标识](docs/client-api/videos.md#视频用户标识)。画面比例只发送 `ratio`，不发送 `aspect_ratio`。保存返回的 `vid_*`，并使用创建任务的同一枚业务 Key 查询或取消 |
 | 素材库 | `/api/asset*`、`/api/asset-group*` | 上传与登记分两步。素材变为 `Active` 后再用于生成任务 |

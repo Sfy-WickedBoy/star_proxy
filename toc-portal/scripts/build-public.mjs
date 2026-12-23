@@ -26,18 +26,18 @@ export async function renderPublicPages({ directory, template, manifest, catalog
   {
     path: "/workspace/studio/", file: "studio/index.html", module: "studio-page", name: "StudioPage",
     title: `创作空间｜${site.name}`,
-    description: "浏览视频模型，前往视频生成、素材库、模型测试和任务记录。使用业务 API Key 进入创作工具。",
+    description: "管理素材或测试项目模型。使用业务 API Key 进入创作工具。",
   },
 
     {
       path: "/workspace/", file: "index.html", module: "landing-page", name: "LandingPage",
       title: `${site.name} ${site.alternateName} | 多模型 API 接入与创作空间`,
-      description: `在${site.name}（${site.alternateName}）比较文本、图片、视频和音频模型的能力与调用限制。查看 API 接入示例，创建密钥，按模型和日期核对用量。`,
+      description: `在${site.name}（${site.alternateName}）比较文本、图片和音频模型的能力与调用限制。查看 API 接入示例，创建密钥，按模型和日期核对用量。`,
     },
     {
       path: "/workspace/docs/", file: "docs/index.html", module: "developer-docs-page", name: "DeveloperDocsPage",
       title: `API 接入文档 | ${site.name}`,
-      description: "查询可用模型，使用 Bearer 业务密钥发送 Chat、Responses、图片和视频请求，了解幂等重试、白名单和密钥轮换。",
+      description: "查询可用模型，使用 Bearer 业务密钥发送 Chat、Responses、图片请求，了解幂等重试、白名单和密钥轮换。",
     },
   ];
   for (const dir of ["app", "docs", "models", "model-pages", "studio"]) {

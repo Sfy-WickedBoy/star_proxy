@@ -149,7 +149,7 @@ def test_unavailable_legacy_mapping_does_not_filter_catalog_pricing_or_calls(tmp
         assert client.get("/api/asset-group/list", headers=first).status_code == 503
 
 
-def test_legacy_asset_owner_never_overrides_project_channel(tmp_path):
+def test_legacy_asset_owner_never_overrides_project_channel(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         relay, key_id, key, sibling_id, sibling, primary, target = setup_routes(client)
         relay.transport = httpx.MockTransport(lambda request: pytest.fail("mismatched private asset was submitted"))

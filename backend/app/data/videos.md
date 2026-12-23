@@ -1,6 +1,8 @@
 # 异步视频生成
 
-[文档首页](../../CLIENT_API.md) · [鉴权与通用约定](basics.md) · [错误与安全重试](errors.md)
+仅限获批企业在许可范围内使用。可用型号以当前 Key 的 GET /v1/models 为准。授权过期或撤销后，创建、查询和取消均返回 403 model_not_allowed。结果地址可能过期，请及时保存。
+
+使用本企业已授权项目的业务 Key 请求 `GET /api/auth/me`，仅授权有效时返回 `videoAccess: true`。每次创建、查询和取消都重新校验。通过 `GET /v1/models` 查询该 Key 已开通的模型。`capabilities.supportsUserIdentifier` 为 true 时适用下文的用户标识设置。不得转售、分享密钥或向第三方开放接口。
 
 ## 视频任务流程
 
@@ -18,16 +20,16 @@ DELETE /api/v3/contents/generations/tasks/{taskId}
 
 ## 视频用户标识
 
-**新建企业项目默认必填，个人工作台默认自动补齐，已有项目沿用原设置。** 该规则只适用于国内 Seedance 的 `POST /api/v3/contents/generations/tasks`。查询、取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
+**新建企业项目默认必填，已有项目沿用原设置。** 该规则只适用于国内 Seedance 的 `POST /api/v3/contents/generations/tasks`。查询、取消任务无需传入。海外 BytePlus、MaxModel 及其他视频渠道不接收此字段。
 
-先用本次调用的业务 Key [查询 `GET /api/auth/me`](basics.md#验证-api-key)。管理员可按项目调整要求，设置对该项目所有 Key 生效。已有项目增发或轮换 Key 时仍沿用原设置。
+先用本次调用的业务 Key 查询 `GET /api/auth/me`。管理员可按项目调整要求，设置对该项目所有 Key 生效。已有项目增发或轮换 Key 时仍沿用原设置。
 
 | 鉴权成功后的返回值 | 创建普通视频、样片和样片转成片 |
 | --- | --- |
 | `arkVideoSafetyRequired: true` | 每次在 JSON 顶层传入 `safety_identifier`。即使已配置 IP 白名单也必须传入。缺失时返回 `422 safety_identifier_required`，不会提交上游。 |
 | 未返回 `arkVideoSafetyRequired` | 可省略整个字段，不要传空串或 `null`。企业 Key 传入有效脱敏 ID 时优先按用户识别，省略时才自动补齐。 |
 
-**个人 Key 始终按所属账号识别。** 同一账号换用自己的其他 Key，或传入不同的有效脱敏 ID，上送标识保持不变。建议个人工作台在允许自动补齐时省略该字段。显式传入的值仍须符合格式要求，重试时必须保持原请求体不变。
+**个人 Key 无权使用本服务。** 只有获批企业项目明确授权的业务 Key 可以调用。
 
 ### 企业如何按登录账号追溯
 
@@ -77,7 +79,7 @@ IP 白名单限制允许调用的服务器出口，`safety_identifier` 用于追
 | 标识缺失、传递异常，或多人共用一个标识 | 上游无法有效区分来源，可能限制整个一级账号或影响同组其他用户。 |
 | 异常流量分散在多个标识 | 即使已传入标识，上游仍可能限制整个一级账号。 |
 
-上表描述上游处置。平台另有[账号异常告警与恢复](errors.md#账号异常告警与恢复)机制。收到 `429 safety_identifier_rate_limited` 时，暂停该用户的提交并排查异常。请勿更换用户标识绕过限制。其他 `429` 请按[错误码和重试规则](errors.md#模型-qps-限流)处理。
+上表描述上游处置。平台另有账号异常告警与恢复机制。收到 `429 safety_identifier_rate_limited` 时，暂停该用户的提交并排查异常。请勿更换用户标识绕过限制。其他 `429` 请按错误码和重试规则处理。
 
 ## 创建任务
 
@@ -108,6 +110,41 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
     "generate_audio": true,
     "watermark": false
   }'
+```
+
+### Python 创建示例
+
+在企业服务端准备业务 Key、当前用户的固定脱敏 ID 和唯一业务请求号。重试同一任务时保留请求号和原始请求体。下面的示例只发送一次，不自动重试。
+
+```python
+import json
+import os
+import urllib.error
+import urllib.request
+
+body = {
+    "model": "doubao-seedance-2.0",
+    "safety_identifier": os.environ["USER_IDENTIFIER"],
+    "content": [{"type": "text", "text": "海边日出，镜头缓慢向前推进"}],
+}
+request = urllib.request.Request(
+    "https://api.richbest.cn/api/v3/contents/generations/tasks",
+    data=json.dumps(body).encode(),
+    headers={"Authorization": "Bearer " + os.environ["API_KEY"],
+             "Content-Type": "application/json",
+             "Idempotency-Key": os.environ["REQUEST_ID"]},
+)
+try:
+    with urllib.request.urlopen(request, timeout=1800) as response:
+        print(json.load(response)["id"])
+except urllib.error.HTTPError as exc:
+    code = json.load(exc).get("error", {}).get("code")
+    hints = {
+        "safety_identifier_required": "请补充 safety_identifier 后手动提交",
+        "safety_identifier_invalid": "请核对 safety_identifier 的字符和长度",
+        "safety_identifier_rate_limited": "请保留原脱敏 ID 并暂停提交",
+    }
+    raise RuntimeError(hints.get(code, "请核对请求状态，避免重复提交")) from exc
 ```
 
 ### 选择参考素材
@@ -144,7 +181,7 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 
 相同业务 Key 使用相同 `Idempotency-Key` 和相同请求体会复用同一任务；同一个键对应不同请求体时返回 `409 idempotency_key_conflict`。
 
-提交后如果没有收到响应，按[幂等与断线恢复](errors.md#幂等与断线恢复)找回任务 ID。服务重启时，已有上游任务 ID 的任务仍可查询。中断时未保存上游 ID 的任务会显示 `failed` 并提示核对提交结果。此时不能确认上游是否已受理，请勿重新生成。
+提交后如果没有收到响应，按幂等与断线恢复找回任务 ID。服务重启时，已有上游任务 ID 的任务仍可查询。中断时未保存上游 ID 的任务会显示 `failed` 并提示核对提交结果。此时不能确认上游是否已受理，请勿重新生成。
 
 ## Seedance 2.6 与 2.5 Flash
 
@@ -152,10 +189,10 @@ curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" \
 
 | 公开模型 ID | `resolution` | 参考图片上限 | 参考视频上限 | 参考音频上限 |
 |---|---|---|---|---|
-| [`doubao-seedance-2.6`](model-reference.md#doubao-seedance-26) | `720p`、`1080p`、`4k` | 30 张 | 10 个 | 10 段 |
-| [`doubao-seedance-2.5-flash`](model-reference.md#doubao-seedance-25-flash) | `480p`、`720p` | 10 张 | 5 个 | 5 段 |
+| `doubao-seedance-2.6` | `720p`、`1080p`、`4k` | 30 张 | 10 个 | 10 段 |
+| `doubao-seedance-2.5-flash` | `480p`、`720p` | 10 张 | 5 个 | 5 段 |
 
-- 两款默认分辨率均为 `720p`。建议明确指定 `duration` 为 4～30 的整数秒。省略或传 `-1` 由模型决定时长。个人 Key 仍受[个人请求限制](toc-workspace.md#模型调用预占与结算)约束。
+- 两款默认分辨率均为 `720p`。建议明确指定 `duration` 为 4～30 的整数秒。省略或传 `-1` 由模型决定时长。
 - 可传 `generate_audio`、`watermark`、`return_last_frame`、`output_format`（`mp4` 或 `mov`）和 `execution_expires_after`。请省略 `frames`、`draft`、`draft_task`、`seed`、`camera_fixed`、`task_type` 和 `service_tier=flex`。
 - 首帧或首尾帧生视频时，省略 `ratio` 或传 `adaptive`。首帧和尾帧各限一张，尾帧需要首帧，不能混用参考素材。参考模式可单独使用音频。
 - 参考视频和参考音频每段至少 2 秒。所有参考视频合计最多 30 秒，所有参考音频另计，合计最多 30 秒。待编辑的目标视频须为 4～30 秒。请提供平台能安全读取并测量的素材，远程音视频建议使用公网 HTTPS 地址。
@@ -392,4 +429,30 @@ curl -X DELETE "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \
 - 创建成功只表示收到任务 ID。保存 `vid_*`，使用创建任务的同一业务 Key，每 5～10 秒查询一次，直到终态。
 - 视频没有 `/v1/videos` 接口。查询与取消使用中转站 ID，不使用上游 ID。
 - 海外视频 URL 有效期通常为 24 小时，上游任务记录一般只能查询最近 7 天；请及时保存结果。
-- 创建返回未知结果时不要自动提交第二个任务；见[幂等与断线恢复](errors.md#幂等与断线恢复)。
+- 创建返回未知结果时不要自动提交第二个任务；见幂等与断线恢复。
+
+## 专项错误码
+
+| 状态码 | 错误码 | 处理方式 |
+| --- | --- | --- |
+| `429` | `safety_identifier_rate_limited` | 国内视频上游明确对用户标识限流，请暂停该用户的提交并排查异常，保持原标识 |
+| `422` | `video_input_required` / `video_content_invalid` | 视频请求缺少 `content` 或条目格式无效 |
+| `422` | `video_content_limit` / `video_task_type_invalid` | 参考素材数量超限或任务类型无效，核对型号与参考模式 |
+| `422` | `video_input_measurement_failed` | 无法安全读取或测量参考音视频，请检查媒体地址和格式 |
+| `422` | `safety_identifier_required` | 未创建视频任务。请由服务端核对账号映射，在请求体顶层补充 `safety_identifier`。IP 白名单不能免除此要求 |
+| `422` | `safety_identifier_invalid` | 请按照 `error.message` 核对用户标识的类型、长度、字符和敏感信息。修正后再提交，本次未创建视频任务 |
+| `409` | `video_source_changed` | 视频预检期间来源配置已变更，本次未创建视频任务。请先核对访问设置和项目要求 |
+| `422` | `video_parameter_unsupported` / `video_duration_invalid` / `video_resolution_invalid` | 当前视频模型不支持请求参数，请核对输出时长、参考音视频时长和分辨率 |
+| `422` | `video_cancel_unsupported` | 当前视频供应商未开放经过验证的任务取消适配 |
+| `404` | `video_task_not_found` | 任务不存在，或任务不属于当前业务 Key |
+| `404` | `video_draft_not_found` | 样片不存在，或不属于当前项目和业务 Key |
+| `409` | `video_draft_not_ready` / `video_draft_unverified` | 样片未成功，或供应商未确认其为480p样片 |
+| `409` | `video_draft_source_invalid` | 样片创建时间缺失、无效或异常晚于当前时间，不能安全升格 |
+| `409` | `video_draft_route_changed` | 当前渠道或真实模型与样片不一致，不能跨渠道升格 |
+| `409` | `video_draft_usage_unknown` | 样片缺少原始输入计费信息，不能安全升格 |
+| `410` | `video_draft_expired` | 样片创建已满7天，不再能生成成片；已创建成片的同键重放不会重复提交 |
+| `422` | `video_draft_unsupported` / `video_draft_invalid` / `video_draft_source_invalid` | 当前渠道不支持Draft、开关类型错误或引用的不是合格样片 |
+| `422` | `video_draft_resolution_invalid` / `video_draft_final_invalid` | 样片必须480p，成片必须1080p且不能再次开启draft |
+| `422` | `video_draft_reference_invalid` / `video_draft_parameter_conflict` | 引用格式错误或重复提交应继承的参数 |
+| 400 | `invalid_video_dimensions` / `invalid_video_ratio` / `invalid_video_pixels` | 视频画面规格不符合要求 |
+| 400 | `invalid_video_duration` / `invalid_video_fps` | 视频时长或帧率不符合要求 |

@@ -123,7 +123,7 @@ def test_super_admin_cannot_change_video_policy(tmp_path):
         assert response.json()["error"]["code"] == "super_admin_security_only"
 
 
-def test_project_enforcement_covers_every_key_and_idempotency_includes_identifier(tmp_path):
+def test_project_enforcement_covers_every_key_and_idempotency_includes_identifier(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, key, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         _, other, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
@@ -175,7 +175,7 @@ def test_project_enforcement_covers_every_key_and_idempotency_includes_identifie
                        for sql in c.iterdump())
 
 
-def test_malformed_identifier_is_never_coerced_logged_or_replaced(tmp_path):
+def test_malformed_identifier_is_never_coerced_logged_or_replaced(mock_video_grant, tmp_path):
     with relay_client(tmp_path, model_rate_enabled=True) as client:
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         submitted = record_submissions(client)
@@ -208,7 +208,7 @@ def test_malformed_identifier_is_never_coerced_logged_or_replaced(tmp_path):
             assert c.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0] == 1
 
 
-def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stable(tmp_path):
+def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stable(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         assert set_policy(client, False).status_code == 200
@@ -247,7 +247,7 @@ def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stabl
             assert submitted[-1]["safety_identifier"] != previous
 
 
-def test_secret_rotation_preserves_fallback_and_end_user_identity(tmp_path):
+def test_secret_rotation_preserves_fallback_and_end_user_identity(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         key_id, original, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         assert set_policy(client, False).status_code == 200
@@ -267,7 +267,7 @@ def test_secret_rotation_preserves_fallback_and_end_user_identity(tmp_path):
         assert len(values) == 4 and values[:2] == values[2:] and values[0] != values[1]
 
 
-def test_personal_identifier_cannot_split_one_account_or_override_validation(tmp_path):
+def test_personal_identifier_cannot_split_one_account_or_override_validation(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
                       toc_cookie_secure=False) as client:
         _, first, _, second = _configure_toc_video(client)
@@ -291,7 +291,7 @@ def test_personal_identifier_cannot_split_one_account_or_override_validation(tmp
             assert all(USER not in line and expected.identifier not in line for line in db.iterdump())
 
 
-def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(tmp_path):
+def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
                       toc_cookie_secure=False) as client:
         _, first, _, second = _configure_toc_video(client)
@@ -311,7 +311,7 @@ def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(tmp_
 
 
 @pytest.mark.parametrize("provider,alias", [("byteplus_modelark", "dreamina-seedance-2.5"), ("minimax", "minimax-h3")])
-def test_other_providers_neither_require_nor_receive_identifier(tmp_path, provider, alias):
+def test_other_providers_neither_require_nor_receive_identifier(mock_video_grant, tmp_path, provider, alias):
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider=provider, alias=alias, upstream_model="ignored")
         assert set_policy(client).status_code == 200
@@ -326,7 +326,7 @@ def test_other_providers_neither_require_nor_receive_identifier(tmp_path, provid
         assert len(submitted) == 1 and "safety_identifier" not in submitted[0]
 
 
-def test_safe_connection_failover_preserves_user_and_query_does_not_expose_it(tmp_path):
+def test_safe_connection_failover_preserves_user_and_query_does_not_expose_it(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         _, secret, first = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -363,7 +363,7 @@ def test_safe_connection_failover_preserves_user_and_query_does_not_expose_it(tm
             assert not any(USER in line or MAPPED_USER in line for line in c.iterdump())
 
 
-def test_only_explicit_user_rate_limits_are_isolated_from_channel_health(tmp_path):
+def test_only_explicit_user_rate_limits_are_isolated_from_channel_health(mock_video_grant, tmp_path):
     with relay_client(tmp_path, model_channel_failure_threshold=1) as client:
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
         calls = []

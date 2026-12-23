@@ -52,13 +52,13 @@ beforeEach(async () => {
   options.models = [];
   writes.length = replies.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-    const path = new URL(url).pathname;
+    const path = new URL(url, window.location.origin).pathname;
     const headers = new Headers(init.headers);
     if (headers.get("Authorization") !== "Bearer " + secret) throw new Error("Unexpected credential");
     if (path === "/api/auth/me") return Response.json({
-      authenticated: true, apiKeyId: options.keyId, arkVideoSafetyRequired: options.requireId,
+      authenticated: true, videoAccess: true, apiKeyId: options.keyId, arkVideoSafetyRequired: options.requireId,
     });
-    if (path === "/v1/models") return Response.json({ data: options.models });
+    if (path === "/v1/models") return Response.json({ data: [...options.models, { id: "example_video", modality: "video", capabilities: { supportsUserIdentifier: true } }] });
     if (path === "/v1/pricing") return Response.json({ data: [] });
     if (path === videoPath + "/vid_source" && init.method !== "POST") return playable();
     if (init.method !== "POST") throw new Error("Unexpected read");

@@ -6,6 +6,7 @@ import type { AdminApi } from "./admin-api";
 import { ConsoleEmptyState, ConsoleLoadingState, ConsolePageHeading } from "./console-ui";
 import "./onboarding.css";
 import "./enterprise-panel.css";
+import AccessReviews from "./access-reviews";
 
 const endpoint = "/api/internal/enterprises";
 type KeyOption = { id: string; name: string; keyPrefix: string; status: string; customerRef: string | null; owner: string | null };
@@ -167,6 +168,7 @@ export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
     {!editing && message && <p role="status" className="obSuccess">{message}</p>}
     {!data && !problem && <ConsoleLoadingState label="正在读取企业客户…" />}
     {data && !data.emailConfigured && <p className="obWarning">尚未启用邮箱登录。请超级管理员在「登录与注册 → 邮箱注册」配置发件邮箱。</p>}
+    {data && !editing && <AccessReviews adminApi={adminApi} key={version} />}
     {data && (editing ? <Editor adminApi={adminApi} data={data} company={editing} close={(note) => {
       setEditing(undefined);
       if (note) { setQuery(""); refresh(note); }

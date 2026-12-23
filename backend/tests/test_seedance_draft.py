@@ -32,7 +32,7 @@ def final_payload(parent="vid_example"):
 
 
 @pytest.fixture
-def harness(tmp_path, monkeypatch):
+def harness(mock_video_grant, tmp_path, monkeypatch):
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *_args, **_kwargs: Decimal("4"))
     with relay_client(tmp_path) as client:
         key_id, secret, channel = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model=CATALOG[5])

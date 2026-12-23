@@ -31,8 +31,7 @@
 3. 调用 `/api/asset/create`，使用上一步的三个字段登记素材；
 4. 使用 `/api/asset/get` 或 `/api/asset/list` 轮询素材处理状态；
 5. 状态为 `Active` 后再使用该素材；状态为 `Failed` 时读取返回的失败信息；
-6. 视频请求通过 `asset://<assetId>` 引用素材，并根据素材类型填写正确的 `content.type` 和 `role`；
-7. 不再使用时调用 `/api/asset/delete` 删除素材。
+6. 不再使用时调用 `/api/asset/delete` 删除素材。
 
 上传文件和登记素材是两个独立步骤。只调用上传接口不会自动登记素材。
 

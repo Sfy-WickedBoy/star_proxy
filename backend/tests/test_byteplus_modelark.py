@@ -190,7 +190,7 @@ def test_current_schema_upgrade_preserves_channels_credentials_and_history(tmp_p
 
 
 @pytest.mark.parametrize(("alias", "upstream"), MODELS)
-def test_byteplus_submit_query_rotation_idempotency_and_usage(tmp_path: Path, alias: str, upstream: str, monkeypatch) -> None:
+def test_byteplus_submit_query_rotation_idempotency_and_usage(mock_video_grant, tmp_path: Path, alias: str, upstream: str, monkeypatch) -> None:
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *_args, **_kwargs: 5.125)
     calls: list[httpx.Request] = []
 
@@ -302,7 +302,7 @@ def test_byteplus_channel_validation_project_boundary_and_free_probe(tmp_path: P
     ({"content": [{"type": "image_url", "image_url": {"url": "https://example.com/image.png"}, "role": "last_frame"}]}, "video_content_invalid"),
     ({"content": [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}, "role": "first_frame"}, {"type": "video_url", "video_url": {"url": "https://example.com/video.mp4"}, "role": "reference_video"}]}, "video_content_invalid"),
 ])
-def test_byteplus_rejects_unsupported_requests_before_upstream(tmp_path: Path, extra: dict, code: str) -> None:
+def test_byteplus_rejects_unsupported_requests_before_upstream(mock_video_grant, tmp_path: Path, extra: dict, code: str) -> None:
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias=MODELS[0][0], upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("Invalid request reached upstream"))
@@ -313,7 +313,7 @@ def test_byteplus_rejects_unsupported_requests_before_upstream(tmp_path: Path, e
         assert response.json()["error"]["code"] == code
 
 
-def test_byteplus_multimodal_mov_and_cancel(tmp_path: Path, monkeypatch) -> None:
+def test_byteplus_multimodal_mov_and_cancel(mock_video_grant, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(
         "app.provider_relay.measure_remote_duration",
         lambda _url, kind, **_kwargs: Decimal("5.125") if kind == "video" else Decimal("2.5"),
@@ -361,7 +361,7 @@ def test_byteplus_multimodal_mov_and_cancel(tmp_path: Path, monkeypatch) -> None
     assert [call.method for call in calls] == ["POST", "GET", "POST", "DELETE"]
 
 
-def test_byteplus_20_capability_limits_are_enforced(tmp_path: Path) -> None:
+def test_byteplus_20_capability_limits_are_enforced(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider="byteplus_modelark", alias="dreamina-seedance-2.0-mini", upstream_model="ignored")
         client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("Invalid request reached upstream"))
@@ -382,7 +382,7 @@ def test_byteplus_20_capability_limits_are_enforced(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("failure", ["denied", "timeout", "missing_id"])
-def test_byteplus_submission_failure_is_not_retried_or_billed(tmp_path: Path, failure: str) -> None:
+def test_byteplus_submission_failure_is_not_retried_or_billed(mock_video_grant, tmp_path: Path, failure: str) -> None:
     calls: list[httpx.Request] = []
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
@@ -407,7 +407,7 @@ def test_byteplus_submission_failure_is_not_retried_or_billed(tmp_path: Path, fa
 
 
 @pytest.mark.parametrize("state", ["failed", "expired", "cancelled"])
-def test_byteplus_terminal_failure_does_not_bill(tmp_path: Path, state: str) -> None:
+def test_byteplus_terminal_failure_does_not_bill(mock_video_grant, tmp_path: Path, state: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             return httpx.Response(200, json={"id": "cgt-error"})
@@ -423,7 +423,7 @@ def test_byteplus_terminal_failure_does_not_bill(tmp_path: Path, state: str) -> 
             assert connection.execute("SELECT COUNT(*) FROM inference_usage").fetchone()[0] == 0
 
 
-def test_byteplus_token_billing_has_independent_prices_and_pending_unknown_usage(tmp_path: Path) -> None:
+def test_byteplus_token_billing_has_independent_prices_and_pending_unknown_usage(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         key_id, secret, channel = provision(client, provider="byteplus_modelark", alias=MODELS[0][0], upstream_model="ignored")
         billing = client.app.state.billing

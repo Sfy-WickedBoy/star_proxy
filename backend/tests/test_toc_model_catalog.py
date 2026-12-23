@@ -141,7 +141,7 @@ def test_catalog_references_do_not_enable_billing_or_change_project_pricing(tmp_
             "input_tokens": "3.000000", "output_tokens": "15.000000", "cached_input_tokens": "0.150000",
         }
         assert "system:" not in response.text and "modeltop:" not in response.text
-        assert models["doubao-seedance-2.5"]["specifications"]["durationMax"] == 30
+        assert all(m["modality"] != "video" for m in models.values())
         assert models["doubao-embedding-vision"]["specifications"]["dimensions"] == [1024, 2048]
         with pytest.raises(ApiError) as error:
             prepare_toc_request(coze, "chat", {"messages": [{}]}, request_bytes=20)
@@ -372,7 +372,7 @@ def test_model_catalog_publishes_only_finitely_priced_modes_and_the_toc_limits()
 
     models = {model["id"]: model for model in result["data"]}
     assert set(models) == {
-        "doubao-seedream-5.0-pro", "unsafe-image", "video-model", "unknown-duration",
+        "doubao-seedream-5.0-pro", "unsafe-image",
     }
     assert models["doubao-seedream-5.0-pro"]["capabilities"]["maxN"] == 4
     assert models["doubao-seedream-5.0-pro"]["capabilities"]["maxInputImages"] == 4
@@ -382,13 +382,7 @@ def test_model_catalog_publishes_only_finitely_priced_modes_and_the_toc_limits()
     assert [price["dimension"] for price in models["doubao-seedream-5.0-pro"]["prices"]] == [
         "output:le2610000", "input:after_first",
     ]
-    assert models["video-model"]["requestLimits"]["maxDurationSeconds"] == 10
-    assert models["video-model"]["requestLimits"]["maxResolution"] == "720p"
-    assert models["video-model"]["requestLimits"]["supportedResolutions"] == ["480p", "720p"]
-    assert [price["dimension"] for price in models["video-model"]["prices"]] == ["480p", "720p"]
     assert models["unsafe-image"]["prices"] == []
-    assert "requestLimits" not in models["unknown-duration"]
-    assert models["unknown-duration"]["prices"] == []
 
 
 def test_all_accounts_use_the_same_shared_project_catalog() -> None:

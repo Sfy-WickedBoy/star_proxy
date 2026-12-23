@@ -16,18 +16,15 @@ it("下游收到告警且成功响应正文保持可读", async () => {
   access.close();
 });
 
-it("旧部署的视频选项不会重新显示已下线的 Seedance 1.0，其他自定义选项仍可用", async () => {
+it("旧部署的环境变量不能向客户注入未授权视频型号", async () => {
   vi.stubEnv("VITE_VIDEO_MODELS", [
     "doubao-seedance-1.0-pro|Pro", "seedance-1.0-pro-fast|Fast",
     "doubao-seedance-1-0-pro-fast-251015|Legacy", "custom-video|Custom",
   ].join(","));
   try {
     vi.resetModules();
-    const { VIDEO_MODELS } = await import("../user-portal/src/api");
-    expect(VIDEO_MODELS.map(({ id }) => id)).toEqual([
-      "doubao-seedance-2.5", "doubao-seedance-2.6", "doubao-seedance-2.5-flash", "doubao-seedance-2.0", "doubao-seedance-2.0-fast",
-      "doubao-seedance-2.0-mini", "custom-video",
-    ]);
+    const api = await import("../user-portal/src/api");
+    expect(api).not.toHaveProperty("VIDEO_MODELS");
   } finally {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -40,12 +37,15 @@ describe("客户工具的视频用户标识", () => {
   const generation = { model, content, generateAudio: false, returnLastFrame: false };
 
   it("只有项目启用的国内方舟视频要求脱敏 ID，校验时不截断或改写", () => {
-    expect(requiresVideoIdentifier(model, true)).toBe(true);
-    expect(requiresVideoIdentifier("doubao-seedance-2.6", true)).toBe(true);
-    expect(requiresVideoIdentifier("doubao-seedance-2.5-flash", true)).toBe(true);
-    expect(requiresVideoIdentifier(model, false)).toBe(false);
+    const videos = [model, "doubao-seedance-2.6", "doubao-seedance-2.5-flash"].map(id => ({
+      id, label: id, resolutions: [], durationMax: 30, supportsUserIdentifier: true, mediaReferences: true,
+    }));
+    expect(requiresVideoIdentifier(model, true, videos)).toBe(true);
+    expect(requiresVideoIdentifier("doubao-seedance-2.6", true, videos)).toBe(true);
+    expect(requiresVideoIdentifier("doubao-seedance-2.5-flash", true, videos)).toBe(true);
+    expect(requiresVideoIdentifier(model, false, videos)).toBe(false);
     for (const other of ["dreamina-seedance-2.5", "doubao-seedance-2-0", "minimax-h3", "unknown"])
-      expect(requiresVideoIdentifier(other, true)).toBe(false);
+      expect(requiresVideoIdentifier(other, true, videos)).toBe(false);
     for (const invalid of ["", "--", "a ", "z".repeat(65), "中", "86-138-0000-0000", "a@b.c", "sk-test"])
       expect(videoIdentifierError(invalid)).toBeTruthy();
     for (const valid of ["A", "artist_42-a", "b".repeat(64)]) expect(videoIdentifierError(valid)).toBe("");

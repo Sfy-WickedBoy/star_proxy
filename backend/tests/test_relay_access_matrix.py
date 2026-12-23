@@ -97,7 +97,10 @@ def test_guest_prices_with_incomplete_or_invalid_profiles_are_not_callable():
     ]:
         catalog = TocModelCatalog(FakeProviderRelay([entry, {"id": ""}]), FakeBilling([{**rate, "prices": prices}]))
         rows = catalog.guest_catalog()["data"]
-        assert len(rows) == 1 and rows[0]["prices"] == [] and "requestLimits" not in rows[0]
+        if entry["modality"] == "video":
+            assert rows == []
+        else:
+            assert len(rows) == 1 and rows[0]["prices"] == [] and "requestLimits" not in rows[0]
 
 
 def price(metric, dimension=None):

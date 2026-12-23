@@ -59,7 +59,7 @@ def submit(gateway, token, ip, attempt, **fields):
                         json={**BODY, "model": MODEL, **fields})
 
 
-def test_new_enterprise_requires_distinct_user_identifiers_even_on_one_allowed_ip(tmp_path):
+def test_new_enterprise_requires_distinct_user_identifiers_even_on_one_allowed_ip(mock_video_grant, tmp_path):
     with relay_client(tmp_path, trusted_proxy_cidrs="10.1.2.3") as admin, closing(
         TestClient(admin.app, client=("10.1.2.3", 8000))
     ) as gateway:
@@ -78,7 +78,7 @@ def test_new_enterprise_requires_distinct_user_identifiers_even_on_one_allowed_i
         assert first == repeated and first != second
 
 
-def test_explicit_user_precedes_ip_even_before_enforcement(tmp_path):
+def test_explicit_user_precedes_ip_even_before_enforcement(mock_video_grant, tmp_path):
     with shared_key(tmp_path) as (admin, gateway, _, secret):
         submitted = record_submissions(admin)
         assert submit(gateway, secret, "198.51.100.1", "blocked", safety_identifier="artist_1").status_code == 403
@@ -109,11 +109,11 @@ def test_explicit_user_precedes_ip_even_before_enforcement(tmp_path):
             assert all("artist_1" not in line and first not in line for line in db.iterdump())
 
 
-def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
+def test_shared_key_exact_ip_and_history_without_client_identity(mock_video_grant, tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         requests = record_submissions(admin)
         me = gateway.get("/api/auth/me", headers={**headers(secret), "X-Real-IP": FIRST})
-        assert me.json() == {"authenticated": True, "apiKeyId": key}
+        assert me.json() == {"authenticated": True, "apiKeyId": key, "videoAccess": True}
         first = submit(gateway, secret, FIRST, "a")
         assert first.status_code == 200 and set(first.json()) == {"id"}
         task = first.json()["id"]
@@ -160,7 +160,7 @@ def test_shared_key_exact_ip_and_history_without_client_identity(tmp_path):
         assert not any(v in public.text for v in (FIRST, "ART-1", ids[0], entry["fingerprint"], "sourceIp"))
 
 
-def test_replay_and_rotation_preserve_original_ip_and_scope(tmp_path):
+def test_replay_and_rotation_preserve_original_ip_and_scope(mock_video_grant, tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         requests = record_submissions(admin)
         first = submit(gateway, secret, FIRST, "same")
@@ -186,7 +186,7 @@ def test_replay_and_rotation_preserve_original_ip_and_scope(tmp_path):
         assert trace(admin, submitted.json()["id"])[0]["ipLabel"] == "ART-1"
 
 
-def test_concurrent_requests_cannot_swap_source_on_one_key(tmp_path, monkeypatch):
+def test_concurrent_requests_cannot_swap_source_on_one_key(mock_video_grant, tmp_path, monkeypatch):
     with shared_key(tmp_path) as (admin, first_client, _, secret), closing(
         TestClient(admin.app, client=("10.1.2.3", 8001))
     ) as second_client:
@@ -220,7 +220,7 @@ def test_concurrent_requests_cannot_swap_source_on_one_key(tmp_path, monkeypatch
         assert {hit["sourceIp"] for hit in hits} == {created["sourceIp"]} and len(hits) == 2
 
 
-def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(tmp_path):
+def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(mock_video_grant, tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret), closing(
         TestClient(admin.app, client=(SECOND, 8888))
     ) as direct:
@@ -245,7 +245,7 @@ def test_untrusted_headers_invalid_ip_unlisted_ip_and_policy_changes(tmp_path):
         assert requests[-1]["safety_identifier"] == requests[-2]["safety_identifier"]
 
 
-def test_upstream_limit_points_to_ip_by_request_or_report(tmp_path):
+def test_upstream_limit_points_to_ip_by_request_or_report(mock_video_grant, tmp_path):
     with shared_key(tmp_path, model_channel_failure_threshold=1) as (admin, gateway, _, secret):
         reported = []
 
@@ -270,7 +270,7 @@ def test_upstream_limit_points_to_ip_by_request_or_report(tmp_path):
         assert reported[0] not in str(hits)
 
 
-def test_label_policy_validation_admin_only_and_history(tmp_path):
+def test_label_policy_validation_admin_only_and_history(mock_video_grant, tmp_path):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         record_submissions(admin)
         task = submit(gateway, secret, FIRST, "old").json()["id"]
@@ -298,7 +298,7 @@ def test_label_policy_validation_admin_only_and_history(tmp_path):
 @pytest.mark.parametrize("required,fields", [
     (False, {}), (False, {"safety_identifier": "artist_1"}), (True, {"safety_identifier": "artist_1"}),
 ])
-def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp_path, monkeypatch, required, fields):
+def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(mock_video_grant, tmp_path, monkeypatch, required, fields):
     with shared_key(tmp_path) as (admin, gateway, key, secret):
         assert set_policy(admin, required).status_code == 200
         requests = record_submissions(admin)
@@ -324,7 +324,7 @@ def test_change_to_allowlist_during_media_probe_rolls_back_task_and_capacity(tmp
         assert len(requests) == 1
 
 
-def test_personal_and_overseas_channels_have_no_video_ip_attribution(tmp_path):
+def test_personal_and_overseas_channels_have_no_video_ip_attribution(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, toc_shared_project_name="toc_shared", toc_public_base_url="https://api.example.test",
                       toc_cookie_secure=False) as admin, closing(TestClient(admin.app, client=(FIRST, 8080))) as direct:
         personal, personal_token, _, _ = _configure_toc_video(admin)
@@ -341,7 +341,7 @@ def test_personal_and_overseas_channels_have_no_video_ip_attribution(tmp_path):
         assert trace(admin, personal_result.json()["id"])[0]["kind"] == "account"
 
 
-def test_existing_allowlist_migration_and_reassignment_are_safe(tmp_path):
+def test_existing_allowlist_migration_and_reassignment_are_safe(mock_video_grant, tmp_path):
     with shared_key(tmp_path, labels=None) as (admin, gateway, key, secret):
         db = admin.app.state.database
         requests = record_submissions(admin)

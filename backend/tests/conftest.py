@@ -228,3 +228,15 @@ hypothesis_settings.register_profile(
     derandomize=True,
 )
 hypothesis_settings.load_profile("ci")
+
+
+@pytest.fixture
+def mock_video_grant(monkeypatch):
+    """Isolate downstream adapter, metering and replay tests from enterprise onboarding."""
+    monkeypatch.setattr("app.video_access.allowed", lambda *args, **kwargs: True)
+
+
+@pytest.fixture
+def historical_video_wallet(mock_video_grant, monkeypatch):
+    """Reproduce the old personal catalog only for historical wallet regression cases."""
+    monkeypatch.setattr("app.toc_model_catalog._public_catalog", lambda models: models)

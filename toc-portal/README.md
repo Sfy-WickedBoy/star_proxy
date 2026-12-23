@@ -1,6 +1,6 @@
 # 星辰模型开放平台 · 个人与企业工作台
 
-生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，企业、个人和访客共用 `/workspace/docs/`，默认展示完整 API 文档，可直达素材管理和视频生成。快速入门保留在 `/workspace/docs/#start`。生产环境由同源控制台提供 `/docs/client-api.html`，本地开发服务器读取仓库中的同一份公开文件。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
+生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，企业、个人和访客共用 `/workspace/docs/`，默认展示公开 API 文档，可直达素材管理。快速入门保留在 `/workspace/docs/#start`。生产环境由同源控制台提供 `/docs/client-api.html`，本地开发服务器读取仓库中的同一份公开文件。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
 
@@ -13,11 +13,12 @@
 
 ## 创作空间
 
-首页、模型广场和工作台主导航均可进入 `/workspace/studio/`。公开效果页只展示人工核对过授权的成片，浏览和对比不提交生成请求。四项工具由 [客户工具](../user-portal/README.md) 独立构建到 `/workspace/studio/tools/`。本机模拟仍只提供模拟 Chat。
+首页、模型广场和工作台均可进入 `/workspace/studio/`。素材库和模型测试由[客户工具](../user-portal/README.md)独立构建到 `/workspace/studio/tools/`。本机模拟只提供模拟 Chat。
 
-公开页面的静态 HTML 不含身份数据。浏览器检测到客户会话提示时，通过同源会话接口核实登录状态，导航显示账号及工作台入口。进入工具可直接选择本人创建或企业已勾选的业务 Key，包括历史授权。登录后可按 `?studio=home|create|library|models|tasks` 返回固定页面。切换工具、刷新和查看任务沿用本标签页的选择，退出工作台或会话失效时清除。
+公开页面仅展示公开目录。进入工具后可选择本人创建或企业明确授权的业务 Key，刷新时重新核验身份和权限，退出或会话失效时清除选择。
 
-公开清单在 `src/showcase.json`。按 `src/showcase.ts` 的类型填写题目和成片，题目 ID 随提示词版本变更。每个模型每个题目限一条，只有题目相同才参与对比。仅填写公开模型 ID，避免客户任务、未获许可的提示词、临时地址和凭据。核实再分发授权后，将内容摘要命名的文件放入 `public/assets/showcase/`，文件名为小写 SHA-256 加扩展名（MP4 视频及 JPG、PNG、WebP 封面）。构建检查字段、路径、引用和摘要。清单为空时不请求目录或视频。撤下时同步移除清单项与媒体，重新构建并确认旧地址返回 404。
+企业负责人可以在「额度与用量 → 专项服务申请」提交企业资料和用途，确认使用承诺。审批通过并且所选项目仍获授权时，在同一位置展开专属接入说明。专属说明由后端按项目校验后提供，不包含在公开 HTML 和站点地图中。
+
 
 ## 企业登录与项目查询
 
@@ -47,8 +48,6 @@
 - 详情页分别列出模型规格和个人调用限制，可复制接口路径，查看适用条件、计价单位及项目折后价。只有参考价或缺少个人额度计价规则时，示例只查询可用模型。用自己的业务 Key 调用 `/v1/models` 和 `/v1/pricing` 可核对权限与价格。
 - 游客和登录用户都可以勾选 2 至 3 个模型，对比模型能力和单次限制。切换筛选条件时已选项会保留。浏览器返回目录时会恢复筛选、视图和滚动位置。刷新页面后需要重新选择对比项。
 - 平台目录包含尚未定价的模型。实际可用模型以业务 Key 请求 `GET /v1/models` 的结果为准。详情和“快速接入”页提供 Python 和 cURL 示例，复制示例不会发起推理请求。
-- 国内 Seedance 视频示例默认展示“按用户传入”。新建企业项目默认必填，由企业后端用当前登录账号的固定脱敏 ID 替换 `<MASKED_USER_ID>`。个人工作台默认自动补齐，个人 Key 始终按所属账号识别。已有项目沿用原设置。企业 Key 即使允许自动补齐，传入有效脱敏 ID 时也优先按用户识别，仍须通过 IP 白名单校验。使用业务 Key 请求 `GET /api/auth/me`，鉴权成功且未返回 `arkVideoSafetyRequired` 时可选“自动补齐”。详见[视频用户标识说明](../backend/docs/client-api/videos.md#视频用户标识)。
-- 公开目录未提供价格或请求限制时，模型详情继续只展示查询示例。国内 Seedance 详情提供 `/workspace/docs/#video-safety` 入口，可免登录切换说明并复制字段片段，不会发送视频请求或修改项目设置。
 - 从模型详情或 API Key 列表点击“查看用量”，可直接打开相应记录。筛选日期按 UTC 计算，记录时间按本地时区显示。服务端默认返回最近 100 条，搜索请求 ID 或任务 ID 只作用于本次返回的结果。如需更早的记录，可缩小日期范围。
 - 用量查询只传递 Key 的内部标识。完整密钥不会写入地址栏、示例、浏览器历史或筛选条件。
 

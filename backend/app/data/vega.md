@@ -1,7 +1,5 @@
 # Vega Video Lite（腾讯云 TokenHub）
 
-[文档首页](../../CLIENT_API.md) · [模型目录](models.md) · [逐模型参考](model-reference.md) · [错误与重试](errors.md)
-
 当前仅开放模型别名 `vega-1.0-lite`，固定映射到腾讯云 TokenHub 模型 `wand-vega-video-1.0-lite`。Pro、Pro Fast、Pro Mini、1.5 Pro 与 Vega-VL 三款模型已停止新请求；历史任务和账单仍保留原归属。
 
 客户端只使用本站业务 Key。TokenHub API Key 由超级管理员在供应商渠道中加密配置，客户不能传入 TokenHub 凭证、上游模型 ID、渠道、站点或 Base URL。

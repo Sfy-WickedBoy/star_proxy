@@ -82,7 +82,7 @@ describe("模型计价与示例", () => {
     }
   });
 
-  it("按图片和视频模型的实际参数生成 POST，带有幂等标识", () => {
+  it("图片示例提供幂等标识，受限模型仅展示查询", () => {
     const image: TocModel = { ...model, modality: "image", capabilities: { generations: true } };
     expect(exampleEndpoints(image)).toEqual(["image", "models"]);
     const sample = requestExample(origin, image, "image", "Python");
@@ -92,23 +92,16 @@ describe("模型计价与示例", () => {
       ...model, modality: "video", capabilities: { asyncTasks: true },
       requestLimits: { maxRequestBytes: 65536, maxReservationYuan: "10", minDurationSeconds: 4, maxDurationSeconds: 8, supportedResolutions: ["480p"] },
     };
-    expect(exampleEndpoints(video)).toEqual(["video", "models"]);
-    for (const language of ["cURL", "Python", "PowerShell"] as const) {
-      const snippet = requestExample(origin, video, "video", language);
-      expect(snippet).toContain("/api/v3/contents/generations/tasks");
-      expect(snippet).toContain('"resolution": "480p"');
-      expect(snippet).toContain('"duration": 4');
-      expect(snippet).toContain("Idempotency-Key");
-    }
+    expect(exampleEndpoints(video)).toEqual(["models"]);
     expect(exampleEndpoints({ ...video, requestLimits: undefined })).toEqual(["models"]);
   });
 
   it("PowerShell 只为生成任务添加幂等键，中文请求体使用 UTF-8", () => {
-    for (const mode of ["models", "chat", "responses", "image", "video"] as const) {
+    for (const mode of ["models", "chat", "responses", "image"] as const) {
       const code = requestExample(origin, model, mode, "PowerShell");
       expect(code).toContain("Invoke-RestMethod");
       expect(code.includes("UTF8.GetBytes")).toBe(mode !== "models");
-      const media = mode === "image" || mode === "video";
+      const media = mode === "image";
       expect(code.includes("[guid]::NewGuid()")).toBe(media);
       expect(code.includes("$headers['Idempotency-Key'] = $requestId")).toBe(media);
     }

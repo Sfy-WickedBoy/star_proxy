@@ -38,26 +38,16 @@ curl "$BASE_URL/api/auth/me" \
   -H "Authorization: Bearer $API_KEY"
 ```
 
-新建企业项目的默认响应示例
+成功响应示例
 
 ```json
 {
   "authenticated": true,
-  "apiKeyId": "3ee92a25-4dd8-42c6-9af5-b8d74891f870",
-  "arkVideoSafetyRequired": true
+  "apiKeyId": "3ee92a25-4dd8-42c6-9af5-b8d74891f870"
 }
 ```
 
 该接口不会返回客户项目名、供应商凭证或模型渠道信息。
-
-创建国内 Seedance 视频前，用实际发起请求的 Key 检查返回值。切换项目、换用 Key 或管理员调整设置后请重新查询。
-
-| 成功响应 | 创建视频时怎么填 |
-| --- | --- |
-| `"arkVideoSafetyRequired": true` | 在请求体顶层传入 [`safety_identifier`](videos.md#视频用户标识)。新建企业项目默认必填，配置 IP 白名单后仍须传入。 |
-| 响应中没有 `arkVideoSafetyRequired` | 可省略标识。个人 Key 始终按所属账号识别。企业 Key 传入有效标识时按用户识别，省略时才按[自动补齐规则](videos.md#视频用户标识)处理。 |
-
-已有项目保留原设置，增发或轮换 Key 不会改变项目要求。鉴权失败时请先处理错误，不能据此判断标识可省略。
 
 ## 地址与示例约定
 
@@ -71,7 +61,7 @@ export API_KEY="替换为管理员签发的业务Key"
 ### 拼接请求地址
 
 - **curl 请求**　示例路径已包含 `/v1` 或 `/api`，拼接根地址时不要重复添加前缀。
-- **OpenAI 兼容客户端**　模型接口的 Base URL 通常填写 `https://api.richbest.cn/v1`。视频和素材接口使用完整的 `/api/...` 路径。
+- **OpenAI 兼容客户端**　模型接口的 Base URL 通常填写 `https://api.richbest.cn/v1`。素材接口使用完整的 `/api/...` 路径。
 
 ### 选择模型和接口
 
@@ -85,7 +75,7 @@ export API_KEY="替换为管理员签发的业务Key"
 
 - **媒体地址**　将 `customer.example.com`、`cdn.example.com`、`provider.example.com` 和 `example.com` 等占位地址换成可公开访问的真实地址。本地上传时准备同名文件。
 - **资源 ID**　将 `group-xxxxxxxx`、`asset-xxxxxxxx`、`upload_*` 和 `$TASK_ID` 换成创建或上传接口返回的 ID。
-- **幂等键**　每次新的生图、视频或识别操作使用新的幂等键。关闭 SDK 自动重试。需要恢复同一请求时保留原键，按[安全重试规则](errors.md#幂等与断线恢复)处理。
+- **幂等键**　每次新的生图或识别操作使用新的幂等键。关闭 SDK 自动重试。需要恢复同一请求时保留原键，按[安全重试规则](errors.md#幂等与断线恢复)处理。
 
 ## 响应与请求标识
 
@@ -96,6 +86,6 @@ export API_KEY="替换为管理员签发的业务Key"
 
 ### 保存媒体结果
 
-图片、视频和音频生成结果直接返回供应商提供的 HTTPS URL。链接可能过期或含有签名参数，请及时下载保存，避免将完整 URL 写入日志。平台不会自动保存到 TOS 或登记为素材。
+图片和音频生成结果直接返回供应商提供的 HTTPS URL。链接可能过期或含有签名参数，请及时下载保存，避免将完整 URL 写入日志。平台不会自动保存到 TOS 或登记为素材。
 
 服务端无法读取媒体用于计量时，生成结果仍正常返回，用量可能显示待核算。旧版 `/v1/media/{token}` 链接继续兼容。
