@@ -200,7 +200,7 @@ def test_project_models_shared_but_networks_enforced_per_key_before_dispatch(set
         payload = {"model": "glm-5.2", "messages": []}
         for index, (_, auth) in enumerate(issued):
             assert [m["id"] for m in client.get("/v1/models", headers=auth).json()["data"]] == ["glm-5.2"]
-            assert client.post(chat, headers=auth, json=payload).status_code == 200
+            assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", **payload}).status_code == 200
             wrong = {**auth, "X-Real-IP": ips[1 - index], "X-Forwarded-For": ips[index]}
             for path in ("/api/auth/me", "/v1/models", "/v1/pricing"):
                 assert client.get(path, headers=wrong).json()["error"]["code"] == "api_key_ip_denied"
@@ -212,7 +212,7 @@ def test_project_models_shared_but_networks_enforced_per_key_before_dispatch(set
         relay.set_model_channel_group("drama_prod", "glm-5.2", members, False, 1, "admin")
         for _, auth in issued:
             assert client.get("/v1/models", headers=auth).json()["data"] == []
-            assert client.post(chat, headers=auth, json=payload).json()["error"]["code"] == "model_not_allowed"
+            assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", **payload}).json()["error"]["code"] == "model_not_allowed"
         assert len(calls) == 2
 
 

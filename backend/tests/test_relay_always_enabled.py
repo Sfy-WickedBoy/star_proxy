@@ -25,14 +25,14 @@ def test_legacy_setting_does_not_change_access_boundaries(tmp_path: Path, monkey
         assert [model["id"] for model in client.get("/v1/models", headers=headers).json()["data"]] == ["glm-5.2"]
         assert client.get("/v1/models", headers={"Authorization": "Bearer vap_live_invalid"}).status_code == 401
         relay.set_model_channel_group("relay_project", "glm-5.2", [{"channelId": channel["id"], "weight": 1}], False, 1, "admin")
-        assert client.post("/v1/chat/completions", headers=headers, json={"model": "glm-5.2", "messages": []}).status_code == 403
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []}).status_code == 403
         relay.set_model_channel_group("relay_project", "glm-5.2", [{"channelId": channel["id"], "weight": 1}], True, 2, "admin")
         relay.set_channel_status(channel["id"], False)
-        assert client.post("/v1/chat/completions", headers=headers, json={"model": "glm-5.2", "messages": []}).status_code == 403
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []}).status_code == 403
         relay.set_channel_status(channel["id"], True)
         with relay.database.connect() as connection:
             connection.execute("UPDATE provider_credentials SET status='retired' WHERE channel_id=?", (channel["id"],))
-        assert client.post("/v1/chat/completions", headers=headers, json={"model": "glm-5.2", "messages": []}).status_code == 403
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []}).status_code == 403
 
 
 def test_missing_or_invalid_encryption_key_keeps_credential_validation(tmp_path: Path) -> None:

@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from app.ark_video_safety import source_hash
 from app.errors import ApiError
 from app.security import ApiPrincipal
 from test_provider_relay import provision, relay_client
@@ -16,7 +17,7 @@ OUTPUT = {"data": [{"url": "https://example.com/image.png"}], "usage": {"total_t
 
 def setup_image(client):
     key_id, key, _ = provision(client, provider="modeltop", alias="gpt-image-2", upstream_model="ignored")
-    return ApiPrincipal(key_id, "relay_project"), {"Authorization": "Bearer " + key, "Idempotency-Key": "one-image"}
+    return ApiPrincipal(key_id, "relay_project", model_user_hash=source_hash("test-user")), {"Authorization": "Bearer " + key, "Idempotency-Key": "one-image"}
 
 
 @pytest.mark.parametrize("provider,alias,size", [
@@ -40,8 +41,8 @@ def test_slow_generation_ignores_legacy_30_seconds_and_caches(tmp_path, provider
                 raise httpx.ReadTimeout("slow generation", request=request)
             return httpx.Response(200, json=OUTPUT)
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        first = client.post("/v1/images/generations", json=payload, headers=headers)
-        second = client.post("/v1/images/generations", json=payload, headers=headers)
+        first = client.post("/v1/images/generations", json={"safety_identifier": "test-user", **payload}, headers=headers)
+        second = client.post("/v1/images/generations", json={"safety_identifier": "test-user", **payload}, headers=headers)
         assert first.status_code == second.status_code == 200
         assert first.json() == second.json()
         assert len(calls) == 1
@@ -61,12 +62,12 @@ def test_errors_are_classified_redacted_never_retried_or_zero_billed(tmp_path, e
             calls.append(request)
             raise exception("secret-provider-key must never appear", request=request)
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        first = client.post("/v1/images/generations", json=IMAGE, headers=headers)
+        first = client.post("/v1/images/generations", json={"safety_identifier": "test-user", **IMAGE}, headers=headers)
         assert first.status_code == status
         details = first.json()["error"]["details"]
         assert details == {"phase":phase, "outcomeUnknown":uncertain, "automaticRetry":False}
         assert "secret-provider-key" not in first.text
-        second = client.post("/v1/images/generations", json=IMAGE, headers=headers)
+        second = client.post("/v1/images/generations", json={"safety_identifier": "test-user", **IMAGE}, headers=headers)
         assert second.status_code == 409
         assert len(calls) == 1
         with client.app.state.database.connect() as c:
@@ -106,7 +107,7 @@ def test_client_disconnect_does_not_cancel_paid_image_and_cached_result_is_recov
             release.set()
             await asyncio.gather(*relay._image_jobs)
         asyncio.run(run())
-        recovered = client.post("/v1/images/generations",json=IMAGE,headers=headers)
+        recovered = client.post("/v1/images/generations",json={"safety_identifier": "test-user", **IMAGE},headers=headers)
         assert recovered.status_code == 200
         assert recovered.json()["data"] == [{"url": "https://example.com/image.png"}]
         assert "platform_media_status" not in recovered.json()
@@ -139,7 +140,7 @@ def test_shutdown_marks_result_unknown_and_restart_recovery_is_idempotent(tmp_pa
         with client.app.state.database.connect() as c:
             assert c.execute("SELECT COUNT(*) FROM inference_usage WHERE status='unknown'").fetchone()[0] == 2
             assert c.execute("SELECT COUNT(*) FROM inference_tasks WHERE status IN ('queued','running')").fetchone()[0] == 0
-        replay = client.post("/v1/images/generations",json=IMAGE,headers=headers)
+        replay = client.post("/v1/images/generations",json={"safety_identifier": "test-user", **IMAGE},headers=headers)
         assert replay.status_code == 409 and replay.json()["error"]["code"] == "idempotency_outcome_unknown"
 
 
@@ -156,7 +157,7 @@ def test_polling_and_stream_have_separate_timeouts_and_stream_errors_are_sse(tmp
             raise httpx.ReadTimeout("private-key",request=request)
         relay.transport = httpx.MockTransport(handler)
         asyncio.run(relay._request(route,"GET","/models"))
-        response = client.post("/v1/chat/completions",json={"model":"glm-5.2","messages":[],"stream":True},headers={"Authorization":"Bearer "+key})
+        response = client.post("/v1/chat/completions",json={"safety_identifier": "test-user", "model":"glm-5.2","messages":[],"stream":True},headers={"Authorization":"Bearer "+key})
         assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
         assert "model_request_timeout" in response.text and "private-key" not in response.text
 
@@ -219,12 +220,12 @@ def test_raw_ssl_error_after_submission_is_redacted_and_image_is_not_retried(tmp
             calls.append(request)
             raise ssl.SSLError('sensitive test detail')
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        first = client.post('/v1/images/generations', json=IMAGE, headers=headers)
+        first = client.post('/v1/images/generations', json={"safety_identifier": "test-user", **IMAGE}, headers=headers)
         assert first.status_code == 502
         assert first.json()['error']['code'] == 'model_service_unavailable'
         assert first.json()['error']['details'] == {'phase':'unknown','outcomeUnknown':True,'automaticRetry':False}
         assert 'sensitive test detail' not in first.text
-        second = client.post('/v1/images/generations', json=IMAGE, headers=headers)
+        second = client.post('/v1/images/generations', json={"safety_identifier": "test-user", **IMAGE}, headers=headers)
         assert second.status_code == 409 and len(calls) == 1
         with client.app.state.database.connect() as connection:
             assert tuple(connection.execute('SELECT status,total_tokens FROM inference_usage').fetchone()) == ('unknown',None)
@@ -241,10 +242,10 @@ def test_raw_ssl_error_in_text_and_stream_is_structured(tmp_path):
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {'Authorization':'Bearer '+key}
         body = {'model':'glm-5.2','messages':[{'role':'user','content':'hi'}]}
-        result = client.post('/v1/chat/completions', json=body, headers=headers)
+        result = client.post('/v1/chat/completions', json={"safety_identifier": "test-user", **body}, headers=headers)
         assert result.status_code == 502
         assert result.json()['error']['code'] == 'model_service_unavailable'
-        stream = client.post('/v1/chat/completions', json={**body,'stream':True}, headers=headers)
+        stream = client.post('/v1/chat/completions', json={"safety_identifier": "test-user", **body,'stream':True}, headers=headers)
         assert stream.status_code == 200 and 'model_service_unavailable' in stream.text
         assert 'sensitive test detail' not in result.text + stream.text
         assert len(calls) == 2
@@ -259,10 +260,10 @@ def test_ssl_error_during_client_creation_is_not_submitted(tmp_path, monkeypatch
         monkeypatch.setattr(httpx, 'AsyncClient', fail_client)
         body = {'model':'glm-5.2','messages':[{'role':'user','content':'hi'}]}
         headers = {'Authorization':'Bearer '+key}
-        result = client.post('/v1/chat/completions', json=body, headers=headers)
+        result = client.post('/v1/chat/completions', json={"safety_identifier": "test-user", **body}, headers=headers)
         assert result.status_code == 502
         assert result.json()['error']['details'] == {'phase':'connect','outcomeUnknown':False,'automaticRetry':False}
         assert 'private certificate path' not in result.text
-        stream = client.post('/v1/chat/completions', json={**body,'stream':True}, headers=headers)
+        stream = client.post('/v1/chat/completions', json={"safety_identifier": "test-user", **body,'stream':True}, headers=headers)
         assert stream.status_code == 200 and 'model_service_unavailable' in stream.text
         assert 'private certificate path' not in stream.text

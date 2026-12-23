@@ -1,5 +1,7 @@
 # 星辰平台 API 文档
 
+**调用模型前**　所有模型调用都必须在 JSON 顶层传入 `safety_identifier`，包括流式请求。每位用户使用稳定、唯一的脱敏 ID，长度 1～64 位，仅限英文字母、数字、下划线和连字符，至少含一个字母或数字。请勿传入个人信息或密钥。缺失返回 `422 safety_identifier_required`，格式错误返回 `422 safety_identifier_invalid`。查询和取消无需传入。
+
 版本：6.11.0 · 更新日期：2026-12-23　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
@@ -46,6 +48,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "glm-5.2",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "messages": [{"role": "user", "content": "用一句话介绍你自己"}],
     "stream": false
   }'

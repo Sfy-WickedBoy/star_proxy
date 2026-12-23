@@ -131,6 +131,7 @@ it("批量中断后刷新恢复剩余条数和画面比例，首条跳过，最�
     await user.click(button("3"));
     await user.click(button("9:16"));
     await user.click(button("完成"));
+    set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
     await user.click(button("生成视频"));
     await screen.findByRole("alert");
     tree.unmount();
@@ -141,10 +142,12 @@ it("批量中断后刷新恢复剩余条数和画面比例，首条跳过，最�
     expect(screen.getByText("暂时没有可预览的视频")).toBeVisible();
     expect(writes).toHaveLength(2);
     set(await screen.findByLabelText("视频提示词"), "修改后的描述");
+    set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
     await user.click(button("生成视频"));
     expect(await screen.findByRole("alert")).toHaveTextContent("不一致");
     await user.click(button("还原参数"));
     expect(screen.getByLabelText("视频提示词")).toHaveValue(prompt);
+    set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
     await user.click(button("生成视频"));
     await screen.findByText(/2 个视频任务已加入/);
     expect(writes).toHaveLength(4);
@@ -160,6 +163,7 @@ it("批量中断后刷新恢复剩余条数和画面比例，首条跳过，最�
 it("从任务记录重新生成后刷新，仍能找到未确认的请求并复用重新生成的键", async () => {
   replies.push(playable, lost, () => video("vid_regenerated"));
   const { user, tree } = await open();
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByText(/1 个视频任务已加入/);
   await user.click(button("任务记录"));
@@ -174,6 +178,7 @@ it("从任务记录重新生成后刷新，仍能找到未确认的请求并复�
   await user.click(button("还原参数"));
   expect(await screen.findByLabelText("视频提示词")).toHaveValue(prompt);
   expect(writes).toHaveLength(2);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByText(/1 个视频任务已加入/);
   expect(writes[2]).toEqual(writes[1]);
@@ -193,6 +198,7 @@ it.each([
   if (kind !== "asr") set(await screen.findByLabelText("测试提示词"), prompt);
   set(await screen.findByRole("textbox", { name: /URL/ }), url);
   if (kind === "video") set(screen.getByLabelText(/视频时长/), "8");
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   await screen.findByRole("alert");
   expect(writes[0].path).toBe(path);
@@ -201,6 +207,7 @@ it.each([
   render(<App />);
   expect(await screen.findByDisplayValue(url)).toBeVisible();
   expect(writes).toHaveLength(1);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   await waitFor(() => expect(sessionStorage.getItem(PENDING_PREFIX + kind)).toBeNull());
   expect(writes).toEqual([writes[0], writes[0]]);
@@ -213,6 +220,7 @@ it("刷新时模型的能力发生变更，不把待恢复的录音识别请求�
   const { user, tree } = await open();
   await user.click(button("模型测试"));
   set(await screen.findByRole("textbox", { name: /URL/ }), "https://sample.invalid/source.mp3");
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   await screen.findByRole("alert");
   tree.unmount();
@@ -226,6 +234,7 @@ it("刷新时模型的能力发生变更，不把待恢复的录音识别请求�
 
 it("明确放弃、新对话和断开连接均清除记录，失败重试不会跨越这些边界", async () => {
   const { user, tree } = await open();
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   tree.unmount();
@@ -236,11 +245,13 @@ it("明确放弃、新对话和断开连接均清除记录，失败重试不会�
   expect(sessionStorage.getItem(PENDING_PREFIX + "create")).toBeTruthy();
   await user.click(button("放弃恢复"));
   expect(sessionStorage.getItem(PENDING_PREFIX + "create")).toBeNull();
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   await user.click(button("新对话"));
   expect(sessionStorage.getItem(PENDING_PREFIX + "create")).toBeNull();
   set(screen.getByLabelText("视频提示词"), prompt);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   await user.click(button("退出创作空间"));
@@ -250,8 +261,10 @@ it("明确放弃、新对话和断开连接均清除记录，失败重试不会�
 
 it("未勾选保持连接时只在内存中匹配重试", async () => {
   const { user, tree } = await open(false);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await waitFor(() => expect(writes).toHaveLength(2));
   expect(writes[1]).toEqual(writes[0]);
@@ -263,6 +276,7 @@ it("未勾选保持连接时只在内存中匹配重试", async () => {
 
 it("刷新后重新验证的业务 Key ID 发生变化，不能回填上一把 Key 的参数", async () => {
   const { user, tree } = await open();
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   tree.unmount();
@@ -298,18 +312,21 @@ it("图片请求遇到处理中和空结果时，连续刷新仍要复用原键�
   const { user, tree } = await open();
   await user.click(button("模型测试"));
   set(await screen.findByLabelText("测试提示词"), prompt);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   await screen.findByRole("alert");
   tree.unmount();
   const retry = render(<App />);
   await screen.findByDisplayValue(prompt);
   expect(writes).toHaveLength(1);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   expect(await screen.findByRole("alert")).toHaveTextContent("未收到完整结果");
   retry.unmount();
   render(<App />);
   await screen.findByDisplayValue(prompt);
   expect(writes).toHaveLength(2);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("发送真实测试"));
   await screen.findByText("图片生成成功");
   expect(writes).toEqual([writes[0], writes[0], writes[0]]);
@@ -318,12 +335,14 @@ it("图片请求遇到处理中和空结果时，连续刷新仍要复用原键�
 
 it("存储写满后仍能读取和重试之前的请求", async () => {
   const { user, tree } = await open();
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   tree.unmount();
   vi.spyOn(sessionStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
   render(<App />);
   expect(await screen.findByLabelText("视频提示词")).toHaveValue(prompt);
+  set(await screen.findByLabelText("抽卡师脱敏 ID"), identifier);
   await user.click(button("生成视频"));
   await screen.findByRole("alert");
   expect(writes[1]).toEqual(writes[0]);

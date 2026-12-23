@@ -77,6 +77,9 @@ describe("模型计价与示例", () => {
     const translation = { ...model, id: "doubao-seed-translation", capabilities: { responses: true } };
     for (const language of ["Python", "cURL", "PowerShell"] as const) {
       const example = requestExample(origin, translation, "responses", language);
+      expect(example).toContain("safety_identifier");
+      expect(example).toContain("<MASKED_USER_ID>");
+      expect(requestExample(origin, model, "models", language)).not.toContain("safety_identifier");
       expect(example).toContain("translation_options");
       expect(example).toContain("target_language");
     }
@@ -86,6 +89,7 @@ describe("模型计价与示例", () => {
     const image: TocModel = { ...model, modality: "image", capabilities: { generations: true } };
     expect(exampleEndpoints(image)).toEqual(["image", "models"]);
     const sample = requestExample(origin, image, "image", "Python");
+    expect(sample).toContain('extra_body={"safety_identifier":');
     expect(sample).toContain("client.images.generate");
     expect(sample).toContain('"Idempotency-Key": request_id');
     const video: TocModel = {

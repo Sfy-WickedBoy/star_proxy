@@ -746,7 +746,7 @@ def test_toc_image_model_limit_is_rejected_before_provider_dispatch(tmp_path: Pa
         response = client.post(
             "/v1/images/generations",
             headers={"Authorization": f"Bearer {api_key}", "Idempotency-Key": "preflight-image"},
-            json={"model": "seedream-image", "prompt": "a cat", "n": 2},
+            json={"safety_identifier": "test-user", "model": "seedream-image", "prompt": "a cat", "n": 2},
         )
 
     assert response.status_code == 422

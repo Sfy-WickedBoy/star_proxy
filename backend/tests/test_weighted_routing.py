@@ -347,19 +347,19 @@ def test_retired_maxmodel_cached_image_remains_accessible_without_new_request(tm
         relay.transport = httpx.MockTransport(respond)
         headers = {"Authorization": f"Bearer {key}", "Idempotency-Key": "old-image"}
         payload = {"model": "gpt-image-2", "prompt": "old"}
-        first = client.post("/v1/images/generations", headers=headers, json=payload)
+        first = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert first.status_code == 200
         with client.app.state.database.connect() as connection:
             connection.execute("UPDATE provider_channels SET provider='maxmodel',legacy_retired_at=CURRENT_TIMESTAMP WHERE id=?", (channel["id"],))
         Database(client.app.state.database.path).initialize()
-        repeated = client.post("/v1/images/generations", headers=headers, json=payload)
+        repeated = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert repeated.status_code == 200
         assert repeated.json() == first.json()
-        conflict = client.post("/v1/images/generations", headers=headers, json={**payload, "prompt": "changed"})
+        conflict = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload, "prompt": "changed"})
         assert conflict.status_code == 409
         with client.app.state.database.connect() as connection:
             connection.execute("UPDATE project_model_bindings SET enabled=0 WHERE project_name='relay_project' AND model_alias='gpt-image-2'")
-        assert client.post("/v1/images/generations", headers=headers, json=payload).status_code == 403
+        assert client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload}).status_code == 403
         assert len(calls) == 1
 
 
@@ -401,7 +401,7 @@ def test_tokenhub_video_uses_fixed_route_and_preserves_unknown_seconds(mock_vide
         relay.transport = httpx.MockTransport(respond)
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "tokenhub-video"}
         body = {"model": "vega-1.0-lite", "content": [{"type": "text", "text": "ocean"}], "return_last_frame": True}
-        first = client.post("/api/v3/contents/generations/tasks", headers=headers, json=body)
+        first = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **body})
         assert first.status_code == 200, first.text
         relay.rotate_channel_secret(channel["id"], json.dumps({"apiKey": "new-tokenhub-key-123456"}), "owner")
         result = client.get("/api/v3/contents/generations/tasks/" + first.json()["id"], headers=headers)
@@ -424,7 +424,7 @@ def test_pending_vod_video_is_retained_but_no_longer_queried(mock_video_grant, t
         relay.transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"id": "task-old"}))
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "old-vod-video"}
         created = client.post("/api/v3/contents/generations/tasks", headers=headers,
-                              json={"model": "vega-1.0-lite", "content": [{"type": "text", "text": "ocean"}]})
+                              json={"safety_identifier": "test-user", "model": "vega-1.0-lite", "content": [{"type": "text", "text": "ocean"}]})
         assert created.status_code == 200
         task_id = created.json()["id"]
         old_secret = json.dumps({"secretId": "legacy-secret-id", "secretKey": "legacy-secret-key"})
@@ -467,25 +467,25 @@ def test_deepseek_specific_tool_only_uses_compatible_active_channel(tmp_path: Pa
         headers = {"Authorization": "Bearer " + key}
         body = {"model": "deepseek-v4.1-flash", "messages": [{"role": "user", "content": "hello"}],
                 "tools": [{"type": "deepseek_web_search"}]}
-        response = client.post("/v1/chat/completions", headers=headers, json=body)
+        response = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **body})
         assert response.status_code == 200, response.text
         assert len(calls) == 1 and calls[0].url.host == "api.deepseek.com"
         unknown = client.post("/v1/chat/completions", headers=headers,
-                              json={**body, "tools": [{"type": "unverified_tool"}]})
+                              json={"safety_identifier": "test-user", **body, "tools": [{"type": "unverified_tool"}]})
         assert unknown.status_code == 422
         assert len(calls) == 1
         relay.set_channel_status(official["id"], False)
-        rejected = client.post("/v1/chat/completions", headers=headers, json=body)
+        rejected = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **body})
         assert rejected.status_code == 422
         assert len(calls) == 1
         relay.set_channel_status(official["id"], True)
         with relay.database.connect() as connection:
             connection.execute("UPDATE provider_credentials SET status='retired' WHERE channel_id=?", (official["id"],))
-        assert client.post("/v1/chat/completions", headers=headers, json=body).status_code == 422
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", **body}).status_code == 422
         assert len(calls) == 1
         create_project(client, "other-project")
         _, other_key = create_key(client, "other-project", "other-key")
-        assert client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + other_key}, json=body).status_code == 403
+        assert client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + other_key}, json={"safety_identifier": "test-user", **body}).status_code == 403
         assert len(calls) == 1
 
 
@@ -517,7 +517,7 @@ def test_text_and_stream_pick_one_channel_and_record_that_channel(tmp_path: Path
         relay.transport = httpx.MockTransport(respond)
         for stream in (False, True):
             result = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                                 json={"model": "glm-5.2", "messages": [], "stream": stream})
+                                 json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [], "stream": stream})
             assert result.status_code == 200, result.text
         assert len(draws) == len(calls) == 2
         expected = sorted([first["id"], second["id"]])
@@ -603,7 +603,7 @@ def test_selected_channel_failure_never_retries_another_channel(tmp_path: Path) 
             return httpx.Response(503, json={"error": {"message": "unavailable"}})
         relay.transport = httpx.MockTransport(respond)
         result = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                             json={"model": "glm-5.2", "messages": []})
+                             json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": []})
         assert result.status_code >= 500
         assert len(calls) == 1
         with relay.database.connect() as connection:
@@ -644,7 +644,7 @@ def test_image_and_video_use_one_selected_channel(mock_video_grant, tmp_path: Pa
                 return httpx.Response(200, json={"id": "mock-video-task"})
             relay.routing_random = choose
             relay.transport = httpx.MockTransport(respond)
-            result = client.post(path, headers={"Authorization": "Bearer " + key, "Idempotency-Key": "once"}, json=payload)
+            result = client.post(path, headers={"Authorization": "Bearer " + key, "Idempotency-Key": "once"}, json={"safety_identifier": "test-user", **payload})
             assert result.status_code == 200, result.text
             assert len(draws) == len(calls) == 1
             with relay.database.connect() as connection:
@@ -669,7 +669,7 @@ def test_image_and_video_use_one_selected_channel(mock_video_grant, tmp_path: Pa
                     start=None, end=None,
                 )
                 assert sum(item["requestCount"] for item in stats_after_poll) == 1
-            assert client.post(path, headers={"Authorization": "Bearer " + key, "Idempotency-Key": "once"}, json=payload).status_code == 200
+            assert client.post(path, headers={"Authorization": "Bearer " + key, "Idempotency-Key": "once"}, json={"safety_identifier": "test-user", **payload}).status_code == 200
             assert len(draws) == 1
             assert len(calls) == (2 if alias != "gpt-image-2" else 1)
 
@@ -693,7 +693,7 @@ def test_local_rejection_and_channel_probe_do_not_count_as_model_calls(tmp_path:
         rejected = client.post(
             "/v1/chat/completions",
             headers={"Authorization": "Bearer " + key},
-            json={"model": "glm-5.2", "messages": [], "thinking_enabled": True},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [], "thinking_enabled": True},
         )
         assert rejected.status_code == 422
         assert len(calls) == 1
@@ -788,7 +788,7 @@ def test_concurrent_video_idempotency_creates_one_upstream_task(mock_video_grant
         payload = {"model": "dreamina-seedance-2.0", "content": [{"type": "text", "text": "sea"}], "duration": 4}
         def submit():
             barrier.wait(timeout=5)
-            return client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
+            return client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         with ThreadPoolExecutor(max_workers=2) as pool:
             responses = list(pool.map(lambda _: submit(), range(2)))
         assert [response.status_code for response in responses] == [200, 200]
@@ -797,14 +797,14 @@ def test_concurrent_video_idempotency_creates_one_upstream_task(mock_video_grant
         with relay.database.connect() as connection:
             assert connection.execute("SELECT COUNT(*) FROM inference_tasks WHERE idempotency_key='parallel-video'").fetchone()[0] == 1
         conflict = client.post("/api/v3/contents/generations/tasks", headers=headers,
-                               json={**payload, "duration": 5})
+                               json={"safety_identifier": "test-user", **payload, "duration": 5})
         assert conflict.status_code == 409 and len(calls) == 1
         barrier = threading.Barrier(2)
         headers = {**headers, "Idempotency-Key": "parallel-conflict"}
         def submit_different(duration):
             barrier.wait(timeout=5)
             return client.post("/api/v3/contents/generations/tasks", headers=headers,
-                               json={**payload, "duration": duration})
+                               json={"safety_identifier": "test-user", **payload, "duration": duration})
         with ThreadPoolExecutor(max_workers=2) as pool:
             responses = list(pool.map(submit_different, (4, 5)))
         assert sorted(response.status_code for response in responses) == [200, 409]
@@ -823,7 +823,7 @@ def test_channel_bound_asset_in_multi_channel_group_is_rejected_before_upstream(
             {"channelId": first["id"], "weight": 1}, {"channelId": second["id"], "weight": 1}], True, 1, "admin")
         calls = []
         relay.transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(200, json={"id": "unexpected"}))
-        result = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key}, json={
+        result = client.post("/api/v3/contents/generations/tasks", headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user",
             "model": "dreamina-seedance-2.0", "duration": 4,
             "content": [{"type": "image_url", "image_url": {"url": "asset://owned-image"}, "role": "first_frame"}],
         })
@@ -860,7 +860,7 @@ def test_embedding_and_audio_pick_once_and_record_selected_channel(tmp_path: Pat
                 return httpx.Response(200, json=upstream)
             relay.routing_random = choose
             relay.transport = httpx.MockTransport(respond)
-            result = client.post(path, headers={"Authorization": "Bearer " + key}, json=payload)
+            result = client.post(path, headers={"Authorization": "Bearer " + key}, json={"safety_identifier": "test-user", **payload})
             assert result.status_code == 200, result.text
             assert len(calls) == len(draws) == 1
             with relay.database.connect() as connection:
@@ -880,10 +880,10 @@ def test_retired_vega_models_and_vod_writes_never_call_provider(mock_video_grant
         headers = {"Authorization": "Bearer " + key, "Idempotency-Key": "retired-test"}
         for alias in sorted(name for name in BUILTIN_DISABLED_MODEL_ALIASES if name.startswith("vega-1.") and name != "vega-1.0-lite"):
             result = client.post("/api/v3/contents/generations/tasks", headers=headers,
-                                 json={"model": alias, "content": [{"type": "text", "text": "sea"}]})
+                                 json={"safety_identifier": "test-user", "model": alias, "content": [{"type": "text", "text": "sea"}]})
             assert result.status_code in (403, 404, 422), (alias, result.text)
         for alias in ("wand-vega-vl-1.0-lite", "wand-vega-vl-1.0-flash", "wand-vega-vl-1.0-pro"):
-            result = client.post("/v1/chat/completions", headers=headers, json={"model": alias, "messages": []})
+            result = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", "model": alias, "messages": []})
             assert result.status_code in (403, 404, 422), (alias, result.text)
         for action in ("CreateAigcMaterial", "ModifyAigcMaterialGroup", "CreateAigcLivenessValidate"):
             result = client.post("/v1/vega/" + action, headers=headers, json={"model": "vega-1.0-lite"})
@@ -912,9 +912,9 @@ def test_tokenhub_seedream_idempotency_and_real_usage(tmp_path: Path) -> None:
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {'Authorization':'Bearer '+key, 'Idempotency-Key':'tokenhub-image'}
         payload = {'model':'doubao-seedream-5.0-pro', 'prompt':'cat', 'size':'2K'}
-        first = client.post('/v1/images/generations', headers=headers, json=payload)
-        second = client.post('/v1/images/generations', headers=headers, json=payload)
-        conflict = client.post('/v1/images/generations', headers=headers, json={**payload, 'prompt':'dog'})
+        first = client.post('/v1/images/generations', headers=headers, json={"safety_identifier": "test-user", **payload})
+        second = client.post('/v1/images/generations', headers=headers, json={"safety_identifier": "test-user", **payload})
+        conflict = client.post('/v1/images/generations', headers=headers, json={"safety_identifier": "test-user", **payload, 'prompt':'dog'})
         assert first.status_code == second.status_code == 200
         assert first.json() == second.json()
         assert first.json()["usage"] == {"total_tokens": 60000, "input_images": 0, "output_images": 1}

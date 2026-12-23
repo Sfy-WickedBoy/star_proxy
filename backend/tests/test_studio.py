@@ -185,14 +185,14 @@ def test_video_reuses_real_key_for_idempotency_quota_and_settlement(historical_v
         h = {**studio_headers(c, first), "Idempotency-Key": "once"}
         body = {"model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
                 "content": [{"type": "text", "text": "paper plane"}]}
-        created = c.post(TASKS, json=body, headers=h)
+        created = c.post(TASKS, json={"safety_identifier": "test-user", **body}, headers=h)
         assert created.status_code == 200
         task = created.json()["id"]
-        assert c.post(TASKS, json=body, headers=h).json()["id"] == task
-        assert c.post(TASKS.removeprefix(PREFIX), json=body, headers={
+        assert c.post(TASKS, json={"safety_identifier": "test-user", **body}, headers=h).json()["id"] == task
+        assert c.post(TASKS.removeprefix(PREFIX), json={"safety_identifier": "test-user", **body}, headers={
             "Authorization": f"Bearer {secret}", "Idempotency-Key": "once"}).json()["id"] == task
-        assert c.post(TASKS, json={**body, "duration": 9}, headers=h).status_code == 409
-        assert c.post(TASKS, json=body, headers={**h, "Idempotency-Key": "another"}).status_code == 402
+        assert c.post(TASKS, json={"safety_identifier": "test-user", **body, "duration": 9}, headers=h).status_code == 409
+        assert c.post(TASKS, json={"safety_identifier": "test-user", **body}, headers={**h, "Idempotency-Key": "another"}).status_code == 402
         assert next(k for k in c.get(KEYS).json()["keys"] if k["id"] == first)["availableYuan"] == "0.000000"
         assert c.get(f"{TASKS}/{task}", headers=studio_headers(c, other)).status_code == 404
         assert c.get(f"{TASKS}/{task}", headers=h).json()["status"] == "succeeded"

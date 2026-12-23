@@ -8,6 +8,8 @@
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -23,6 +25,7 @@
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-fable-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -38,6 +41,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5",
   "messages": [
     {
@@ -56,6 +60,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5",
   "messages": [
     {
@@ -79,6 +84,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5",
   "messages": [
     {
@@ -141,6 +147,8 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -156,6 +164,7 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-fable-5-1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -171,6 +180,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-1",
   "messages": [
     {
@@ -189,6 +199,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-1",
   "messages": [
     {
@@ -212,6 +223,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-1",
   "messages": [
     {
@@ -274,6 +286,8 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5-1" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -289,6 +303,7 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5-1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-fable-5-2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -304,6 +319,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-2",
   "messages": [
     {
@@ -322,6 +338,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-2",
   "messages": [
     {
@@ -345,6 +362,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-fable-5-2",
   "messages": [
     {
@@ -407,6 +425,8 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5-2" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -422,6 +442,7 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5-2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-haiku-4-5-20251001`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -437,6 +458,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-4-5-20251001",
   "messages": [
     {
@@ -455,6 +477,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-4-5-20251001",
   "messages": [
     {
@@ -478,6 +501,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-4-5-20251001",
   "messages": [
     {
@@ -540,6 +564,8 @@ curl "$BASE_URL/v1/pricing?model=claude-haiku-4-5-20251001" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -555,6 +581,7 @@ curl "$BASE_URL/v1/pricing?model=claude-haiku-4-5-20251001" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-haiku-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -570,6 +597,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-5-5",
   "messages": [
     {
@@ -588,6 +616,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-5-5",
   "messages": [
     {
@@ -611,6 +640,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-haiku-5-5",
   "messages": [
     {
@@ -673,6 +703,8 @@ curl "$BASE_URL/v1/pricing?model=claude-haiku-5-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -688,6 +720,7 @@ curl "$BASE_URL/v1/pricing?model=claude-haiku-5-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-4-5-20251101`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -703,6 +736,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-5-20251101",
   "messages": [
     {
@@ -721,6 +755,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-5-20251101",
   "messages": [
     {
@@ -744,6 +779,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-5-20251101",
   "messages": [
     {
@@ -806,6 +842,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-5-20251101" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -821,6 +859,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-5-20251101" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-4-6`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -836,6 +875,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-6",
   "messages": [
     {
@@ -854,6 +894,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-6",
   "messages": [
     {
@@ -877,6 +918,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-6",
   "messages": [
     {
@@ -939,6 +981,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-6" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -954,6 +998,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-6" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-4-7`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -969,6 +1014,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-7",
   "messages": [
     {
@@ -987,6 +1033,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-7",
   "messages": [
     {
@@ -1010,6 +1057,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-7",
   "messages": [
     {
@@ -1072,6 +1120,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-7" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1087,6 +1137,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-7" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-4-8`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1102,6 +1153,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-8",
   "messages": [
     {
@@ -1120,6 +1172,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-8",
   "messages": [
     {
@@ -1143,6 +1196,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-4-8",
   "messages": [
     {
@@ -1205,6 +1259,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-8" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1220,6 +1276,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-8" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1235,6 +1292,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5",
   "messages": [
     {
@@ -1253,6 +1311,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5",
   "messages": [
     {
@@ -1276,6 +1335,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5",
   "messages": [
     {
@@ -1338,6 +1398,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1353,6 +1415,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-opus-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1368,6 +1431,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5-5",
   "messages": [
     {
@@ -1386,6 +1450,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5-5",
   "messages": [
     {
@@ -1409,6 +1474,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-opus-5-5",
   "messages": [
     {
@@ -1471,6 +1537,8 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-5-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1486,6 +1554,7 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-5-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-sonnet-4-5-20250929`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1501,6 +1570,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-5-20250929",
   "messages": [
     {
@@ -1519,6 +1589,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-5-20250929",
   "messages": [
     {
@@ -1542,6 +1613,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-5-20250929",
   "messages": [
     {
@@ -1604,6 +1676,8 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-4-5-20250929" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1619,6 +1693,7 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-4-5-20250929" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-sonnet-4-6`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1634,6 +1709,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-6",
   "messages": [
     {
@@ -1652,6 +1728,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-6",
   "messages": [
     {
@@ -1675,6 +1752,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-4-6",
   "messages": [
     {
@@ -1737,6 +1815,8 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-4-6" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1752,6 +1832,7 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-4-6" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-sonnet-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1767,6 +1848,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5",
   "messages": [
     {
@@ -1785,6 +1867,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5",
   "messages": [
     {
@@ -1808,6 +1891,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5",
   "messages": [
     {
@@ -1870,6 +1954,8 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -1885,6 +1971,7 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `claude-sonnet-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -1900,6 +1987,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5-5",
   "messages": [
     {
@@ -1918,6 +2006,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5-5",
   "messages": [
     {
@@ -1941,6 +2030,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "claude-sonnet-5-5",
   "messages": [
     {
@@ -2005,6 +2095,8 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-5-5" \
 
 2026-10-17 标准版，支持文本对话和图片理解。此 ID 固定使用 1017 版本，项目需单独开通。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -2020,6 +2112,7 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-5-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4.1-flash-1017`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2037,6 +2130,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1017",
   "messages": [
     {
@@ -2055,6 +2149,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1017",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2068,6 +2163,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1017",
   "messages": [
     {
@@ -2091,6 +2187,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1017",
   "messages": [
     {
@@ -2153,6 +2250,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash-1017" \
 
 2026-12-14 标准版，支持文本对话和图片理解。此 ID 固定使用 1214 版本，项目需单独开通。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -2168,6 +2267,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash-1017" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4.1-flash-1214`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2185,6 +2285,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1214",
   "messages": [
     {
@@ -2203,6 +2304,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1214",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2216,6 +2318,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1214",
   "messages": [
     {
@@ -2239,6 +2342,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash-1214",
   "messages": [
     {
@@ -2301,6 +2405,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash-1214" \
 
 兼容 ID，沿用项目已有配置，无法保证固定版本。需要指定日期时，请先在 /v1/models 中核对带 1017 或 1214 后缀的 ID。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -2316,6 +2422,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash-1214" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4.1-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2333,6 +2440,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2351,6 +2459,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2364,6 +2473,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2387,6 +2497,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2449,6 +2560,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 
 兼容 ID，沿用项目已有配置，无法保证固定版本。需要指定日期时，请先在 /v1/models 中核对带 1017 或 1214 后缀的 ID。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -2464,6 +2577,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4.1-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2481,6 +2595,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2499,6 +2614,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2512,6 +2628,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2535,6 +2652,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2597,6 +2715,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 
 兼容 ID，沿用项目已有配置，无法保证固定版本。需要指定日期时，请先在 /v1/models 中核对带 1017 或 1214 后缀的 ID。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -2612,6 +2732,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4.1-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2629,6 +2750,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2647,6 +2769,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2660,6 +2783,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4.1-flash",
   "messages": [
     {
@@ -2720,6 +2844,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 支持配置火山引擎或 DeepSeek 官方接入类型；具体操作和流式能力以本次请求可用渠道的共同能力为准。模型销售单价由平台统一设置，不随渠道变化。DeepSeek 官方 Responses 为无状态接口，不支持 previous_response_id、conversation、store 等参数；提交不支持的参数返回 422。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
@@ -2737,6 +2863,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4.1-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2754,6 +2881,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -2772,6 +2900,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2785,6 +2914,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -2845,6 +2975,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 支持配置火山引擎或 DeepSeek 官方接入类型；具体操作和流式能力以本次请求可用渠道的共同能力为准。模型销售单价由平台统一设置，不随渠道变化。DeepSeek 官方 Responses 为无状态接口，不支持 previous_response_id、conversation、store 等参数；提交不支持的参数返回 422。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
@@ -2862,6 +2994,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -2879,6 +3012,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -2897,6 +3031,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -2910,6 +3045,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -2969,6 +3105,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 ### `deepseek-v4-pro`
 
 文本对话
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
 支持配置火山引擎或 DeepSeek 官方接入类型；具体操作和流式能力以本次请求可用渠道的共同能力为准。模型销售单价由平台统一设置，不随渠道变化。DeepSeek 官方 Responses 为无状态接口，不支持 previous_response_id、conversation、store 等参数；提交不支持的参数返回 422。
 
@@ -2987,6 +3125,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3002,6 +3141,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -3020,6 +3160,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -3080,6 +3221,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 支持配置火山引擎或 DeepSeek 官方接入类型；具体操作和流式能力以本次请求可用渠道的共同能力为准。模型销售单价由平台统一设置，不随渠道变化。DeepSeek 官方 Responses 为无状态接口，不支持 previous_response_id、conversation、store 等参数；提交不支持的参数返回 422。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
@@ -3097,6 +3240,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -3114,6 +3258,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -3132,6 +3277,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -3145,6 +3291,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-pro",
   "messages": [
     {
@@ -3205,6 +3352,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3220,6 +3369,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-chat`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3235,6 +3385,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-chat",
   "messages": [
     {
@@ -3253,6 +3404,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-chat",
   "messages": [
     {
@@ -3313,6 +3465,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-chat" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3328,6 +3482,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-chat" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-reasoner`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3343,6 +3498,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-reasoner",
   "messages": [
     {
@@ -3361,6 +3517,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-reasoner",
   "messages": [
     {
@@ -3421,6 +3578,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-reasoner" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3436,6 +3595,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-reasoner" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `deepseek-v4-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3451,6 +3611,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-flash",
   "messages": [
     {
@@ -3469,6 +3630,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "deepseek-v4-flash",
   "messages": [
     {
@@ -3531,6 +3693,8 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3546,6 +3710,7 @@ curl "$BASE_URL/v1/pricing?model=deepseek-v4-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-2.5-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3561,6 +3726,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash",
   "messages": [
     {
@@ -3579,6 +3745,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash",
   "messages": [
     {
@@ -3602,6 +3769,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash",
   "messages": [
     {
@@ -3664,6 +3832,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3679,6 +3849,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-2.5-flash-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3694,6 +3865,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash-lite",
   "messages": [
     {
@@ -3712,6 +3884,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash-lite",
   "messages": [
     {
@@ -3735,6 +3908,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-flash-lite",
   "messages": [
     {
@@ -3797,6 +3971,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-flash-lite" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3812,6 +3988,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-flash-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-2.5-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3827,6 +4004,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-pro",
   "messages": [
     {
@@ -3845,6 +4023,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-pro",
   "messages": [
     {
@@ -3868,6 +4047,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-2.5-pro",
   "messages": [
     {
@@ -3930,6 +4110,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-pro" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -3945,6 +4127,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-2.5-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.1-flash-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -3960,6 +4143,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-flash-lite",
   "messages": [
     {
@@ -3978,6 +4162,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-flash-lite",
   "messages": [
     {
@@ -4001,6 +4186,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-flash-lite",
   "messages": [
     {
@@ -4063,6 +4249,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.1-flash-lite" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4078,6 +4266,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.1-flash-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.1-pro-preview`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4093,6 +4282,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-pro-preview",
   "messages": [
     {
@@ -4111,6 +4301,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-pro-preview",
   "messages": [
     {
@@ -4134,6 +4325,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.1-pro-preview",
   "messages": [
     {
@@ -4196,6 +4388,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.1-pro-preview" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4211,6 +4405,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.1-pro-preview" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.5-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4226,6 +4421,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash",
   "messages": [
     {
@@ -4244,6 +4440,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash",
   "messages": [
     {
@@ -4267,6 +4464,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash",
   "messages": [
     {
@@ -4329,6 +4527,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.5-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4344,6 +4544,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.5-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.5-flash-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4359,6 +4560,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash-lite",
   "messages": [
     {
@@ -4377,6 +4579,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash-lite",
   "messages": [
     {
@@ -4400,6 +4603,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.5-flash-lite",
   "messages": [
     {
@@ -4462,6 +4666,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.5-flash-lite" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4477,6 +4683,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.5-flash-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.6-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4492,6 +4699,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.6-flash",
   "messages": [
     {
@@ -4510,6 +4718,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.6-flash",
   "messages": [
     {
@@ -4533,6 +4742,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.6-flash",
   "messages": [
     {
@@ -4595,6 +4805,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.6-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4610,6 +4822,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.6-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.7-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4625,6 +4838,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.7-flash",
   "messages": [
     {
@@ -4643,6 +4857,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.7-flash",
   "messages": [
     {
@@ -4666,6 +4881,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.7-flash",
   "messages": [
     {
@@ -4728,6 +4944,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.7-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4743,6 +4961,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.7-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3.8-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4758,6 +4977,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.8-flash",
   "messages": [
     {
@@ -4776,6 +4996,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.8-flash",
   "messages": [
     {
@@ -4799,6 +5020,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3.8-flash",
   "messages": [
     {
@@ -4861,6 +5083,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.8-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4876,6 +5100,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.8-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-3-pro-image-preview`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4891,6 +5116,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3-pro-image-preview",
   "messages": [
     {
@@ -4909,6 +5135,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-3-pro-image-preview",
   "messages": [
     {
@@ -4969,6 +5196,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-3-pro-image-preview" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -4984,6 +5213,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-3-pro-image-preview" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-4-argon`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -4999,6 +5229,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-argon",
   "messages": [
     {
@@ -5017,6 +5248,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-argon",
   "messages": [
     {
@@ -5040,6 +5272,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-argon",
   "messages": [
     {
@@ -5102,6 +5335,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-4-argon" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5117,6 +5352,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-4-argon" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-4-carbon`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -5132,6 +5368,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-carbon",
   "messages": [
     {
@@ -5150,6 +5387,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-carbon",
   "messages": [
     {
@@ -5173,6 +5411,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-4-carbon",
   "messages": [
     {
@@ -5235,6 +5474,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-4-carbon" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5250,6 +5491,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-4-carbon" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gemini-embedding-001`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -5261,6 +5503,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gemini-embedding-001",
   "input": "星辰平台模型目录"
 }'
@@ -5306,6 +5549,8 @@ curl "$BASE_URL/v1/pricing?model=gemini-embedding-001" \
 
 同步文生图；最多 10 张，原生返回 Base64
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5324,6 +5569,7 @@ curl "$BASE_URL/v1/pricing?model=gemini-embedding-001" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：10 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -5338,6 +5584,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-2",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -5387,6 +5634,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2" \
 
 生图；ModelTop最多10张
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5405,6 +5654,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -5418,6 +5668,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-2",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -5461,6 +5712,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2" \
 
 文生图；最多 10 张
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5479,6 +5732,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-2.5-flare`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：10 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -5493,6 +5747,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-2.5-flare",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -5544,6 +5799,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2.5-flare" \
 
 文生图；最多 10 张
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5562,6 +5819,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2.5-flare" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-2.5-sunburst`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：10 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -5576,6 +5834,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-2.5-sunburst",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -5627,6 +5886,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2.5-sunburst" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5642,6 +5903,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-2.5-sunburst" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-4.1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -5657,6 +5919,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1",
   "messages": [
     {
@@ -5675,6 +5938,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1",
   "messages": [
     {
@@ -5698,6 +5962,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1",
   "messages": [
     {
@@ -5760,6 +6025,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4.1" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5775,6 +6042,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-4.1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-4.1-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -5790,6 +6058,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1-mini",
   "messages": [
     {
@@ -5808,6 +6077,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1-mini",
   "messages": [
     {
@@ -5831,6 +6101,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4.1-mini",
   "messages": [
     {
@@ -5893,6 +6164,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4.1-mini" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -5908,6 +6181,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-4.1-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-4o`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -5923,6 +6197,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o",
   "messages": [
     {
@@ -5941,6 +6216,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o",
   "messages": [
     {
@@ -5964,6 +6240,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o",
   "messages": [
     {
@@ -6026,6 +6303,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6041,6 +6320,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-4o-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -6056,6 +6336,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o-mini",
   "messages": [
     {
@@ -6074,6 +6355,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o-mini",
   "messages": [
     {
@@ -6097,6 +6379,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o-mini",
   "messages": [
     {
@@ -6159,6 +6442,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o-mini" \
 
 语音合成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6174,6 +6459,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-4o-mini-tts`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待合成文本 |
 | `voice` | 是 | 供应商支持的音色 ID |
 | `response_format` | 否 | 音频格式，默认 mp3 |
@@ -6187,6 +6473,7 @@ curl "$BASE_URL/v1/audio/speech" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o-mini-tts",
   "input": "你好，欢迎使用星辰平台。",
   "voice": "alloy",
@@ -6208,6 +6495,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o-mini-tts" \
 ### `gpt-4o-transcribe`
 
 录音识别
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
@@ -6231,6 +6520,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-4o-transcribe",
   "url": "https://customer.example.com/audio.mp3"
 }'
@@ -6264,6 +6554,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o-transcribe" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6279,6 +6571,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-4o-transcribe" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -6294,6 +6587,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5",
   "messages": [
     {
@@ -6312,6 +6606,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5",
   "messages": [
     {
@@ -6335,6 +6630,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5",
   "messages": [
     {
@@ -6397,6 +6693,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6412,6 +6710,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -6427,6 +6726,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.1",
   "messages": [
     {
@@ -6445,6 +6745,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.1",
   "messages": [
     {
@@ -6468,6 +6769,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.1",
   "messages": [
     {
@@ -6530,6 +6832,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.1" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6545,6 +6849,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -6560,6 +6865,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2",
   "messages": [
     {
@@ -6578,6 +6884,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2",
   "messages": [
     {
@@ -6601,6 +6908,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2",
   "messages": [
     {
@@ -6663,6 +6971,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.2" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6678,6 +6988,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.2-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
@@ -6692,6 +7003,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -6705,6 +7017,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2-pro",
   "input": "用一句话描述春天",
   "stream": true
@@ -6720,6 +7033,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.2-pro",
   "input": [
     {
@@ -6781,6 +7095,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.2-pro" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6796,6 +7112,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.2-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.3-codex`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
@@ -6810,6 +7127,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.3-codex",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -6823,6 +7141,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.3-codex",
   "input": "用一句话描述春天",
   "stream": true
@@ -6838,6 +7157,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.3-codex",
   "input": [
     {
@@ -6899,6 +7219,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.3-codex" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -6914,6 +7236,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.3-codex" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.4`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -6929,6 +7252,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4",
   "messages": [
     {
@@ -6947,6 +7271,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4",
   "messages": [
     {
@@ -6970,6 +7295,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4",
   "messages": [
     {
@@ -7032,6 +7358,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7047,6 +7375,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.4-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7062,6 +7391,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-mini",
   "messages": [
     {
@@ -7080,6 +7410,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-mini",
   "messages": [
     {
@@ -7103,6 +7434,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-mini",
   "messages": [
     {
@@ -7165,6 +7497,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-mini" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7180,6 +7514,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.4-nano`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7195,6 +7530,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-nano",
   "messages": [
     {
@@ -7213,6 +7549,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-nano",
   "messages": [
     {
@@ -7236,6 +7573,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-nano",
   "messages": [
     {
@@ -7298,6 +7636,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-nano" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7313,6 +7653,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-nano" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.4-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
@@ -7327,6 +7668,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -7340,6 +7682,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-pro",
   "input": "用一句话描述春天",
   "stream": true
@@ -7355,6 +7698,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.4-pro",
   "input": [
     {
@@ -7416,6 +7760,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-pro" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7431,6 +7777,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.4-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7446,6 +7793,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5",
   "messages": [
     {
@@ -7464,6 +7812,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5",
   "messages": [
     {
@@ -7487,6 +7836,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5",
   "messages": [
     {
@@ -7549,6 +7899,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7564,6 +7916,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.5-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
@@ -7578,6 +7931,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -7591,6 +7945,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5-pro",
   "input": "用一句话描述春天",
   "stream": true
@@ -7606,6 +7961,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.5-pro",
   "input": [
     {
@@ -7667,6 +8023,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.5-pro" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7682,6 +8040,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.5-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.6-luna`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7697,6 +8056,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-luna",
   "messages": [
     {
@@ -7715,6 +8075,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-luna",
   "messages": [
     {
@@ -7738,6 +8099,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-luna",
   "messages": [
     {
@@ -7800,6 +8162,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-luna" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7815,6 +8179,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-luna" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.6-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7830,6 +8195,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-sol",
   "messages": [
     {
@@ -7848,6 +8214,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-sol",
   "messages": [
     {
@@ -7871,6 +8238,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-sol",
   "messages": [
     {
@@ -7933,6 +8301,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-sol" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -7948,6 +8318,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-sol" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5.6-terra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -7963,6 +8334,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-terra",
   "messages": [
     {
@@ -7981,6 +8353,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-terra",
   "messages": [
     {
@@ -8004,6 +8377,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5.6-terra",
   "messages": [
     {
@@ -8066,6 +8440,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-terra" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8081,6 +8457,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-terra" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -8096,6 +8473,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-mini",
   "messages": [
     {
@@ -8114,6 +8492,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-mini",
   "messages": [
     {
@@ -8137,6 +8516,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-mini",
   "messages": [
     {
@@ -8199,6 +8579,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-mini" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8214,6 +8596,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5-nano`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -8229,6 +8612,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-nano",
   "messages": [
     {
@@ -8247,6 +8631,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-nano",
   "messages": [
     {
@@ -8270,6 +8655,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-nano",
   "messages": [
     {
@@ -8332,6 +8718,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-nano" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8347,6 +8735,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-nano" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-5-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `max_output_tokens` | 否 | Responses 输出上限，具体支持情况由模型决定 |
@@ -8361,6 +8750,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -8374,6 +8764,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-pro",
   "input": "用一句话描述春天",
   "stream": true
@@ -8389,6 +8780,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-5-pro",
   "input": [
     {
@@ -8450,6 +8842,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-pro" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8465,6 +8859,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-5-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-6.1-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -8480,6 +8875,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-6.1-sol",
   "messages": [
     {
@@ -8498,6 +8894,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-6.1-sol",
   "messages": [
     {
@@ -8558,6 +8955,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-6.1-sol" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8573,6 +8972,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-6.1-sol" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-6-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -8588,6 +8988,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-6-astra",
   "messages": [
     {
@@ -8606,6 +9007,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-6-astra",
   "messages": [
     {
@@ -8666,6 +9068,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-6-astra" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8684,6 +9088,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-6-astra" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-1.5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -8697,6 +9102,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-1.5",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -8740,6 +9146,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-1.5" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8758,6 +9166,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-1.5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `gpt-image-1-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 像素尺寸，例如 1024x1024；不能使用 1K/2K 简写 |
@@ -8771,6 +9180,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "gpt-image-1-mini",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -8814,6 +9224,8 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-1-mini" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8829,6 +9241,7 @@ curl "$BASE_URL/v1/pricing?model=gpt-image-1-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `o3`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -8844,6 +9257,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "o3",
   "messages": [
     {
@@ -8862,6 +9276,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "o3",
   "messages": [
     {
@@ -8922,6 +9337,8 @@ curl "$BASE_URL/v1/pricing?model=o3" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -8937,6 +9354,7 @@ curl "$BASE_URL/v1/pricing?model=o3" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-3-large`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -8948,6 +9366,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-3-large",
   "input": "星辰平台模型目录"
 }'
@@ -8991,6 +9410,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-3-large" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9006,6 +9427,7 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-3-large" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-3-small`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -9017,6 +9439,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-3-small",
   "input": "星辰平台模型目录"
 }'
@@ -9060,6 +9483,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-3-small" \
 
 语音合成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9075,6 +9500,7 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-3-small" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `tts-1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待合成文本 |
 | `voice` | 是 | 供应商支持的音色 ID |
 | `response_format` | 否 | 音频格式，默认 mp3 |
@@ -9088,6 +9514,7 @@ curl "$BASE_URL/v1/audio/speech" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "tts-1",
   "input": "你好，欢迎使用星辰平台。",
   "voice": "alloy",
@@ -9110,6 +9537,8 @@ curl "$BASE_URL/v1/pricing?model=tts-1" \
 
 语音合成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9125,6 +9554,7 @@ curl "$BASE_URL/v1/pricing?model=tts-1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `tts-1-hd`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待合成文本 |
 | `voice` | 是 | 供应商支持的音色 ID |
 | `response_format` | 否 | 音频格式，默认 mp3 |
@@ -9138,6 +9568,7 @@ curl "$BASE_URL/v1/audio/speech" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "tts-1-hd",
   "input": "你好，欢迎使用星辰平台。",
   "voice": "alloy",
@@ -9159,6 +9590,8 @@ curl "$BASE_URL/v1/pricing?model=tts-1-hd" \
 ### `whisper-1`
 
 录音识别
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
@@ -9182,6 +9615,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "whisper-1",
   "url": "https://customer.example.com/audio.mp3"
 }'
@@ -9217,6 +9651,8 @@ curl "$BASE_URL/v1/pricing?model=whisper-1" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9232,6 +9668,7 @@ curl "$BASE_URL/v1/pricing?model=whisper-1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9247,6 +9684,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4",
   "messages": [
     {
@@ -9265,6 +9703,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4",
   "messages": [
     {
@@ -9288,6 +9727,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4",
   "messages": [
     {
@@ -9350,6 +9790,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9365,6 +9807,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.20-0309-non-reasoning`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9380,6 +9823,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-non-reasoning",
   "messages": [
     {
@@ -9398,6 +9842,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-non-reasoning",
   "messages": [
     {
@@ -9421,6 +9866,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-non-reasoning",
   "messages": [
     {
@@ -9483,6 +9929,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.20-0309-non-reasoning" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9498,6 +9946,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.20-0309-non-reasoning" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.20-0309-reasoning`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9513,6 +9962,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-reasoning",
   "messages": [
     {
@@ -9531,6 +9981,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-reasoning",
   "messages": [
     {
@@ -9554,6 +10005,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.20-0309-reasoning",
   "messages": [
     {
@@ -9616,6 +10068,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.20-0309-reasoning" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9631,6 +10085,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.20-0309-reasoning" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.3`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9646,6 +10101,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.3",
   "messages": [
     {
@@ -9664,6 +10120,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.3",
   "messages": [
     {
@@ -9687,6 +10144,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.3",
   "messages": [
     {
@@ -9749,6 +10207,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.3" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9764,6 +10224,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.3" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9779,6 +10240,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.5",
   "messages": [
     {
@@ -9797,6 +10259,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.5",
   "messages": [
     {
@@ -9820,6 +10283,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.5",
   "messages": [
     {
@@ -9882,6 +10346,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.5" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -9897,6 +10363,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.6`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -9912,6 +10379,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.6",
   "messages": [
     {
@@ -9930,6 +10398,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.6",
   "messages": [
     {
@@ -9953,6 +10422,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.6",
   "messages": [
     {
@@ -10015,6 +10485,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.6" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10030,6 +10502,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.6" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-4.7`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -10045,6 +10518,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.7",
   "messages": [
     {
@@ -10063,6 +10537,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.7",
   "messages": [
     {
@@ -10086,6 +10561,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-4.7",
   "messages": [
     {
@@ -10148,6 +10624,8 @@ curl "$BASE_URL/v1/pricing?model=grok-4.7" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10163,6 +10641,7 @@ curl "$BASE_URL/v1/pricing?model=grok-4.7" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-code-fast-1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -10178,6 +10657,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-code-fast-1",
   "messages": [
     {
@@ -10196,6 +10676,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-code-fast-1",
   "messages": [
     {
@@ -10256,6 +10737,8 @@ curl "$BASE_URL/v1/pricing?model=grok-code-fast-1" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10274,6 +10757,7 @@ curl "$BASE_URL/v1/pricing?model=grok-code-fast-1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `grok-imagine-image`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -10287,6 +10771,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "grok-imagine-image",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -10334,6 +10819,8 @@ curl "$BASE_URL/v1/pricing?model=grok-imagine-image" \
 
 生图、参考图改图；最多 10 张参考图，单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10352,6 +10839,7 @@ curl "$BASE_URL/v1/pricing?model=grok-imagine-image" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedream-5.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -10366,6 +10854,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -10388,6 +10877,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -10428,6 +10918,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-pro" \
 
 生图、参考图改图；最多 10 张参考图，单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10446,6 +10938,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedream-5.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 1～600 个字符 |
 | `image` | 否 | 参考图片 URL 或 Data URL，最多 10 张 |
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
@@ -10460,6 +10953,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K"
@@ -10481,6 +10975,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-pro" \
 
 支持文生图、参考图改图和组图。最多 14 张参考图，参考图和生成图合计不超过 15 张。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10499,6 +10995,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedream-4.0`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：15 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -10514,6 +11011,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-4.0",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -10538,6 +11036,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-4.0",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -10578,6 +11077,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-4.0" \
 
 文本对话、图片理解。仅开放文本和图片输入。
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10595,6 +11096,7 @@ Chat 只传 `messages`，Responses 只传 `input`。如需关闭思考，Chat �
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `coze-2.2-turbo`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -10612,6 +11114,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "coze-2.2-turbo",
   "messages": [
     {
@@ -10630,6 +11133,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "coze-2.2-turbo",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -10643,6 +11147,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "coze-2.2-turbo",
   "messages": [
     {
@@ -10666,6 +11171,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "coze-2.2-turbo",
   "messages": [
     {
@@ -10695,6 +11201,7 @@ curl -N "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "coze-2.2-turbo",
   "input": [
     {
@@ -10761,6 +11268,8 @@ curl "$BASE_URL/v1/pricing?model=coze-2.2-turbo" \
 
 文本、识图
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10776,6 +11285,7 @@ curl "$BASE_URL/v1/pricing?model=coze-2.2-turbo" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2.1-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -10793,6 +11303,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-pro",
   "messages": [
     {
@@ -10811,6 +11322,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -10824,6 +11336,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-pro",
   "messages": [
     {
@@ -10847,6 +11360,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-pro",
   "messages": [
     {
@@ -10909,6 +11423,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.1-pro" \
 
 文本、识图
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -10924,6 +11440,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.1-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2.1-turbo`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -10941,6 +11458,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-turbo",
   "messages": [
     {
@@ -10959,6 +11477,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-turbo",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -10972,6 +11491,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-turbo",
   "messages": [
     {
@@ -10995,6 +11515,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.1-turbo",
   "messages": [
     {
@@ -11057,6 +11578,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.1-turbo" \
 
 文本、识图
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11072,6 +11595,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.1-turbo" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -11089,6 +11613,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-pro",
   "messages": [
     {
@@ -11107,6 +11632,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-pro",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -11120,6 +11646,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-pro",
   "messages": [
     {
@@ -11143,6 +11670,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-pro",
   "messages": [
     {
@@ -11205,6 +11733,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-pro" \
 
 文本、识图
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11220,6 +11750,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2.0-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -11237,6 +11768,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-lite",
   "messages": [
     {
@@ -11255,6 +11787,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-lite",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -11268,6 +11801,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-lite",
   "messages": [
     {
@@ -11291,6 +11825,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-lite",
   "messages": [
     {
@@ -11353,6 +11888,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-lite" \
 
 文本、识图
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11368,6 +11905,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2.0-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -11385,6 +11923,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-mini",
   "messages": [
     {
@@ -11403,6 +11942,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-mini",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -11416,6 +11956,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-mini",
   "messages": [
     {
@@ -11439,6 +11980,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2.0-mini",
   "messages": [
     {
@@ -11501,6 +12043,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-mini" \
 
 文本、识图、Coding 与 Agent
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11516,6 +12060,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2.0-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-evolving`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -11533,6 +12078,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-evolving",
   "messages": [
     {
@@ -11551,6 +12097,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-evolving",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -11564,6 +12111,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-evolving",
   "messages": [
     {
@@ -11587,6 +12135,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-evolving",
   "messages": [
     {
@@ -11649,6 +12198,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-evolving" \
 
 文本对话、角色扮演
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11664,6 +12215,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-evolving" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-character`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -11681,6 +12233,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-character",
   "messages": [
     {
@@ -11699,6 +12252,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-character",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -11712,6 +12266,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-character",
   "messages": [
     {
@@ -11772,6 +12327,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-character" \
 
 文本翻译
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11789,6 +12346,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-character" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-translation`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 结构化消息数组，文本项使用 `input_text` |
 | `translation_options.target_language` | 是 | 字符串，目标语言，例如 en |
 | `translation_options.source_language` | 否 | 源语言；省略时自动识别 |
@@ -11801,6 +12359,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-translation",
   "input": [
     {
@@ -11838,6 +12397,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 
 生图、参考图改图；单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11856,6 +12417,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-translation" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `dola-seedream-5.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 支持 1K、1.5K、2K，默认 2K |
@@ -11870,6 +12432,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -11894,6 +12457,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -11934,6 +12498,8 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-pro" \
 
 生图、参考图改图；单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -11952,6 +12518,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `dola-seedream-5.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 1～600 个字符 |
 | `image` | 否 | 参考图片 URL 或 Data URL，最多 10 张 |
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
@@ -11966,6 +12533,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K"
@@ -11987,6 +12555,8 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-pro" \
 
 生图、参考图改图；单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12005,6 +12575,7 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `dola-seedream-5.0-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 支持 1K、1.5K、2K，默认 2K |
@@ -12019,6 +12590,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-flash",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -12043,6 +12615,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-flash",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -12083,6 +12656,8 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-flash" \
 
 生图、参考图改图；单次 1 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12101,6 +12676,7 @@ TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `dola-seedream-5.0-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 1～600 个字符 |
 | `image` | 否 | 参考图片 URL 或 Data URL，最多 10 张 |
 | `size` | 否 | 1K、1.5K、2K 或符合限制的像素尺寸 |
@@ -12115,6 +12691,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-flash",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K"
@@ -12136,6 +12713,8 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-flash" \
 
 生图、参考图改图、组图；最多 15 张结果
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12154,6 +12733,7 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `dola-seedream-5.0-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：15 |
 | `size` | 否 | 支持 2K、3K、4K，默认 2K |
@@ -12169,6 +12749,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-lite",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -12193,6 +12774,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "dola-seedream-5.0-lite",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -12233,6 +12815,8 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-lite" \
 
 文本、图片和视频多模态向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12248,6 +12832,7 @@ curl "$BASE_URL/v1/pricing?model=dola-seedream-5.0-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-embedding-vision`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -12259,6 +12844,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-embedding-vision",
   "input": "星辰平台模型目录"
 }'
@@ -12302,6 +12888,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-embedding-vision" \
 
 语音合成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12336,6 +12924,7 @@ curl "$BASE_URL/v1/audio/speech" \
   -H "Content-Type: application/json" \
   -d '{
     "model":"doubao-seed-tts-2.0",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "input":"欢迎使用星辰平台创作空间",
     "voice":"zh_female_vv_uranus_bigtts",
     "response_format":"mp3"
@@ -12355,6 +12944,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-tts-2.0" \
 ### `doubao-seedasr-2.0`
 
 异步录音识别
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
@@ -12386,7 +12977,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: asr-order-001" \
-  -d '{"model":"doubao-seedasr-2.0","url":"https://example.com/meeting.mp3"}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-seedasr-2.0","url":"https://example.com/meeting.mp3"}'
 ```
 
 保存 `202` 响应中的 `id`，作为下文的 `TASK_ID`；不要使用示例 ID 查询自己的任务。
@@ -12429,6 +13020,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedasr-2.0" \
 
 音频生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12460,7 +13053,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedasr-2.0" \
 curl "$BASE_URL/v1/audio/generations" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"doubao-seed-audio-1.0","prompt":"雨夜咖啡馆，轻柔爵士乐与窗外雨声","format":"mp3"}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-seed-audio-1.0","prompt":"雨夜咖啡馆，轻柔爵士乐与窗外雨声","format":"mp3"}'
 ```
 
 响应可能包含供应商 HTTPS `url` 或音频 Base64。URL 的有效期由供应商决定，域名和签名参数可能可见；请及时下载保存。计量读取失败不会影响结果返回，用量可能待核算。音频 Base64 可按原格式解码。本系统不会自动归档媒体。
@@ -12480,6 +13073,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-audio-1.0" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12495,6 +13090,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-audio-1.0" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-1-5-pro-32k`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -12510,6 +13106,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-1-5-pro-32k",
   "messages": [
     {
@@ -12528,6 +13125,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-1-5-pro-32k",
   "messages": [
     {
@@ -12588,6 +13186,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-1-5-pro-32k" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12603,6 +13203,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-1-5-pro-32k" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-1-6`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -12618,6 +13219,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-6",
   "messages": [
     {
@@ -12636,6 +13238,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-6",
   "messages": [
     {
@@ -12659,6 +13262,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-6",
   "messages": [
     {
@@ -12721,6 +13325,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-1-6" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12736,6 +13342,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-1-6" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-1-8`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -12751,6 +13358,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-8",
   "messages": [
     {
@@ -12769,6 +13377,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-8",
   "messages": [
     {
@@ -12792,6 +13401,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-1-8",
   "messages": [
     {
@@ -12854,6 +13464,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-1-8" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -12869,6 +13481,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-1-8" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2-0-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -12884,6 +13497,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-lite",
   "messages": [
     {
@@ -12902,6 +13516,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-lite",
   "messages": [
     {
@@ -12925,6 +13540,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-lite",
   "messages": [
     {
@@ -12987,6 +13603,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-lite" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13002,6 +13620,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-lite" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2-0-mini`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13017,6 +13636,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-mini",
   "messages": [
     {
@@ -13035,6 +13655,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-mini",
   "messages": [
     {
@@ -13058,6 +13679,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-mini",
   "messages": [
     {
@@ -13120,6 +13742,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-mini" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13135,6 +13759,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-mini" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seed-2-0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13150,6 +13775,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-pro",
   "messages": [
     {
@@ -13168,6 +13794,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-pro",
   "messages": [
     {
@@ -13191,6 +13818,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seed-2-0-pro",
   "messages": [
     {
@@ -13253,6 +13881,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-pro" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13271,6 +13901,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seed-2-0-pro" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedream-4-0`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -13284,6 +13915,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "doubao-seedream-4-0",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -13331,6 +13963,8 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-4-0" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13346,6 +13980,7 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedream-4-0" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5.2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -13363,6 +13998,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13381,6 +14017,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -13394,6 +14031,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13453,6 +14091,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 ### `glm-5.2`
 
 文本对话
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
@@ -13469,6 +14109,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5.2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13484,6 +14125,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13502,6 +14144,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13562,6 +14205,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13577,6 +14222,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5.2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -13594,6 +14240,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13612,6 +14259,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -13625,6 +14273,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.2",
   "messages": [
     {
@@ -13685,6 +14334,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13700,6 +14351,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13715,6 +14367,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5",
   "messages": [
     {
@@ -13733,6 +14386,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5",
   "messages": [
     {
@@ -13793,6 +14447,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13808,6 +14464,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.5-air`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13823,6 +14480,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5-air",
   "messages": [
     {
@@ -13841,6 +14499,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5-air",
   "messages": [
     {
@@ -13901,6 +14560,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5-air" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -13916,6 +14577,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5-air" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.5v`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -13931,6 +14593,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5v",
   "messages": [
     {
@@ -13949,6 +14612,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.5v",
   "messages": [
     {
@@ -14009,6 +14673,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5v" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14024,6 +14690,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.5v" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.6`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14039,6 +14706,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.6",
   "messages": [
     {
@@ -14057,6 +14725,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.6",
   "messages": [
     {
@@ -14117,6 +14786,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.6" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14132,6 +14803,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.6" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.6v`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14147,6 +14819,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.6v",
   "messages": [
     {
@@ -14165,6 +14838,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.6v",
   "messages": [
     {
@@ -14225,6 +14899,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.6v" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14240,6 +14916,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.6v" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.7`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14255,6 +14932,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.7",
   "messages": [
     {
@@ -14273,6 +14951,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.7",
   "messages": [
     {
@@ -14333,6 +15012,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.7" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14348,6 +15029,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.7" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-4.7-flashx`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14363,6 +15045,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.7-flashx",
   "messages": [
     {
@@ -14381,6 +15064,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-4.7-flashx",
   "messages": [
     {
@@ -14441,6 +15125,8 @@ curl "$BASE_URL/v1/pricing?model=glm-4.7-flashx" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14456,6 +15142,7 @@ curl "$BASE_URL/v1/pricing?model=glm-4.7-flashx" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14471,6 +15158,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5",
   "messages": [
     {
@@ -14489,6 +15177,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5",
   "messages": [
     {
@@ -14549,6 +15238,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14564,6 +15255,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5.1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14579,6 +15271,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.1",
   "messages": [
     {
@@ -14597,6 +15290,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5.1",
   "messages": [
     {
@@ -14657,6 +15351,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5.1" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14672,6 +15368,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5-turbo`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14687,6 +15384,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5-turbo",
   "messages": [
     {
@@ -14705,6 +15403,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5-turbo",
   "messages": [
     {
@@ -14765,6 +15464,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5-turbo" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14780,6 +15481,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5-turbo" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `glm-5v-turbo`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14795,6 +15497,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5v-turbo",
   "messages": [
     {
@@ -14813,6 +15516,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "glm-5v-turbo",
   "messages": [
     {
@@ -14875,6 +15579,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5v-turbo" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14890,6 +15596,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5v-turbo" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `ernie-5.1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -14905,6 +15612,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "ernie-5.1",
   "messages": [
     {
@@ -14923,6 +15631,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "ernie-5.1",
   "messages": [
     {
@@ -14983,6 +15692,8 @@ curl "$BASE_URL/v1/pricing?model=ernie-5.1" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -14998,6 +15709,7 @@ curl "$BASE_URL/v1/pricing?model=ernie-5.1" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `ernie-x1-32k`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -15013,6 +15725,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "ernie-x1-32k",
   "messages": [
     {
@@ -15031,6 +15744,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "ernie-x1-32k",
   "messages": [
     {
@@ -15093,6 +15807,8 @@ curl "$BASE_URL/v1/pricing?model=ernie-x1-32k" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15108,6 +15824,7 @@ curl "$BASE_URL/v1/pricing?model=ernie-x1-32k" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.7-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -15123,6 +15840,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-max",
   "messages": [
     {
@@ -15141,6 +15859,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-max",
   "messages": [
     {
@@ -15201,6 +15920,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15216,6 +15937,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.7-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -15233,6 +15955,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-max",
   "messages": [
     {
@@ -15251,6 +15974,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-max",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -15264,6 +15988,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-max",
   "messages": [
     {
@@ -15324,6 +16049,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15339,6 +16066,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.7-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -15354,6 +16082,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "messages": [
     {
@@ -15372,6 +16101,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "messages": [
     {
@@ -15432,6 +16162,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15447,6 +16179,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.7-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -15464,6 +16197,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "messages": [
     {
@@ -15482,6 +16216,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -15495,6 +16230,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "messages": [
     {
@@ -15518,6 +16254,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.7-plus",
   "messages": [
     {
@@ -15580,6 +16317,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15595,6 +16334,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.7-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.8-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -15610,6 +16350,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "messages": [
     {
@@ -15628,6 +16369,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "messages": [
     {
@@ -15688,6 +16430,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15703,6 +16447,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.8-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -15720,6 +16465,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "messages": [
     {
@@ -15738,6 +16484,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -15751,6 +16498,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "messages": [
     {
@@ -15774,6 +16522,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-flash",
   "messages": [
     {
@@ -15836,6 +16585,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15851,6 +16602,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.8-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -15866,6 +16618,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "messages": [
     {
@@ -15884,6 +16637,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "messages": [
     {
@@ -15944,6 +16698,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -15959,6 +16715,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3.8-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `input` | 是 | 文本或结构化输入；不要同时套用 Chat 消息体 |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
@@ -15976,6 +16733,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "messages": [
     {
@@ -15994,6 +16752,7 @@ curl "$BASE_URL/v1/responses" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "input": "列出三条产品发布检查项",
   "stream": false
@@ -16007,6 +16766,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "messages": [
     {
@@ -16030,6 +16790,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3.8-max",
   "messages": [
     {
@@ -16092,6 +16853,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16107,6 +16870,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3.8-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3-coder-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16122,6 +16886,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-coder-flash",
   "messages": [
     {
@@ -16140,6 +16905,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-coder-flash",
   "messages": [
     {
@@ -16200,6 +16966,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3-coder-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16215,6 +16983,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3-coder-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3-coder-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16230,6 +16999,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-coder-flash",
   "messages": [
     {
@@ -16248,6 +17018,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-coder-flash",
   "messages": [
     {
@@ -16308,6 +17079,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3-coder-flash" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16323,6 +17096,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3-coder-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3-vl-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16338,6 +17112,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16356,6 +17131,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16379,6 +17155,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16441,6 +17218,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3-vl-plus" \
 
 文本对话、图片理解
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16456,6 +17235,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3-vl-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen3-vl-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16471,6 +17251,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16489,6 +17270,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16512,6 +17294,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen3-vl-plus",
   "messages": [
     {
@@ -16574,6 +17357,8 @@ curl "$BASE_URL/v1/pricing?model=qwen3-vl-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16589,6 +17374,7 @@ curl "$BASE_URL/v1/pricing?model=qwen3-vl-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16604,6 +17390,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-flash",
   "messages": [
     {
@@ -16622,6 +17409,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-flash",
   "messages": [
     {
@@ -16682,6 +17470,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-flash" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16697,6 +17487,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -16712,6 +17503,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-flash",
   "messages": [
     {
@@ -16730,6 +17522,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-flash",
   "messages": [
     {
@@ -16790,6 +17583,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-flash" \
 
 图片生成、参考图输入
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16808,6 +17603,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-flash" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-image-edit`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -16822,6 +17618,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-image-edit",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -16844,6 +17641,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-image-edit",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -16884,6 +17682,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-edit" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16902,6 +17702,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-edit" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-image-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -16915,6 +17716,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-image-max",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -16960,6 +17762,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-max" \
 
 图片生成
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -16978,6 +17782,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-image-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
@@ -16991,6 +17796,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-image-plus",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "n": 1,
@@ -17036,6 +17842,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17051,6 +17859,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-image-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -17066,6 +17875,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-max",
   "messages": [
     {
@@ -17084,6 +17894,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-max",
   "messages": [
     {
@@ -17144,6 +17955,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17159,6 +17972,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-max`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -17174,6 +17988,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-max",
   "messages": [
     {
@@ -17192,6 +18007,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-max",
   "messages": [
     {
@@ -17252,6 +18068,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-max" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17267,6 +18085,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-max" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -17282,6 +18101,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-plus",
   "messages": [
     {
@@ -17300,6 +18120,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-plus",
   "messages": [
     {
@@ -17360,6 +18181,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17375,6 +18198,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-plus`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -17390,6 +18214,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-plus",
   "messages": [
     {
@@ -17408,6 +18233,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-plus",
   "messages": [
     {
@@ -17468,6 +18294,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-plus" \
 
 文本对话
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17483,6 +18311,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-plus" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `qwen-turbo`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `messages` | 是 | 消息数组，包含 role 和 content |
 | `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
 | `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
@@ -17498,6 +18327,7 @@ curl "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-turbo",
   "messages": [
     {
@@ -17516,6 +18346,7 @@ curl -N "$BASE_URL/v1/chat/completions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "qwen-turbo",
   "messages": [
     {
@@ -17576,6 +18407,8 @@ curl "$BASE_URL/v1/pricing?model=qwen-turbo" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17591,6 +18424,7 @@ curl "$BASE_URL/v1/pricing?model=qwen-turbo" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-v3`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -17602,6 +18436,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-v3",
   "input": "星辰平台模型目录"
 }'
@@ -17645,6 +18480,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v3" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17660,6 +18497,7 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v3" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-v3`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -17671,6 +18509,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-v3",
   "input": "星辰平台模型目录"
 }'
@@ -17714,6 +18553,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v3" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17729,6 +18570,7 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v3" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-v4`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -17740,6 +18582,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-v4",
   "input": "星辰平台模型目录"
 }'
@@ -17783,6 +18626,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v4" \
 
 文本向量化
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17798,6 +18643,7 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v4" \
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `text-embedding-v4`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `input` | 是 | 待向量化的文本字符串或文本数组 |
 | `encoding_format` | 否 | float 或 base64；默认 float |
 | `dimensions` | 否 | 仅当当前渠道模型支持时设置向量维度 |
@@ -17809,6 +18655,7 @@ curl "$BASE_URL/v1/embeddings" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "text-embedding-v4",
   "input": "星辰平台模型目录"
 }'
@@ -17854,6 +18701,8 @@ curl "$BASE_URL/v1/pricing?model=text-embedding-v4" \
 
 TokenHub异步文生图与参考生图；临时URL有效期12小时
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17872,6 +18721,7 @@ TokenHub异步生图。提交后保存本站返回的id，使用相同业务Key�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `vega-image-1.0-lite`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 最多8192字符 |
 | `image` | 否 | HTTP(S)参考图片URL或数组；最多10张 |
 | `size` | 否 | 1K/2K/4K预设会转换为TokenHub像素尺寸 |
@@ -17887,6 +18737,7 @@ curl "$BASE_URL/v1/images/tasks" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-lite",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K",
@@ -17933,6 +18784,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-lite",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "1K"
@@ -17962,6 +18814,8 @@ curl "$BASE_URL/v1/pricing?model=vega-image-1.0-lite" \
 
 TokenHub异步文生图与参考生图；临时URL有效期12小时
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -17980,6 +18834,7 @@ TokenHub异步生图。提交后保存本站返回的id，使用相同业务Key�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `vega-image-1.0-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 最多8192字符 |
 | `image` | 否 | HTTP(S)参考图片URL或数组；最多10张 |
 | `size` | 否 | 1K/2K/4K预设会转换为TokenHub像素尺寸 |
@@ -17995,6 +18850,7 @@ curl "$BASE_URL/v1/images/tasks" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-flash",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K",
@@ -18041,6 +18897,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-flash",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "1K"
@@ -18070,6 +18927,8 @@ curl "$BASE_URL/v1/pricing?model=vega-image-1.0-flash" \
 
 TokenHub异步文生图与参考生图；临时URL有效期12小时
 
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
 [鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
 
 - **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
@@ -18088,6 +18947,7 @@ TokenHub异步生图。提交后保存本站返回的id，使用相同业务Key�
 | 参数 | 必填 | 类型与说明 |
 |---|---|---|
 | `model` | 是 | 固定填写 `vega-image-1.0-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
 | `prompt` | 是 | 最多8192字符 |
 | `image` | 否 | HTTP(S)参考图片URL或数组；最多10张 |
 | `size` | 否 | 1K/2K/4K预设会转换为TokenHub像素尺寸 |
@@ -18103,6 +18963,7 @@ curl "$BASE_URL/v1/images/tasks" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "2K",
@@ -18149,6 +19010,7 @@ curl "$BASE_URL/v1/images/generations" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-order-unique-id" \
   -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
   "model": "vega-image-1.0-pro",
   "prompt": "白色背景上的蓝色陶瓷杯",
   "size": "1K"

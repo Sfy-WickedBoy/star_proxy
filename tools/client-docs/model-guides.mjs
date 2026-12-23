@@ -35,9 +35,12 @@ const curl = (endpoint, body, { stream = false, idempotency = false, output = ''
     ...(idempotency ? ['  -H "Idempotency-Key: ' + (typeof idempotency === 'string' ? idempotency : 'customer-order-unique-id') + '" \\'] : []),
     '  -d ' + (body.content?.[0]?.draft_task?.id === '$DRAFT_TASK_ID'
       ? '"' + JSON.stringify(body, null, 2).replaceAll('"', '\\"') + '"'
-      : "'" + JSON.stringify(body, null, 2) + "'") + (output ? ' \\\n  --output ' + output : ''),
+      : "'" + JSON.stringify({ safety_identifier: 'userid-7f2a94bc51e8', ...body }, null, 2) + "'") + (output ? ' \\\n  --output ' + output : ''),
   ].join('\n'));
-const modelField = alias => [inline('model'), '是', '固定填写 ' + inline(alias) + '，最长 128 个字符'];
+const modelFields = alias => [
+  [inline('model'), '是', '固定填写 ' + inline(alias) + '，最长 128 个字符'],
+  [inline('safety_identifier'), '是', '当前用户的固定脱敏 ID，1～64 位'],
+];
 
 function textGuide(model) {
   const { id, capabilities: caps } = model;
@@ -47,7 +50,7 @@ function textGuide(model) {
     '### 请求示例', curl('/v1/chat/completions', { model: id, messages: [{ role: 'user', content: [
       { type: 'text', text: '请描述这个视频的内容' }, { type: 'video_url', video_url: { url: 'https://customer.example.com/video.mp4' } },
     ] }], stream: false, thinking_enabled: true }),
-    '### 请求参数', table([modelField(id), [inline('messages'), '是', '消息数组，role支持system、developer、user、assistant、tool'],
+    '### 请求参数', table([...modelFields(id), [inline('messages'), '是', '消息数组，role支持system、developer、user、assistant、tool'],
       [inline('stream'), '否', '布尔值，省略按false；true返回SSE'],
       [inline('thinking_enabled'), '否', '布尔值，是否开启思考'],
       [inline('reasoning_effort'), '否', 'none/minimal/low/medium/high/xhigh；同时设置时优先于thinking_enabled'],
@@ -72,7 +75,7 @@ function textGuide(model) {
     '### 请求示例', curl('/v1/responses', { model: id, input: [{ role: 'user', content: [{
       type: 'input_text', text: '你好', translation_options: { source_language: 'zh', target_language: 'en' },
     }] }], stream: false }),
-    '### 请求参数', table([modelField(id),
+    '### 请求参数', table([...modelFields(id),
       [inline('input'), '是', '结构化消息数组，文本项使用 ' + inline('input_text')],
       [inline('translation_options.target_language'), '是', '字符串，目标语言，例如 en'],
       [inline('translation_options.source_language'), '否', '源语言；省略时自动识别'],
@@ -89,7 +92,7 @@ function textGuide(model) {
   }
   if (hasChat) parts.push('### Chat 示例', curl('/v1/chat/completions', { model: id, messages: [{ role: 'user', content: '用一句话介绍你自己' }], stream: false }));
   if (hasResponses) parts.push('### Responses 示例', curl('/v1/responses', { model: id, input: '列出三条产品发布检查项', stream: false }));
-  parts.push('### 请求参数', table([modelField(id),
+  parts.push('### 请求参数', table([...modelFields(id),
     ...(hasChat ? [[inline('messages'), '是', '消息数组，包含 role 和 content']] : []),
     ...(hasResponses ? [[inline('input'), '是', '文本或结构化输入；不要同时套用 Chat 消息体']] : []),
     [inline('stream'), '否', caps.stream ? '布尔值；true 为 SSE，false 为同步 JSON' : '仅支持 false'],
@@ -141,14 +144,14 @@ function imageGuide(model) {
     '### 接口', inline('POST /v1/images/generations'),
     'TokenHub Seedream 支持文生图和参考图；每次最多生成一张，提示词不超过 600 字符。',
     '### 请求示例', curl('/v1/images/generations', { model: id, prompt: '白色背景上的蓝色陶瓷杯', size: '2K' }, { idempotency: true }),
-    '### 请求参数', table([modelField(id), [inline('prompt'), '是', '1～600 个字符'], [inline('image'), '否', '参考图片 URL 或 Data URL，最多 10 张'], [inline('size'), '否', '1K、1.5K、2K 或符合限制的像素尺寸'], [inline('response_format'), '否', 'url 或 b64_json']]),
+    '### 请求参数', table([...modelFields(id), [inline('prompt'), '是', '1～600 个字符'], [inline('image'), '否', '参考图片 URL 或 Data URL，最多 10 张'], [inline('size'), '否', '1K、1.5K、2K 或符合限制的像素尺寸'], [inline('response_format'), '否', 'url 或 b64_json']]),
     '使用同一幂等键和请求体恢复结果。图片 URL 直接使用供应商 HTTPS 地址，有效期由供应商决定。若上游仅返回 total_tokens，usage 中只记录总 Token，不推算输入或输出。',
   ].join('\n\n');
   if (id.startsWith('vega-image-')) return [
     '### 接口', inline('POST /v1/images/tasks'),
     'TokenHub异步生图。提交后保存本站返回的id，使用相同业务Key轮询；必须发送Idempotency-Key。',
     '### 请求示例', curl('/v1/images/tasks', { model: id, prompt: '白色背景上的蓝色陶瓷杯', size: '2K', aspect_ratio: '16:9', n: 1 }, { idempotency: true }),
-    '### 请求参数', table([modelField(id), [inline('prompt'), '是', '最多8192字符'],
+    '### 请求参数', table([...modelFields(id), [inline('prompt'), '是', '最多8192字符'],
       [inline('image'), '否', 'HTTP(S)参考图片URL或数组；最多10张'],
       [inline('size'), '否', '1K/2K/4K预设会转换为TokenHub像素尺寸'], [inline('aspect_ratio'), '否', '1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9，默认1:1'],
       [inline('n'), '否', '仅支持1张'],
@@ -171,7 +174,7 @@ function imageGuide(model) {
   const body = { model: id, prompt: '白色背景上的蓝色陶瓷杯', n: 1 };
   if (gpt) Object.assign(body, { size: '1024x1024', response_format: modeltop ? 'b64_json' : 'url' });
   else Object.assign(body, { response_format: 'url', size: '2K' });
-  const rows = [modelField(id),
+  const rows = [...modelFields(id),
     [inline('prompt'), '是', '字符串，1～32000 个字符'],
     [inline('n'), '否', '整数；该模型数量限制：' + n],
     [inline('size'), '否', gpt ? '像素尺寸，例如 1024x1024；不能使用 1K/2K 简写' : overseas ? '支持 ' + caps.sizes.join('、') + '，默认 2K' : '本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制'],
@@ -211,7 +214,7 @@ function embeddingGuide(model) {
   return [
     '### 接口', inline('POST /v1/embeddings'),
     '### 请求示例', curl('/v1/embeddings', { model: id, input: '星辰平台模型目录' }),
-    '### 请求参数', table([modelField(id), [inline('input'), '是', '待向量化的文本字符串或文本数组'],
+    '### 请求参数', table([...modelFields(id), [inline('input'), '是', '待向量化的文本字符串或文本数组'],
       [inline('encoding_format'), '否', 'float 或 base64；默认 float'],
       [inline('dimensions'), '否', '仅当当前渠道模型支持时设置向量维度'],
     ]),
@@ -226,7 +229,7 @@ function maxmodelAudioGuide(model) {
   if (model.capabilities.speech) return [
     '### 接口', inline('POST /v1/audio/speech'),
     '### 请求示例', curl('/v1/audio/speech', { model: id, input: '你好，欢迎使用星辰平台。', voice: 'alloy', response_format: 'mp3' }),
-    '### 请求参数', table([modelField(id), [inline('input'), '是', '待合成文本'], [inline('voice'), '是', '供应商支持的音色 ID'],
+    '### 请求参数', table([...modelFields(id), [inline('input'), '是', '待合成文本'], [inline('voice'), '是', '供应商支持的音色 ID'],
       [inline('response_format'), '否', '音频格式，默认 mp3'], [inline('speed'), '否', '语速参数，按当前模型能力设置']]),
     '成功时响应为音频二进制。供应商没有返回的音频用量保持未知；平台不会估算为零。',
   ].join('\n\n');
@@ -242,7 +245,7 @@ function maxmodelAudioGuide(model) {
   return [
     '### 接口', inline('POST /v1/audio/generations'),
     '### 请求示例', curl('/v1/audio/generations', { model: id, prompt: '轻柔的雨声与远处的雷声' }, { idempotency: true }),
-    '### 请求参数', table([modelField(id), [inline('prompt'), '是', '音频生成描述'], [inline('duration'), '否', '按模型能力支持的时长设置'],
+    '### 请求参数', table([...modelFields(id), [inline('prompt'), '是', '音频生成描述'], [inline('duration'), '否', '按模型能力支持的时长设置'],
       [inline('format'), '否', '供应商支持的输出格式']]),
     '成功时返回平台能确认的媒体时长和上游实报的 Token，缺失的字段保持未知。',
   ].join('\n\n');
@@ -268,7 +271,7 @@ export function modelGuide(model, refs) {
     if (nextSection > 0) body = body.slice(0, nextSection) + '\n\n' + parameters + body.slice(nextSection);
   }
   return [
-    '## ' + inline(model.id), model.summary,
+    '## ' + inline(model.id), model.summary, '每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。',
     ...(model.id === 'deepseek-v4-pro' ? ['支持配置火山引擎或 DeepSeek 官方接入类型；具体操作和流式能力以本次请求可用渠道的共同能力为准。模型销售单价由平台统一设置，不随渠道变化。DeepSeek 官方 Responses 为无状态接口，不支持 previous_response_id、conversation、store 等参数；提交不支持的参数返回 422。'] : []),
     '[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)',
     [

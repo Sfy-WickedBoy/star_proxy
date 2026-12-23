@@ -29,6 +29,7 @@ class ApiPrincipal:
     ark_video_safety_required: bool = False
     onboarding_ref: str | None = None
     ark_video_source_ip: str | None = None
+    model_user_hash: str | None = None
 
 
 def hash_api_key(value: str) -> str:

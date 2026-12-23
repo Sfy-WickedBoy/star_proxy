@@ -102,9 +102,9 @@ Seedream 4.0 的两个官方版本写法为 `260415` 和 `20260415`，代码固�
 
 ## 国内视频用户标识
 
-自动补齐且设有 IP 白名单的企业 Key 按实际出口 IP 生成固定摘要。每个地址独立区分，多个账号共用一个出口时共享标识。上游不接收原始 IP 或出口编号。`tests/test_video_ip_attribution.py` 通过模拟请求验证白名单、可信代理、IPv4 与 IPv6、出口归属、重试和限流追溯。
+所有模型调用均须提供终端用户脱敏 ID，IP 白名单不能替代此字段。上游不接收原始 IP 或出口编号。`tests/test_video_ip_attribution.py` 通过模拟请求验证白名单、可信代理、IPv4 与 IPv6、出口归属、重试和限流追溯。
 
-按[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，`safety_identifier` 标记固定的终端用户，最多 64 个字符。本站所有 `volcengine_ark` 视频创建请求，包括普通视频、Draft 样片和成片，均在请求体顶层注入 64 位十六进制摘要。项目必填与自动补齐规则见企业项目获批后可查看的专属接入说明。不改变模型别名、真实模型、凭证选择或计量方式，海外 BytePlus 及其他渠道不携带此字段。
+按[创建视频生成任务 API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)，`safety_identifier` 标记固定的终端用户，最多 64 个字符。本站所有 `volcengine_ark` 视频创建请求，包括普通视频、Draft 样片和成片，均在请求体顶层注入 64 位十六进制摘要。缺失时返回 422。不改变模型别名、真实模型、凭证选择或计量方式，海外 BytePlus 及其他渠道不携带此字段。
 
 用户标识的请求体、重试、错误处理及渠道隔离使用本地 MockTransport 验证。上游实际限流范围由其风控决定。
 

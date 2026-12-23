@@ -317,7 +317,10 @@ def _secret_hint(secret: str) -> str:
     return f"{stripped[:3]}****{stripped[-4:]}"
 
 
-def _request_hash(operation: str, payload: dict[str, Any], *, legacy: bool = False) -> str:
+def _request_hash(operation: str, payload: dict[str, Any], *, legacy: bool = False,
+                  user_hash: str | None = None) -> str:
+    if user_hash:
+        payload = {**payload, "safety_identifier": user_hash}
     # Object member order may change when a client serializes a retry. Array order matters.
     canonical = json.dumps({"operation": operation, "payload": payload}, ensure_ascii=False,
                            separators=(",", ":"), sort_keys=not legacy)
@@ -3469,8 +3472,8 @@ class ProviderRelay:
         if result is None:
             return None
         # Old rows only contain the digest of the original, unsorted JSON.
-        if (result["request_hash"] != _request_hash(operation, payload)
-                and result["request_hash"] != _request_hash(operation, payload, legacy=True)):
+        if (result["request_hash"] != _request_hash(operation, payload, user_hash=principal.model_user_hash)
+                and result["request_hash"] != _request_hash(operation, payload, legacy=True, user_hash=principal.model_user_hash)):
             raise ApiError(
                 "同一个Idempotency-Key不能用于不同请求",
                 409,
@@ -3513,7 +3516,7 @@ class ProviderRelay:
         *,
         billing_context: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        request_hash = _request_hash(operation, payload)
+        request_hash = _request_hash(operation, payload, user_hash=principal.model_user_hash)
         prefix = {"video": "vid", "image": "img", "transcription": "asr"}.get(operation, "tsk")
         task_id = f"{prefix}_{uuid.uuid4().hex}"
         billing_metadata: dict[str, Any] = {}
@@ -4380,11 +4383,7 @@ class ProviderRelay:
     ) -> tuple[str, dict[str, Any]]:
         metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
         if route.provider != "volcengine_ark" and "safety_identifier" in metadata:
-            raise ApiError(
-                "当前视频模型不支持 safety_identifier。请从请求体移除该字段后重新提交，仅国内方舟视频需要用户标识。",
-                422, "video_parameter_unsupported",
-                details={"fields": ["safety_identifier"]},
-            )
+            payload = {**payload, "metadata": {k: v for k, v in metadata.items() if k != "safety_identifier"}}
         if route.provider == "vega":
             if not vega.is_tokenhub_secret(route.secret):
                 raise ApiError("腾讯云点播渠道已退役；请为新请求配置 TokenHub API Key",

@@ -1,5 +1,7 @@
 # Vega-Image（腾讯云 TokenHub）
 
+请求体顶层必填 [`safety_identifier`](basics.md#模型用户标识)。请将示例值替换为当前用户的固定脱敏 ID。
+
 [文档首页](../../CLIENT_API.md) · [模型目录](models.md) · [逐模型示例](model-reference.md)
 
 当前开放 Vega-Image Lite、Flash、Pro 三个别名：`vega-image-1.0-lite`、`vega-image-1.0-flash`、`vega-image-1.0-pro`，分别固定映射至 TokenHub 的 `wand-vega-image-lite`、`wand-vega-image-flash`、`wand-vega-image-pro`。Vega-VL Lite、Flash、Pro 已停止新请求，历史任务与用量仍保留。
@@ -15,6 +17,7 @@ curl "$BASE_URL/v1/images/tasks" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "vega-image-1.0-lite",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "prompt": "白色背景上的蓝色陶瓷杯",
     "size": "1024x1024"
   }'

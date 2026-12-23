@@ -333,7 +333,7 @@ def test_warn_before_account_hold_and_release_after_review(tmp_path):
 
         def chat(token):
             return client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + token},
-                               json={"model": ALIAS, "messages": [{"role": "user", "content": "hello"}]})
+                               json={"safety_identifier": "test-user", "model": ALIAS, "messages": [{"role": "user", "content": "hello"}]})
 
         assert chat(secret).status_code == 200
         # Operator-only investigations must neither signal the customer nor
@@ -394,9 +394,9 @@ def test_burst_joins_actual_model_usage_and_excludes_multiturn_unknown_and_failu
         user = {"role": "user", "content": "private prompt"}
         auth = {"Authorization": "Bearer " + secret}
         chat = "/v1/chat/completions"
-        assert client.post(chat, headers=auth, json={"model": ALIAS, "messages": [user]}).status_code == 200
+        assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", "model": ALIAS, "messages": [user]}).status_code == 200
         assert scan(client)["pending"] == 0
-        last = client.post(chat, headers=auth, json={
+        last = client.post(chat, headers=auth, json={"safety_identifier": "test-user",
             "model": ALIAS, "messages": [{"role": "system", "content": "private system"}, user],
         })
         assert last.status_code == 200
@@ -413,13 +413,13 @@ def test_burst_joins_actual_model_usage_and_excludes_multiturn_unknown_and_failu
         assert decide(client, case, "resolve").status_code == 200
         second, credential = create_key(client, project_name="relay_project")
         auth = {"Authorization": "Bearer " + credential}
-        assert client.post(chat, headers=auth, json={"model": ALIAS, "messages": [user]}).status_code == 200
-        assert client.post(chat, headers=auth, json={"model": ALIAS, "messages": [user, {
+        assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", "model": ALIAS, "messages": [user]}).status_code == 200
+        assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", "model": ALIAS, "messages": [user, {
             "role": "assistant", "content": "private answer"}, user]}).status_code == 200
         for _ in range(2):
-            response = client.post("/v1/responses", headers=auth, json={"model": ALIAS, "input": "private"})
+            response = client.post("/v1/responses", headers=auth, json={"safety_identifier": "test-user", "model": ALIAS, "input": "private"})
             assert response.status_code == 200
-        assert client.post(chat, headers=auth, json={"model": ALIAS, "provider": "forbidden"}).status_code == 422
+        assert client.post(chat, headers=auth, json={"safety_identifier": "test-user", "model": ALIAS, "provider": "forbidden"}).status_code == 422
         assert scan(client)["pending"] == 0
         with client.app.state.database.connect() as db:
             row = db.execute("SELECT SUM(text_calls),SUM(measured),SUM(samples),SUM(sample_tokens) "

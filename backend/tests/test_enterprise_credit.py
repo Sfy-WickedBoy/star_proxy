@@ -32,7 +32,7 @@ MODEL = "doubao-seedance-2.0"
 STILL = "doubao-seedream-4.0"
 BODY = {"model": MODEL, "content": [{"type": "text", "text": "private movie prompt"}],
         "resolution": "720p", "duration": 5, "safety_identifier": "credit_artist_17"}
-PHOTO = {"model": STILL, "prompt": "private picture prompt"}
+PHOTO = {"safety_identifier": "test-user", "model": STILL, "prompt": "private picture prompt"}
 PROJECT = "drama_prod"
 SCOPE = {"projectName": PROJECT}
 
@@ -190,19 +190,19 @@ def test_personal_wallet_and_enterprise_credit_are_isolated_for_one_login(tmp_pa
         studio = "/api/customer/studio" + chat
         body = {"model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}]}
         for path, auth in [(chat, headers(personal_token)), (studio, studio_headers(c, personal))]:
-            denied = c.post(path, headers=auth, json=body)
+            denied = c.post(path, headers=auth, json={"safety_identifier": "test-user", **body})
             assert denied.status_code == 402 and denied.json()["error"]["code"] == "toc_wallet_balance_insufficient"
         assert not calls and not entries(c, url)
-        assert c.post(chat, headers=headers(enterprise_token), json=body).is_success
-        assert c.post(studio, headers=studio_headers(c, corporate), json=body).is_success
+        assert c.post(chat, headers=headers(enterprise_token), json={"safety_identifier": "test-user", **body}).is_success
+        assert c.post(studio, headers=studio_headers(c, corporate), json={"safety_identifier": "test-user", **body}).is_success
         assert account(c)["unpaidYuan"] == "2.000000"
         assert state.toc_wallet.get_wallet(owner)["availableMicros"] == "0"
 
         state.toc_wallet.grant(owner, "1", source_id="personal-grant", reason="test", actor_admin_id="test-admin")
-        denied = c.post(studio, headers=studio_headers(c, corporate), json=body)
+        denied = c.post(studio, headers=studio_headers(c, corporate), json={"safety_identifier": "test-user", **body})
         assert denied.status_code == 402 and denied.json()["error"]["code"] == "enterprise_credit_exceeded"
         assert state.toc_wallet.get_wallet(owner)["availableMicros"] == "1000000"
-        assert c.post(studio, headers=studio_headers(c, personal), json=body).is_success
+        assert c.post(studio, headers=studio_headers(c, personal), json={"safety_identifier": "test-user", **body}).is_success
         assert int(state.toc_wallet.get_wallet(owner)["availableMicros"]) < 1_000_000
         assert len(calls) == 3 and len(entries(c, url)) == 2
         with state.database.connect() as db:
@@ -221,11 +221,11 @@ def test_whole_project_credit_only_applies_to_business_keys_in_a_legacy_mixed_pr
     assert sum(group["count"] for group in project["keyGroups"]) == 1
     url = create(c, scopes=[{"projectName": "toc_shared"}], limitYuan="0")
     body = dict(BODY, model="doubao-seedance-2.5", duration=10)
-    denied = c.post(VIDEO, headers=headers(business_token, "video"), json=body)
+    denied = c.post(VIDEO, headers=headers(business_token, "video"), json={"safety_identifier": "test-user", **body})
     assert denied.status_code == 402 and denied.json()["error"]["code"] == "enterprise_credit_exceeded"
     assert not c.calls
     c.query["duration"] = 8
-    accepted = c.post(VIDEO, headers=headers(personal_token, "video"), json=body)
+    accepted = c.post(VIDEO, headers=headers(personal_token, "video"), json={"safety_identifier": "test-user", **body})
     assert accepted.status_code == 200
     done = c.get(VIDEO + "/" + accepted.json()["id"], headers=headers(personal_token))
     assert done.json()["status"] == "succeeded"
@@ -269,7 +269,7 @@ def test_shared_projects_new_keys_scope_and_concurrent_last_slot(mock_video_gran
     assert denied["code"] == "enterprise_credit_exceeded" and not denied["automaticRetry"]
     assert not any(value in str(denied) for value in ["测试企业", "8.832", winner])
     assert c.post(VIDEO, headers=headers(winner, "same-id"), json=BODY).json()["id"] == accepted
-    assert c.post(VIDEO, headers=headers(winner, "same-id"), json=dict(BODY, duration=6)).status_code == 409
+    assert c.post(VIDEO, headers=headers(winner, "same-id"), json={"safety_identifier": "test-user", **dict(BODY, duration=6)}).status_code == 409
     assert c.post(IMAGE, headers=headers(winner, "same-id"), json=PHOTO).status_code == 402
     assert len(entries(c, url)) == len(c.calls) == 1
     assert account(c)["reservedYuan"] == "8.832000"
@@ -297,11 +297,11 @@ def test_concurrent_reordered_video_replay_reserves_last_credit_only_once(mock_v
     monkeypatch.setattr(relay, "_measure_video_input_metrics", measure)
     auth = headers(c.token, "same-video")
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda body: c.post(VIDEO, headers=auth, json=body),
+        results = list(pool.map(lambda body: c.post(VIDEO, headers=auth, json={"safety_identifier": "test-user", **body}),
                                 [BODY, dict(reversed(list(BODY.items())))]))
     assert [r.status_code for r in results] == [200, 200]
     assert results[0].json()["id"] == results[1].json()["id"]
-    assert c.post(VIDEO, headers=auth, json=dict(BODY, duration=6)).status_code == 409
+    assert c.post(VIDEO, headers=auth, json={"safety_identifier": "test-user", **dict(BODY, duration=6)}).status_code == 409
     assert len(c.calls) == len(entries(c, url)) == 1
     assert account(c)["reservedYuan"] == "8.832000"
 
@@ -327,9 +327,9 @@ def test_image_sequence_cost_alert_throttle_replay_and_rearm(enterprise):
     c = enterprise
     url = create(c, limitYuan="1", dailyPlanYuan="0.6", peakTenMinutesYuan="0.2")
     body = dict(PHOTO, sequential_image_generation="auto", sequential_image_generation_options={"max_images": 4})
-    assert c.post(IMAGE, headers=headers(c.token, "photo"), json=body).status_code == 200
-    assert c.post(IMAGE, headers=headers(c.token, "photo"), json=body).is_success
-    assert c.post(IMAGE, headers=headers(c.token), json=dict(PHOTO, sequential_image_generation="auto")).status_code == 402
+    assert c.post(IMAGE, headers=headers(c.token, "photo"), json={"safety_identifier": "test-user", **body}).status_code == 200
+    assert c.post(IMAGE, headers=headers(c.token, "photo"), json={"safety_identifier": "test-user", **body}).is_success
+    assert c.post(IMAGE, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(PHOTO, sequential_image_generation="auto")}).status_code == 402
     assert len(c.calls) == 1
     # Snapshot of the upper bound includes the full batch. Only one delivered image was paid.
     assert entries(c, url)[0]["reserveYuan"] == "0.800000"
@@ -416,7 +416,7 @@ def test_manual_video_rate_reserves_at_least_requested_or_smart_duration(mock_vi
     rule = {"model": MODEL, "unit": "video_second", "unitPriceYuan": "2", "reserveYuan": "1"}
     url = create(c, rules=[rule])
     for duration in (-1, 6):
-        assert c.post(VIDEO, headers=headers(c.token), json=dict(BODY, duration=duration)).status_code == 402
+        assert c.post(VIDEO, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(BODY, duration=duration)}).status_code == 402
     assert not c.calls
     task = c.post(VIDEO, headers=headers(c.token), json=BODY).json()["id"]
     assert entries(c, url)[0]["reserveYuan"] == "10.000000"
@@ -521,7 +521,7 @@ def test_custom_text_price_fail_closed_before_stream_and_real_usage(enterprise):
     url = create(c)
     text = "/v1/chat/completions"
     body = {"model": "glm-5.2", "messages": [{"role": "user", "content": "ok"}]}
-    response = c.post(text, headers=headers(c.token), json=dict(body, stream=True))
+    response = c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(body, stream=True)})
     assert response.status_code == 403 and not c.calls
     assert response.json()["error"]["code"] == "enterprise_cost_unconfigured"
     rule = {"model": "glm-5.2", "unit": "tokens", "unitPriceYuan": "10", "inputPriceYuan": "1", "reserveYuan": "1"}
@@ -529,16 +529,16 @@ def test_custom_text_price_fail_closed_before_stream_and_real_usage(enterprise):
                     dict(rule, inputPriceYuan=None)):
         assert c.put(url, headers=ADMIN_HEADERS, json=policy(revision=1, rules=[invalid])).status_code == 422
     assert c.put(url, headers=ADMIN_HEADERS, json=policy(revision=1, limitYuan="1", rules=[rule])).is_success
-    assert c.post(text, headers=headers(c.token), json=body).is_success
+    assert c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **body}).is_success
     assert account(c)["unpaidYuan"] == "0.005100"
-    blocked = c.post(text, headers=headers(c.token), json=dict(body, stream=True))
+    blocked = c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(body, stream=True)})
     assert blocked.status_code == 402 and blocked.json()["error"]["details"]["automaticRetry"] is False
     assert len(c.calls) == 1
     assert c.put(url, headers=ADMIN_HEADERS, json=policy(revision=2, rules=[rule])).is_success
     c.app.state.provider_relay.transport = httpx.MockTransport(lambda _: httpx.Response(400, json={}))
-    assert not c.post(text, headers=headers(c.token), json=body).is_success
+    assert not c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **body}).is_success
     assert account(c)["reservedYuan"] == "0.000000"
-    assert c.post(text, headers=headers(c.token), json=dict(body, stream=True)).is_success
+    assert c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(body, stream=True)}).is_success
     assert account(c)["reservedYuan"] == "0.000000"
 
     def stream(_):
@@ -547,7 +547,7 @@ def test_custom_text_price_fail_closed_before_stream_and_real_usage(enterprise):
                               headers={"content-type": "text/event-stream"})
 
     c.app.state.provider_relay.transport = httpx.MockTransport(stream)
-    assert c.post(text, headers=headers(c.token), json=dict(body, stream=True)).is_success
+    assert c.post(text, headers=headers(c.token), json={"safety_identifier": "test-user", **dict(body, stream=True)}).is_success
     assert account(c)["unpaidYuan"] == "0.005121"
     assert account(c)["reservedYuan"] == "0.000000"
 

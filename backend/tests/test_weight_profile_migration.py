@@ -113,7 +113,7 @@ def test_stream_metric_tracks_first_text_and_preserves_full_duration(tmp_path: P
         body = "".join("data: " + json.dumps(event) + "\n\n" for event in events) + "data: [DONE]\n\n"
         relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text=body))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "messages": [], "stream": True})
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [], "stream": True})
         assert response.status_code == 200 and "[DONE]" in response.text and "hello" in response.text
         with relay.database.connect() as connection:
             metric = connection.execute("SELECT status,duration_ms,response_mode,score_duration_ms FROM provider_request_metrics").fetchone()
@@ -138,9 +138,9 @@ def test_responses_stream_and_empty_chat_keep_separate_latency(tmp_path: Path) -
             return httpx.Response(200, text=': heartbeat\n\ndata: {"choices":[{"index":0,"delta":{"role":"assistant"}}]}\n\ndata: [DONE]\n\n')
         relay.transport = httpx.MockTransport(respond)
         headers = {"Authorization": "Bearer " + key}
-        response = client.post("/v1/responses", headers=headers, json={"model": "deepseek-v4-pro", "input": "hello", "stream": True})
+        response = client.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "input": "hello", "stream": True})
         assert response.status_code == 200 and "response.output_text.delta" in response.text and "你好" in response.text
-        assert client.post("/v1/chat/completions", headers=headers, json={"model": "deepseek-v4-pro", "messages": [], "stream": True}).status_code == 200
+        assert client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [], "stream": True}).status_code == 200
         with relay.database.connect() as connection:
             rows = {row["operation"]: row for row in connection.execute("SELECT operation,response_mode,duration_ms,score_duration_ms FROM provider_request_metrics")}
         assert rows["responses"]["response_mode"] == "stream"
@@ -158,7 +158,7 @@ def test_empty_and_tool_only_streams_have_unknown_first_text(tmp_path: Path, eve
         relay = client.app.state.provider_relay
         relay.transport = httpx.MockTransport(lambda _: httpx.Response(200, text="data: " + json.dumps(event) + "\n\ndata: [DONE]\n\n"))
         response = client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + key},
-                               json={"model": "deepseek-v4-pro", "messages": [], "stream": True})
+                               json={"safety_identifier": "test-user", "model": "deepseek-v4-pro", "messages": [], "stream": True})
         assert response.status_code == 200 and "[DONE]" in response.text
         with relay.database.connect() as connection:
             metric = connection.execute("SELECT status,response_mode,score_duration_ms FROM provider_request_metrics").fetchone()
@@ -178,7 +178,7 @@ def test_vega_image_records_client_response_profile(tmp_path: Path, sync: bool) 
         relay.transport = httpx.MockTransport(respond)
         endpoint = "/v1/images/generations" if sync else "/v1/images/tasks"
         response = client.post(endpoint, headers={"Authorization": "Bearer " + key, "Idempotency-Key": "image-profile"},
-                               json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+                               json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert response.status_code == 200, response.text
         with relay.database.connect() as connection:
             row = connection.execute("SELECT status,response_mode,score_status,score_duration_ms FROM provider_request_metrics WHERE operation='image'").fetchone()
@@ -197,7 +197,7 @@ def test_sync_image_submit_success_is_not_final_success(tmp_path: Path, result: 
             200, json={"task_id": "image-task"} if request.method == "POST" else {"status": result},
         ))
         response = client.post("/v1/images/generations", headers={"Authorization": "Bearer " + key, "Idempotency-Key": "image-profile"},
-                               json={"model": "vega-image-1.0-lite", "prompt": "lake"})
+                               json={"safety_identifier": "test-user", "model": "vega-image-1.0-lite", "prompt": "lake"})
         assert response.status_code == (502 if result == "failed" else 504)
         with relay.database.connect() as connection:
             row = connection.execute("SELECT status,response_mode,score_status,score_duration_ms FROM provider_request_metrics WHERE operation='image'").fetchone()

@@ -93,10 +93,6 @@ export function videoLimits(id: string, models: VideoModelOption[]) {
   return models.find((model) => model.id === id) ?? customVideoLimits;
 }
 
-export function requiresVideoIdentifier(modelId: string | undefined, required: boolean, models: VideoModelOption[]) {
-  return required && models.some(({ id, supportsUserIdentifier }) => id === modelId && supportsUserIdentifier);
-}
-
 const missingIdentifier = "请补填当前抽卡师的固定脱敏 ID。";
 const identifierFormat = "请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字。";
 
@@ -403,7 +399,7 @@ function errorMessage(value: unknown, status: number) {
 function requestError(data: unknown, message: string, status: number, requestId?: string | null) {
   const suffix = requestId ? `（请求 ID：${requestId}）` : "";
   if (isRecord(data) && isRecord(data.error)) {
-    const { code, fields } = data.error;
+    const { code } = data.error;
     const help = identifierHelp(code);
     if (help) {
       if (code === "safety_identifier_rate_limited" && status === 429)
@@ -412,8 +408,6 @@ function requestError(data: unknown, message: string, status: number, requestId?
         return new VideoIdentifierInputError(help + suffix);
       return new Error("任务状态尚未确认，请先核对任务记录，避免重复提交。" + suffix);
     }
-    if (code === "video_parameter_unsupported" && Array.isArray(fields) && fields.includes("safety_identifier"))
-      return new Error("当前模型不支持抽卡师脱敏 ID，请移除该字段或选择国内方舟视频模型。" + suffix);
   }
   return new Error(message + suffix);
 }
@@ -558,7 +552,7 @@ export async function listRelayPricing(apiKey: ToolAccess, signal: AbortSignal):
 }
 
 export function testRelayText(
-  apiKey: ToolAccess, model: string, prompt: string,
+  apiKey: ToolAccess, safety_identifier: string, model: string, prompt: string,
   options: { responses?: boolean; image?: string } = {},
 ) {
   if (options.responses) {
@@ -569,7 +563,7 @@ export function testRelayText(
       : prompt;
     return relayRequest("/v1/responses", apiKey, {
       method: "POST",
-      body: JSON.stringify({ model, input, max_output_tokens: 512 }),
+      body: JSON.stringify({ safety_identifier, model, input, max_output_tokens: 512 }),
     });
   }
   const content = options.image
@@ -577,12 +571,13 @@ export function testRelayText(
     : prompt;
   return relayRequest("/v1/chat/completions", apiKey, {
     method: "POST",
-    body: JSON.stringify({ model, messages: [{ role: "user", content }], stream: false, max_tokens: 512 }),
+    body: JSON.stringify({ safety_identifier, model, messages: [{ role: "user", content }], stream: false, max_tokens: 512 }),
   });
 }
 
 export function testRelayTranslation(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   text: string,
   targetLanguage: string,
@@ -591,6 +586,7 @@ export function testRelayTranslation(
   return relayRequest("/v1/responses", apiKey, {
     method: "POST",
     body: JSON.stringify({
+      safety_identifier,
       model,
       input: [
         {
@@ -638,6 +634,7 @@ function chatStreamDelta(event: UnknownRecord): string {
 
 export async function testRelayTextStream(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   prompt: string,
   options: RelayTextStreamOptions = {},
@@ -656,6 +653,7 @@ export async function testRelayTextStream(
     },
     signal: options.signal,
     body: JSON.stringify({
+      safety_identifier,
       model,
       messages: [{ role: "user", content }],
       stream: true,
@@ -754,6 +752,7 @@ export async function testRelayTextStream(
 
 export function testRelayImage(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   prompt: string,
   idempotencyKey: string,
@@ -763,6 +762,7 @@ export function testRelayImage(
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({
+      safety_identifier,
       model,
       prompt,
       n: 1,
@@ -774,17 +774,19 @@ export function testRelayImage(
 
 export function testRelayEmbedding(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   input: string,
 ) {
   return relayRequest("/v1/embeddings", apiKey, {
     method: "POST",
-    body: JSON.stringify({ model, input, encoding_format: "float" }),
+    body: JSON.stringify({ safety_identifier, model, input, encoding_format: "float" }),
   });
 }
 
 export async function testRelaySpeech(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   input: string,
   voice: string,
@@ -794,7 +796,7 @@ export async function testRelaySpeech(
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ model, input, voice, response_format: "mp3" }),
+    body: JSON.stringify({ safety_identifier, model, input, voice, response_format: "mp3" }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -829,6 +831,7 @@ export async function testRelaySpeech(
 
 export function testRelayTranscription(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   url: string,
   idempotencyKey: string,
@@ -836,7 +839,7 @@ export function testRelayTranscription(
   return relayRequest("/v1/audio/transcriptions", apiKey, {
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify({ model, url }),
+    body: JSON.stringify({ safety_identifier, model, url }),
   });
 }
 
@@ -849,12 +852,13 @@ export function getRelayTranscription(apiKey: ToolAccess, taskId: string) {
 
 export function testRelayAudioGeneration(
   apiKey: ToolAccess,
+  safety_identifier: string,
   model: string,
   prompt: string,
 ) {
   return relayRequest("/v1/audio/generations", apiKey, {
     method: "POST",
-    body: JSON.stringify({ model, prompt, format: "mp3" }),
+    body: JSON.stringify({ safety_identifier, model, prompt, format: "mp3" }),
   });
 }
 

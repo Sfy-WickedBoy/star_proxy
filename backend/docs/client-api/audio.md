@@ -1,5 +1,7 @@
 # 语音与音频
 
+请求体顶层必填 [`safety_identifier`](basics.md#模型用户标识)。请将示例值替换为当前用户的固定脱敏 ID。
+
 [文档首页](../../CLIENT_API.md) · [鉴权与通用约定](basics.md) · [错误与安全重试](errors.md)
 
 所有音频接口使用星辰平台业务 Key 与公开模型别名，不提交语音 AppID、Access Token、Cluster 或资源 ID。需要音色或模型时请联系管理员开通。
@@ -33,6 +35,7 @@ curl "$BASE_URL/v1/audio/speech" \
   -H "Content-Type: application/json" \
   -d '{
     "model":"doubao-seed-tts-2.0",
+    "safety_identifier": "userid-7f2a94bc51e8",
     "input":"欢迎使用星辰平台创作空间",
     "voice":"zh_female_vv_uranus_bigtts",
     "response_format":"mp3"
@@ -64,7 +67,7 @@ curl "$BASE_URL/v1/audio/transcriptions" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: asr-order-001" \
-  -d '{"model":"doubao-seedasr-2.0","url":"https://example.com/meeting.mp3"}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-seedasr-2.0","url":"https://example.com/meeting.mp3"}'
 ```
 
 保存 `202` 响应中的 `id`，作为下文的 `TASK_ID`；不要使用示例 ID 查询自己的任务。
@@ -120,7 +123,7 @@ curl "$BASE_URL/v1/audio/transcriptions/$TASK_ID" \
 curl "$BASE_URL/v1/audio/generations" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"doubao-seed-audio-1.0","prompt":"雨夜咖啡馆，轻柔爵士乐与窗外雨声","format":"mp3"}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-seed-audio-1.0","prompt":"雨夜咖啡馆，轻柔爵士乐与窗外雨声","format":"mp3"}'
 ```
 
 响应可能包含供应商 HTTPS `url` 或音频 Base64。URL 的有效期由供应商决定，域名和签名参数可能可见；请及时下载保存。计量读取失败不会影响结果返回，用量可能待核算。音频 Base64 可按原格式解码。本系统不会自动归档媒体。

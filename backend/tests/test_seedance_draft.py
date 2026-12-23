@@ -65,7 +65,7 @@ def harness(mock_video_grant, tmp_path, monkeypatch):
 
 
 def create(h, body, key="draft-create", headers=None):
-    return h.client.post(PATH, headers={**(headers or h.headers), "Idempotency-Key": key}, json=body)
+    return h.client.post(PATH, headers={**(headers or h.headers), "Idempotency-Key": key}, json={"safety_identifier": "test-user", **body})
 
 
 def make_draft(h, *, video=False, finish=True):
@@ -129,12 +129,12 @@ def test_required_identifier_is_supplied_on_both_draft_and_final(harness):
     h = harness
     identity = {"safety_identifier": USER_ID}
     draft = {"model": MODEL, "content": [{"type": "text", "text": "a boat"}], "resolution": "480p", "draft": True}
-    assert create(h, draft).json()["error"]["code"] == "safety_identifier_required"
+    assert h.client.post(PATH, headers=h.headers, json=draft).json()["error"]["code"] == "safety_identifier_required"
     parent = create(h, {**draft, **identity}).json()["id"]
     assert h.client.get(PATH + "/" + parent, headers=h.headers).json()["status"] == "succeeded"
     final = final_payload(parent)
     del final["safety_identifier"]
-    assert create(h, final, "final").json()["error"]["code"] == "safety_identifier_required"
+    assert h.client.post(PATH, headers=h.headers, json=final).json()["error"]["code"] == "safety_identifier_required"
     assert create(h, {**final, **identity}, "final").status_code == 200
     values = [item["body"]["safety_identifier"] for item in h.submitted.values()]
     assert len(values) == 2 and values[0] == values[1] and len(values[0]) == 64

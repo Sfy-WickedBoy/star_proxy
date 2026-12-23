@@ -19,7 +19,6 @@ type Connected = {
   videos: VideoModelOption[];
   access: ToolConnection;
   pending: PendingRequests;
-  safetyRequired: boolean;
   choice?: StudioKey;
   warning?: string;
 };
@@ -112,7 +111,7 @@ export function useStudioConnection() {
       if (restoring) await pending.restore();
       if (signal.aborted) return;
       setConnected({
-        access, pending, choice, videos, safetyRequired: session.arkVideoSafetyRequired === true,
+        access, pending, choice, videos,
         warning: remember && !saved ? "浏览器限制了临时存储。本页可继续使用，刷新后需重新连接。" : undefined,
       });
       setPhase("ready");

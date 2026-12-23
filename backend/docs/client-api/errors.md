@@ -186,7 +186,7 @@ curl --connect-timeout 10 --max-time 1900 "$BASE_URL/v1/images/generations" \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: customer-image-order-001" \
-  -d '{"model":"gpt-image-2","prompt":"白色背景上的蓝色杯子","n":1}'
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"gpt-image-2","prompt":"白色背景上的蓝色杯子","n":1}'
 ```
 
 浏览器或客户端断线不代表已提交的生图被取消。在当前服务进程仍正常运行时，中转站会继续等待上游，保存成功结果和真实用量。使用**同一业务 Key、同一幂等键、完全相同请求体**再次调用图片接口时：

@@ -295,8 +295,8 @@ def test_generated_python_examples_execute_offline(monkeypatch):
 def test_public_documentation_does_not_include_restricted_examples():
     public = DOCUMENT.read_text(encoding="utf-8")
     assert TASKS not in public
-    assert "safety_identifier_required" not in public
-    assert "safety_identifier_invalid" not in public
+    assert "safety_identifier_required" in public
+    assert "safety_identifier_invalid" in public
     assert "safety_identifier_rate_limited" not in public
     for model in BUILTIN_MODEL_CATALOG:
         if model[3] == "video":

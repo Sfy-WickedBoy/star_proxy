@@ -262,7 +262,7 @@ def test_project_model_access_and_channel_status_are_immediate_for_all_keys(tmp_
         denied = client.post(
             "/v1/chat/completions",
             headers=headers,
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}]},
         )
         assert denied.status_code == 403
         assert denied.json()["error"]["code"] == "model_not_allowed"
@@ -366,12 +366,12 @@ def test_chat_and_responses_rewrite_model_and_record_only_real_usage(tmp_path: P
         chat = client.post(
             "/v1/chat/completions",
             headers=headers,
-            json={"model": alias, "messages": [{"role": "user", "content": "hi"}]},
+            json={"safety_identifier": "test-user", "model": alias, "messages": [{"role": "user", "content": "hi"}]},
         )
         response = client.post(
             "/v1/responses",
             headers=headers,
-            json={"model": alias, "input": "hello"},
+            json={"safety_identifier": "test-user", "model": alias, "input": "hello"},
         )
 
         assert chat.status_code == response.status_code == 200
@@ -410,7 +410,7 @@ def test_sse_rewrites_alias_and_does_not_invent_usage(tmp_path: Path, alias: str
         result = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": alias, "messages": [], "stream": True},
+            json={"safety_identifier": "test-user", "model": alias, "messages": [], "stream": True},
         )
         with client.app.state.database.connect() as connection:
             usage = dict(connection.execute("SELECT * FROM inference_usage").fetchone())
@@ -442,7 +442,7 @@ def test_embedding_vision_rewrites_model_and_records_real_tokens(tmp_path: Path)
         response = client.post(
             "/v1/embeddings",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": "测试向量"},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "测试向量"},
         )
         assert response.status_code == 200
         assert response.json()["model"] == "doubao-embedding-vision"
@@ -452,14 +452,14 @@ def test_embedding_vision_rewrites_model_and_records_real_tokens(tmp_path: Path)
         batch = client.post(
             "/v1/embeddings",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": ["one", "two"]},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": ["one", "two"]},
         )
         assert batch.status_code == 422
         assert batch.json()["error"]["code"] == "embedding_batch_unsupported"
         invalid_type = client.post(
             "/v1/embeddings",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": {"text": "one"}},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": {"text": "one"}},
         )
         assert invalid_type.status_code == 422
         assert invalid_type.json()["error"]["code"] == "embedding_input_invalid"
@@ -469,7 +469,7 @@ def test_embedding_vision_rewrites_model_and_records_real_tokens(tmp_path: Path)
         invalid_response = client.post(
             "/v1/embeddings",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": ["one"]},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": ["one"]},
         )
         assert invalid_response.status_code == 502
         assert invalid_response.json()["error"]["code"] == "model_service_unavailable"
@@ -496,7 +496,7 @@ def test_speech_tts_uses_separate_key_and_returns_audio(tmp_path: Path) -> None:
         response = client.post(
             "/v1/audio/speech",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-seed-tts-2.0", "input": "你好", "voice": "zh_female_vv_uranus_bigtts"},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "input": "你好", "voice": "zh_female_vv_uranus_bigtts"},
         )
         assert response.status_code == 200
         assert response.content == b"mock-mp3"
@@ -551,11 +551,11 @@ def test_maxmodel_chat_responses_and_embedding_use_official_paths_and_real_usage
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
 
         chat = client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {chat_secret}"},
-                           json={"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]})
+                           json={"safety_identifier": "test-user", "model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]})
         responses = client.post("/v1/responses", headers={"Authorization": f"Bearer {responses_secret}"},
-                                json={"model": "gpt-5.5-pro", "input": "hi"})
+                                json={"safety_identifier": "test-user", "model": "gpt-5.5-pro", "input": "hi"})
         embedding = client.post("/v1/embeddings", headers={"Authorization": f"Bearer {embedding_secret}"},
-                                json={"model": "text-embedding-3-small", "input": "hi"})
+                                json={"safety_identifier": "test-user", "model": "text-embedding-3-small", "input": "hi"})
 
         assert chat.status_code == responses.status_code == embedding.status_code == 200
         assert chat.json()["model"] == "gpt-4o-mini"
@@ -605,13 +605,13 @@ def test_maxmodel_tts_uses_openai_audio_path_and_redacts_provider_errors(tmp_pat
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
         payload = {"model": "gpt-4o-mini-tts", "input": "你好", "voice": "alloy"}
-        response = client.post("/v1/audio/speech", headers=headers, json=payload)
+        response = client.post("/v1/audio/speech", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert response.status_code == 200
         assert response.content == b"mock-mp3"
         assert response.headers["content-type"].startswith("audio/mpeg")
 
         success = False
-        failed = client.post("/v1/audio/speech", headers=headers, json=payload)
+        failed = client.post("/v1/audio/speech", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert failed.status_code == 502
         assert "secret-maxmodel-abcdefgh" not in failed.text
         assert failed.json()["error"]["message"] == "模型服务暂时不可用"
@@ -660,16 +660,16 @@ def test_maxmodel_transcription_uploads_safe_multipart_and_keeps_unknown_usage_n
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}", "Idempotency-Key": "asr-once"}
         payload = {"model": "whisper-1", "url": "https://cdn.example.test/audio", "language": "en"}
-        submitted = client.post("/v1/audio/transcriptions", headers=headers, json=payload)
+        submitted = client.post("/v1/audio/transcriptions", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert submitted.status_code == 202
         assert submitted.json()["status"] == "succeeded"
         assert submitted.json()["text"] == "recognized"
         assert submitted.json()["duration"] == 1.25
         assert submitted.json()["usage"] == {"input_audio_seconds": 1.25}
-        duplicate = client.post("/v1/audio/transcriptions", headers=headers, json=payload)
+        duplicate = client.post("/v1/audio/transcriptions", headers=headers, json={"safety_identifier": "test-user", **payload})
         assert duplicate.json()["id"] == submitted.json()["id"]
         conflict = client.post("/v1/audio/transcriptions", headers=headers,
-                               json={**payload, "language": "fr"})
+                               json={"safety_identifier": "test-user", **payload, "language": "fr"})
         assert conflict.status_code == 409
         refreshed = client.get(f"/v1/audio/transcriptions/{submitted.json()['id']}",
                                headers={"Authorization": f"Bearer {secret}"})
@@ -772,13 +772,13 @@ def test_seed_audio_and_async_asr_protocols(tmp_path: Path, monkeypatch) -> None
         ], "admin")
         relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
-        generated = client.post("/v1/audio/generations", headers=headers, json={"model": "doubao-seed-audio-1.0", "prompt": "轻柔雨声"})
+        generated = client.post("/v1/audio/generations", headers=headers, json={"safety_identifier": "test-user", "model": "doubao-seed-audio-1.0", "prompt": "轻柔雨声"})
         assert generated.status_code == 200
         assert generated.json()["data"][0]["url"] == "https://cdn.example/audio.mp3"
         assert "platform_media_status" not in generated.json()
         submitted = client.post(
             "/v1/audio/transcriptions", headers={**headers, "Idempotency-Key": "asr-one"},
-            json={"model": "doubao-seedasr-2.0", "url": "https://cdn.example/input.mp3"},
+            json={"safety_identifier": "test-user", "model": "doubao-seedasr-2.0", "url": "https://cdn.example/input.mp3"},
         )
         assert submitted.status_code == 202
         task_id = submitted.json()["id"]
@@ -818,7 +818,7 @@ def test_asr_rejects_unmeasurable_input_before_supplier_submission(tmp_path: Pat
         relay.transport = httpx.MockTransport(lambda request: calls.append(request.url.path) or httpx.Response(200, json={}))
         response = client.post("/v1/audio/transcriptions",
                                headers={"Authorization": f"Bearer {secret}", "Idempotency-Key": "asr-unmeasurable"},
-                               json={"model": "doubao-seedasr-2.0", "url": "https://cdn.example.test/input.wav"})
+                               json={"safety_identifier": "test-user", "model": "doubao-seedasr-2.0", "url": "https://cdn.example.test/input.wav"})
 
         assert response.status_code == 422
         assert response.json()["error"]["code"] == "audio_measurement_failed"
@@ -864,7 +864,7 @@ def test_speech_validation_guards_and_manual_channel_test(tmp_path: Path) -> Non
             ("/v1/audio/transcriptions", {"model": "doubao-seedasr-2.0", "url": "https://cdn.example/a.mp3", "unknown": 1}, "audio_parameter_unsupported"),
         ]
         for path, body, code in cases:
-            response = client.post(path, headers=headers, json=body)
+            response = client.post(path, headers=headers, json={"safety_identifier": "test-user", **body})
             assert response.status_code == 422
             assert response.json()["error"]["code"] == code
         manual = asyncio.run(relay.test_channel(channel["id"]))
@@ -872,19 +872,19 @@ def test_speech_validation_guards_and_manual_channel_test(tmp_path: Path) -> Non
         assert relay.get_channel(channel["id"])["lastTestStatus"] == "manual"
         assert client.post(
             "/v1/audio/transcriptions", headers={**headers, "Idempotency-Key": ""},
-            json={"model": "doubao-seedasr-2.0", "url": "https://cdn.example/a.mp3"},
+            json={"safety_identifier": "test-user", "model": "doubao-seedasr-2.0", "url": "https://cdn.example/a.mp3"},
         ).json()["error"]["code"] == "idempotency_key_invalid"
         assert client.post(
             "/v1/audio/speech", headers=headers,
-            json={"model": "doubao-seed-audio-1.0", "input": "hi", "voice": "voice"},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-audio-1.0", "input": "hi", "voice": "voice"},
         ).json()["error"]["code"] == "model_modality_mismatch"
         assert client.post(
             "/v1/audio/generations", headers=headers,
-            json={"model": "doubao-seed-tts-2.0", "prompt": "rain"},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "prompt": "rain"},
         ).json()["error"]["code"] == "model_modality_mismatch"
         assert client.post(
             "/v1/audio/transcriptions", headers=headers,
-            json={"model": "doubao-seed-tts-2.0", "url": "https://cdn.example/a.mp3"},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-tts-2.0", "url": "https://cdn.example/a.mp3"},
         ).json()["error"]["code"] == "model_modality_mismatch"
 
 
@@ -901,7 +901,7 @@ def test_multimodal_embedding_and_speech_error_mapping(tmp_path: Path) -> None:
         good = client.post(
             "/v1/embeddings/multimodal",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": [{"type": "text", "text": "hello"}]},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": [{"type": "text", "text": "hello"}]},
         )
         assert good.status_code == 200
         configure_test_bindings(relay, "relay_project", [
@@ -910,19 +910,19 @@ def test_multimodal_embedding_and_speech_error_mapping(tmp_path: Path) -> None:
         ], "admin")
         assert client.post(
             "/v1/embeddings", headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "glm-5.2", "input": "x"},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "input": "x"},
         ).json()["error"]["code"] == "model_modality_mismatch"
         assert client.post(
             "/v1/embeddings", headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": "", "dimensions": 2048},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "", "dimensions": 2048},
         ).json()["error"]["code"] == "embedding_input_invalid"
         assert client.post(
             "/v1/embeddings", headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": "x", "dimensions": 3},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "x", "dimensions": 3},
         ).json()["error"]["code"] == "embedding_dimensions_invalid"
         assert client.post(
             "/v1/embeddings", headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": "x", "unknown": 1},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": "x", "unknown": 1},
         ).json()["error"]["code"] == "embedding_parameter_unsupported"
         with relay.database.connect() as connection:
             connection.execute(
@@ -931,7 +931,7 @@ def test_multimodal_embedding_and_speech_error_mapping(tmp_path: Path) -> None:
             )
         assert client.post(
             "/v1/embeddings/multimodal", headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "doubao-embedding-vision", "input": [{"type": "text", "text": "x"}]},
+            json={"safety_identifier": "test-user", "model": "doubao-embedding-vision", "input": [{"type": "text", "text": "x"}]},
         ).json()["error"]["code"] == "model_operation_unsupported"
 
         route = relay.resolve(ApiPrincipal(key_id, "relay_project"), "doubao-embedding-vision")
@@ -985,12 +985,12 @@ def test_speech_tts_failure_responses_are_safely_mapped(tmp_path: Path) -> None:
         expected = [503, 502, 502, 502]
         for upstream, status in zip(responses, expected, strict=True):
             relay.transport = httpx.MockTransport(lambda _, value=upstream: value)
-            result = client.post("/v1/audio/speech", headers=headers, json=body)
+            result = client.post("/v1/audio/speech", headers=headers, json={"safety_identifier": "test-user", **body})
             assert result.status_code == status
         relay.transport = httpx.MockTransport(
             lambda request: (_ for _ in ()).throw(httpx.ConnectError("offline", request=request))
         )
-        assert client.post("/v1/audio/speech", headers=headers, json=body).status_code == 502
+        assert client.post("/v1/audio/speech", headers=headers, json={"safety_identifier": "test-user", **body}).status_code == 502
 
 
 def test_audio_generation_unknown_duration_and_asr_submit_failure(tmp_path: Path, monkeypatch) -> None:
@@ -1016,7 +1016,7 @@ def test_audio_generation_unknown_duration_and_asr_submit_failure(tmp_path: Path
         ))
         generated = client.post(
             "/v1/audio/generations", headers=headers,
-            json={"model": "doubao-seed-audio-1.0", "prompt": "rain"},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-audio-1.0", "prompt": "rain"},
         )
         assert generated.status_code == 200
         assert generated.json()["platform_usage_status"] == "pending"
@@ -1029,7 +1029,7 @@ def test_audio_generation_unknown_duration_and_asr_submit_failure(tmp_path: Path
         ))
         failed = client.post(
             "/v1/audio/transcriptions", headers=headers,
-            json={"model": "doubao-seedasr-2.0", "url": "https://cdn.example/fail.mp3", "language": "zh"},
+            json={"safety_identifier": "test-user", "model": "doubao-seedasr-2.0", "url": "https://cdn.example/fail.mp3", "language": "zh"},
         )
         assert failed.status_code == 500
         with client.app.state.database.connect() as connection:
@@ -1073,13 +1073,17 @@ def test_image_idempotency_prevents_duplicates_and_conflicts(tmp_path: Path) -> 
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}", "Idempotency-Key": "same-image"}
         first = client.post(
-            "/v1/images/generations", headers=headers, json={"model": "gpt-image-2", "prompt": "cat"}
+            "/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "cat"}
         )
         second = client.post(
-            "/v1/images/generations", headers=headers, json={"model": "gpt-image-2", "prompt": "cat"}
+            "/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "cat"}
         )
+        assert client.post(
+            "/v1/images/generations", headers=headers,
+            json={"safety_identifier": "other-user", "model": "gpt-image-2", "prompt": "cat"},
+        ).status_code == 409
         conflict = client.post(
-            "/v1/images/generations", headers=headers, json={"model": "gpt-image-2", "prompt": "dog"}
+            "/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "dog"}
         )
         with client.app.state.database.connect() as connection:
             task_count = connection.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0]
@@ -1115,10 +1119,10 @@ def test_maxmodel_images_normalize_openai_response_pass_urls_and_idempotency(tmp
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}", "Idempotency-Key": "same-maxmodel-image"}
         payload = {"model": "gpt-image-2", "prompt": "cat"}
-        first = client.post("/v1/images/generations", headers=headers, json=payload)
-        duplicate = client.post("/v1/images/generations", headers=headers, json=payload)
+        first = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
+        duplicate = client.post("/v1/images/generations", headers=headers, json={"safety_identifier": "test-user", **payload})
         conflict = client.post("/v1/images/generations", headers=headers,
-                               json={"model": "gpt-image-2", "prompt": "dog"})
+                               json={"safety_identifier": "test-user", "model": "gpt-image-2", "prompt": "dog"})
         with client.app.state.database.connect() as connection:
             task_count = connection.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0]
             usage = connection.execute("SELECT generated_images FROM inference_usage").fetchone()[0]
@@ -1192,8 +1196,8 @@ def test_maxmodel_video_submit_poll_passes_url_idempotently_and_keeps_unknown_us
             "Idempotency-Key": "maxmodel-video-success-1",
         }
         payload = {"model": "doubao-seedance-2-0", "content": [{"type": "text", "text": "ocean sunrise"}]}
-        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
-        replayed = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
+        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
+        replayed = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         finished = client.get(
             f"/api/v3/contents/generations/tasks/{created.json()['id']}", headers=headers
         )
@@ -1253,7 +1257,7 @@ def test_maxmodel_video_failure_redacts_task_error_and_unknown_submit_is_not_rep
         )
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}", "Idempotency-Key": "maxmodel-video-failure-1"}
-        failed = client.post("/api/v3/contents/generations/tasks", headers=headers, json={
+        failed = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user",
             "model": "doubao-seedance-2-0", "content": [{"type": "text", "text": "failure"}],
         })
         failed_task = client.get(
@@ -1261,8 +1265,8 @@ def test_maxmodel_video_failure_redacts_task_error_and_unknown_submit_is_not_rep
         )
         unknown_headers = {**headers, "Idempotency-Key": "maxmodel-video-unknown-1"}
         unknown_payload = {"model": "doubao-seedance-2-0", "content": [{"type": "text", "text": "unknown"}]}
-        unknown_first = client.post("/api/v3/contents/generations/tasks", headers=unknown_headers, json=unknown_payload)
-        unknown_replay = client.post("/api/v3/contents/generations/tasks", headers=unknown_headers, json=unknown_payload)
+        unknown_first = client.post("/api/v3/contents/generations/tasks", headers=unknown_headers, json={"safety_identifier": "test-user", **unknown_payload})
+        unknown_replay = client.post("/api/v3/contents/generations/tasks", headers=unknown_headers, json={"safety_identifier": "test-user", **unknown_payload})
         with client.app.state.database.connect() as connection:
             error_message = connection.execute(
                 "SELECT error_message FROM inference_tasks WHERE upstream_task_id='mm-failed-1'"
@@ -1306,10 +1310,10 @@ def test_maxmodel_requires_project_binding_and_filters_incompatible_operations_b
         )
         relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
-        unbound = client.post("/v1/chat/completions", headers=headers, json={
+        unbound = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}],
         })
-        incompatible = client.post("/v1/chat/completions", headers=headers, json={
+        incompatible = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": "doubao-seedance-2-0", "messages": [{"role": "user", "content": "hi"}],
         })
 
@@ -1362,7 +1366,7 @@ def test_all_volcengine_vision_models_forward_multimodal_chat(
         response = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={
+            json={"safety_identifier": "test-user",
                 "model": alias,
                 "messages": [{
                     "role": "user",
@@ -1391,7 +1395,7 @@ def test_non_vision_text_model_rejects_image_input(tmp_path: Path) -> None:
         response = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "deepseek-v4-pro",
                 "messages": [{
                     "role": "user",
@@ -1460,7 +1464,7 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
                 "Authorization": f"Bearer {secret}",
                 "Idempotency-Key": f"image-{alias}",
             },
-            json=request_body,
+            json={"safety_identifier": "test-user", **request_body},
         )
 
     assert response.status_code == 200
@@ -1554,7 +1558,7 @@ def test_all_volcengine_video_models_submit_and_refresh(mock_video_grant,
                 "image_url": {"url": image},
                 "role": "first_frame",
             })
-        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
+        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         finished = client.get(
             f"/api/v3/contents/generations/tasks/{created.json()['id']}", headers=headers
         )
@@ -1596,9 +1600,9 @@ def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(mo
         }
         if audio is not None:
             payload["generate_audio"] = audio
-        result = client.post(path, headers=headers, json=payload)
+        result = client.post(path, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert result.status_code == 200
-        assert client.post(path, headers=headers, json=payload).json() == result.json()
+        assert client.post(path, headers=headers, json={"safety_identifier": "test-user", **payload}).json() == result.json()
         assert len(submitted) == 1
         assert submitted[0]["model"] == "doubao-seedance-2-0-mini-260615"
         assert len(submitted[0]["safety_identifier"]) == 64
@@ -1606,7 +1610,7 @@ def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(mo
             assert "generate_audio" not in submitted[0]
         else:
             assert submitted[0]["generate_audio"] is audio
-            changed = client.post(path, headers=headers, json={**payload, "generate_audio": not audio})
+            changed = client.post(path, headers=headers, json={"safety_identifier": "test-user", **payload, "generate_audio": not audio})
             assert changed.status_code == 409
             assert len(submitted) == 1
 
@@ -1776,8 +1780,8 @@ def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(mock_vide
             "task_type": "i2v",
             "duration": 5,
         }
-        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
-        replayed = client.post("/api/v3/contents/generations/tasks", headers=headers, json=payload)
+        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
+        replayed = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **payload})
         forbidden = client.get(
             f"/api/v3/contents/generations/tasks/{created.json()['id']}",
             headers={"Authorization": f"Bearer {other_secret}"},
@@ -1837,7 +1841,7 @@ def test_volcengine_video_model_capability_validation(mock_video_grant, tmp_path
         retired = client.post(
             "/api/v3/contents/generations/tasks",
             headers=headers,
-            json={"model": "doubao-seedance-1.0-pro", "content": [{"type": "text", "text": "x"}]},
+            json={"safety_identifier": "test-user", "model": "doubao-seedance-1.0-pro", "content": [{"type": "text", "text": "x"}]},
         )
         assert retired.status_code == 403
         assert retired.json()["error"]["code"] == "model_not_allowed"
@@ -1900,7 +1904,7 @@ def test_aliyun_video_is_restored_on_ark_compatible_contract(mock_video_grant, t
         created = client.post(
             "/api/v3/contents/generations/tasks",
             headers=headers,
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "wan3.0-video",
                 "content": [
                     {"type": "text", "text": "ocean sunrise"},
@@ -1971,7 +1975,7 @@ def test_aliyun_qwen_chat_uses_workspace_openai_compatible_path_and_model_id(tmp
         )
         relay = client.app.state.provider_relay
         relay.transport = httpx.MockTransport(handler)
-        response = client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"}, json={
+        response = client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {secret}"}, json={"safety_identifier": "test-user",
             "model": "qwen3.8-max", "messages": [{"role": "user", "content": "你好"}],
         })
 
@@ -2028,8 +2032,8 @@ def test_aliyun_responses_and_embedding_use_their_official_compatible_endpoints(
         )
         relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
-        response = client.post("/v1/responses", headers=headers, json={"model": "qwen3.7-max", "input": "你好"})
-        embedding = client.post("/v1/embeddings", headers=headers, json={"model": "text-embedding-v4", "input": "你好"})
+        response = client.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user", "model": "qwen3.7-max", "input": "你好"})
+        embedding = client.post("/v1/embeddings", headers=headers, json={"safety_identifier": "test-user", "model": "text-embedding-v4", "input": "你好"})
 
     assert response.status_code == embedding.status_code == 200
     assert response.json()["model"] == "qwen3.7-max"
@@ -2070,17 +2074,17 @@ def test_aliyun_visual_capability_is_limited_to_verified_models_and_chat(tmp_pat
         )
         relay.transport = httpx.MockTransport(handler)
         headers = {"Authorization": f"Bearer {secret}"}
-        vision = client.post("/v1/chat/completions", headers=headers, json={
+        vision = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": "qwen3-vl-plus",
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": "这是什么"},
                 {"type": "image_url", "image_url": {"url": "https://images.example.invalid/cat.jpg"}},
             ]}],
         })
-        unsupported_responses = client.post("/v1/responses", headers=headers, json={
+        unsupported_responses = client.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user",
             "model": "qwen3-vl-plus", "input": "hello",
         })
-        unsupported_image = client.post("/v1/chat/completions", headers=headers, json={
+        unsupported_image = client.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": "qwen3.7-max",
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": "这是什么"},
@@ -2152,17 +2156,17 @@ def test_response_only_model_rejects_chat_and_stream_before_upstream(tmp_path: P
         chat = client.post(
             "/v1/chat/completions",
             headers=headers,
-            json={"model": "doubao-seed-translation", "messages": []},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-translation", "messages": []},
         )
         streamed = client.post(
             "/v1/responses",
             headers=headers,
-            json={"model": "doubao-seed-translation", "input": [], "stream": True},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-translation", "input": [], "stream": True},
         )
         response = client.post(
             "/v1/responses",
             headers=headers,
-            json={"model": "doubao-seed-translation", "input": [], "stream": False},
+            json={"safety_identifier": "test-user", "model": "doubao-seed-translation", "input": [], "stream": False},
         )
 
     assert chat.status_code == 422
@@ -2217,7 +2221,7 @@ def test_minimax_video_is_restored_on_ark_compatible_contract(mock_video_grant, 
         created = client.post(
             "/api/v3/contents/generations/tasks",
             headers=headers,
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "minimax-h3",
                 "content": [{"type": "text", "text": "camera move"}],
                 "duration": 6,
@@ -2496,7 +2500,7 @@ def test_doubao_alias_migration_rewrites_configuration_and_rejects_old_alias(moc
         rejected = client.post(
             "/api/v3/contents/generations/tasks",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "seedance-2.0", "content": [{"type": "text", "text": "x"}]},
+            json={"safety_identifier": "test-user", "model": "seedance-2.0", "content": [{"type": "text", "text": "x"}]},
         )
         assert rejected.status_code == 403, rejected.text
         assert rejected.json()["error"]["code"] == "model_not_allowed"

@@ -126,12 +126,12 @@ def test_toc_sync_and_stream_requests_share_balance_and_settle_once(tmp_path: Pa
         sync = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {first_secret}"},
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}]},
         )
         stream = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {second_secret}"},
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}], "stream": True},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "hello"}], "stream": True},
         )
         with client.app.state.database.connect() as connection:
             reservations = connection.execute(
@@ -179,7 +179,7 @@ def test_toc_rejection_releases_but_unknown_upstream_result_keeps_reservation(tm
         headers = {"Authorization": f"Bearer {secret}"}
         rejected = client.post(
             "/v1/chat/completions", headers=headers,
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "reject"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "reject"}]},
         )
         after_rejection = client.app.state.toc_wallet.get_wallet("toc-request-account")
         assert rejected.status_code == 400
@@ -192,7 +192,7 @@ def test_toc_rejection_releases_but_unknown_upstream_result_keeps_reservation(tm
         client.app.state.provider_relay.transport = httpx.MockTransport(timeout_after_dispatch)
         unknown = client.post(
             "/v1/chat/completions", headers=headers,
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "unknown"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "unknown"}]},
         )
         wallet = client.app.state.toc_wallet.get_wallet("toc-request-account")
         with client.app.state.database.connect() as connection:
@@ -229,6 +229,7 @@ def test_toc_client_disconnect_keeps_stream_reservation_pending(tmp_path: Path) 
         relay.text_stream = hanging_stream
         principal = ApiPrincipal(id="toc-key-one", project_name="toc_shared")
         payload = {
+            "safety_identifier": "test-user",
             "model": "glm-5.2",
             "messages": [{"role": "user", "content": "hello"}],
             "stream": True,
@@ -321,12 +322,12 @@ def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(histor
             "model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
             "content": [{"type": "text", "text": "A short generated video"}],
         }
-        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json=body)
+        created = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **body})
         task_id = created.json()["id"]
         assert created.status_code == 200, created.text
         assert client.app.state.toc_wallet.get_wallet("toc-request-account")["reservedMicros"] == "500000"
 
-        repeated = client.post("/api/v3/contents/generations/tasks", headers=headers, json=body)
+        repeated = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **body})
         assert repeated.status_code == 200
         assert repeated.json()["id"] == task_id
         assert calls == ["POST"]
@@ -354,7 +355,7 @@ def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(histor
         }
         failed_create = client.post(
             "/api/v3/contents/generations/tasks", headers=failure_headers,
-            json={**body, "content": [{"type": "text", "text": "A failing generated video"}]},
+            json={"safety_identifier": "test-user", **body, "content": [{"type": "text", "text": "A failing generated video"}]},
         )
         failed_id = failed_create.json()["id"]
         failed_poll = client.get(f"/api/v3/contents/generations/tasks/{failed_id}", headers=failure_headers)
@@ -373,7 +374,7 @@ def test_toc_video_task_settles_real_usage_and_releases_confirmed_failure(histor
         }
         canceled_create = client.post(
             "/api/v3/contents/generations/tasks", headers=cancel_headers,
-            json={**body, "content": [{"type": "text", "text": "A canceled generated video"}]},
+            json={"safety_identifier": "test-user", **body, "content": [{"type": "text", "text": "A canceled generated video"}]},
         )
         canceled_id = canceled_create.json()["id"]
         canceled = client.delete(
@@ -405,7 +406,7 @@ def test_toc_video_submit_timeout_keeps_unknown_reservation(historical_video_wal
         response = client.post(
             "/api/v3/contents/generations/tasks",
             headers={"Authorization": f"Bearer {secret}", "Idempotency-Key": "video-timeout-1"},
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
                 "content": [{"type": "text", "text": "A video with unknown submit result"}],
             },
@@ -445,7 +446,7 @@ def test_toc_video_usage_is_recovered_after_wallet_service_restart(historical_vi
         created = client.post(
             "/api/v3/contents/generations/tasks",
             headers={"Authorization": f"Bearer {secret}", "Idempotency-Key": "video-recovery-1"},
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
                 "content": [{"type": "text", "text": "A recoverable video"}],
             },
@@ -503,7 +504,7 @@ def test_existing_tob_model_calls_bypass_toc_wallet_reservations(tmp_path: Path)
         response = client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {secret}"},
-            json={"model": "glm-5.2", "messages": [{"role": "user", "content": "ToB"}]},
+            json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "ToB"}]},
         )
         with client.app.state.database.connect() as connection:
             toc_reservations = connection.execute("SELECT COUNT(*) FROM toc_usage_reservations").fetchone()[0]

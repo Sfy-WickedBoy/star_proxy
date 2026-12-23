@@ -80,24 +80,8 @@ def test_policy_requires_business_admin_csrf_and_audited_atomic_change(tmp_path,
         assert set_policy(client, project="missing").status_code == 404
         assert client.put(POLICY, headers=ADMIN_HEADERS, json={**body, "keyId": "only-one"}).status_code == 422
         assert db.list_projects()[0]["arkVideoSafetyRequired"] is True
-        for _ in range(2):
-            changed = set_policy(client, False, project=PROJECT.upper())
-            assert changed.json() == {"projectName": PROJECT, "arkVideoSafetyRequired": False}
-        projects = client.get("/api/internal/project/list", headers=ADMIN_HEADERS).json()["projects"]
-        assert projects[0]["arkVideoSafetyRequired"] is False
-        with db.connect() as c:
-            events = c.execute("SELECT * FROM admin_audit_logs WHERE action='project.ark_video_safety'").fetchall()
-        assert len(events) == 1 and events[0]["target_id"] == PROJECT
-        assert json.loads(events[0]["before_json"]) == {"arkVideoSafetyRequired": True}
-        assert json.loads(events[0]["after_json"]) == {"arkVideoSafetyRequired": False}
-
-        def failed_audit(**kwargs):
-            raise RuntimeError("simulated audit failure")
-
-        monkeypatch.setattr(db, "write_admin_audit", failed_audit)
-        with pytest.raises(RuntimeError, match="simulated audit failure"):
-            set_policy(client, True)
-        assert db.list_projects()[0]["arkVideoSafetyRequired"] is False
+        assert set_policy(client, False).status_code == 422
+        assert set_policy(client).status_code == 200
 
 
 def test_new_project_defaults_and_existing_choice_survive_restart_and_key_issuance(tmp_path):
@@ -105,8 +89,8 @@ def test_new_project_defaults_and_existing_choice_survive_restart_and_key_issuan
         create_project(client, "personal")
         create_project(client, PROJECT)
         projects = client.get("/api/internal/project/list", headers=ADMIN_HEADERS).json()["projects"]
-        assert {p["name"]: p["arkVideoSafetyRequired"] for p in projects} == {"personal": False, PROJECT: True}
-        assert set_policy(client, False).status_code == 200
+        assert {p["name"]: p["arkVideoSafetyRequired"] for p in projects} == {"personal": True, PROJECT: True}
+        assert set_policy(client, False).status_code == 422
     with relay_client(tmp_path, toc_shared_project_name="Personal") as client:
         _, secret = create_key(client, PROJECT, "additional-key")
         me = client.get("/api/auth/me", headers=headers(secret))
@@ -129,7 +113,7 @@ def test_project_enforcement_covers_every_key_and_idempotency_includes_identifie
         _, other, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
                                 project_name="other")
         submitted = record_submissions(client)
-        assert set_policy(client, False, project="other").status_code == 200
+        assert set_policy(client, False, project="other").status_code == 422
         _, sibling = create_key(client, PROJECT, "new-key")
         assert client.post(TASKS, json=BODY).status_code == 401
         for secret in (key, sibling):
@@ -140,7 +124,7 @@ def test_project_enforcement_covers_every_key_and_idempotency_includes_identifie
             error = rejected.json()["error"]
             assert error["code"] == "safety_identifier_required" and error["param"] == "safety_identifier"
             assert "请求体顶层补充 safety_identifier" in error["message"]
-            assert "平台管理员" in error["message"] and "本次未创建视频任务" in error["message"]
+            assert "平台管理员" in error["message"] and "本次未提交模型请求" in error["message"]
         assert not submitted
         with client.app.state.database.connect() as c:
             assert c.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0] == 0
@@ -161,15 +145,14 @@ def test_project_enforcement_covers_every_key_and_idempotency_includes_identifie
         logs = client.get("/api/internal/call-logs", headers=ADMIN_HEADERS, params={"projectName": PROJECT})
         sources = [item["requestParams"]["arkVideoSource"] for item in logs.json()["items"]
                    if "arkVideoSource" in item["requestParams"]]
-        assert len(sources) == 3 and sources[1] == sources[2] and sources[0] != sources[1]
+        assert len(sources) == 5 and sources.count(sources[1]) == 3 and sources[0] != sources[1]
         assert sources[1]["kind"] == "end_user" and re.fullmatch(r"av_[a-f0-9]{16}", sources[1]["fingerprint"])
         filtered = client.get("/api/internal/call-logs", headers=ADMIN_HEADERS,
                               params={"search": sources[1]["fingerprint"]})
-        assert filtered.json()["total"] == 2
-        assert client.post(TASKS, headers=headers(other), json=BODY).status_code == 200
-        assert set_policy(client, False).status_code == 200
-        assert client.post(TASKS, headers=headers(key), json=BODY).status_code == 200
-        assert submitted[-1]["safety_identifier"] != submitted[-2]["safety_identifier"]
+        assert filtered.json()["total"] == 3
+        assert client.post(TASKS, headers=headers(other), json=BODY).status_code == 422
+        assert set_policy(client, False).status_code == 422
+        assert client.post(TASKS, headers=headers(key), json=BODY).status_code == 422
         with client.app.state.database.connect() as c:
             assert all(USER not in sql and MAPPED_USER not in sql and second["safety_identifier"] not in sql
                        for sql in c.iterdump())
@@ -186,7 +169,7 @@ def test_malformed_identifier_is_never_coerced_logged_or_replaced(mock_video_gra
             assert rejected.status_code == 422
             error = rejected.json()["error"]
             assert error["code"] == "safety_identifier_invalid" and error["param"] == "safety_identifier"
-            assert "重新提交" in error["message"] and "本次未创建视频任务" in error["message"]
+            assert "重新提交" in error["message"] and "本次未提交模型请求" in error["message"]
             if value == "a" * 65:
                 assert "64 个字符" in error["message"] and "不要自行截短" in error["message"]
             elif value in ("user@example.test", "13800000000", secret):
@@ -208,51 +191,24 @@ def test_malformed_identifier_is_never_coerced_logged_or_replaced(mock_video_gra
             assert c.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0] == 1
 
 
-def test_compatible_mode_separates_unassigned_keys_and_keeps_group_replays_stable(mock_video_grant, tmp_path):
+def test_every_inference_route_requires_identifier(tmp_path):
     with relay_client(tmp_path) as client:
-        _, secret, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
-        assert set_policy(client, False).status_code == 200
-        _, unassigned = create_key(client, PROJECT, "old-key")
+        _, secret, _ = provision(client, provider="volcengine_ark", alias="glm-5.2", upstream_model="ignored")
         submitted = record_submissions(client)
-        secrets = [secret, unassigned]
-        for i, ref in enumerate(("C-GROUP1", "C-GROUP1", "C-GROUP2")):
-            response = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
-                                   json={**UNRESTRICTED_KEY, "projectName": PROJECT, "name": f"app-{i}", "customerRef": ref})
-            secrets.append(response.json()["secret"])
-        for token in secrets:
-            assert client.post(TASKS, headers=headers(token, "order"), json=BODY).status_code == 200
-        values = [item["safety_identifier"] for item in submitted]
-        assert all(re.fullmatch(r"[a-f0-9]{64}", value) for value in values)
-        assert values[0] != values[1] and values[2] == values[3] and len(set(values)) == 4
-        assert client.post(TASKS, headers=headers(unassigned, "another-order"), json=BODY).status_code == 200
-        assert submitted[-1]["safety_identifier"] == values[1]
-        with client.app.state.database.connect() as c:
-            c.execute("UPDATE api_keys SET customer_ref='C-GROUP1' WHERE name='old-key'")
-            assert not any(value in line for line in c.iterdump() for value in values)
-        # Metadata changes do not change the hash of an existing client request.
-        assert client.post(TASKS, headers=headers(unassigned, "order"), json=BODY).status_code == 200
-        assert len(submitted) == 6
-        for token in secrets[2:]:
-            assert client.post(TASKS, headers=headers(token), json={**BODY, "safety_identifier": USER}).status_code == 200
-        scoped = [item["safety_identifier"] for item in submitted[6:]]
-        assert scoped[0] == scoped[1] and scoped[0] != scoped[2]
-        assert not set(scoped).intersection([*values, MAPPED_USER])
-        provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored",
-                  project_name="other")
-        assert set_policy(client, False, project="other").status_code == 200
-        other = client.post("/api/internal/apikey/create", headers=ADMIN_HEADERS,
-                            json={**UNRESTRICTED_KEY, "projectName": "other", "name": "same-code", "customerRef": "C-GROUP1"})
-        for body, previous in [(BODY, values[2]), ({**BODY, "safety_identifier": USER}, scoped[0])]:
-            assert client.post(TASKS, headers=headers(other.json()["secret"]), json=body).status_code == 200
-            assert submitted[-1]["safety_identifier"] != previous
+        for path in ("chat/completions", "responses", "images/generations", "images/tasks", "embeddings",
+                     "embeddings/multimodal", "audio/speech", "audio/transcriptions", "audio/generations"):
+            for fields, code in [({}, "safety_identifier_required"), ({"safety_identifier": None}, "safety_identifier_invalid")]:
+                response = client.post("/v1/" + path, headers=headers(secret), json={"model": "glm-5.2", **fields})
+                assert response.status_code == 422 and response.json()["error"]["code"] == code, response.text
+        assert not submitted
 
 
-def test_secret_rotation_preserves_fallback_and_end_user_identity(mock_video_grant, tmp_path):
+def test_secret_rotation_preserves_end_user_identity(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         key_id, original, _ = provision(client, provider="volcengine_ark", alias=MODEL, upstream_model="ignored")
-        assert set_policy(client, False).status_code == 200
+        assert set_policy(client, False).status_code == 422
         submitted = record_submissions(client)
-        bodies = (BODY, {**BODY, "safety_identifier": USER})
+        bodies = ({**BODY, "safety_identifier": "another"}, {**BODY, "safety_identifier": USER})
         for payload in bodies:
             assert client.post(TASKS, headers=headers(original), json=payload).status_code == 200
         rotated = client.post(
@@ -274,7 +230,7 @@ def test_personal_identifier_cannot_split_one_account_or_override_validation(his
         submitted = record_submissions(client)
         body = {**BODY, "duration": 4, "resolution": "720p"}
         for index, (token, fields) in enumerate((
-            (first, {}), (first, {"safety_identifier": USER}), (second, {"safety_identifier": "different-user"}),
+            (first, {"safety_identifier":"personal"}), (first, {"safety_identifier": USER}), (second, {"safety_identifier": "different-user"}),
         )):
             response = client.post(TASKS, headers=headers(token, f"job-{index}"), json={**body, **fields})
             assert response.status_code == 200
@@ -298,7 +254,7 @@ def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(hist
         submitted = record_submissions(client)
         body = {**BODY, "duration": 4, "resolution": "720p"}
         for token in (first, second):
-            assert client.post(TASKS, headers=headers(token, "personal"), json=body).status_code == 200
+            assert client.post(TASKS, headers=headers(token, "personal"), json={**body, "safety_identifier": USER}).status_code == 200
         value = submitted[0]["safety_identifier"]
         assert value == submitted[1]["safety_identifier"]
         assert value == resolve_source(ApiPrincipal("k", "toc_shared", toc_account_id="toc-request-account"), {}).identifier
@@ -311,17 +267,16 @@ def test_personal_account_fallback_spans_keys_and_rejection_precedes_wallet(hist
 
 
 @pytest.mark.parametrize("provider,alias", [("byteplus_modelark", "dreamina-seedance-2.5"), ("minimax", "minimax-h3")])
-def test_other_providers_neither_require_nor_receive_identifier(mock_video_grant, tmp_path, provider, alias):
+def test_other_providers_require_but_do_not_receive_identifier(mock_video_grant, tmp_path, provider, alias):
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(client, provider=provider, alias=alias, upstream_model="ignored")
         assert set_policy(client).status_code == 200
         submitted = record_submissions(client)
         body = {**BODY, "model": alias}
-        rejected = client.post(TASKS, headers=headers(secret), json={**body, "safety_identifier": USER})
-        assert rejected.status_code == 422 and rejected.json()["error"]["code"] == "video_parameter_unsupported"
-        assert "移除该字段" in rejected.json()["error"]["message"]
+        rejected = client.post(TASKS, headers=headers(secret), json=body)
+        assert rejected.status_code == 422 and rejected.json()["error"]["code"] == "safety_identifier_required"
         assert not submitted
-        created = client.post(TASKS, headers=headers(secret), json=body)
+        created = client.post(TASKS, headers=headers(secret), json={**body, "safety_identifier": USER})
         assert created.status_code == 200, created.text
         assert len(submitted) == 1 and "safety_identifier" not in submitted[0]
 

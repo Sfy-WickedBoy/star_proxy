@@ -595,13 +595,11 @@ export default function ConsolePage() {
           }} />}
         {currentUser?.role !== "super_admin" && tab === "overview" && <OverviewPanel overview={overview} onNavigate={navigateTab} apiKeys={apiKeys} projects={projects} onLogs={showKeyLogs} />}
         {currentUser?.role !== "super_admin" && tab === "projects" && (loadedLists.projects ? <ProjectsPanel
-          projects={projects} adminApi={adminApi} refreshing={loading}
+          projects={projects}
           onKeys={(projectName) => { setKeyProject(projectName); navigateTab("keys"); }}
           onCreate={() => { setError(""); setProjectDialog({}); }}
           onMigrate={dedicatedCredentials ? (migrate) => setProjectDialog({ migrate }) : undefined}
           onDelete={setProjectToDelete}
-          onSafetyChange={(name, required) => setProjects((items) => items.map((item) =>
-            item.name === name ? { ...item, arkVideoSafetyRequired: required } : item))}
         /> : <div className="content" role="status">{loading ? "正在加载项目列表…" : "项目列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "keys" && (loadedLists.keys && loadedLists.projects ? <KeysPanel apiKeys={apiKeys} onAccess={setAccessKey} projects={projects} projectFilter={keyProject} onProject={setKeyProject} onLogs={showKeyLogs} onCreate={(projectName) => { setKeyForm((current) => ({ ...current, projectName: businessProjects.find((project) => project.name === (projectName || current.projectName))?.name || businessProjects[0]?.name || "" })); setShowKeyForm(true); }} onDisable={disableKey} onEnable={enableKey} onDelete={deleteKey} onBind={bindProject} /> : <div className="content" role="status">{loading ? "正在加载API Key列表…" : "API Key列表加载失败，请点击右上角刷新重试。"}</div>)}
         {currentUser?.role !== "super_admin" && tab === "logs" && <ApiCallLogsPanel initialScope={logScope} projects={projects} apiKeys={apiKeys} adminApi={adminApi} onReturn={() => navigateTab("key-risks")} />}
@@ -788,46 +786,18 @@ function OverviewPanel({ overview, onNavigate, projects, apiKeys, onLogs }: {
   </div>;
 }
 
-function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminApi, refreshing, onSafetyChange }: {
+function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate }: {
   projects: Project[];
   onKeys: (projectName: string) => void;
   onCreate: () => void;
   onDelete: (project: Project) => void;
   onMigrate?: (name: string) => void;
-  adminApi: AdminApi;
-  refreshing: boolean;
-  onSafetyChange: (name: string, required: boolean) => void;
 }) {
-  const [selected, setSelected] = useState<Project | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function saveVideoSafety() {
-    if (!selected || saving) return;
-    setSaving(true);
-    setError("");
-    const required = !selected.arkVideoSafetyRequired;
-    try {
-      const result = await adminApi("/api/internal/project/ark-video-safety", {
-        method: "PUT", body: JSON.stringify({ projectName: selected.name, required }),
-      });
-      if (result.projectName !== selected.name || result.arkVideoSafetyRequired !== required) {
-        throw new Error("未确认项目设置，请刷新后核对。");
-      }
-      onSafetyChange(selected.name, required);
-      setSelected(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "保存视频用户标识设置失败");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return <div className="content consolePage">
     <ConsolePageHeading title="项目空间" description="管理火山资源项目与业务 Key 的对应关系。" actions={<button className="consoleButton consoleButtonPrimary" type="button" onClick={onCreate}><Plus size={16} />新建项目</button>} />
     <section className="consoleDataSurface">
       <ConsoleSectionHeading title="项目目录" description={"已配置 " + projects.length + " 个项目空间"} />
-      <div className="dataTable consoleTable projectTable"><div className="tableRow tableHead"><span>项目</span><span>说明</span><span>有效 Key</span><span>全部 Key</span><span>素材</span><span>视频用户标识</span><span>操作</span></div>
+      <div className="dataTable consoleTable projectTable"><div className="tableRow tableHead"><span>项目</span><span>说明</span><span>有效 Key</span><span>全部 Key</span><span>素材</span><span>模型用户标识</span><span>操作</span></div>
         {projects.map((project) => <div className="tableRow" key={project.name}>
           <div className="projectIdentity" data-label="项目"><span className="projectIcon">{project.displayName.slice(0, 1).toUpperCase()}</span><span><b>{project.displayName}</b><code>{project.name}</code></span></div>
           <span data-label="说明" className="projectVolcInfo">{project.description || "暂无描述"}
@@ -841,38 +811,12 @@ function ProjectsPanel({ projects, onCreate, onDelete, onKeys, onMigrate, adminA
             </button>
           </span>
           <span data-label="素材">{project.activeAssetCount || 0}</span>
-          <span data-label="视频用户标识">
-            <button type="button" className="consoleDrillLink" disabled={refreshing || saving}
-              aria-label={`设置 ${project.displayName} 的视频用户标识，当前${project.arkVideoSafetyRequired ? "必填" : "自动补齐"}`}
-              onClick={() => { setSelected(project); setError(""); }}>
-              {project.arkVideoSafetyRequired ? "必填" : "自动补齐"}<ArrowRight size={15} />
-            </button>
-          </span>
+          <span data-label="模型用户标识">必填</span>
           <span data-label="操作"><button className="consoleIconButton consoleDangerIcon" type="button" onClick={() => onDelete(project)} aria-label={"删除项目 " + project.displayName}><Trash2 size={15} /></button></span>
         </div>)}
         {!projects.length && <ConsoleEmptyState title="还没有项目空间" description="新建项目并关联火山资源项目。" />}
       </div>
     </section>
-    {selected && <Modal title="国内方舟视频用户标识" onClose={() => { if (!saving) setSelected(null); }}>
-      <div className="stackForm">
-        <div><strong>{selected.displayName}</strong> <code>{selected.name}</code></div>
-        <p>此设置对项目下所有业务 Key 生效，适用于新建视频、样片和样片转成片。查询和取消不受影响。用户标识用于追踪和限流，不能代替 Key 的 IP 白名单或应用登录校验。</p>
-        {selected.arkVideoSafetyRequired
-          ? <p>改为自动补齐后，调用方可省略 <code>safety_identifier</code>。传入的值仍会校验格式。</p>
-          : <p>改为必填后，客户每次创建任务都要传入 <code>safety_identifier</code>。每位抽卡师使用固定且唯一的脱敏 ID。缺失或格式错误会返回 422，请先确认客户已完成接入。</p>}
-        {!selected.isPersonalWorkspace && <p>多个客户共用项目时，请分别登记客户编号。未登记客户编号的 Key 传入相同 ID 会被视为同一来源。</p>}
-        {selected.isPersonalWorkspace
-          ? <p>个人 Key 始终按所属账号识别。更换 Key 或填写不同的有效脱敏 ID，都不会改变个人标识。</p>
-          : <p>企业 Key 传入有效脱敏 ID 时优先按用户识别。自动补齐时若省略 ID，有管理员 IP 白名单的 Key 按出口 IP 区分，否则按客户编号或 Key 区分。</p>}
-        {error && <div className="formError" role="alert">{error}</div>}
-        <div className="modalActions">
-          <button type="button" className="secondary" onClick={() => setSelected(null)} disabled={saving}>取消</button>
-          <button type="button" className="primary" onClick={() => void saveVideoSafety()} disabled={saving || refreshing}>
-            {saving ? "保存中…" : selected.arkVideoSafetyRequired ? "改为自动补齐" : "改为必填"}
-          </button>
-        </div>
-      </div>
-    </Modal>}
   </div>;
 }
 

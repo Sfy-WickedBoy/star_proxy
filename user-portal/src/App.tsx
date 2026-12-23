@@ -52,7 +52,6 @@ import {
   getVideoTask,
   getVideoUrl,
   isAssetActive,
-  requiresVideoIdentifier,
   videoLimits,
   videoIdentifierError,
   VideoIdentifierInputError,
@@ -573,10 +572,6 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const videos = connected.videos;
   const defaultModel = videos[0]?.id ?? "";
   const [model, setModel] = useState(draft?.model || defaultModel);
-  const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(
-    connected.safetyRequired || !!draft?.needsIdentifier ||
-      (entries.video?.draft.kind === "video" && entries.video.draft.needsIdentifier),
-  );
   const [safetyIdentifier, setSafetyIdentifier] = useState("");
   const [identifierIssue, setIdentifierIssue] = useState<VideoIdentifierInputError | null>(null);
   const [ratio, setRatio] = useState(draft?.ratio ?? "16:9");
@@ -620,7 +615,6 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const hasPrompt = prompt.trim().length >= 2;
   const identifierProblem = identifierIssue?.message || videoIdentifierError(safetyIdentifier);
   const videoSafety = {
-    required: arkVideoSafetyRequired,
     value: safetyIdentifier,
     issue: identifierIssue,
     problem: identifierProblem,
@@ -630,11 +624,10 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
       setIdentifierIssue(null);
     },
     onIssue: (issue = new VideoIdentifierInputError(identifierProblem)) => {
-      setArkVideoSafetyRequired(true);
       setIdentifierIssue(issue);
     },
   };
-  const needsIdentifier = requiresVideoIdentifier(model, arkVideoSafetyRequired, videos);
+  const needsIdentifier = Boolean(model);
   const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const promptEditorRef = useRef<AssetPromptEditorHandle>(null);
   const composerRef = useRef<HTMLElement>(null);
@@ -864,8 +857,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     metadata: Partial<TaskRecord>, sourceAssets: TaskAsset[], action: string, onCreated?: () => void,
   ) {
     const modelId = metadata.model || defaultModel;
-    const identifier = requiresVideoIdentifier(modelId, arkVideoSafetyRequired, videos) ? safetyIdentifier : undefined;
-    if (identifier !== undefined && identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
+    const identifier = safetyIdentifier;
+    if (identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
     const content: Array<Record<string, unknown>> = [{ type: "text", text: metadata.prompt?.trim() || "" }];
     for (const asset of sourceAssets) content.push(assetContentItem(asset));
     const payload = {

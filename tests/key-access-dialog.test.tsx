@@ -64,12 +64,12 @@ describe("业务密钥的访问限制", () => {
     });
   });
 
-  it("企业 Key 优先按抽卡师识别，省略 ID 时可按白名单出口绑定编号", async () => {
+  it("企业 Key 旧版白名单可核对出口编号", async () => {
     const { adminApi, user } = setup();
     const input = await screen.findByLabelText(/IP 白名单/);
     await user.clear(input);
     await user.paste("192.0.2.0/24");
-    expect(screen.getByText(/优先使用抽卡师的脱敏 ID/)).toHaveTextContent("省略 ID 时才按实际出口 IP 区分来源");
+    expect(screen.getByText(/所有模型均须提供脱敏 ID/)).toHaveTextContent("出口编号仅供历史记录核对");
     await user.click(screen.getByText("视频出口编号（可选）"));
     const labels = screen.getByLabelText(/IP 与出口编号/);
     await user.click(labels);

@@ -138,12 +138,12 @@ def test_flash_releases_are_separately_issued_routed_and_metered(center, version
         visible = customer.get("/v1/models", headers=headers).json()["data"]
         assert {model["id"] for model in visible} == set(aliases)
         for alias in (base, base + "-1017", base + "-1214", "deepseek-v4-1-flash-261214"):
-            response = customer.post("/v1/chat/completions", headers=headers, json={
+            response = customer.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
                 "model": alias, "messages": [{"role": "user", "content": "hi"}],
             })
             if alias in aliases:
                 assert response.status_code == 200 and response.json()["model"] == alias
-                limited = customer.post("/v1/responses", headers=headers, json={"model": alias, "input": "hi"})
+                limited = customer.post("/v1/responses", headers=headers, json={"safety_identifier": "test-user", "model": alias, "input": "hi"})
                 assert limited.status_code == 429 and limited.json()["error"]["code"] == "model_rate_limited"
             else:
                 assert response.status_code == 403 and response.json()["error"]["code"] == "model_not_allowed"
@@ -555,7 +555,7 @@ def test_txt_import_through_issuance_and_customer_requests(center, txt, missing,
         headers = {"Authorization": "Bearer " + key, "X-Real-IP": "203.0.113.2"}
         assert customer.get("/api/asset-group/list", headers=headers).status_code == 200
         assert center.calls == ["GetProject", "GetProject", "ListAssetGroups"]
-        chat = customer.post("/v1/chat/completions", headers=headers, json={
+        chat = customer.post("/v1/chat/completions", headers=headers, json={"safety_identifier": "test-user",
             "model": "glm-5.2", "messages": [{"role": "user", "content": "hi"}],
         })
         assert chat.status_code == 200

@@ -64,10 +64,10 @@ def test_video_replay_and_measurement(mock_video_grant, tmp_path, monkeypatch, a
         assert caps["durationMax"] == 30 and resolution in caps["resolutions"]
         assert not caps.get("draft")
         payload = {"model": alias, "safety_identifier": "mock-artist", **parameters}
-        created = client.post(TASKS, headers=headers, json=payload)
+        created = client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload})
         assert created.status_code == 200
-        assert client.post(TASKS, headers=headers, json=payload).json() == created.json()
-        assert client.post(TASKS, headers=headers, json={**payload, "duration": 4}).status_code == 409
+        assert client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload}).json() == created.json()
+        assert client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **payload, "duration": 4}).status_code == 409
         path = f"{TASKS}/{created.json()['id']}"
         for _ in range(2):
             result = client.get(path, headers=headers).json()
@@ -234,7 +234,7 @@ def test_media_duration_limits_before_upstream_and_separate_audio_video_totals(m
         assert calls == []
         valid = {"model": SEEDANCE_26, "safety_identifier": "mock-artist", "omni_reference_task_type": "edit",
                  "content": [TEXT, clip("video", 2), clip("video", 28), clip("audio", 30)]}
-        assert client.post(TASKS, headers=headers, json=valid).status_code == 200
+        assert client.post(TASKS, headers=headers, json={"safety_identifier": "test-user", **valid}).status_code == 200
         assert calls == ["POST"]
 
 

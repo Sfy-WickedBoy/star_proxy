@@ -54,20 +54,21 @@ async function openPortal(required: boolean, ...results: Response[]) {
   await user.click(button("登录"));
   const prompt = await screen.findByLabelText("视频提示词");
   set(prompt, "纸船沿着河面漂流");
+  if (!required) set(field(), "artist_initial");
   return { user, sends, prompt, keys };
 }
 
-it("按出口 IP 自动识别时只带业务 Key 创建视频，不要求填写用户标识", async () => {
+it("旧会话也必须填写用户标识", async () => {
   const { user, sends } = await openPortal(false, accepted("vid_ip"));
-  expect(screen.queryByLabelText("抽卡师脱敏 ID")).toBeNull();
+  expect(field()).toBeRequired();
   await user.click(button("生成视频"));
   await waitFor(() => expect(sends).toHaveLength(1));
-  expect(sends[0]).not.toHaveProperty("safety_identifier");
+  expect(sends[0]).toHaveProperty("safety_identifier", "artist_initial");
 });
 
 it("登录后项目改为必填，聚焦补填位置，保留提示词并等待用户手动提交", async () => {
   const { user, sends, prompt } = await openPortal(false, rejected("safety_identifier_required"), accepted("vid_1"));
-  expect(screen.queryByLabelText("抽卡师脱敏 ID")).toBeNull();
+  expect(field()).toBeRequired();
   await user.click(button("生成视频"));
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("补填当前抽卡师");
@@ -79,7 +80,7 @@ it("登录后项目改为必填，聚焦补填位置，保留提示词并等待�
   set(field(), "artist_test_a");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(sends).toHaveLength(1);
-  expect(sends[0]).not.toHaveProperty("safety_identifier");
+  expect(sends[0]).toHaveProperty("safety_identifier", "artist_initial");
   await user.click(button("生成视频"));
   await screen.findByText(/1 个视频任务已加入当前对话/);
   expect(sends).toHaveLength(2);

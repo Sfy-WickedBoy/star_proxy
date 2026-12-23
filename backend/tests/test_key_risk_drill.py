@@ -50,7 +50,7 @@ def enterprise(tmp_path):
 
         def generate(credential=secret):
             return client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + credential},
-                               json={"model": "glm-5.2", "messages": [{"role": "user", "content": "test"}]})
+                               json={"safety_identifier": "test-user", "model": "glm-5.2", "messages": [{"role": "user", "content": "test"}]})
 
         yield client, key_id, generate, submissions
 
@@ -162,7 +162,7 @@ def test_serial_video_retries_with_one_http_slot(mock_video_grant, tmp_path, ret
         for attempt in range(3):
             if retry != "missing":
                 headers["Idempotency-Key"] = "job" if retry == "stable" else f"job-{attempt}"
-            result = client.post("/api/v3/contents/generations/tasks", headers=headers, json=body)
+            result = client.post("/api/v3/contents/generations/tasks", headers=headers, json={"safety_identifier": "test-user", **body})
             assert result.status_code == 200
             tasks.add(result.json()["id"])
         assert len(tasks) == submitted == expected_tasks

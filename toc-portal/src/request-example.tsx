@@ -43,6 +43,7 @@ export function RequestExample({ model, origin = window.location.origin }: { mod
       <div className="exampleNotes">
         {modes.length === 1 && <p>当前没有可展示的生成示例。可先查询该 Key 可用的模型。</p>}
         <p>{setup[language]}用自己的 API Key 替换 &lt;YOUR_API_KEY&gt;。</p>
+        {mode !== "models" && <p>将 &lt;MASKED_USER_ID&gt; 替换为当前用户的固定脱敏 ID。所有模型必填，缺失返回 422。</p>}
         {media ? <>
           <p>示例自动生成并显示 Idempotency-Key。个人项目生成图片时必填。企业项目调用 Vega 时必填，其他图片和视频模型建议携带。</p>
           <p>重试同一任务时，{retry[language]}整段重跑会提交新任务，可能再次计费。</p>

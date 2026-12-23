@@ -37,7 +37,7 @@ def test_known_key_requests_are_logged_with_redacted_details(
         rejected = client.post(
             "/v1/images/generations",
             headers={**_authorization(secret), "Idempotency-Key": "private-idempotency-value"},
-            json={
+            json={"safety_identifier": "test-user",
                 "model": "gpt-image-2",
                 "prompt": "完整长提示词" * 1500,
                 "api_key": "nested-secret",
@@ -128,7 +128,7 @@ def test_json_and_stream_logs_never_capture_body(tmp_path, stream) -> None:
         key, credential, _ = provision(client, provider="volcengine_ark",
                                        alias="deepseek-v4.1-flash", upstream_model="ep-private")
         client.app.state.provider_relay.transport = httpx.MockTransport(handler)
-        result = client.post("/v1/chat/completions", headers=_authorization(credential), json={
+        result = client.post("/v1/chat/completions", headers=_authorization(credential), json={"safety_identifier": "test-user",
             "model": "deepseek-v4.1-flash", "stream": stream,
             "messages": [{"role": "user", "content": "private-prompt" * 5000}],
         })

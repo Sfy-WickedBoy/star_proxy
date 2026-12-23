@@ -18,6 +18,7 @@ from test_toc_model_requests import _configure_toc_video, _seed_toc_account
 VIDEO = "/api/v3/contents/generations/tasks"
 IMAGE = "/v1/images/generations"
 VIDEO_BODY = {
+    "safety_identifier": "test-user",
     "model": "doubao-seedance-2.5", "duration": 10, "resolution": "720p",
     "content": [{"type": "text", "text": "waves"}],
 }
@@ -150,13 +151,13 @@ def test_toc_image_replay(tmp_path, mode):
         body = dict(IMAGE_BODY)
         if mode == "default":
             body.pop("size")
-        first = client.post(IMAGE, headers=h, json=body)
+        first = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **body})
         if mode == "reordered":
             body = dict(reversed(body.items()))
-        second = client.post(IMAGE, headers=h, json=body)
+        second = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **body})
         final = snapshot(client)
         assert first.status_code == second.status_code == 200 and first.json() == second.json()
-        conflict = client.post(IMAGE, headers=h, json={**body, "prompt": "different"})
+        conflict = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **body, "prompt": "different"})
         assert conflict.status_code == 409 and conflict.json()["error"]["code"] == "idempotency_key_conflict"
         assert calls == ["POST"] and final["usage"] == ["succeeded"] and final["charges"] == [200000]
 
@@ -174,10 +175,10 @@ def test_toc_image_retry_during_generation(tmp_path):
             return httpx.Response(200, json=IMAGE_OK)
         client.app.state.provider_relay.transport = httpx.MockTransport(handle)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(client.post, IMAGE, headers=h, json=IMAGE_BODY)
+            future = pool.submit(client.post, IMAGE, headers=h, json={"safety_identifier": "test-user", **IMAGE_BODY})
             try:
                 assert entered.wait(10)
-                busy = client.post(IMAGE, headers=h, json=IMAGE_BODY)
+                busy = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **IMAGE_BODY})
                 assert busy.status_code == 409 and busy.json()["error"]["code"] == "idempotency_request_in_progress"
                 middle = snapshot(client)
             finally:
@@ -268,13 +269,14 @@ def test_legacy_image_digest_replays_without_loosening_conflict_check(tmp_path):
             lambda req: calls.append(req.method) or httpx.Response(200, json=IMAGE_OK)
         )
         payload = dict(reversed(IMAGE_BODY.items()))
-        first = client.post(IMAGE, headers=h, json=payload)
-        legacy = json.dumps({"operation": "image", "payload": payload}, ensure_ascii=False, separators=(",", ":"))
+        first = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **payload})
+        from app.ark_video_safety import source_hash
+        legacy = json.dumps({"operation": "image", "payload": {**payload, "safety_identifier": source_hash("test-user")}}, ensure_ascii=False, separators=(",", ":"))
         with client.app.state.database.connect() as db:
             db.execute("UPDATE inference_tasks SET request_hash=?", (hashlib.sha256(legacy.encode()).hexdigest(),))
-        replay = client.post(IMAGE, headers=h, json=payload)
+        replay = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **payload})
         assert replay.status_code == first.status_code == 200 and replay.json() == first.json()
-        conflict = client.post(IMAGE, headers=h, json={**payload, "prompt": "different"})
+        conflict = client.post(IMAGE, headers=h, json={"safety_identifier": "test-user", **payload, "prompt": "different"})
         assert conflict.status_code == 409
         assert calls == ["POST"]
 
