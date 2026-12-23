@@ -1,0 +1,194 @@
+.permissionRow, .permissionProject, .permissionActions, .permissionTop, .permissionFooter {
+  display: flex;
+  align-items: center;
+}
+.permissionRow {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: var(--line);
+  justify-content: space-between;
+  gap: 5px 16px;
+  flex-wrap: wrap;
+  font-size: .9rem;
+  color: #59667a;
+}
+.permissionProject { min-width: 0; flex: 1 1 150px; gap: 9px; }
+.permissionProject > span, .permissionActions button { flex: none; }
+.permissionProject b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #28374c; font-weight: 500; }
+.permissionActions { flex-wrap: wrap; gap: 0 12px; }
+.permissionRow .textButton { color: #385881; gap: 4px; font-weight: 500; }
+.permissionRow .textButton:hover { color: var(--blue); }
+
+.keyDialog.permissionDialog {
+  --sheet-inset: clamp(20px, 4vw, 36px);
+  width: min(640px, 100% - 32px);
+  max-height: min(900px, 100dvh - 40px);
+  padding: 0;
+  border: 1px solid #e0e6ef;
+  border-radius: 18px;
+  color: #17253d;
+  box-shadow: 0 20px 72px rgb(12 33 68 / 18%), 0 4px 16px rgb(12 33 68 / 6%);
+  overflow: hidden;
+}
+.keyDialog.permissionDialog[open], .permissionForm { display: flex; flex-direction: column; min-height: 0; }
+.keyDialog.permissionDialog::backdrop { background-color: rgb(13 27 51 / 38%); backdrop-filter: blur(3px); }
+.permissionDialog .modalClose {
+  top: 9px;
+  right: 14px;
+  border: 0;
+  background: transparent;
+  color: #55637a;
+}
+.permissionDialog .modalClose:hover { background: #eef3fa; }
+.permissionTop {
+  flex: none;
+  gap: 8px;
+  min-height: 60px;
+  padding: 10px 60px 10px var(--sheet-inset);
+  border-bottom: 1px solid #e8edf4;
+  font-size: .9375rem;
+  font-weight: 600;
+}
+.permissionTop svg, .permissionReceipt svg { color: var(--blue); }
+.permissionTop span {
+  border-left: 1px solid #d9e1eb;
+  margin-left: 6px;
+  padding-left: 14px;
+  font-size: .8125rem;
+  line-height: 1.2;
+  font-weight: 400;
+  color: #627189;
+}
+.permissionBody {
+  min-height: 0;
+  padding: 24px var(--sheet-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.keyDialog.permissionDialog h2 { margin: 0; font-size: 1.375rem; text-wrap: wrap; outline: none; }
+.permissionLetter { padding-block: 32px 26px; }
+.keyDialog.permissionDialog .permissionLetter h2 {
+  font-family: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+  text-align: center;
+  font-size: clamp(1.25rem, 4vw, 1.625rem);
+  letter-spacing: .06em;
+  line-height: 1.5;
+}
+.permissionIdentity {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 18px 0 22px;
+  padding: 14px 18px;
+  background: #f5f8fc;
+  border-radius: 10px;
+}
+.permissionIdentity div + div { padding-left: 20px; border-left: 1px solid #dce4ee; }
+.permissionIdentity dt { font-size: .8125rem; color: #576780; }
+.permissionIdentity dd { margin: 3px 0 0; line-height: 1.55; font-size: .9375rem; font-weight: 600; }
+.permissionIdentity dd span { font-weight: 400; color: #56657e; }
+.permissionLetter ol {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  color: #25364f;
+  line-height: 1.85;
+  counter-reset: clause;
+  list-style: none;
+}
+.permissionLetter li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); counter-increment: clause; }
+.permissionLetter li::before {
+  content: counter(clause, decimal-leading-zero);
+  font-size: .875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #486aa5;
+  padding-top: .12em;
+}
+.permissionNote { color: #56667e; font-size: .875rem; line-height: 1.75; }
+.permissionLetter .permissionNote { margin-top: 22px; padding-top: 16px; border-top: 1px dashed #d6dfea; }
+.permissionFooter {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px var(--sheet-inset);
+  border-top: 1px solid #e6ebf1;
+}
+.permissionFooter .button { min-height: 42px; font-size: .9375rem; padding-inline: 18px; }
+.permissionDialog .permissionFooter .button:disabled { background: #eff3f8; color: #63718a; border: 1px solid #e5eaf0; font-weight: 500; }
+.permissionFooter p[role=alert] { width: 100%; color: #b42318; font-size: .875rem; }
+.permissionForm fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.permissionWide { grid-column: 1 / -1; }
+.permissionForm label { display: grid; gap: 6px; font-size: .9375rem; font-weight: 600; }
+.permissionForm small { color: #5b6880; font-size: .8125rem; margin-top: -11px; }
+.permissionForm :is(input:not([type=checkbox]), textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #c7d1de;
+  color: #14233a;
+  background: white;
+  font: inherit;
+  line-height: 1.55;
+  font-weight: 400;
+  resize: vertical;
+}
+.permissionForm textarea { min-height: 88px; max-height: 240px; }
+.permissionForm :is(input, textarea)::placeholder { color: #717f94; }
+.permissionForm :is(input:not([type=checkbox]), textarea):focus {
+  outline: 0;
+  border-color: var(--blue);
+  box-shadow: var(--focus);
+}
+.permissionForm :is(input:not([type=checkbox]), textarea)[aria-invalid=true] { border-color: #c33227; }
+.permissionForm .permissionConsent {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+  color: #3a4d68;
+  font-size: .875rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.permissionConsent input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--blue); flex: none; }
+.permissionReceipt { padding: 36px var(--sheet-inset); overflow-y: auto; text-align: center; }
+.keyDialog.permissionDialog .permissionReceipt h2 { margin-top: 10px; }
+.permissionReceipt p { color: #52617a; }
+.keyDialog.permissionGuide { width: min(840px, 100% - 32px); }
+.permissionGuide pre { padding: 20px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9375rem; }
+.permissionGuide [role] { margin-top: 16px; }
+@media (max-width: 540px) {
+  .keyDialog.permissionDialog { width: calc(100% - 20px); max-width: none; max-height: calc(100dvh - 24px); border-radius: 14px; }
+  .permissionTop { min-height: 54px; gap: 6px; padding-right: 48px; }
+  .permissionTop span { margin-left: 4px; padding-left: 10px; }
+  .permissionDialog .modalClose { top: 6px; right: 7px; }
+  .permissionBody { padding-block: 20px; }
+  .keyDialog.permissionDialog .permissionLetter h2 { letter-spacing: .02em; }
+  .permissionIdentity { grid-template-columns: 1fr; gap: 7px; margin: 14px 0 18px; padding: 12px; }
+  .permissionIdentity div { display: grid; grid-template-columns: max-content 1fr; gap: 12px; align-items: baseline; }
+  .permissionIdentity div + div { padding-left: 0; border: 0; }
+  .permissionIdentity dd { margin: 0; font-size: .875rem; }
+  .permissionLetter ol { gap: 12px; line-height: 1.75; font-size: .9375rem; }
+  .permissionLetter li { grid-template-columns: 1.7rem minmax(0, 1fr); text-wrap: pretty; }
+  .permissionForm fieldset { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .permissionForm :is(input:not([type=checkbox]), textarea) { font-size: 1rem; }
+  .permissionFooter { padding: 12px 16px; gap: 8px; }
+  .permissionFooter .button { padding: 9px 12px; font-size: .875rem; }
+  .permissionFooter .primary { flex: 1; }
+}
+@media (max-width: 360px) {
+  .keyDialog.permissionDialog { --sheet-inset: 16px; }
+  .permissionTop span { font-size: .75rem; }
+}
