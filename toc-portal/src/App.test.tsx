@@ -213,6 +213,9 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/docs/");
     const docs = render(<App />);
     expect(await screen.findByRole("heading", { name: "用业务 Key 调用开放模型" })).toBeInTheDocument();
+    expect(screen.getByTitle("完整 API 接口文档")).toHaveAttribute("src", "/docs/client-api.html");
+    expect(screen.getByRole("link", { name: "素材管理" })).toHaveAttribute("href", "/docs/client-api.html#assets");
+    expect(screen.getByRole("link", { name: "视频生成" })).toHaveAttribute("href", "/docs/client-api.html#videos");
     expect(docs.container.querySelector(".publicNav .platformBrand")).toEqual(homeBrand);
     expect(screen.getAllByText(/YOUR_API_KEY/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/MODEL_ID/).length).toBeGreaterThan(0);
@@ -226,6 +229,7 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/app/");
     const workspace = render(<App />);
     expect(await screen.findByRole("heading", { name: "模型广场" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "API 文档" })).toHaveAttribute("href", "/workspace/docs/");
     expect(workspace.container.querySelector(".workspaceIdentity .platformBrand")).toEqual(homeBrand);
     workspace.unmount();
 

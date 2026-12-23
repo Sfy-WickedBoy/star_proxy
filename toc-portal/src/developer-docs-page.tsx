@@ -2,6 +2,8 @@ import { useState, useSyncExternalStore } from "react";
 import { PublicHeader, PublicFooter } from "./public-header";
 import { VideoIdentifierExample } from "./request-example";
 
+const reference = "/docs/client-api.html";
+
 function examples(origin: string) {
   const apiRoot = origin + "/v1";
   const modelListExample = `curl -H "Authorization: Bearer <YOUR_API_KEY>" \\\n  "${apiRoot}/models"`;
@@ -50,9 +52,21 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
   return (
     <div className="publicSite docsSite">
       <PublicHeader current="docs" />
-      <main className="docsLayout">
+      <main>
+        <section className="docsReference" aria-label="完整 API 文档">
+          <nav aria-label="接口参考">
+            <strong>完整 API 文档</strong>
+            <a href={reference + "#assets"}>素材管理</a>
+            <a href={reference + "#videos"}>视频生成</a>
+            <a href="#start">快速入门</a>
+            <a href={reference} target="_blank" rel="noopener noreferrer">新窗口打开</a>
+            <a href={reference} download="星辰平台-API-接口文档.html">下载 HTML</a>
+          </nav>
+          <iframe title="完整 API 接口文档" src={reference} />
+        </section>
+      <div className="docsLayout">
         <aside className="docsSidebar">
-          <p>开发文档</p>
+          <p>快速入门</p>
           <nav aria-label="文档目录">
             {[
               ["#start", "开始接入"], ["#models", "查询模型"], ["#text", "文本调用"],
@@ -103,7 +117,7 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
             <VideoIdentifierExample />
             <p>企业后端应根据已验证的登录账号填入固定脱敏 ID，保留账号与标识、任务 ID 的对应关系。不同账号分别分配，同一账号跨任务和重试保持一致。请使用 1～64 位英文字母、数字、下划线或连字符，至少包含一个字母或数字。请勿传入个人信息或密钥。</p>
             <p>收到标识缺失或无效的 422 响应时，在客户端显示 <code>error.message</code>，保留提示词、素材和参数。请核对账号映射，未获得编码时联系平台管理员。补齐后再手动提交。用户被限流时，请保留原 ID，暂停提交。</p>
-            <a className="docsWorkspaceLink" href="/docs/client-api.html#videos--视频用户标识">查看视频请求示例与错误处理</a>
+            <a className="docsWorkspaceLink" href={reference + "#videos--视频用户标识"}>查看视频请求示例与错误处理</a>
           </section>
 
           <section id="security" className="docsSection docsSecurity">
@@ -118,6 +132,7 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
             <a className="docsWorkspaceLink" href="/workspace/app/?view=keys">管理 API Key</a>
           </section>
         </article>
+      </div>
       </main>
 
       <PublicFooter />

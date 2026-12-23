@@ -119,6 +119,7 @@ it("企业默认进入同一模型广场，筛选、对比、详情和使用范�
   await screen.findByRole("heading", { name: "模型广场" });
   expect(screen.getByText(/同一项目的有效业务 Key 共享已开通的模型/)).toBeInTheDocument();
   const nav = screen.getByRole("navigation", { name: "工作台导航" });
+  expect(within(nav).getByRole("link", { name: "API 文档" })).toHaveAttribute("href", "/workspace/docs/");
   for (const name of ["模型广场", "API Keys", "额度与用量", "快速接入", "账号安全"]) {
     expect(within(nav).getByRole("button", { name })).toBeVisible();
   }

@@ -22,7 +22,7 @@ import { useCustomerData } from "./use-customer-data";
 import { detailId, useWorkspaceNavigation, type WorkspaceView } from "./workspace-navigation";
 import { MarketplacePage } from "./marketplace-page";
 import { Brand } from "./portal-brand";
-import { BarChart3, BarChart3Filled, Code2, Code2Filled, KeyRound, KeyRoundFilled, Layers3, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
+import { BarChart3, BarChart3Filled, Code2, Code2Filled, FileCode2, KeyRound, KeyRoundFilled, Layers3, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
 import { completeWechat } from "./wechat-login";
 import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
@@ -71,6 +71,7 @@ function Sidebar({ active, onChange, mobileNav, enterprise }: { enterprise: bool
           const destination = item.key;
           return <button key={item.key} className={`navItem ${active === item.key ? "active" : ""}`} aria-current={active === item.key ? "page" : undefined} onClick={() => onChange(destination)}><Icon size={18} strokeWidth={2.1} /><span>{item.label}</span></button>;
         })}
+        <a className="navItem" href="/workspace/docs/"><FileCode2 size={18} />API 文档</a>
         {mobileNav && enterprise && <div className="projectMobileNav">
           <button className={`navItem ${active === "projects" ? "active" : ""}`} onClick={() => onChange("projects")}><Layers3 size={18} />项目概览</button>
           <button className={`navItem ${active === "billing" ? "active" : ""}`} onClick={() => onChange("billing")}><Wallet size={18} />企业账单</button>
