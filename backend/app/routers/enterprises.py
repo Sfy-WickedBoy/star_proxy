@@ -4,7 +4,6 @@ import sqlite3
 import time
 import uuid
 from datetime import date
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
@@ -306,9 +305,17 @@ def access_guide(request: Request, projectName: str):
         company, _ = _scope(db, request, projectName)
         if not video_access.allowed(db, projectName, state.settings.toc_shared_project_name, company=company["id"]):
             raise ApiError("当前项目未获授权", 403, "model_not_allowed")
-    directory = Path(__file__).parents[1] / "data"
-    return {"guide": "\n\n".join((directory / filename).read_text(encoding="utf-8")
-                                  for filename in ("videos.md", "vega.md"))}
+    # This file is provisioned on the private data volume, outside source and static assets.
+    guide = state.database.path.parent / "enterprise-guides" / "access.md"
+    try:
+        if guide.parent.is_symlink() or guide.is_symlink() or not guide.is_file():
+            raise OSError
+        body = guide.read_text(encoding="utf-8")
+        if not body.strip():
+            raise ValueError
+    except (OSError, ValueError):
+        raise ApiError("专属说明暂不可用，请联系管理员", 503, "guide_unavailable") from None
+    return {"guide": body}
 
 
 @router.post(CUSTOMER + "/access", include_in_schema=False)

@@ -59,8 +59,6 @@ function maxmodelCapabilities(model) {
     if (model.capabilities.includes('image-generation')) caps.imageGeneration = true;
   } else if (endpoint === 'image') {
     caps.generations = true;
-  } else if (endpoint === 'video') {
-    Object.assign(caps, { videoGeneration: true, asyncTasks: true, cancelSupported: false });
   } else if (endpoint === 'embedding') {
     caps.embeddings = true;
   } else if (endpoint === 'tts') {
@@ -87,6 +85,7 @@ export function modelManufacturer(id) {
 export const supplierPageId = model => 'model-' + model.id + (model.primary ? '' : '-' + model.provider);
 
 export function supplierModels(model) {
+  if (model.modality === 'video') return [];
   const primary = model.defaultProvider;
   const variants = [{ ...model, primary: true, provider: primary, supplierLabel: supplierLabels[primary] }];
 
@@ -104,11 +103,6 @@ export function supplierModels(model) {
       },
     });
   }
-  if (/^dreamina-seedance-2\.(5|0)(-fast|-mini)?$/.test(model.id)) {
-    variants[0].provider = 'byteplus_modelark';
-    variants[0].supplierLabel = supplierLabels.byteplus_modelark;
-  }
-
   const hasMaxModel = maxmodelById.get(model.id);
   if (hasMaxModel && primary !== 'maxmodel') {
     variants.push({ ...model, primary: false, provider: 'maxmodel', supplierLabel: supplierLabels.maxmodel,

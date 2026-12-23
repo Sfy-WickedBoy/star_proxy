@@ -35,3 +35,7 @@ backend/.env
 backend/.env.*
 user-portal/.env
 user-portal/.env.*
+**/enterprise-guides
+backend/app/data/videos.md
+backend/app/data/vega.md
+SEEDANCE_API_CN.md

@@ -10,24 +10,27 @@ import { supplierModels, supplierPageId, supplierGroups } from './supplier-guide
 import { modelGuide } from './model-guides.mjs';
 import { curlSamples } from './code-samples.mjs';
 
-const internalModels = JSON.parse(await readFile(path.join(root, 'tools/client-docs/models.json'), 'utf8'));
-test('video JavaScript clients guide users on missing and invalid IDs without retrying', async () => {
-  const shell = 'curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" -d \'{"safety_identifier":"user-test"}\'';
-  const script = curlSamples(shell).find(sample => sample.language === 'javascript').text;
-  for (const [code, help] of [['safety_identifier_required', /补充 safety_identifier/],
-    ['safety_identifier_invalid', /核对 safety_identifier/], ['safety_identifier_rate_limited', /保留原脱敏 ID/]]) {
-    let calls = 0;
-    const context = vm.createContext({
-      process: { env: { API_KEY: 'mock' } },
-      fetch: async () => { calls++; return { ok: false, json: async () => ({ error: { code } }) }; },
-    });
-    await assert.rejects(new vm.Script('(async () => {\n' + script + '\n})()').runInContext(context), help);
-    assert.equal(calls, 1);
+test('public guide inputs and supplier variants exclude restricted models', async () => {
+  const raw = JSON.parse(await readFile(path.join(root, 'tools/client-docs/models.json'), 'utf8'));
+  assert.deepEqual(raw, modelCatalog);
+  assert.equal(supplierCatalog.some(item => item.modality === 'video'), false);
+});
+
+test('restricted models cannot generate public guide pages', () => {
+  const restricted = { id: 'restricted', modality: 'video' };
+  assert.deepEqual(supplierModels(restricted), []);
+  assert.throws(() => modelGuide(restricted, {}), /Restricted model/);
+});
+
+test('public code samples reject restricted creation and lookup routes', () => {
+  for (const suffix of ['', '/$TASK_ID']) {
+    const url = '$BASE_URL/api/v3/contents/generations/tasks' + suffix;
+    assert.throws(() => curlSamples('curl "' + url + '"'), /Restricted endpoint/);
   }
 });
 
-test('domestic image and video guides describe current Ark models and limits', () => {
-  const ark = internalModels.filter(item => item.defaultProvider === 'volcengine_ark');
+test('domestic image guides describe current Ark models and limits', () => {
+  const ark = modelCatalog.filter(item => item.defaultProvider === 'volcengine_ark');
   const images = ark.filter(item => item.modality === 'image');
   assert.deepEqual(images.map(item => item.id).sort(), ['doubao-seedream-4.0', 'doubao-seedream-5.0-pro']);
   const seedream = images.find(item => item.id === 'doubao-seedream-4.0');
@@ -37,67 +40,6 @@ test('domestic image and video guides describe current Ark models and limits', (
   assert.match(guide, /最多 14 张参考图/);
   assert.match(guide, /参考图和生成图合计不超过 15 张/);
   assert.doesNotMatch(guide, /最多 10 张参考图/);
-  const videos = ark.filter(item => item.modality === 'video');
-  for (const id of ['doubao-seedance-2.6', 'doubao-seedance-2.5-flash']) {
-    const model = videos.find(item => item.id === id);
-    assert.ok(model, id);
-    const videoGuide = modelGuide(model, {});
-    assert.match(videoGuide, /omni_reference_task_type/);
-    assert.doesNotMatch(videoGuide, /Idempotency-Key: seedance-draft/);
-  }
-  for (const model of videos) {
-    assert.doesNotMatch(model.id, /seedance-1\./);
-    const videoGuide = modelGuide(model, {});
-    assert.match(videoGuide, /不支持 frames/);
-    const resolution = videoGuide.match(/"resolution":\s*"([^"]+)"/)?.[1];
-    assert.ok(model.capabilities.resolutions.includes(resolution), model.id);
-  }
-});
-
-test('domestic Seedance Draft has distinct idempotency keys and no repeated inherited fields', () => {
-  const model = internalModels.find(item => item.id === 'doubao-seedance-2.5');
-  assert.equal(model.capabilities.draft, true);
-  const guide = modelGuide(model, {});
-  assert.match(guide, /Idempotency-Key: seedance-draft-001/);
-  assert.match(guide, /Idempotency-Key: seedance-final-001/);
-  const requests = [...guide.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap(match => {
-    const raw = match[1].match(/-d '([\s\S]+)'/)?.[1] ?? match[1].match(/-d "([\s\S]+)"/)?.[1]?.replaceAll('\\"', '"');
-    return raw ? [JSON.parse(raw)] : [];
-  });
-  const draft = requests.find(body => body.draft === true);
-  const final = requests.find(body => body.content?.[0]?.type === 'draft_task');
-  assert.equal(draft.resolution, '480p');
-  assert.equal(final.resolution, '1080p');
-  assert.deepEqual(Object.keys(final).sort(), ['content', 'model', 'resolution', 'safety_identifier']);
-  assert.equal(draft.safety_identifier, 'userid-7f2a94bc51e8');
-  assert.equal(final.safety_identifier, draft.safety_identifier);
-  for (const item of internalModels.filter(item => item.id.startsWith('dreamina-seedance'))) {
-    assert.notEqual(item.capabilities.draft, true);
-  }
-});
-
-test('domestic video guides distinguish the output audio switch from audio input', () => {
-  for (const model of internalModels.flatMap(supplierModels).filter(item => item.modality === 'video' && item.provider === 'volcengine_ark')) {
-    const row = modelGuide(model, {}).split('\n').find(line => line.includes('| `generate_audio` |'));
-    assert.ok(row, model.id);
-    assert.match(row, model.capabilities.generateAudio ? /false 生成无声视频/ : /不支持该字段，请省略/, model.id);
-  }
-});
-
-test('only domestic Ark video guides include a per-user identifier', () => {
-  for (const model of internalModels.flatMap(supplierModels).filter(item => item.modality === 'video')) {
-    const guide = modelGuide(model, {});
-    if (model.provider === 'volcengine_ark') {
-      assert.match(guide, /新建企业项目默认必填/, model.id);
-      assert.match(guide, /个人工作台默认自动补齐，始终按个人账号识别/, model.id);
-      assert.match(guide, /用户标识优先于出口 IP/, model.id);
-      assert.match(guide, /arkVideoSafetyRequired/, model.id);
-      assert.match(guide, /"safety_identifier": "userid-7f2a94bc51e8"/, model.id);
-      assert.match(guide, /videos\.md#视频用户标识/, model.id);
-    } else {
-      assert.doesNotMatch(guide, /safety_identifier/, model.id);
-    }
-  }
 });
 
 const html = await build();

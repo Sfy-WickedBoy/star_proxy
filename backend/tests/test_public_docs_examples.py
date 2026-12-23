@@ -292,32 +292,15 @@ def test_generated_python_examples_execute_offline(monkeypatch):
     assert output_files == ["speech.mp3", "speech.mp3"]
 
 
-def test_video_python_example_explains_identifier_error_without_retry(monkeypatch):
-    import io
-    import urllib.error
-    import urllib.request
-
-    monkeypatch.setenv("API_KEY", "mock-business-key")
-    monkeypatch.setenv("USER_IDENTIFIER", "example-user")
-    monkeypatch.setenv("REQUEST_ID", "example-request")
-    private = (DOCUMENT.parent / "app/data/videos.md").read_text(encoding="utf-8")
-    source = re.search(r"```python\n(.*?)```", private, re.S).group(1)
-    assert "safety_identifier_required" not in DOCUMENT.read_text(encoding="utf-8")
-    for code, help_text in (("safety_identifier_required", "补充 safety_identifier"),
-                            ("safety_identifier_invalid", "核对 safety_identifier"),
-                            ("safety_identifier_rate_limited", "保留原脱敏 ID")):
-        calls = []
-
-        def reject(request, timeout):
-            calls.append(request)
-            body = json.dumps({"error": {"code": code}}).encode()
-            raise urllib.error.HTTPError(request.full_url, 429 if "limited" in code else 422,
-                                         "rejected", {}, io.BytesIO(body))
-
-        monkeypatch.setattr(urllib.request, "urlopen", reject)
-        with pytest.raises(RuntimeError, match=help_text):
-            exec(compile(source, "<video-example>", "exec"), {})
-        assert len(calls) == 1
+def test_public_documentation_does_not_include_restricted_examples():
+    public = DOCUMENT.read_text(encoding="utf-8")
+    assert TASKS not in public
+    assert "safety_identifier_required" not in public
+    assert "safety_identifier_invalid" not in public
+    assert "safety_identifier_rate_limited" not in public
+    for model in BUILTIN_MODEL_CATALOG:
+        if model[3] == "video":
+            assert model[0] not in public
 
 
 def test_supplier_documentation_capabilities_match_effective_backend_catalogue():
