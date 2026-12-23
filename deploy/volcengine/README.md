@@ -28,6 +28,12 @@
 
 发布前保存当前镜像 ID、编排、静态站点配置和已发布页面清单。核对 API 配置与持久卷不变，无数据库迁移。核对旧企业授权范围和调用提示，测试网关配置并刷新上游解析。未携带工作台会话访问 `/api/customer/studio/keys` 应返回 401。验收首页导航、公开效果空态、四个工具深链、图标、静态资源、旧目录详情和健康检查。回退时恢复原 API、控制台、工作台镜像与网关配置，无需还原数据库。已撤销授权的媒体不得随旧镜像恢复。
 
+### 企业接入指南
+
+`toc-workspace` 在 `/workspace/guide/` 提供独立静态手册。工作台镜像需同时包含 `dist/guide/` 和更新后的 `toc-workspace-nginx.conf`。无需改动 API、环境变量或数据库。部署后核对文档页入口、章节锚点、截图、缺失文件的 404 和原有创作工具。回滚时恢复上一个工作台镜像并平滑重载网关。
+
+如需随版本提供下载，将审核过的公开资料包放在构建机仓库根目录的 `output/Enterprise-Onboarding.zip`，在 `toc-portal` 运行 `npm run build`，发布生成的 `dist/`。可复用上一版 `dist/guide/enterprise-onboarding.zip`。构建脚本仅在 SHA-256 与 `scripts/build-public.mjs` 的批准值一致时加入下载链接。资料包缺失或不一致时仍可在线阅读和打印。更新资料包时先人工核对脱敏截图、模拟账单和公开范围，再更新摘要。禁止提交压缩包或挂载整个 `output/`。
+
 ## 核对交付物
 
 在仓库根目录可使用 `python tools/package_volcengine.py --output ../releases` 导出已提交的 HEAD 版本。工具只取指定路径并拒绝敏感文件、构建目录和符号链接。修改但未提交的文件不会打包。部署包不包含 Docker 镜像，需要在目标架构构建。从包内 `RELEASE.txt` 核对完整提交号。Linux 上可在 ZIP 和对应校验文件所在目录执行以下命令。

@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { PublicHeader, PublicFooter } from "./public-header";
+import { EnterpriseGuideLink } from "./enterprise-guide-link";
 
 const reference = "/docs/client-api.html";
 
@@ -55,6 +56,7 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
         <section className="docsReference" aria-label="完整 API 文档">
           <nav aria-label="接口参考">
             <strong>完整 API 文档</strong>
+            <EnterpriseGuideLink />
             <a href={reference + "#assets"}>素材管理</a>
             <a href="#start">快速入门</a>
             <a href={reference} target="_blank" rel="noopener noreferrer">新窗口打开</a>

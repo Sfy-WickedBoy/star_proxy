@@ -44,9 +44,13 @@ function mock(fn?: (params: URLSearchParams) => Response | undefined) {
     const response = fn?.(params);
     if (response) return response;
     const format = params.get("format");
-    if (format === "zip" || format === "csv") return new Response("file", {
-      headers: { "content-type": format === "zip" ? "application/zip" : "text/csv; charset=utf-8" },
-    });
+    if (format === "zip" || format === "csv") {
+      const type = format === "zip" ? "application/zip" : "text/csv; charset=utf-8";
+      const response = new Response("file", { headers: { "content-type": type } });
+      // Node fetch and jsdom have different Blob constructors. Return the response bytes in the page's realm.
+      response.blob = async () => new Blob([await response.arrayBuffer()], { type });
+      return response;
+    }
     return Response.json(bill(params));
   });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

@@ -214,6 +214,8 @@ describe("ToC 工作台", () => {
     const docs = render(<App />);
     expect(await screen.findByRole("heading", { name: "用业务 Key 调用开放模型" })).toBeInTheDocument();
     expect(screen.getByTitle("完整 API 接口文档")).toHaveAttribute("src", "/docs/client-api.html");
+    expect(screen.getByRole("link", { name: "企业接入指南" })).toHaveAttribute("href", "/workspace/guide/");
+    expect(screen.queryByRole("heading", { name: "企业接入与操作手册" })).toBeNull();
     expect(screen.getByRole("link", { name: "素材管理" })).toHaveAttribute("href", "/docs/client-api.html#assets");
     expect(screen.queryByRole("link", { name: "视频生成" })).toBeNull();
     expect(docs.container.querySelector(".publicNav .platformBrand")).toEqual(homeBrand);
@@ -665,6 +667,7 @@ describe("ToC 工作台", () => {
     expect(screen.getByText(/api_key="<YOUR_API_KEY>"/)).toBeInTheDocument();
     expect(screen.getByText(/工作台登录态不能替代/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /阅读 API 文档/ })).toHaveAttribute("href", "/workspace/docs/");
+    expect(screen.queryByRole("link", { name: "企业接入指南" })).toBeNull();
   });
 
   it("确认停用后立即更新当前账户 Key 状态", async () => {
