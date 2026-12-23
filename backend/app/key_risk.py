@@ -90,7 +90,9 @@ def _accumulate(db: sqlite3.Connection, event: sqlite3.Row) -> None:
           index if accepted else 0, index if refused else 0, index if text else 0, index if sample else 0))
 
 
-def _generation_evidence(row: sqlite3.Row | dict, settings: Settings, *, daily: bool) -> dict | None:
+def _generation_evidence(row: sqlite3.Row | dict, settings: Settings, *, daily: bool,
+                         key_id: str | None = None) -> dict | None:
+    volume_limit = settings.key_risk_volume_overrides.get(key_id, settings.key_risk_volume_calls)
     calls = row["text_calls"]
     tokens = settings.key_risk_daily_tokens if daily else settings.key_risk_burst_tokens
     samples = settings.key_risk_daily_calls if daily else settings.key_risk_burst_calls
@@ -99,7 +101,7 @@ def _generation_evidence(row: sqlite3.Row | dict, settings: Settings, *, daily: 
     if daily:
         if not matched or row["hours"] < settings.key_risk_daily_hours:
             return None
-    elif not matched and calls < settings.key_risk_volume_calls:
+    elif not matched and calls < volume_limit:
         return None
     return {
         "trigger": "single_turn" if matched else "volume",
@@ -107,7 +109,7 @@ def _generation_evidence(row: sqlite3.Row | dict, settings: Settings, *, daily: 
         "sampleTokens": row["sample_tokens"], "minSamples": samples, "minTokens": tokens,
         "minPercent": MIN_SAMPLE_PERCENT, "maxInput": MAX_INPUT_TOKENS,
         **({"hours": row["hours"], "minHours": settings.key_risk_daily_hours, "keyCount": row["key_count"]}
-           if daily else {"volumeLimit": settings.key_risk_volume_calls}),
+           if daily else {"volumeLimit": volume_limit}),
     }
 
 
@@ -207,7 +209,7 @@ def _short_check(db: sqlite3.Connection, settings: Settings, key: tuple[str, int
         opened += _incident(db, settings, "access_denied", row["last_refused"], {
             "denials": row["refused"], "minDenials": settings.key_risk_denials
         }, minute, now)
-    if row["text_calls"] and (evidence := _generation_evidence(row, settings, daily=False)):
+    if row["text_calls"] and (evidence := _generation_evidence(row, settings, daily=False, key_id=key[0])):
         last = row["last_sample"] if evidence["trigger"] == "single_turn" else row["last_text"]
         opened += _incident(db, settings, "bulk_generation", last, evidence, minute, now)
     return opened
@@ -221,12 +223,22 @@ def _split_check(db: sqlite3.Connection, settings: Settings, owner: tuple[str, s
         WHERE project_name=? AND subject=? AND minute BETWEEN ? AND ? AND text_calls>0
         GROUP BY api_key_id,generation
     """, (*owner, minute-SHORT_MINUTES+1, minute)).fetchall()
-    if len(rows) < 2 or any(_generation_evidence(row, settings, daily=False) for row in rows):
+    if len(rows) < 2 or any(_generation_evidence(row, settings, daily=False, key_id=row["api_key_id"])
+                            for row in rows):
         return 0
     aggregate = {field: sum(row[field] for row in rows)
                  for field in ("text_calls", "measured", "samples", "sample_tokens")}
     if not (evidence := _generation_evidence(aggregate, settings, daily=False)):
         return 0
+    # A dedicated high-volume key is counted against its own limit. Still
+    # evaluate short-prompt generation across all keys, and independently
+    # detect volume split across the other keys of this customer.
+    if evidence["trigger"] == "volume" and settings.key_risk_volume_overrides:
+        rows = [row for row in rows if settings.key_risk_volume_overrides.get(
+            row["api_key_id"], 0) <= settings.key_risk_volume_calls]
+        aggregate = {field: sum(row[field] for row in rows) for field in aggregate}
+        if len(rows) < 2 or not (evidence := _generation_evidence(aggregate, settings, daily=False)):
+            return 0
     field = "samples" if evidence["trigger"] == "single_turn" else "text_calls"
     contributing = sorted((r for r in rows if r[field]), key=lambda r: -r[field])
     evidence["keyCount"] = len({r["api_key_id"] for r in contributing})

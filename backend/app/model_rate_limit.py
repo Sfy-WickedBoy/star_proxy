@@ -34,7 +34,7 @@ def rate_policy(alias: str, modality: str, operation: str) -> tuple[int, int]:
     if operation != "inference":
         raise ValueError("unknown model operation")
     if modality in {"text", "embedding"}:
-        return (10 if _FAST_VARIANT.search(canonical_model(alias)) else 5), 50
+        return (10 if _FAST_VARIANT.search(canonical_model(alias)) else 5), 200
     if modality == "video":
         return 1, 10
     return 2, 20
@@ -312,6 +312,13 @@ class RateMonitor:
                 if cleanup_due:
                     cutoff = (datetime.fromtimestamp(now, timezone.utc) - timedelta(days=self.RETENTION_DAYS)).isoformat()
                     connection.execute('DELETE FROM model_rate_metrics WHERE minute < ?', (cutoff,))
+                    # Minute budgets are used only for admission. Never prune live holds.
+                    expired = (datetime.fromtimestamp(now, timezone(timedelta(hours=8)))
+                               - timedelta(days=1)).isoformat()
+                    connection.execute(
+                        "DELETE FROM quota_usage_windows WHERE metric IN ('rpm','tpm') AND reserved=0 AND window_start<?",
+                        (expired,),
+                    )
                     self._last_cleanup = now
             self._last_flush = datetime.fromtimestamp(self._clock(), timezone.utc).isoformat()
         except Exception:

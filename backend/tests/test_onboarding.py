@@ -111,7 +111,7 @@ def test_flash_releases_are_separately_issued_routed_and_metered(center, version
     for version, date in (("1017", "2026-10-17"), ("1214", "2026-12-14")):
         row = models[f"{base}-{version}"]
         assert row["releaseDate"] == date and version in row["displayName"]
-        assert (row["defaultQps"], row["maxQps"]) == (10, 50)
+        assert (row["defaultQps"], row["maxQps"]) == (10, 200)
     parsed = center.owner.post(BASE + "/parse-txt", content=("models: " + ", ".join(aliases)).encode(),
                                headers={"content-type": "application/octet-stream"})
     assert parsed.json()["spec"]["models"] == aliases

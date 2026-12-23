@@ -45,6 +45,7 @@ Identifier = Annotated[str, Field(pattern=PROJECT_NAME_PATTERN, min_length=1, ma
 class Quotas(StrictForm):
     readQpm: Limit | None = None
     writeQpm: Limit | None = None
+    tpm: Limit | None = None
     maxConcurrency: Limit | None = None
     dailyAssetCreates: Limit | None = None
     dailyUploadFiles: Limit | None = None

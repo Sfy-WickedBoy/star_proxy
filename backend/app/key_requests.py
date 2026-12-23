@@ -109,7 +109,7 @@ class Decision(Version):
     message: str | None = Field(default=None, min_length=1, max_length=160)
     projectName: Project | None = None
     days: Days | None = None
-    qps: int | None = Field(default=None, ge=1, le=50, strict=True)
+    qps: int | None = Field(default=None, ge=1, le=200, strict=True)
     amountYuan: Money | None = None
     scopeVersion: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     confirmed: bool = Field(default=False, strict=True)

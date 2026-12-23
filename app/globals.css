@@ -1330,7 +1330,12 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .rateRecent p { margin: 10px 0 0; padding-top: 9px; border-top: 1px solid var(--console-line); color: var(--console-ink); font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }.rateRecent p b { color: var(--console-ink); }.rateRecent p span { color: var(--console-ink); }
 .rateDialog { width: min(460px, 100%); padding: 24px; border-radius: 20px; background: var(--console-surface); box-shadow: var(--console-shadow); }
 .rateDialogHead { display: flex; justify-content: space-between; align-items: start; gap: 12px; }.rateDialogHead h3 { margin: 0; font-size: 18px; }.rateDialogHead p { color: var(--console-ink); font-size: 1rem; }
-.rateOperationTabs { display: flex; gap: 6px; margin: 18px 0; }.rateOperationTabs button { border-color: var(--console-line); font-size: 1rem; }
+.rateDialog { max-height: 90dvh; overflow-y: auto; }
+.minuteEditor, .minuteEditor label { display: grid; gap: 8px; min-width: 0; }
+.minuteEditor { gap: 14px; }
+.minuteEditor :is(input, select) { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--console-line-strong); border-radius: 10px; color: var(--console-ink); background: var(--console-surface); font-size: 1rem; }
+.minuteEditor small { line-height: 1.55; }
+.rateOperationTabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0; }.rateOperationTabs button { border-color: var(--console-line); font-size: 1rem; }
 .rateDialogValue { display: grid; gap: 8px; color: var(--console-ink); font-size: 1rem; font-weight: 700; }.rateDialogValue input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--console-line-strong); border-radius: 10px; font-size: 1rem; }
 .rateDialog input[type="range"] { width: 100%; margin: 16px 0 6px; accent-color: var(--console-action); }.rateDialogBounds { display: flex; justify-content: space-between; color: var(--console-ink); font-size: 1rem; }.rateDialogHint { padding: 11px; border-radius: 10px; color: var(--console-ink); background: var(--console-surface); font-size: 1rem; }.rateDialogActions { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
 @media (max-width: 800px) { .rateMonitorGrid { grid-template-columns: 1fr; } }

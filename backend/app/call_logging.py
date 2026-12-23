@@ -7,9 +7,11 @@ import json
 import logging
 import re
 import time
+from collections import deque
 from http import HTTPStatus
 from typing import Any
 
+import anyio
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -63,6 +65,38 @@ def _known_key_from_authorization(database: Any, authorization: str, *, rejected
     return database.find_api_key_any_status(digest)
 
 
+class CallLogWriter:
+    """One bounded writer per app. Wait for commit before completing the ASGI call."""
+
+    def __init__(self, database):
+        self.loop = asyncio.get_running_loop()
+        self.database = database
+        self.pending = deque()
+        self.slots = asyncio.Semaphore(512)
+        self.worker = None
+
+    async def write(self, row):
+        with anyio.CancelScope(shield=True):
+            async with self.slots:
+                done = asyncio.get_running_loop().create_future()
+                self.pending.append((row, done))
+                if self.worker is None or self.worker.done():
+                    self.worker = asyncio.create_task(self._drain())
+                return await done
+
+    async def _drain(self):
+        await asyncio.sleep(0)
+        while self.pending:
+            batch = [self.pending.popleft() for _ in range(min(64, len(self.pending)))]
+            try:
+                results = await asyncio.to_thread(self.database.log_api_batch, [row for row, _ in batch])
+            except Exception:
+                results = [None] * len(batch)
+            for (_, done), result in zip(batch, results):
+                if not done.done():
+                    done.set_result(result)
+
+
 class ApiCallLoggingMiddleware:
     """Persist a bounded, allowlisted record for each known business credential."""
 
@@ -81,6 +115,9 @@ class ApiCallLoggingMiddleware:
         if not studio and not headers.get("authorization"):
             await self.app(scope, receive, send)
             return
+        metrics = getattr(scope["app"].state.database, "metrics", None)
+        if metrics:
+            metrics.start()
         started = time.monotonic()
         request_bytes = response_bytes = 0
         status_code = 500
@@ -92,6 +129,8 @@ class ApiCallLoggingMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 request_bytes += len(message.get("body", b""))
+                if metrics:
+                    metrics.traffic(received=len(message.get("body", b"")))
             return message
 
         async def counted_send(message: Message) -> None:
@@ -110,6 +149,8 @@ class ApiCallLoggingMiddleware:
                 media_type = _media_type(Headers(raw=message.get("headers", [])))
             elif message["type"] == "http.response.body":
                 response_bytes += len(message.get("body", b""))
+                if metrics:
+                    metrics.traffic(sent=len(message.get("body", b"")))
                 completed = not message.get("more_body", False)
             await send(message)
 
@@ -124,6 +165,8 @@ class ApiCallLoggingMiddleware:
                 failure = "unhandled_exception"
             raise
         finally:
+            if metrics:
+                metrics.finish()
             services = scope["app"].state
             try:
                 state = scope.get("state") or {}
@@ -134,7 +177,7 @@ class ApiCallLoggingMiddleware:
                         rejected=status_code == 401 and state.get("call_error_code") == "invalid_api_key",
                     )
                 if key:
-                    self._record(scope, services, headers, key, state, status_code,
+                    await self._record(scope, services, headers, key, state, status_code,
                                  media_type, request_bytes, response_bytes,
                                  max(0, round((time.monotonic() - started) * 1000)),
                                  failure or (None if completed else "client_disconnected"))
@@ -144,7 +187,7 @@ class ApiCallLoggingMiddleware:
                 logger.error("Business call log unavailable. Check database health and disk space.")
 
     @staticmethod
-    def _record(scope: Scope, services: Any, headers: Headers, key: dict, state: dict,
+    async def _record(scope: Scope, services: Any, headers: Headers, key: dict, state: dict,
                 status: int, media_type: str, received: int, sent: int, elapsed: int,
                 failure: str | None) -> None:
         rate = state.get("model_rate_identity") or {}
@@ -204,7 +247,7 @@ class ApiCallLoggingMiddleware:
             reason = HTTPStatus(status).phrase if status >= 400 else None
         except ValueError:
             reason = None
-        logged = services.database.log_api_call(
+        row = dict(
             request_id=state.get("request_id") or "",
             api_key_id=key["id"], project_name=key.get("projectName") or "unbound",
             on_logged=(lambda db, index: services.key_risk.record_warning(db, index, state))
@@ -222,5 +265,13 @@ class ApiCallLoggingMiddleware:
             user_agent=_client_family(headers),
             is_model_call=method == "POST" and template in _MODEL_CREATE_PATHS,
         )
+        # Warning callbacks update asyncio events and must run on the app loop.
+        writer = getattr(services, "call_log_writer", None)
+        if row["on_logged"] is not None or writer is None or writer.loop is not asyncio.get_running_loop():
+            logged = services.database.log_api_call(**row)
+        else:
+            logged = await writer.write(row)
+            if logged is None:
+                raise RuntimeError("call log transaction failed")
         if logged:
             services.key_risk.wake()

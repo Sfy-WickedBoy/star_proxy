@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .admin_auth import AdminPrincipal
 from .database import Database
 from .errors import ApiError
+from .minute_limits import ModelMinute
 from .network_policy import allowed, canonical_ip
 
 
@@ -176,11 +177,16 @@ async def require_model_api_key(
     return _authenticate_key(request, credentials)
 
 
-async def acquire_model_quota(request: Request, principal: ApiPrincipal) -> None:
+async def acquire_model_quota(request: Request, principal: ApiPrincipal, *,
+                              operation: str | None = None, payload: dict | None = None) -> None:
+    identity = getattr(request.state, "model_rate_identity", {})
+    model = None
+    if identity.get("operation") == "inference":
+        model = ModelMinute(request.state.request_id, identity["model"], operation, payload)
     stack = request.scope['state']['model_quota_stack']
     await stack.enter_async_context(request.app.state.quota.request_slot(
         principal.project_name, principal.id,
-        write=request.app.state.quota.is_write_request(request),
+        write=request.app.state.quota.is_write_request(request), model=model,
     ))
     request.app.state.database.touch_api_key(principal.id)
 

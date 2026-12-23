@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、向量、音频与素材接口参考">
-<meta name="source-hash" content="2c178baeaab46376ae47239676db60b79db0d5a951c2611f6aca7fe41cac8afa"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="e6ea81dab31d2e0bc18d0458ef06d68eba6c3aae2fb615595b5e3ac20886198b"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -872,7 +872,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>断线恢复</strong>　超时或断线后仍可能生成并扣费，请勿换键或开启 SDK 自动重试。长耗时任务请勿设置 30 秒总超时，见<a href="#errors--等待时间">等待时间与断线恢复</a>。</li>
 </ul>
 <h2 id="start--限流与重试">限流与重试</h2>
-<p>平台默认按业务 Key、模型和操作分别计算每秒请求数（QPS）。管理员可在控制台按 Key 调整，不能超过下表上限。</p>
+<p>项目和 Key 可分别设置每分钟请求数（RPM）和每分钟 Token 数（TPM）。每个模型还可受项目共享限额和单 Key 限额约束。按自然分钟重置，任一限制不足时请求会在转发前被拒绝。项目或 Key 写入 RPM 超限返回 <code>429 quota_exceeded</code>，模型推理 RPM 超限返回 <code>429 rpm_limit_exceeded</code>，文本和向量 TPM 超限返回 <code>429 tpm_limit_exceeded</code>。按 <code>Retry-After</code> 等待，单次预占已超过整分钟预算时请缩短输入或调低输出上限。详见<a href="#errors--分钟限额">分钟限额</a>。
+平台默认按业务 Key、模型和操作分别计算每秒请求数（QPS）。管理员可在控制台按 Key 调整，不能超过下表上限。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
 <tr>
@@ -884,12 +885,12 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tbody><tr>
 <td>文本、向量</td>
 <td align="right">5</td>
-<td align="right">50</td>
+<td align="right">200</td>
 </tr>
 <tr>
 <td>名称含 Lite、Mini、Flash 或 Fast 的文本、向量模型</td>
 <td align="right">10</td>
-<td align="right">50</td>
+<td align="right">200</td>
 </tr>
 <tr>
 <td>图片、语音、取消任务</td>
@@ -6549,12 +6550,12 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tbody><tr>
 <td>文本与向量模型</td>
 <td align="right">5</td>
-<td align="right">50</td>
+<td align="right">200</td>
 </tr>
 <tr>
 <td>名称含 Lite、Mini、Flash 或 Fast 的文本与向量变体</td>
 <td align="right">10</td>
-<td align="right">50</td>
+<td align="right">200</td>
 </tr>
 <tr>
 <td>图片、语音及无法识别类型的模型</td>
@@ -6574,6 +6575,34 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tbody></table></div>
 <p>本地限流返回 <code>429 model_rate_limited</code>，并附带整数秒 <code>Retry-After</code> 响应头；在等待时间后再发起请求。拒绝发生在上游渠道选择、供应商请求和模型额度预占之前，不会新建任务或重复结算已有幂等任务。流式请求也会在响应头发送前完成限流判断。图片请求仍应保留原 <code>Idempotency-Key</code> 和请求体。</p>
 <p>限流器在单 API 进程内运行，服务重启后令牌桶会从满桶开始；该 QPS 是本地保护阈值，不代表供应商账号配额。控制台的监控从功能启用后开始按分钟聚合，不会补造历史数据；监控显示不完整时应以实时限流结果和供应商侧记录为准。</p>
+<h2 id="errors--分钟限额">分钟限额</h2>
+<p>平台可分别限制项目、业务 Key、项目共享模型和单 Key 模型。所有适用的限额同时生效。计数归入请求进入平台时的自然分钟，跨分钟的流式请求仍结算到原窗口。新增的分钟限额默认不限。</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>返回码</th>
+<th>触发条件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>429 quota_exceeded</code></td>
+<td>项目或业务 Key 的写入 RPM、并发或其他额度不足。查询 RPM 超量仅告警</td>
+</tr>
+<tr>
+<td><code>429 rpm_limit_exceeded</code></td>
+<td>模型推理请求数达到每分钟上限。任务查询、取消不占模型推理 RPM</td>
+</tr>
+<tr>
+<td><code>429 tpm_limit_exceeded</code></td>
+<td>文本或向量请求所需的 Token 预算超过本分钟余额</td>
+</tr>
+<tr>
+<td><code>503 token_meter_unavailable</code></td>
+<td>无法核算受 TPM 限制的输入，未转发请求</td>
+</tr>
+</tbody></table></div>
+<p>RPM 按获准进入处理流程的请求计数，后续上游报错仍占一次。TPM 覆盖 Chat、Responses、向量和多模态向量。平台先计算规范化文本输入，并预占请求声明的输出上限（<code>max_tokens</code>、<code>max_completion_tokens</code> 或 <code>max_output_tokens</code>）。设置输出上限时请填写正整数。媒体输入在此阶段只计算文本表示。若省略上限，只预占输入。实际返回量可能大于预占，平台不会截断正在生成的结果，当分钟后续请求可能被拒绝。</p>
+<p>请求结束后，按供应商返回的总 Token 或完整输入与输出合计结算。成功但用量不全或状态未知时，保守保留预占与已知用量中的较大值。明确失败释放预占。限流占用不写入计费账本。分钟限额拒绝时按 <code>Retry-After</code> 等待。若单次请求超过整分钟限额，请先缩短输入或降低输出上限。</p>
 <h2 id="errors--上传与额度错误">上传与额度错误</h2>
 <p>本系统校验错误示例：</p>
 <div class="code-block"><div class="code-head"><span>json</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>{

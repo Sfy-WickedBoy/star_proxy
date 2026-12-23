@@ -9,12 +9,14 @@ from fastapi import Request
 
 from .database import Database
 from .errors import ApiError
+from .minute_limits import ModelMinute, admit, settle_tokens
 
 
 SHANGHAI = timezone(timedelta(hours=8), name="Asia/Shanghai")
 PROJECT_METRICS = (
     "read_qpm",
     "write_qpm",
+    "tpm",
     "max_concurrency",
     "daily_asset_creates",
     "daily_upload_files",
@@ -22,7 +24,7 @@ PROJECT_METRICS = (
     "total_assets",
     "total_storage_bytes",
 )
-KEY_METRICS = PROJECT_METRICS[:6]
+KEY_METRICS = PROJECT_METRICS[:7]
 DAILY_METRICS = {"daily_asset_creates", "daily_upload_files", "daily_upload_bytes"}
 TOTAL_METRICS = {"total_assets", "total_storage_bytes"}
 
@@ -82,8 +84,9 @@ class QuotaManager:
     ) -> dict[str, Any]:
         project_name = values["project_name"]
         before = self.project_quota(project_name)
-        columns = ["enabled", *PROJECT_METRICS]
-        payload = [int(values["enabled"]), *(values.get(metric) for metric in PROJECT_METRICS)]
+        metrics = [m for m in PROJECT_METRICS if m != "tpm" or m in values]
+        columns = ["enabled", *metrics]
+        payload = [int(values["enabled"]), *(values.get(metric) for metric in metrics)]
         placeholders = ", ".join("?" for _ in columns)
         updates = ", ".join(f"{column}=excluded.{column}" for column in columns)
         with self.database.connect() as connection:
@@ -118,13 +121,14 @@ class QuotaManager:
             project_value = project[_camel(metric)]
             if key_value is not None and project_value is not None and key_value > project_value:
                 raise ApiError("API Key 子额度不能高于项目额度", 400, "key_quota_exceeds_project")
-        placeholders = ", ".join("?" for _ in KEY_METRICS)
-        updates = ", ".join(f"{metric}=excluded.{metric}" for metric in KEY_METRICS)
+        metrics = [m for m in KEY_METRICS if m != "tpm" or m in values]
+        placeholders = ", ".join("?" for _ in metrics)
+        updates = ", ".join(f"{metric}=excluded.{metric}" for metric in metrics)
         with self.database.connect() as connection:
             connection.execute(
-                f"INSERT INTO api_key_quotas (api_key_id, {', '.join(KEY_METRICS)}) VALUES (?, {placeholders}) "
+                f"INSERT INTO api_key_quotas (api_key_id, {', '.join(metrics)}) VALUES (?, {placeholders}) "
                 f"ON CONFLICT(api_key_id) DO UPDATE SET {updates}, updated_at=CURRENT_TIMESTAMP",
-                (key_id, *(values.get(metric) for metric in KEY_METRICS)),
+                (key_id, *(values.get(metric) for metric in metrics)),
             )
         after = self.key_quota(key_id)
         self._audit(
@@ -179,12 +183,24 @@ class QuotaManager:
             (project_name, key_id, scope_type, scope_id, metric, threshold, limit, used, window),
         )
 
-    def consume_qpm(self, project_name: str, key_id: str, *, write: bool) -> None:
+    def consume_qpm(self, project_name: str, key_id: str, *, write: bool,
+                    model: ModelMinute | None = None) -> list[tuple[str, str, int]] | None:
         metric = "write_qpm" if write else "read_qpm"
         minute, _, minute_reset, _ = self._windows()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             project, key = self._configs(connection, project_name, key_id)
+            if model:
+                tokens = self._scope_limits(project, key, "tpm") if model.operation else []
+                requests = model.scopes(connection, project_name, key_id, tokens)
+                if tokens and model.amount is None:
+                    # Release the transaction before CPU work. Recheck all limits on return.
+                    return None
+                retry = max(1, math.ceil((minute_reset - datetime.now(SHANGHAI)).total_seconds()))
+                admit(connection, minute, "rpm", requests, 1, model.request_id, retry)
+                if tokens:
+                    admit(connection, minute, "tpm", tokens, model.amount, model.request_id, retry)
+                    model.reserved = True
             for scope_type, scope_id, limit in self._scope_limits(project, key, metric):
                 row = connection.execute(
                     "SELECT value FROM quota_usage_windows WHERE scope_type=? AND scope_id=? AND metric=? AND window_start=?",
@@ -209,14 +225,28 @@ class QuotaManager:
                     if used * 100 >= limit * threshold:
                         self._event(connection, project_name, key_id, scope_type, scope_id, metric, threshold, limit, used, minute)
 
+            return self._scope_limits(project, key, "max_concurrency") if write else []
+
     @asynccontextmanager
-    async def request_slot(self, project_name: str, key_id: str, *, write: bool) -> AsyncIterator[None]:
-        self.consume_qpm(project_name, key_id, write=write)
+    async def request_slot(self, project_name: str, key_id: str, *, write: bool,
+                           model: ModelMinute | None = None) -> AsyncIterator[None]:
+        limits = self.consume_qpm(project_name, key_id, write=write, model=model)
+        if limits is None:
+            await asyncio.to_thread(model.measure)
+            limits = self.consume_qpm(project_name, key_id, write=write, model=model)
+        try:
+            async with self._concurrent_slot(limits):
+                yield
+        finally:
+            if model and model.reserved:
+                with self.database.connect() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    settle_tokens(connection, model.request_id)
+
+    @asynccontextmanager
+    async def _concurrent_slot(self, limits) -> AsyncIterator[None]:
         acquired: list[tuple[str, str]] = []
-        if write:
-            with self.database.connect() as connection:
-                project, key = self._configs(connection, project_name, key_id)
-                limits = self._scope_limits(project, key, "max_concurrency")
+        if limits:
             async with self._lock:
                 for scope_type, scope_id, limit in limits:
                     scope = (scope_type, scope_id)

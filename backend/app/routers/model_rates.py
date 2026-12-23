@@ -2,6 +2,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Body, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..errors import ApiError
 from ..model_rate_limit import canonical_model, rate_policy
@@ -18,6 +19,10 @@ def audit_context(request, admin):
 @router.get('/settings')
 def get_settings(request: Request, admin: BusinessAdminDependency):
     with request.app.state.database.connect() as c:
+        minutes = c.execute(
+            "SELECT project_name AS projectName,api_key_id AS keyId,model_alias AS model,rpm,tpm "
+            "FROM model_minute_limits ORDER BY project_name,model_alias,api_key_id"
+        ).fetchall()
         rows = c.execute('SELECT o.api_key_id AS keyId,k.project_name AS projectName,o.model_alias AS model,'
                          'o.operation,o.qps FROM model_rate_overrides o JOIN api_keys k ON k.id=o.api_key_id '
                          'ORDER BY k.project_name,o.api_key_id,o.model_alias,o.operation').fetchall()
@@ -33,8 +38,64 @@ def get_settings(request: Request, admin: BusinessAdminDependency):
             'query': {'defaultQps': 5, 'maxQps': 20},
             'cancel': {'defaultQps': 2, 'maxQps': 20},
         }
-    return {'enabled': request.app.state.model_rate.settings.enabled(), 'overrides': [dict(row) for row in rows],
+    config = request.app.state.settings
+    return {'minuteLimits': [dict(row) for row in minutes],
+            'volumeLimits': {row['id']: config.key_risk_volume_overrides.get(row['id'], config.key_risk_volume_calls)
+                             for row in keys},
+            'enabled': request.app.state.model_rate.settings.enabled(), 'overrides': [dict(row) for row in rows],
             'keys': [dict(row) for row in keys], 'models': model_items}
+
+
+class MinuteLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    projectName: str = Field(min_length=1, max_length=64)
+    keyId: str | None = Field(min_length=1, max_length=128)
+    model: str = Field(min_length=1, max_length=128)
+    rpm: int | None = Field(ge=1, le=2**53 - 1)
+    tpm: int | None = Field(ge=1, le=2**53 - 1)
+
+
+@router.put('/minutes')
+def update_minutes(request: Request, admin: BusinessAdminDependency, body: MinuteLimits):
+    database = request.app.state.database
+    alias = canonical_model(body.model)
+    target = (body.projectName, alias, body.keyId)
+    where = "project_name=? AND model_alias=? AND api_key_id IS ?"
+    with database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        model = db.execute(
+            "SELECT m.modality FROM model_catalog m JOIN project_model_bindings b ON m.alias=b.model_alias "
+            "WHERE b.project_name=? AND b.model_alias=? AND b.enabled=1 AND m.enabled=1", target[:2],
+        ).fetchone()
+        if not model or (body.keyId and not db.execute(
+            "SELECT 1 FROM api_keys WHERE project_name=? AND id=? AND deleted_at IS NULL",
+            (body.projectName, body.keyId),
+        ).fetchone()):
+            raise ApiError("项目未启用该模型或 Key 不属于该项目", 404, "model_rate_target_not_found")
+        if body.tpm is not None and model[0] not in ("text", "embedding"):
+            raise ApiError("仅文本和向量模型支持 TPM", 422, "model_rate_invalid")
+        if body.keyId:
+            parent = db.execute("SELECT rpm,tpm FROM model_minute_limits WHERE " + where, (*target[:2], None)).fetchone()
+            if parent and any(v is not None and cap is not None and v > cap
+                              for v, cap in zip((body.rpm, body.tpm), parent)):
+                raise ApiError("Key 模型限额不能超过项目模型上限", 422, "model_rate_invalid")
+        old = db.execute("SELECT rpm,tpm FROM model_minute_limits WHERE " + where, target).fetchone()
+        db.execute("DELETE FROM model_minute_limits WHERE " + where, target)
+        if body.rpm is not None or body.tpm is not None:
+            db.execute("INSERT INTO model_minute_limits(project_name,model_alias,api_key_id,rpm,tpm) "
+                       "VALUES(?,?,?,?,?)", (*target, body.rpm, body.tpm))
+        result = {**body.model_dump(), "model": alias}
+        database.write_admin_audit(
+            **audit_context(request, admin), actor=admin.username, action="model_rate.minutes",
+            target_type="model_rate", target_id=body.keyId or body.projectName,
+            before=dict(old) if old else None, after=result, connection=db,
+        )
+    return result
+
+
+@router.get('/runtime')
+def runtime(request: Request, _: BusinessAdminDependency):
+    return request.app.state.database.metrics.snapshot()
 
 
 @router.get('/monitor')

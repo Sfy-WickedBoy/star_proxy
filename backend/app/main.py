@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import secrets
 from contextlib import asynccontextmanager, suppress
 from typing import AsyncIterator
 from urllib.parse import urlsplit
@@ -12,13 +11,13 @@ from fastapi.responses import JSONResponse
 from .admin_auth import AdminAuthService
 from .backup import BackupManager
 from .billing import BillingManager
-from .call_logging import ApiCallLoggingMiddleware
+from .call_logging import ApiCallLoggingMiddleware, CallLogWriter
 from .config import Settings, get_settings
 from .database import Database
 from .errors import ApiError, install_error_handlers
 from .key_risk import KeyRiskMonitor
 from .key_risk_delivery import delivery_loop
-from .maintenance import MaintenanceGate
+from .maintenance import MaintenanceGate, MaintenanceMiddleware
 from .network_policy import allowed, resolve_client
 from .model_rate_limit import ModelRateService
 from .security import ModelQuotaLifetimeMiddleware
@@ -115,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.toc_email_sender = TocEmailSender(resolved)
         app.state.settings = resolved
         app.state.database = database
+        app.state.call_log_writer = CallLogWriter(database)
         app.state.maintenance_gate = MaintenanceGate()
         app.state.key_risk = KeyRiskMonitor(database, resolved, app.state.maintenance_gate)
         app.state.admin_auth = AdminAuthService(database, resolved)
@@ -161,9 +161,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         model_rate_maintenance_task = asyncio.create_task(model_rate_maintenance())
         risk_checks = asyncio.create_task(app.state.key_risk.run())
         risk_delivery = asyncio.create_task(delivery_loop(app.state.key_risk))
+        database.start_reuse()
         try:
             yield
         finally:
+            database.stop_reuse()
             maintenance.cancel()
             backup_maintenance.cancel()
             system_monitor_maintenance.cancel()
@@ -191,6 +193,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with suppress(asyncio.CancelledError):
                 await model_rate_maintenance_task
             await asyncio.to_thread(app.state.model_rate.monitor.flush)
+            if app.state.call_log_writer.worker is not None:
+                await app.state.call_log_writer.worker
             await app.state.provider_relay.aclose()
             await app.state.system_monitor.aclose()
             await volcengine.aclose()
@@ -227,33 +231,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(ApiCallLoggingMiddleware)
     app.add_middleware(ModelQuotaLifetimeMiddleware)
 
-    @app.middleware("http")
-    async def maintenance_control(request, call_next):
-        request.state.request_id = f"req_{secrets.token_hex(16)}"
-        gate = getattr(request.app.state, "maintenance_gate", None)
-        if gate is None or request.url.path == "/health":
-            response = await call_next(request)
-            response.headers.setdefault("X-Request-Id", request.state.request_id)
-            return response
-        if not await gate.begin_request():
-            response = JSONResponse(
-                status_code=503,
-                content={
-                    "error": {
-                        "code": "system_maintenance",
-                        "message": "系统正在恢复数据库，请稍后重试",
-                    }
-                },
-                headers={"Retry-After": "3"},
-            )
-            response.headers["X-Request-Id"] = request.state.request_id
-            return response
-        try:
-            response = await call_next(request)
-            response.headers.setdefault("X-Request-Id", request.state.request_id)
-            return response
-        finally:
-            await gate.finish_request()
+    app.add_middleware(MaintenanceMiddleware)
 
     @app.middleware("http")
     async def customer_session_boundary(request, call_next):

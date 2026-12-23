@@ -8,9 +8,11 @@ const projects = [{ name: "customer_a", displayName: "客户 A" }];
 const apiKeys = [{ id: "key-a", name: "生产 Key", keyPrefix: "vap_live_a…", projectName: "customer_a", status: "active" as const }];
 const settings = {
   enabled: true,
+  volumeLimits: { "key-a": 15000 },
+  minuteLimits: [{ projectName: "customer_a", keyId: null, model: "glm-5.2", rpm: 100, tpm: 20000 }],
   overrides: [],
   models: [{ model: "glm-5.2", displayName: "GLM 5.2", modality: "text", limits: {
-    inference: { defaultQps: 5, maxQps: 50 }, query: { defaultQps: 5, maxQps: 20 }, cancel: { defaultQps: 2, maxQps: 20 },
+    inference: { defaultQps: 5, maxQps: 200 }, query: { defaultQps: 5, maxQps: 20 }, cancel: { defaultQps: 2, maxQps: 20 },
   } }],
 };
 
@@ -18,6 +20,7 @@ function createAdminApi(overrides: { monitor?: Record<string, unknown>; monitorE
   return vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/internal/model-rate/settings" && !init?.method) return settings;
     if (path === "/api/internal/project/customer_a/models") return { models: [{ model: "glm-5.2", enabled: true }] };
+    if (path === "/api/internal/model-rate/runtime") return { active: 17, qps: 14.2, rxBytesPerSecond: 1200000, txBytesPerSecond: 35000, dbMeanMs: 2 };
     if (path.startsWith("/api/internal/model-rate/monitor")) {
       if (overrides.monitorError) throw new Error(overrides.monitorError);
       return overrides.monitor ?? { points: [], complete: true, lastFlush: "2026-12-03T10:00:00Z" };
@@ -29,16 +32,40 @@ function createAdminApi(overrides: { monitor?: Record<string, unknown>; monitorE
 }
 
 describe("ModelRateLimitsPanel", () => {
+  it("validates and saves model RPM and TPM independently of QPS", async () => {
+    const adminApi = createAdminApi();
+    render(<ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} />);
+    fireEvent.click(await screen.findByRole("button", { name: "调整GLM 5.2限流" }));
+    fireEvent.click(screen.getByRole("button", { name: "分钟限额" }));
+    const rpm = screen.getByLabelText("推理请求数（RPM）");
+    const tpm = screen.getByLabelText("Token 数（TPM）");
+    fireEvent.change(rpm, { target: { value: "101" } });
+    expect(screen.getByRole("button", { name: "保存分钟限额" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("生效范围"), { target: { value: "project" } });
+    expect(rpm).toHaveValue("100");
+    expect(tpm).toHaveValue("20000");
+    fireEvent.change(screen.getByLabelText("生效范围"), { target: { value: "key" } });
+    fireEvent.change(tpm, { target: { value: "12000" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存分钟限额" }));
+    expect(await screen.findByText("分钟限额已保存")).toBeInTheDocument();
+    expect(adminApi).toHaveBeenCalledWith("/api/internal/model-rate/minutes", {
+      method: "PUT", body: JSON.stringify({ projectName: "customer_a", keyId: "key-a", model: "glm-5.2", rpm: null, tpm: 12000 }),
+    });
+  });
+
   it("shows model defaults, allows a bounded per-Key override, and toggles the global switch", async () => {
     const adminApi = createAdminApi();
     render(<ModelRateLimitsPanel projects={projects} apiKeys={apiKeys} adminApi={adminApi} />);
 
     expect(await screen.findByText("最近 24 小时暂无模型请求数据。")).toBeInTheDocument();
+    expect(await screen.findByText(/达到 15,000 次会触发风控预警/)).toBeInTheDocument();
+    expect(await screen.findByText(/当前并发 17 · 近 5 秒 14.2 QPS/)).toBeInTheDocument();
+    expect(adminApi).toHaveBeenCalledWith("/api/internal/model-rate/runtime", expect.objectContaining({ headers: { "X-Console-Poll": "1" } }));
     fireEvent.click(await screen.findByRole("button", { name: "调整GLM 5.2限流" }));
     expect(screen.getByText("系统默认 5 QPS / 只影响当前 Key")).toBeInTheDocument();
 
     const qps = screen.getByRole("spinbutton", { name: "允许请求数（QPS）" });
-    fireEvent.change(qps, { target: { value: "51" } });
+    fireEvent.change(qps, { target: { value: "201" } });
     expect(screen.getByRole("button", { name: "保存调整" })).toBeDisabled();
     fireEvent.change(qps, { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "保存调整" }));

@@ -135,12 +135,14 @@ curl "$BASE_URL/v1/chat/completions" \
 - **断线恢复**　超时或断线后仍可能生成并扣费，请勿换键或开启 SDK 自动重试。长耗时任务请勿设置 30 秒总超时，见[等待时间与断线恢复](docs/client-api/errors.md#等待时间)。
 
 ## 限流与重试
+
+项目和 Key 可分别设置每分钟请求数（RPM）和每分钟 Token 数（TPM）。每个模型还可受项目共享限额和单 Key 限额约束。按自然分钟重置，任一限制不足时请求会在转发前被拒绝。项目或 Key 写入 RPM 超限返回 `429 quota_exceeded`，模型推理 RPM 超限返回 `429 rpm_limit_exceeded`，文本和向量 TPM 超限返回 `429 tpm_limit_exceeded`。按 `Retry-After` 等待，单次预占已超过整分钟预算时请缩短输入或调低输出上限。详见[分钟限额](docs/client-api/errors.md#分钟限额)。
 平台默认按业务 Key、模型和操作分别计算每秒请求数（QPS）。管理员可在控制台按 Key 调整，不能超过下表上限。
 
 | 模型或操作 | 默认 QPS | 最高 QPS |
 |---|---:|---:|
-| 文本、向量 | 5 | 50 |
-| 名称含 Lite、Mini、Flash 或 Fast 的文本、向量模型 | 10 | 50 |
+| 文本、向量 | 5 | 200 |
+| 名称含 Lite、Mini、Flash 或 Fast 的文本、向量模型 | 10 | 200 |
 | 图片、语音、取消任务 | 2 | 20 |
 | 异步查询 | 5 | 20 |
 

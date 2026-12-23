@@ -201,7 +201,7 @@ async def _text(
     alias = str(payload["model"]).strip()
     request.app.state.provider_relay.require_enabled()
     alias = request.app.state.model_rate.check(principal, alias, 'inference', request_state=request.scope['state'])
-    await acquire_model_quota(request, principal)
+    await acquire_model_quota(request, principal, operation=operation, payload=payload)
     reservation = await reserve_toc_request(
         request, principal, alias=alias, operation=operation, payload=payload,
     )
@@ -386,7 +386,7 @@ async def _embedding(
         raise ApiError("dimensions仅支持1024或2048", 422, "embedding_dimensions_invalid")
     request.app.state.provider_relay.require_enabled()
     alias = request.app.state.model_rate.check(principal, str(payload["model"]).strip(), 'inference', request_state=request.scope['state'])
-    await acquire_model_quota(request, principal)
+    await acquire_model_quota(request, principal, operation="embeddings", payload=payload)
     with _credit(request, principal, alias, "embeddings"):
         data, request_id = await request.app.state.provider_relay.embeddings(
             principal, alias, payload, multimodal=multimodal,

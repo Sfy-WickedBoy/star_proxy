@@ -11,7 +11,7 @@ import ProjectAccess from "./project-access";
 
 const statusLabels = { estimated: "预估", confirmed: "待支付", paid: "已支付" };
 const quotaLabels: Record<string, string> = {
-  readQpm: "每分钟读取", writeQpm: "每分钟写入", maxConcurrency: "最大并发", dailyAssetCreates: "每日新增素材",
+  readQpm: "查询 RPM", writeQpm: "写入 RPM", tpm: "文本与向量 TPM", maxConcurrency: "最大并发", dailyAssetCreates: "每日新增素材",
   dailyUploadFiles: "每日上传文件", dailyUploadBytes: "每日上传字节", totalAssets: "素材总数", totalStorageBytes: "存储总字节",
 };
 type Usage = Details["usage"][number];

@@ -6,6 +6,7 @@ response normalization policy is defined separately.
 """
 
 from functools import lru_cache
+from threading import Lock
 from importlib import metadata, resources
 
 import tiktoken
@@ -28,6 +29,9 @@ _PATTERN = "|".join(
 )
 
 
+_encoding_lock = Lock()
+
+
 @lru_cache(maxsize=1)
 def platform_encoding() -> tiktoken.Encoding:
     """Load and verify the pinned vocabulary once per process."""
@@ -48,7 +52,10 @@ def count_platform_tokens(text: str) -> int:
     """Count all input as ordinary text, including special-token spellings."""
     if not isinstance(text, str):
         raise TypeError("平台 token 计量输入必须是字符串")
-    return len(platform_encoding().encode_ordinary(text))
+    # lru_cache alone permits concurrent cold loads of the entire vocabulary.
+    with _encoding_lock:
+        encoding = platform_encoding()
+    return len(encoding.encode_ordinary(text))
 
 
 class SegmentedTokenCounter:
@@ -83,6 +90,18 @@ class SegmentedTokenCounter:
 
 
 def count_segmented_tokens(text: str) -> int:
-    counter = SegmentedTokenCounter()
-    counter.append(text)
-    return counter.finish()
+    if not isinstance(text, str):
+        raise TypeError("平台 token 计量输入必须是字符串")
+    # Keep exact 1024-codepoint boundaries. Repeated sections in long inputs
+    # share counts only during this call, never across customers or requests.
+    counts: dict[str, int] = {}
+    total = 0
+    for start in range(0, len(text), SEGMENT_CODEPOINTS):
+        part = text[start:start + SEGMENT_CODEPOINTS]
+        count = counts.get(part)
+        if count is None:
+            count = count_platform_tokens(part)
+            if len(counts) < 64:
+                counts[part] = count
+        total += count
+    return total

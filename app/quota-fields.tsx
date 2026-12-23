@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-type QuotaMetric = "readQpm" | "writeQpm" | "maxConcurrency" | "dailyAssetCreates"
+type QuotaMetric = "readQpm" | "writeQpm" | "tpm" | "maxConcurrency" | "dailyAssetCreates"
   | "dailyUploadFiles" | "dailyUploadBytes" | "totalAssets" | "totalStorageBytes";
 
 export type QuotaValues = Partial<Record<QuotaMetric, number | null>> & { enabled?: boolean };
@@ -20,8 +20,9 @@ type QuotaField = {
 };
 
 export const quotaFields: QuotaField[] = [
-  { key: "readQpm", label: "查询 QPM", note: "查询超量只告警", presets: [30, 60, 100, 300, 600, 1200], unit: "次/分钟" },
-  { key: "writeQpm", label: "写入 QPM", note: "超限返回 429", presets: [5, 10, 20, 30, 60, 120], unit: "次/分钟" },
+  { key: "readQpm", label: "查询 RPM", note: "查询超量只告警", presets: [30, 60, 100, 300, 600, 1200], unit: "次/分钟" },
+  { key: "writeQpm", label: "写入 RPM", note: "超限返回 429", presets: [5, 10, 20, 30, 60, 120, 1200, 6000], unit: "次/分钟" },
+  { key: "tpm", label: "文本与向量 TPM", note: "预占输入和声明的输出上限，按实际用量结算", presets: [100000, 1000000, 10000000, 100000000, 200000000], unit: "Token/分钟" },
   { key: "maxConcurrency", label: "最大写并发", note: "同时处理的写请求数", presets: [1, 2, 5, 10, 20, 50], unit: "个" },
   { key: "dailyAssetCreates", label: "每日素材数", note: "创建成功后计数", presets: [50, 100, 500, 1000, 5000, 10000], unit: "个/天" },
   { key: "dailyUploadFiles", label: "每日上传文件", note: "TOS 上传成功后计数", presets: [50, 100, 500, 1000, 5000, 10000], unit: "个/天" },

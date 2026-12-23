@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     key_risk_burst_calls: int = Field(default=60, ge=2, le=1_000_000)
     key_risk_burst_tokens: int = Field(default=60_000, ge=1)
     key_risk_volume_calls: int = Field(default=240, ge=2, le=1_000_000)
+    key_risk_volume_overrides: dict[str, int] = Field(default_factory=dict, repr=False)
+
+    @field_validator("key_risk_volume_overrides", mode="before")
+    @classmethod
+    def validate_volume_overrides(cls, value):
+        if not isinstance(value, dict) or any(
+            not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key)
+            or type(limit) is not int or not 2 <= limit <= 1_000_000
+            for key, limit in value.items()
+        ):
+            raise ValueError("调用量阈值须使用 Key ID 和 2 到 1000000 的整数")
+        return value
+
     key_risk_daily_calls: int = Field(default=300, ge=2, le=10_000_000)
     key_risk_daily_tokens: int = Field(default=300_000, ge=1)
     key_risk_daily_hours: int = Field(default=6, ge=2, le=24)

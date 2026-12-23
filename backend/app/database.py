@@ -1,14 +1,17 @@
 import hashlib
+import threading
+import time
 import json
 import re
 import sqlite3
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from . import ark_coze, deepseek_flash
+from .relay_metrics import RelayMetrics
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
 
 from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERSION, MODELTOP_RATE_EFFECTIVE_MONTH, MODELTOP_RETIRED_VIDEO_ALIASES
@@ -725,6 +728,16 @@ CREATE TABLE IF NOT EXISTS model_rate_overrides (
     PRIMARY KEY(api_key_id, model_alias, operation),
     FOREIGN KEY(api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS model_minute_limits (
+    project_name TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,
+    api_key_id TEXT REFERENCES api_keys(id) ON DELETE CASCADE,
+    model_alias TEXT NOT NULL,
+    rpm INTEGER CHECK(rpm > 0),
+    tpm INTEGER CHECK(tpm > 0),
+    CHECK(rpm IS NOT NULL OR tpm IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_model_minute_limits
+    ON model_minute_limits(project_name, model_alias, COALESCE(api_key_id, ''));
 CREATE TABLE IF NOT EXISTS model_rate_metrics (
     minute TEXT NOT NULL,
     project_name TEXT NOT NULL,
@@ -770,6 +783,7 @@ CREATE TABLE IF NOT EXISTS project_quotas (
     enabled INTEGER NOT NULL DEFAULT 0,
     read_qpm INTEGER,
     write_qpm INTEGER,
+    tpm INTEGER CHECK(tpm > 0),
     max_concurrency INTEGER,
     daily_asset_creates INTEGER,
     daily_upload_files INTEGER,
@@ -783,6 +797,7 @@ CREATE TABLE IF NOT EXISTS api_key_quotas (
     api_key_id TEXT PRIMARY KEY,
     read_qpm INTEGER,
     write_qpm INTEGER,
+    tpm INTEGER CHECK(tpm > 0),
     max_concurrency INTEGER,
     daily_asset_creates INTEGER,
     daily_upload_files INTEGER,
@@ -800,6 +815,8 @@ CREATE TABLE IF NOT EXISTS quota_usage_windows (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(scope_type, scope_id, metric, window_start)
 );
+CREATE INDEX IF NOT EXISTS idx_minute_window_expiry ON quota_usage_windows(window_start)
+    WHERE metric IN ('rpm','tpm') AND reserved=0;
 CREATE TABLE IF NOT EXISTS quota_reservations (
     reservation_id TEXT NOT NULL,
     scope_type TEXT NOT NULL,
@@ -1727,7 +1744,7 @@ def _retire_model(connection: sqlite3.Connection, alias: str) -> None:
         )
     else:
         for table in (
-            "model_rate_overrides", "platform_meter_operation_controls", "platform_sales_rate_drafts",
+            "model_rate_overrides", "model_minute_limits", "platform_meter_operation_controls", "platform_sales_rate_drafts",
             "billing_sales_migration_conflicts", "billing_sales_card_resets", "billing_reference_rates",
             "billing_sales_rates", "billing_model_rates",
         ):
@@ -1900,6 +1917,9 @@ class Database:
     def __init__(self, path: Path, *, toc_shared_project_name: str = "") -> None:
         self.path = path
         self._personal_project = toc_shared_project_name.strip().casefold()
+        self.metrics = RelayMetrics()
+        self._owner_thread = None
+        self._idle = None
         self._request_logs_pruned_on: str | None = None
 
     def initialize(self) -> None:
@@ -1907,6 +1927,9 @@ class Database:
         _upgrade_relay_table_constraints(self.path)
         with self.connect() as connection:
             connection.executescript(SCHEMA)
+            for table in ("project_quotas", "api_key_quotas"):
+                if "tpm" not in {r["name"] for r in connection.execute(f"PRAGMA table_info({table})")}:
+                    connection.execute(f"ALTER TABLE {table} ADD COLUMN tpm INTEGER CHECK(tpm > 0)")
             if "iam_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(customer_onboardings)")}:
                 connection.execute("ALTER TABLE customer_onboardings ADD COLUMN iam_credential_id TEXT")
             if "volc_credential_id" not in {r["name"] for r in connection.execute("PRAGMA table_info(projects)")}:
@@ -2543,6 +2566,11 @@ class Database:
             # A process can stop after reserving quota but before committing or rolling it
             # back. No requests are in flight during startup, so all persisted reservations
             # are orphaned and can be released safely.
+            from .minute_limits import settle_tokens
+            for row in connection.execute(
+                "SELECT DISTINCT reservation_id FROM quota_reservations WHERE metric='tpm'"
+            ).fetchall():
+                settle_tokens(connection, row[0])
             reservations = connection.execute(
                 "SELECT scope_type, scope_id, metric, window_start, amount FROM quota_reservations"
             ).fetchall()
@@ -2587,20 +2615,39 @@ class Database:
                 """)
             connection.execute("CREATE INDEX IF NOT EXISTS idx_channel_health_cooldown ON channel_health(state,cooldown_until)")
 
+    def start_reuse(self) -> None:
+        # Only the lifespan thread borrows this handle. Nested transactions
+        # and worker threads always get their own SQLite connection.
+        self._owner_thread = threading.get_ident()
+
+    def stop_reuse(self) -> None:
+        self._owner_thread = None
+        if self._idle is not None:
+            self._idle.close()
+            self._idle = None
+
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=10)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA journal_mode = WAL")
+        started = time.monotonic()
+        owner = self._owner_thread == threading.get_ident()
+        connection = None
+        if owner:
+            connection, self._idle = self._idle, None
         try:
+            if connection is None:
+                connection = sqlite3.connect(self.path, timeout=10)
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA foreign_keys = ON")
+                connection.execute("PRAGMA journal_mode = WAL")
             yield connection
             connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
+            if owner and self._idle is None and self._owner_thread is not None:
+                self._idle, connection = connection, None
         finally:
-            connection.close()
+            # Closing discards any uncommitted work, including on cancellation.
+            if connection is not None:
+                connection.close()
+            self.metrics.database(time.monotonic() - started)
 
     def write_admin_audit(
         self,
@@ -3068,6 +3115,7 @@ class Database:
             connection.execute(
                 "DELETE FROM quota_usage_windows WHERE scope_type='key' AND scope_id=?", (key_id,)
             )
+            connection.execute("DELETE FROM model_minute_limits WHERE api_key_id=?", (key_id,))
             if has_inference_history:
                 # Inference tasks and usage intentionally retain their API Key identity
                 # for audit and billing, so their foreign keys use ON DELETE RESTRICT.
@@ -3157,6 +3205,21 @@ class Database:
                 (key_id, project_name, action, status_code, duration_ms, int(status_code < 400)),
             )
 
+    def log_api_batch(self, rows: list[dict]) -> list[bool | None]:
+        results = []
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for row in rows:
+                connection.execute("SAVEPOINT call_log")
+                try:
+                    logged = self.log_api_call(batch_connection=connection, **row)
+                except Exception:
+                    connection.execute("ROLLBACK TO call_log")
+                    logged = None
+                connection.execute("RELEASE call_log")
+                results.append(logged)
+        return results
+
     def log_api_call(
         self,
         *,
@@ -3181,6 +3244,7 @@ class Database:
         is_model_call: bool,
         identity: dict[str, Any] | None = None,
         single_turn: bool | None = None,
+        batch_connection: sqlite3.Connection | None = None,
         on_logged: Callable[[sqlite3.Connection, int], None] | None = None,
     ) -> bool:
         subject = None
@@ -3191,7 +3255,7 @@ class Database:
                 subject = f"customer:{identity['customer_ref']}"
             else:
                 subject = f"key:{api_key_id}"
-        with self.connect() as connection:
+        with (nullcontext(batch_connection) if batch_connection is not None else self.connect()) as connection:
             if model_alias and not connection.execute(
                 "SELECT 1 FROM model_catalog WHERE alias=?", (model_alias,)
             ).fetchone():
