@@ -19,7 +19,7 @@ def _keys(request: Request, key_id: str | None = None) -> list[dict]:
     # the entire project, billing scope or a shared customer reference.
     with state.database.connect() as db:
         db.execute("BEGIN")
-        company = enterprise.membership(db, user.account_id, user.session_id)
+        company = enterprise.workspace_membership(db, user.account_id, user.session_id)
         sql = """
             SELECT k.id,k.name,k.key_prefix,k.generation,k.status,k.customer_ref,k.toc_account_id,
                    k.bound_ip,COALESCE(policy.revision,0) AS access_revision,
@@ -35,11 +35,15 @@ def _keys(request: Request, key_id: str | None = None) -> list[dict]:
               LEFT JOIN toc_wallet_accounts w ON w.account_id=k.toc_account_id
               LEFT JOIN toc_wallet_freezes f ON f.account_id=k.toc_account_id
              WHERE k.status!='deleted' AND (
-                k.toc_account_id=:account OR
+                (k.toc_account_id=:account AND NOT :member) OR
                 (k.toc_account_id IS NULL AND k.project_name!=:shared COLLATE NOCASE AND EXISTS (
                     SELECT 1 FROM enterprise_key_grants g
                     JOIN enterprise_projects ep USING(enterprise_id,project_name)
                      WHERE g.enterprise_id=:enterprise AND g.project_name=k.project_name AND g.key_id=k.id
+                       AND (NOT :member OR EXISTS (
+                          SELECT 1 FROM enterprise_member_projects m JOIN toc_accounts t ON t.email_normalized=m.email_normalized
+                          WHERE t.id=:account AND m.enterprise_id=g.enterprise_id AND m.project_name=g.project_name
+                       ))
                 )))
         """
         if key_id is not None:
@@ -47,7 +51,7 @@ def _keys(request: Request, key_id: str | None = None) -> list[dict]:
         else:
             sql += " ORDER BY k.toc_account_id IS NULL,p.display_name,k.name,k.id"
         return [dict(row) for row in db.execute(sql, {
-            "account": user.account_id, "session": user.session_id, "key": key_id,
+            "account": user.account_id, "member": user.project_member, "session": user.session_id, "key": key_id,
             "enterprise": company["id"] if company else None, "shared": state.settings.toc_shared_project_name.strip(),
         })]
 

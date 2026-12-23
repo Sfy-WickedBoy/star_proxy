@@ -19,7 +19,7 @@ const states = {
 const actions = { prepare: "标记待配置", return: "退回补充", reject: "拒绝申请", approve: "批准申请", revoke: "撤销领取授权" };
 type Action = keyof typeof actions;
 type Item = {
-  id: string; revision: number; status: keyof typeof states; kind: keyof typeof kinds;
+  id: string; revision: number; status: keyof typeof states; kind: keyof typeof kinds; newProject?: boolean;
   name: string; company: string | null; projectName: string | null; allowedIps: string[];
   purpose: string; amountYuan: string | null; approvedYuan: string | null; days: number | null;
   approvedDays: number | null; approvedQps: number | null; claimDeadline: number | null;
@@ -195,7 +195,7 @@ function Detail({ value, api, project, select, onPrepare, done, reload }: {
   return <article className="obCard requestReview">
     <section className="obBlock">
       <div className="obRow"><h3>{r.name}<span className="obStatus">{states[r.status]}</span></h3>
-        <small>{kinds[r.kind]} · {date(r.createdAt)}</small></div>
+        <small>{r.newProject ? "企业新项目" : kinds[r.kind]} · {date(r.createdAt)}</small></div>
       <dl className="obSummary">
         <div><dt>申请人</dt><dd>{value.applicant}</dd><small>{value.accountId}</small></div>
         <div><dt>企业 / 项目</dt><dd>{[r.company, r.projectName].filter(Boolean).join(" · ") || "个人账户"}</dd></div>
@@ -289,7 +289,7 @@ export default function KeyRequestPanel({ adminApi, onPending, onPrepare }: {
           <article className="obBlock" key={r.id}>
             <div className="obRow">
               <div><h3>{r.name}<span className="obStatus">{states[r.status]}</span></h3>
-                <p>{kinds[r.kind]} · {r.applicant}{r.company && " · " + r.company}{r.projectName && " · " + r.projectName}</p>
+                <p>{r.newProject ? "企业新项目" : kinds[r.kind]} · {r.applicant}{r.company && " · " + r.company}{r.projectName && " · " + r.projectName}</p>
                 <small>{r.days ? r.days + " 天" : "¥" + r.amountYuan} · {date(r.updatedAt)}</small></div>
               <button className="secondary" onClick={() => { setSelected(r.id); setNote(""); }} aria-label={"查看申请 " + r.name}>查看申请</button>
             </div>

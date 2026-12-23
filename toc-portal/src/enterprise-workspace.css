@@ -119,3 +119,13 @@
   .contextIdentity b { max-width: 35%; }
   .contextIdentity select { padding-right: 5px; }
 }
+
+.memberRow, .accessEditor label.memberProject {
+  padding: 12px 0;
+  border-bottom: var(--line);
+  overflow-wrap: anywhere;
+}
+.memberRow small, .memberProject small { display: block; margin: 4px 0; color: var(--muted); }
+.accessEditor label.memberProject { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.accessEditor .memberProject input { width: 18px; height: 18px; flex: none; accent-color: var(--blue); }
+.contextActions { flex-wrap: wrap; }

@@ -642,3 +642,22 @@ def test_mailbox_application_cannot_access_other_requests_or_reset_to_unrestrict
     assert c.get("/api/customer/security/events").status_code == 403
     assert c.post(AUTH + "/logout", headers=c.csrf).is_success
     assert c.get(BASE).status_code == 401
+
+
+def test_owner_requests_independent_downstream_project(tmp_path, client_factory):
+    with ready_client(tmp_path / "downstream.db", client_factory, toc_cookie_secure=False) as c:
+        create_project(c)
+        create_project(c, "customer_two")
+        first, _ = create_key(c)
+        invite(c, grant(first, full=True))
+        owner = signup(c)["enterprise"]
+        item = submit(c, "enterprise_first", newProject=True, company=owner["name"])
+        assert item["newProject"] and inspect(c, item, "drama_prod")["blocked"]
+        approved = approve(c, item, project="customer_two")
+        issued = claim(c, approved)
+        assert issued.status_code == 200, issued.text
+        data = c.get("/api/customer/enterprise/overview").json()
+        assert data["enterprise"] == owner
+        assert {p["name"] for p in data["projects"] if p["fullProject"]} == {"drama_prod", "customer_two"}
+        with c.app.state.database.connect() as db:
+            assert db.execute("SELECT COUNT(*) FROM enterprise_workspaces").fetchone()[0] == 1

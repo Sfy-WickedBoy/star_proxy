@@ -57,6 +57,17 @@
 
 企业与个人共用模型广场、API Keys、额度与用量、快速接入和账号安全页。企业空间通过 `GET /api/public/models` 获取平台公开目录和标价，叠加所选项目的模型权限。浏览目录、查看示例不代表已开通调用权限。项目实际价格通过业务 Key 查询 `GET /v1/pricing`。企业项目不使用个人钱包的单次预占规则。
 
+### 项目子用户
+
+负责人在工作台「管理子用户」自行授权。首次添加请使用未注册的独立邮箱，保存后通知成员从常规工作台注册并完成邮箱验证。每个子用户可加入同一企业的多个项目。授权按项目生效，共用一个项目的成员可见相同数据，包括授权前的历史用量及可见账单。
+
+- 负责人用同源客户会话访问 `GET /api/customer/enterprise/members`，返回 `revision` 和 `members`，成员含 `email`、`projectNames`。
+- `PUT /api/customer/enterprise/members` 需本站 Origin 和 CSRF，提交 `revision`、`email`、完整项目名数组 `projectNames` 和负责人 `currentPassword`。空数组移除该成员。成功返回更新后的名单与版本，撤销该成员的旧会话。版本冲突或授权范围错误返回 409，请刷新核对。邮箱或字段无效返回 422。
+- 子用户会话的 `account.enterprise.isMember=true`，`projectNames` 列出分配的项目。仅可查看授权项目、用量、账单及本人安全记录，在创作空间可使用所选项目下企业已获授权的有效 Key，包含后续增发。仅整项目授权可查看项目账单和导出明细。批量查询、预览与导出要求每个项目均在授权范围内。越权查询项目或 Key 返回 404。申请、领取和管理 Key、管理成员或访问个人钱包返回 `403 enterprise_member_limited`。
+- 业务 API 继续使用负责人交付的 Bearer Key。网页仅显示前缀。撤销成员权限不会停用已交付的业务 Key，停止外部调用需另行停用或轮换。
+
+### 项目查询
+
 以下只读接口使用同源客户会话，服务端按当前授权筛选。不要在页面、URL 或请求参数中提交完整业务 Key。
 
 | 方法和路径 | 查询参数 | 响应 |
@@ -108,7 +119,7 @@
 |---|---|---|
 | `personal_key` | `name`、`purpose`、`days` | `allowedIps`。首次提交可带 `amountYuan` 另建一份试用额度申请。 |
 | `credit` | `name`、`purpose`、`amountYuan` | 独立审核，通过后直接计入个人钱包，不发 Key。 |
-| `enterprise_first` | `name`、`purpose`、`days`、`company` | 提供 `allowedIps` 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。 |
+| `enterprise_first` | `name`、`purpose`、`days`、`company` | 提供 `allowedIps` 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。已有企业负责人在常规企业会话下可加传布尔值 `newProject=true` 并填写本企业名称，申请独立项目和首把 Key。返回的申请记录含 `newProject`。领取后项目归入原企业并提供整项目授权。 |
 | `enterprise_key` | `name`、`purpose`、`days`、当前已授权的 `projectName` | 提供 `allowedIps` 后才能获批。项目涉及其他客户时须先由平台核对和隔离。 |
 
 `name` 最多 64 字，`purpose` 最多 160 字，均使用单行非敏感文字。`days` 为 1 至 365 的整数。`allowedIps` 是最多 64 项的 IPv4、IPv6 或 CIDR 数组，不能提交覆盖全部地址的网段。`amountYuan` 使用正数十进制字符串，整数部分最多 9 位、小数最多 6 位。

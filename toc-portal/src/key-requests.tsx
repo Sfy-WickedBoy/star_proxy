@@ -15,15 +15,15 @@ const statuses = {
 };
 type Kind = keyof typeof labels;
 type Item = {
-  id: string; kind: Kind; status: keyof typeof statuses; revision: number; name: string; purpose: string;
+  newProject?: boolean; id: string; kind: Kind; status: keyof typeof statuses; revision: number; name: string; purpose: string;
   company: string | null; projectName: string | null; allowedIps: string[]; days: number | null;
   approvedDays: number | null; approvedQps: number | null; amountYuan: string | null; approvedYuan: string | null;
   message: string | null; claimDeadline: number | null; updatedAt: number; unread: boolean;
 };
 type Page = { requests: Item[]; hasMore: boolean; passwordRequired: boolean; unread: number };
-type Editor = { action: "submit"; kind: Kind } | { action: "supplement" | "claim" | "withdraw"; item: Item };
+type Editor = { action: "submit"; kind: Kind; company?: string } | { action: "supplement" | "claim" | "withdraw"; item: Item };
 type Props = {
-  mode: "enterprise" | "personal" | "first"; project?: string; email?: string;
+  company?: string; mode: "enterprise" | "personal" | "first"; project?: string; email?: string;
   unread?: number; canApplyFirst?: boolean; onChanged?: () => void; onIssued?: () => void;
 };
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString("zh-CN", {
@@ -40,6 +40,7 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
 }) {
   const item = editor.action === "submit" ? null : editor.item;
   const kind = editor.action === "submit" ? editor.kind : editor.item.kind;
+  const company = editor.action === "submit" ? editor.company : item?.newProject ? item.company : undefined;
   const [nonce] = useState(newNonce);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
@@ -48,7 +49,7 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
   const write = editor.action === "submit" || editor.action === "supplement";
   const credit = kind === "credit";
   const enterprise = kind.startsWith("enterprise");
-  const title = { submit: "申请" + labels[kind], supplement: "补充申请资料", claim: "验证并领取 Key", withdraw: "撤回申请" }[editor.action];
+  const title = { submit: company ? "申请新项目和首把 Key" : "申请" + labels[kind], supplement: "补充申请资料", claim: "验证并领取 Key", withdraw: "撤回申请" }[editor.action];
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current) return;
@@ -61,9 +62,9 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
       return;
     }
     const data = {
-      ...(item ? { revision: item.revision } : { kind, nonce, projectName: kind === "enterprise_key" ? project : undefined }),
+      ...(item ? { revision: item.revision } : { kind, nonce, newProject: company ? true : undefined, projectName: kind === "enterprise_key" ? project : undefined }),
       ...(write ? {
-        name: field("name"), purpose: field("purpose"), company: field("company") || undefined,
+        name: field("name"), purpose: field("purpose"), company: company || field("company") || undefined,
         days: credit ? undefined : Number(field("days")), allowedIps: credit ? undefined : ips,
         amountYuan: field("amount") || undefined,
       } : {}),
@@ -92,13 +93,13 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
   }
   return <KeyDialog titleId="request-title" closeLabel="关闭申请窗口" busy={busy} onClose={close}>
     <h2 id="request-title">{title}</h2>
-    <p>{item ? item.name + " · " + labels[kind] : kind === "enterprise_key" ? "当前项目 · " + project
+    <p>{company ? company + " · 审批通过并领取后，新项目归入本企业，可单独分配给子用户。" : item ? item.name + " · " + labels[kind] : kind === "enterprise_key" ? "当前项目 · " + project
       : kind === "enterprise_first" ? "企业负责人 · " + email
       : credit ? "审批后直接计入个人钱包。" : "开通后与现有 Key 共享账户额度。"}</p>
     {item?.message && <p className="requestNote">管理员回复 · {item.message}</p>}
     <form className="accessEditor requestForm" onSubmit={(event) => void submit(event)}>
       {write ? <>
-        {kind === "enterprise_first" && <label>企业全称<input name="company" required maxLength={100} defaultValue={item?.company ?? ""} /></label>}
+        {kind === "enterprise_first" && !company && <label>企业全称<input name="company" required maxLength={100} defaultValue={item?.company ?? ""} /></label>}
         <label>{credit ? "申请名称" : "Key 名称"}<input name="name" required maxLength={64} defaultValue={item?.name} placeholder="例如 生产服务" /></label>
         <label>用途说明<input name="purpose" required maxLength={160} defaultValue={item?.purpose} placeholder="说明使用场景和预计用量" /></label>
         {!credit && <>
@@ -125,7 +126,7 @@ function RequestEditor({ editor, email, project, passwordRequired, close, done, 
   </KeyDialog>;
 }
 
-export function RequestCenter({ mode, project, email, unread = 0, canApplyFirst, onChanged, onIssued }: Props) {
+export function RequestCenter({ company, mode, project, email, unread = 0, canApplyFirst, onChanged, onIssued }: Props) {
   const [open, setOpen] = useState(mode === "first" || unread > 0);
   const [offset, setOffset] = useState(0);
   const [editor, setEditor] = useState<Editor>();
@@ -165,6 +166,8 @@ export function RequestCenter({ mode, project, email, unread = 0, canApplyFirst,
     <div className="requestBar">
       {!firstIssued && !firstPending && <button className="button primary" disabled={(mode === "enterprise" && !project) || (mode === "first" && list.loading)}
         onClick={() => edit({ action: "submit", kind })}><KeyRound size={17} />{mode === "enterprise" ? "申请增发" : mode === "first" ? "申请首把 Key" : "申请开通"}</button>}
+      {mode === "enterprise" && company && <button className="button"
+        onClick={() => edit({ action: "submit", kind: "enterprise_first", company })}>申请新项目</button>}
       {mode === "personal" && <button className="button" onClick={() => edit({ action: "submit", kind: "credit" })}>申请额度</button>}
       {canApplyFirst && <button className="textButton" onClick={() => edit({ action: "submit", kind: "enterprise_first" })}>企业首次接入</button>}
       {mode === "first" && (firstIssued || firstPending) && <b>我的申请</b>}
@@ -181,13 +184,13 @@ export function RequestCenter({ mode, project, email, unread = 0, canApplyFirst,
         : list.data?.requests.map((item) => <article key={item.id} className="requestItem">
           <div className="requestDetails">
             <div><b>{item.name}</b><span className={"requestStatus " + item.status}>{item.status === "rejected" && item.approvedDays ? "授权已撤销" : statuses[item.status]}</span>{item.unread && <span className="requestDot" aria-label="未读" />}</div>
-            <p>{labels[item.kind]}{item.company && " · " + item.company}{item.projectName && " · " + item.projectName}
+            <p>{item.newProject ? "企业新项目" : labels[item.kind]}{item.company && " · " + item.company}{item.projectName && " · " + item.projectName}
               {item.days ? " · " + (item.approvedDays ? "获批最多 " + item.approvedDays : "申请 " + item.days) + " 天" : " · ¥" + (item.approvedYuan || item.amountYuan)}
               {" · " + time(item.updatedAt)}</p>
             <p>{item.purpose}{item.allowedIps.length > 0 && " · " + item.allowedIps.join("、")}</p>
             {item.message && <p className="requestNote">管理员回复 · {item.message}</p>}
             {item.claimDeadline && <p className="requestDeadline">请在 {time(item.claimDeadline)} 前领取，逾期需重新申请。</p>}
-            {item.kind === "enterprise_first" && item.status === "issued" && <p>请退出后从工作台登录，使用该邮箱查看企业项目。</p>}
+            {item.kind === "enterprise_first" && !item.newProject && item.status === "issued" && <p>请退出后从工作台登录，使用该邮箱查看企业项目。</p>}
             {(item.status === "expired" || item.status === "invalidated") && <p>授权已结束。如仍需开通，请重新申请。</p>}
           </div>
           <div className="requestActions">

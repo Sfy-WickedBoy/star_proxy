@@ -699,3 +699,83 @@ def test_existing_enterprise_upgrade_needs_explicit_review_and_preserves_approva
         database.initialize()
     assert c.get(status).json()["enabled"]
     assert c.get(guide).is_success
+
+
+def test_owner_manages_project_members(client):
+    c = client
+    members = "/api/customer/enterprise/members"
+    member = {"email": "member@example.test", "projectNames": ["drama_prod"]}
+    extra, _ = create_key(c, name="second")
+    payload = change(grant(c.film, extra, full=True), grant(c.ads, name="ads", full=True))
+    url = invite(c, *payload["projects"])
+    owner, _ = activate(c)
+
+    def headers():
+        return {"Origin": c.app.state.settings.toc_public_base_url, "X-CSRF-Token": c.cookies["toc_csrf"]}
+
+    body = dict(member, revision=1, currentPassword=owner["password"])
+    assert c.get(members).json() == {"revision": 1, "members": []}
+    assert c.put(members, json=body).status_code == 403
+    assert c.put(members, headers=headers(), json=dict(body, currentPassword="invalid")).status_code == 403
+    for invalid in (dict(body, email=EMAIL.upper()), dict(body, projectNames=["unknown"])):
+        assert c.put(members, headers=headers(), json=invalid).status_code == 409
+    result = c.put(members, headers=headers(), json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["members"] == [member]
+    assert c.put(members, headers=headers(), json=body).status_code == 409
+    credentials, account = activate(c, member["email"])
+    assert account["enterprise"]["isMember"] and not account["personalWorkspaceReady"]
+    assert c.get(AUTH + "/session").json()["account"] == account
+    past = previous_month(current_month())
+    _insert_relay_usage(c.app, c.film, input_tokens=33, output_tokens=7)
+    with c.app.state.database.connect() as db:
+        db.executemany("""INSERT INTO billing_statements(id,statement_number,project_name,billing_month,status,
+            total_micros) VALUES (?,?,?,?,'confirmed',?)""",
+            [("one", "one", "drama_prod", past, 1000000), ("two", "two", "ads", past, 2000000)])
+    summary = c.get(OVERVIEW, params={"month": past}).json()
+    assert [p["name"] for p in summary["projects"]] == ["drama_prod"]
+    assert summary["billing"]["totalYuan"] == "1.000000"
+    bill = "/api/customer/bill-details?month=" + past
+    assert c.get(bill + "&projectName=drama_prod").status_code == 200
+    assert c.get(bill).status_code == 403
+    assert c.get(bill + "&projectName=ads").status_code == 404
+    batch = {"month": past, "projectName": ["drama_prod"], "format": "zip", "reference": ["r1", "r2"]}
+    assert c.post("/api/customer/bill-details", json=batch).status_code == 403
+    assert c.post("/api/customer/bill-details", headers=headers(), json=batch).status_code == 200
+    assert c.post("/api/customer/bill-details", headers=headers(), json=dict(batch, projectName=[])).status_code == 403
+    for fmt in ("json", "preview", "csv", "zip"):
+        denied = dict(batch, projectName=["drama_prod", "ads"], format=fmt)
+        assert c.post("/api/customer/bill-details", headers=headers(), json=denied).status_code == 404
+        assert c.get("/api/customer/bill-details", params=denied).status_code == 404
+    detail = c.get(DETAIL + "?projectName=drama_prod").json()
+    assert detail["usage"][0]["tokens"] == 40 and len(detail["keys"]) == 2
+    for path in (DETAIL, USAGE):
+        assert c.get(path + "?projectName=ads").status_code == 404
+        assert c.get(path + "?projectName=drama_prod&keyId=" + c.ads).status_code == 404
+    access = "/api/customer/enterprise/access"
+    assert c.get(access + "?projectName=drama_prod").json()["owner"] is False
+    assert c.get(access + "?projectName=ads").status_code == 404
+    assert c.post(access, headers=headers()).status_code == 403
+    studio = "/api/customer/studio"
+    assert {k["id"] for k in c.get(studio + "/keys").json()["keys"]} == {c.film, extra}
+    for key, status in [(extra, 200), (c.ads, 404)]:
+        assert c.get(studio + "/api/auth/me", headers={**headers(), "X-Studio-Key-Id": key}).status_code == status
+    for path in ("keys", "key-requests", "key-requests/example/claim", "enterprise/members"):
+        for method in (c.get, c.post, c.put):
+            denied = method("/api/customer/" + path, headers=headers())
+            assert denied.status_code == 403 and denied.json()["error"]["code"] == "enterprise_member_limited"
+    # Rebuilding enterprise grants must preserve unchanged assignments but revoke live sessions.
+    assert c.put(url, headers=ADMIN_HEADERS, json=dict(payload, revision=2)).status_code == 200
+    assert c.get(OVERVIEW).status_code == 401
+    assert c.post(AUTH + "/login", json=credentials).status_code == 200
+    assert len(c.get(OVERVIEW).json()["projects"]) == 1
+    old = c.cookies["toc_session"]
+    assert c.post(AUTH + "/login", json=owner).status_code == 200
+    assert c.put(members, headers=headers(), json=dict(body, revision=3, projectNames=[])).status_code == 200
+    assert c.get(members).json()["members"] == []
+    assert c.get(OVERVIEW, headers={"Cookie": "toc_session=" + old}).status_code == 401
+    assert c.post(AUTH + "/login", json=credentials).status_code == 401
+    assert c.put(members, headers=headers(), json=dict(body, revision=4, projectNames=["ads"])).status_code == 200
+    assert c.post(AUTH + "/login", json=credentials).status_code == 200
+    assert [p["name"] for p in c.get(OVERVIEW).json()["projects"]] == ["ads"]
+    assert c.get(DETAIL + "?projectName=drama_prod").status_code == 404

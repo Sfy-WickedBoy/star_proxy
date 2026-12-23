@@ -16,8 +16,8 @@ import { WechatLogin } from "./wechat-login";
 import { SecurityEvents } from "./security-events";
 import { useCustomerData } from "./use-customer-data";
 
-export function KeysPage({ project, onUsage, onQuickstart, approvalRequired, children }: {
-  project?: Details; onUsage: (keyId: string) => void; onQuickstart: () => void;
+export function KeysPage({ member, project, onUsage, onQuickstart, approvalRequired, children }: {
+  member?: boolean; project?: Details; onUsage: (keyId: string) => void; onQuickstart: () => void;
   approvalRequired?: boolean; children?: ReactNode;
 }) {
   const [personalKeys, setKeys] = useState<CustomerApiKey[]>([]);
@@ -83,7 +83,7 @@ export function KeysPage({ project, onUsage, onQuickstart, approvalRequired, chi
 
   return (
     <section className="standardPage keysPage">
-      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">{project ? "当前项目只显示授权给你的 Key。可申请增发，轮换或停用请联系管理员。" : "按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。"}</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
+      <div className="pageTitleRow"><div><h1>API Keys</h1><p className="pageSubtitle">{member ? "可在创作空间使用本项目的有效 Key。开通或更换 Key 请联系企业负责人。" : project ? "当前项目只显示授权给你的 Key。可申请增发，轮换或停用请联系管理员。" : "按应用分配 Key，分别管理来源 IP 和到期时间。所有 Key 共享账号额度。"}</p></div><span className="keyCount">{loading ? "读取中" : `${keys.length} 个`}</span></div>
       {children}
       {error && <div className="inlineError pageAlert" role="alert"><AlertCircle size={16} />{error}</div>}
       {message && <div className="inlineNotice pageAlert" role="status"><CheckCircle2 size={16} />{message}</div>}
@@ -92,7 +92,7 @@ export function KeysPage({ project, onUsage, onQuickstart, approvalRequired, chi
           <span className="keyCreateMark"><KeyRound size={21} /></span>
           <ProjectLimits data={project} />
           <button className="button primary" onClick={onQuickstart}><Code2 size={16} />查看接入示例</button>
-          <div className="keyCreateHint"><ShieldCheck size={17} /><span>这里只展示前缀。领取时请将完整 Key 保存在服务端。</span></div>
+          <div className="keyCreateHint"><ShieldCheck size={17} /><span>这里只展示前缀。完整 Key 仅可保存在服务端。</span></div>
         </aside> : approvalRequired ? <aside className="keyCreateDock">
           <span className="keyCreateMark"><ShieldCheck size={21} /></span>
           <h2>开通须审核</h2>
@@ -219,7 +219,7 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
   account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
 }) {
   const [binding, setBinding] = useState<"phone" | "wechat" | null>(null);
-  const canBind = Boolean(account.email || account.username);
+  const canBind = !account.enterprise?.isMember && Boolean(account.email || account.username);
   const methods = useCustomerData<LoginMethods>(canBind && (!account.phoneMasked || !account.wechatBound)
     ? "/api/customer/auth/methods" : null);
   return (

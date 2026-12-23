@@ -262,6 +262,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers=error.headers,
             )
 
+        if principal.project_member and not path.startswith("/api/customer/studio/") and (request.method, path) not in {
+            ("GET", "/api/customer/auth/session"), ("POST", "/api/customer/auth/logout"),
+            ("GET", "/api/customer/security/events"),
+            ("GET", "/api/customer/enterprise/access"), ("GET", "/api/customer/enterprise/access/guide"),
+            ("GET", "/api/customer/enterprise/overview"), ("GET", "/api/customer/enterprise/project"),
+            ("GET", "/api/customer/enterprise/usage"), ("GET", "/api/customer/bill-details"),
+            ("POST", "/api/customer/bill-details"),
+        }:
+            return JSONResponse(status_code=403, content={"error": {
+                "code": "enterprise_member_limited", "message": "子用户仅可使用授权项目并查看账单和用量，开通 Key 请联系企业负责人"
+            }})
         if (principal.application_only and path not in {"/api/customer/auth/session", "/api/customer/auth/logout",
                                                         "/api/customer/key-requests"}
                 and not path.startswith("/api/customer/key-requests/")):

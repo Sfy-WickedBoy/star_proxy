@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、向量、音频与素材接口参考">
-<meta name="source-hash" content="15fc92d3a3a31029baf949dd3af02201bb3fb0a386369f6687e876ea726ba209"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="ded033bf83266531fbc05cf722b38359fbdec557a79121251b386003d3cdda4d"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -560,7 +560,7 @@ tbody tr:last-child td { border: none; }
 <h2 id="start--快速开始">快速开始</h2>
 <h3 id="start--准备业务-key" data-step="1">准备业务 Key</h3>
 <ul>
-<li><strong>企业项目（ToB）</strong>　负责人可在登录页选择「企业首次接入」，用已验证邮箱<a href="#toc-workspace--开通申请与领取">申请首把 Key</a>。已有授权的企业可在<a href="#toc-workspace--企业工作台">工作台</a>切换项目、申请增发，也可联系管理员签发 Key 并开通模型。登录后使用 <code>GET /api/customer/enterprise/usage</code> 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。个人和获整项目授权的企业可通过 <a href="#toc-workspace--逐笔账单">逐笔账单</a> 查看昨日费用、跨授权项目核对和按条件导出完整对账包或自选列 CSV。</li>
+<li><strong>企业项目（ToB）</strong>　负责人可在登录页选择「企业首次接入」，用已验证邮箱<a href="#toc-workspace--开通申请与领取">申请首把 Key</a>。已有授权的企业可在<a href="#toc-workspace--企业工作台">工作台</a>申请新项目、增发 Key 和<a href="#toc-workspace--项目子用户">管理项目子用户</a>，也可联系管理员签发 Key 并开通模型。登录后使用 <code>GET /api/customer/enterprise/usage</code> 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。个人和获整项目授权的企业可通过 <a href="#toc-workspace--逐笔账单">逐笔账单</a> 查看昨日费用、跨授权项目核对和按条件导出完整对账包或自选列 CSV。</li>
 <li><strong>个人用户（ToC）</strong>　注册<a href="#start--toc-自助工作台账户与会话">自助工作台</a>后，在「API Keys」申请开通或按平台设置自助创建 Key。工作台 Cookie 不能替代业务 Key。</li>
 </ul>
 <p><strong>每把 Key 只能绑定一个出口 IP。</strong> 企业和个人 Key 首次通过鉴权时自动绑定，包括下方的验证请求和创作空间里的验证。请直接从正式调用服务器执行验证，避免在个人电脑上先行绑定。多个出口请分别使用独立的 Key。更换出口需<a href="#toc-workspace--白名单到期与轮换">轮换密钥</a>。</p>
@@ -2451,6 +2451,15 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <h2 id="toc-workspace--企业工作台">企业工作台</h2>
 <p>负责人在 <code>/workspace/app/</code> 使用管理员授权的邮箱。首次使用先注册，输入邮件验证码并确认密码。已有验证账号直接登录。登录或恢复会话时，具有企业权限的 <code>account</code> 包含 <code>enterprise</code>（<code>id</code>、<code>name</code>）及 <code>personalWorkspaceReady</code>。一个账号可查看多个已授权项目。企业与个人账务独立，切换项目不需要重新登录或输入项目 Key。</p>
 <p>企业与个人共用模型广场、API Keys、额度与用量、快速接入和账号安全页。企业空间通过 <code>GET /api/public/models</code> 获取平台公开目录和标价，叠加所选项目的模型权限。浏览目录、查看示例不代表已开通调用权限。项目实际价格通过业务 Key 查询 <code>GET /v1/pricing</code>。企业项目不使用个人钱包的单次预占规则。</p>
+<h3 id="toc-workspace--项目子用户">项目子用户</h3>
+<p>负责人在工作台「管理子用户」自行授权。首次添加请使用未注册的独立邮箱，保存后通知成员从常规工作台注册并完成邮箱验证。每个子用户可加入同一企业的多个项目。授权按项目生效，共用一个项目的成员可见相同数据，包括授权前的历史用量及可见账单。</p>
+<ul>
+<li>负责人用同源客户会话访问 <code>GET /api/customer/enterprise/members</code>，返回 <code>revision</code> 和 <code>members</code>，成员含 <code>email</code>、<code>projectNames</code>。</li>
+<li><code>PUT /api/customer/enterprise/members</code> 需本站 Origin 和 CSRF，提交 <code>revision</code>、<code>email</code>、完整项目名数组 <code>projectNames</code> 和负责人 <code>currentPassword</code>。空数组移除该成员。成功返回更新后的名单与版本，撤销该成员的旧会话。版本冲突或授权范围错误返回 409，请刷新核对。邮箱或字段无效返回 422。</li>
+<li>子用户会话的 <code>account.enterprise.isMember=true</code>，<code>projectNames</code> 列出分配的项目。仅可查看授权项目、用量、账单及本人安全记录，在创作空间可使用所选项目下企业已获授权的有效 Key，包含后续增发。仅整项目授权可查看项目账单和导出明细。批量查询、预览与导出要求每个项目均在授权范围内。越权查询项目或 Key 返回 404。申请、领取和管理 Key、管理成员或访问个人钱包返回 <code>403 enterprise_member_limited</code>。</li>
+<li>业务 API 继续使用负责人交付的 Bearer Key。网页仅显示前缀。撤销成员权限不会停用已交付的业务 Key，停止外部调用需另行停用或轮换。</li>
+</ul>
+<h3 id="toc-workspace--项目查询">项目查询</h3>
 <p>以下只读接口使用同源客户会话，服务端按当前授权筛选。不要在页面、URL 或请求参数中提交完整业务 Key。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
@@ -2561,7 +2570,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td><code>enterprise_first</code></td>
 <td><code>name</code>、<code>purpose</code>、<code>days</code>、<code>company</code></td>
-<td>提供 <code>allowedIps</code> 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。</td>
+<td>提供 <code>allowedIps</code> 后才能获批。企业全称最多 100 字，项目由管理员核验后分配。已有企业负责人在常规企业会话下可加传布尔值 <code>newProject=true</code> 并填写本企业名称，申请独立项目和首把 Key。返回的申请记录含 <code>newProject</code>。领取后项目归入原企业并提供整项目授权。</td>
 </tr>
 <tr>
 <td><code>enterprise_key</code></td>

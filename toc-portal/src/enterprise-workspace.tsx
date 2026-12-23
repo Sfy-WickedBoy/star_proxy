@@ -1,3 +1,4 @@
+import { ProjectMembers } from "./project-members";
 import { CallBill } from "./call-bill";
 import { useState } from "react";
 import { CopyableId } from "./copy-button";
@@ -84,8 +85,8 @@ export function Limits({ quota }: { quota: Quota }) {
     <span key={key}>{quotaLabels[key]} <b>{number(value!)}</b></span>)}</div> : <span className="entMuted">未设置额外额度限制</span>;
 }
 
-export function WorkspaceContext({ company, scope, aggregate, onSelect, onSwitch, onLogout }: {
-  company: string; scope: Enterprise | null; aggregate: boolean; onSelect: (project: string) => void; onSwitch?: () => void; onLogout: () => void;
+export function WorkspaceContext({ company, member, scope, aggregate, onSelect, onSwitch, onLogout }: {
+  company: string; member?: boolean; scope: Enterprise | null; aggregate: boolean; onSelect: (project: string) => void; onSwitch?: () => void; onLogout: () => void;
 }) {
   const projects = scope?.overview.data?.projects;
   return <div className="workspaceContext" role="group" aria-label="当前工作空间">
@@ -103,6 +104,7 @@ export function WorkspaceContext({ company, scope, aggregate, onSelect, onSwitch
       </button>}
     </div>
     <div className="contextActions">
+      {scope && (member ? <span className="entMuted">项目子用户</span> : <ProjectMembers scope={scope} />)}
       {onSwitch && <button className="textButton" onClick={onSwitch}>{scope ? "个人工作台" : "返回企业工作台"}</button>}
       {scope && <button className="textButton" aria-label="退出企业工作台" onClick={onLogout}><LogOut size={16} />退出</button>}
     </div>

@@ -64,6 +64,8 @@ def _owner(db: sqlite3.Connection, row: sqlite3.Row, shared: str) -> tuple[sqlit
     ).fetchone()
     if not account or account["status"] != "active":
         raise blocked("账户已失效，请重新核对申请")
+    if db.execute("SELECT 1 FROM enterprise_member_projects WHERE email_normalized=?", (account["email_normalized"],)).fetchone():
+        raise blocked("项目子用户不能领取 Key 或申请额度")
     company = None
     if row["kind"].startswith("enterprise"):
         if not account["email_verified_at"] or account["actual"] != account["email_normalized"]:
@@ -73,7 +75,11 @@ def _owner(db: sqlite3.Connection, row: sqlite3.Row, shared: str) -> tuple[sqlit
             (account["email_normalized"],),
         ).fetchone()
         if row["kind"] == "enterprise_first":
-            if company:
+            if row["scope"] == "new_project":
+                if (not company or not company["enabled"] or company["id"] != row["enterprise_id"]
+                        or company["name"] != row["company"]):
+                    raise blocked("企业授权已变更，请重新申请新项目")
+            elif company:
                 raise blocked("该邮箱已关联企业，请核对原有授权")
         elif (
             not company

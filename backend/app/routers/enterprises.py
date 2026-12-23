@@ -14,6 +14,7 @@ from ..admin_auth import AdminPrincipal
 from ..customer_bills import BillQuery, bill_response
 from ..customer_usage import EnterpriseProject, read_usage
 from ..errors import ApiError
+from ..key_requests import require_session
 from ..mail_settings import valid_email
 from ..schemas import PROJECT_NAME_PATTERN
 from ..security import BusinessAdminDependency
@@ -34,6 +35,15 @@ class Grant(BaseModel):
     fullProject: bool = Field(default=False, strict=True)
 
 
+class Member(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=1, max_length=254)
+    projectNames: list[Annotated[str, Field(pattern=PROJECT_NAME_PATTERN, max_length=64)]] = Field(
+        max_length=200)
+    revision: int = Field(ge=1, strict=True)
+    currentPassword: SecretStr = Field(min_length=1, max_length=256)
+
+
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=100)
@@ -42,6 +52,86 @@ class Change(BaseModel):
     projects: list[Grant] = Field(max_length=200)
     revision: int = Field(ge=0, strict=True)
     currentPassword: SecretStr = Field(min_length=1, max_length=256)
+
+
+def _members(db: sqlite3.Connection, workspace_id: str) -> list[dict]:
+    grouped: dict[str, list[str]] = {}
+    for row in db.execute("SELECT email_normalized,project_name FROM enterprise_member_projects WHERE enterprise_id=? "
+                          "ORDER BY email_normalized,project_name", (workspace_id,)):
+        grouped.setdefault(row["email_normalized"], []).append(row["project_name"])
+    return [{"email": email, "projectNames": names} for email, names in grouped.items()]
+
+
+def _insert_members(db: sqlite3.Connection, company: str, pairs: list[tuple[str, str]]) -> None:
+    db.executemany("INSERT INTO enterprise_member_projects(enterprise_id,email_normalized,project_name) VALUES (?,?,?)",
+                   [(company, email, project) for email, project in pairs])
+
+
+def _revoke(db: sqlite3.Connection, emails: set[str]) -> None:
+    accounts = "SELECT id FROM toc_accounts WHERE email_normalized IN (" + ",".join("?" for _ in emails) + ")"
+    db.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND "
+               f"account_id IN ({accounts})", tuple(emails))
+    db.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL AND "
+               f"account_id IN ({accounts})", tuple(emails))
+
+
+def _owner(db: sqlite3.Connection, request: Request) -> sqlite3.Row:
+    user = request.state.toc_principal
+    company = enterprise.membership(db, user.account_id, user.session_id)
+    if not company:
+        raise ApiError("仅企业负责人可管理子用户", 403, "enterprise_owner_required")
+    return db.execute("SELECT id,revision FROM enterprise_workspaces WHERE id=?", (company["id"],)).fetchone()
+
+
+@router.get(CUSTOMER + "/members")
+def list_members(request: Request) -> dict:
+    with request.app.state.database.connect() as db:
+        db.execute("BEGIN")
+        owner = _owner(db, request)
+        return {"revision": owner["revision"], "members": _members(db, owner["id"])}
+
+
+@router.put(CUSTOMER + "/members")
+def update_member(request: Request, change: Member) -> dict:
+    state, user = request.app.state, request.state.toc_principal
+    email = normalize_email(change.email)
+    if not change.email.isascii() or not valid_email(email):
+        raise ApiError("请输入有效的子用户邮箱", 422, "enterprise_member_invalid")
+    verified = state.toc_auth.verify_binding_password(user.account_id, change.currentPassword.get_secret_value(),
+                                                      method="members")
+    with state.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        account = require_session(db, user, int(time.time()))
+        owner = _owner(db, request)
+        company = owner["id"]
+        if verified != account["password_hash"] or owner["revision"] != change.revision:
+            raise ApiError("授权已变更，请刷新后重试", 409, "enterprise_revision_conflict")
+        names = set(change.projectNames)
+        projects = enterprise.grants(db, company, state.settings.toc_shared_project_name)
+        if len(names) != len(change.projectNames) or not names <= projects.keys():
+            raise ApiError("只能选择本企业已授权的项目，且不能重复", 409, "enterprise_member_scope")
+        members = _members(db, company)
+        old = next((m["projectNames"] for m in members if m["email"] == email), [])
+        if not old:
+            # A customer cannot conscript an unrelated registered account or revoke its sessions.
+            if not names or len(members) >= 200 or db.execute("""
+                SELECT 1 FROM enterprise_workspaces WHERE email_normalized=?
+                UNION ALL SELECT 1 FROM enterprise_member_projects WHERE email_normalized=?
+                UNION ALL SELECT 1 FROM toc_accounts a WHERE a.email_normalized=? AND NOT EXISTS (
+                    SELECT 1 FROM enterprise_member_accounts m WHERE m.account_id=a.id AND m.enterprise_id=?
+                ) LIMIT 1
+            """, (email, email, email, company)).fetchone():
+                raise ApiError("无法添加子用户，请核对人数并使用独立的新邮箱", 409, "enterprise_member_unavailable")
+        db.execute("DELETE FROM enterprise_member_projects WHERE enterprise_id=? AND email_normalized=?", (company, email))
+        _insert_members(db, company, [(email, name) for name in names])
+        _revoke(db, {email})
+        db.execute("UPDATE enterprise_workspaces SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?", (company,))
+        state.database.write_admin_audit(
+            actor="customer", actor_id=user.account_id, source_ip=request.client.host if request.client else None,
+            user_agent=None, action="enterprise.member.update", target_type="enterprise", target_id=company,
+            connection=db, before={"email": email, "projectNames": old},
+            after={"email": email, "projectNames": sorted(names)})
+        return {"revision": change.revision + 1, "members": _members(db, company)}
 
 
 def _list(db: sqlite3.Connection, shared: str) -> dict:
@@ -139,9 +229,12 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
         if db.execute("SELECT 1 FROM enterprise_workspaces WHERE email_normalized=? AND id!=?",
                       (email, workspace_id)).fetchone():
             raise ApiError("该邮箱已绑定其他企业", 409, "enterprise_email_taken")
+        if db.execute("SELECT 1 FROM enterprise_member_projects WHERE email_normalized=?", (email,)).fetchone():
+            raise ApiError("请先解除该邮箱的子用户授权", 409, "enterprise_email_taken")
+        original = _members(db, workspace_id)
         previous = None
         if old:
-            previous = {"revision": old["revision"], "enabled": bool(old["enabled"]),
+            previous = {"members": original, "revision": old["revision"], "enabled": bool(old["enabled"]),
                         "projects": [dict(row) for row in db.execute("""
                             SELECT g.project_name,g.key_id,p.full_project FROM enterprise_key_grants g
                             JOIN enterprise_projects p USING(enterprise_id,project_name) WHERE g.enterprise_id=?
@@ -164,15 +257,16 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
                     audit_action(request, admin, "video.revoke", "video_request", item["id"], connection=db,
                                  after={"reason": "enterprise_changed"})
         _install(db, workspace_id, change.projects, shared)
-        # A stale browser session must never acquire new access, even on first assignment.
-        emails = (email, old["email_normalized"] if old else email)
-        db.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND "
-                   "account_id IN (SELECT id FROM toc_accounts WHERE email_normalized IN (?,?))", emails)
-        db.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL AND "
-                   "account_id IN (SELECT id FROM toc_accounts WHERE email_normalized IN (?,?))", emails)
+        # _install rebuilds the project rows. Keep only uninterrupted grants under the same owner.
+        previous_email = old["email_normalized"] if old else email
+        kept = {p.projectName for p in change.projects} if email == previous_email else set()
+        _insert_members(db, workspace_id, [(m["email"], name) for m in original
+                                           for name in m["projectNames"] if name in kept])
+        members = _members(db, workspace_id)
+        _revoke(db, {email, previous_email} | {m["email"] for m in original})
         audit_action(request, admin, action, "enterprise", workspace_id, connection=db, before=previous,
                      after={"revision": change.revision + 1, "enabled": change.enabled,
-                            "emailChanged": emails[0] != emails[1], "projects": [p.model_dump() for p in change.projects]})
+                            "members": members, "emailChanged": email != previous_email, "projects": [p.model_dump() for p in change.projects]})
     return {"id": workspace_id, "revision": change.revision + 1}
 
 
@@ -189,10 +283,11 @@ def update(workspace_id: str, change: Change, request: Request, admin: BusinessA
 def _scope(db: sqlite3.Connection, request: Request, project: str | None = None) -> tuple[dict, dict]:
     principal = request.state.toc_principal
     db.execute("BEGIN")
-    company = enterprise.membership(db, principal.account_id, principal.session_id)
+    company = enterprise.workspace_membership(db, principal.account_id, principal.session_id)
     if company is None:
         raise ApiError("当前账户没有企业工作台权限", 403, "enterprise_access_denied")
-    projects = enterprise.grants(db, company["id"], request.app.state.settings.toc_shared_project_name, project)
+    projects = enterprise.grants(db, company["id"], request.app.state.settings.toc_shared_project_name, project,
+                                 allowed=company.get("projectNames"))
     if project is not None and project not in projects:
         raise ApiError("找不到已授权的项目", 404, "enterprise_project_not_found")
     return company, projects
@@ -255,6 +350,8 @@ def read_bill_details(request: Request, filters: BillQuery):
     # middleware also requires the session's CSRF token and origin for POST.
     with request.app.state.database.connect() as db:
         if not filters.projectName:
+            if request.state.toc_principal.project_member:
+                raise ApiError("请选择已授权的企业项目", 403, "enterprise_member_limited")
             db.execute("BEGIN")
             return bill_response(db, filters, account=request.state.toc_principal.account_id)
         names = list(dict.fromkeys(filters.projectName))

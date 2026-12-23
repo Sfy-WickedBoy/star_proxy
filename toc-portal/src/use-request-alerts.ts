@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { customerApi } from "./api";
 
 // Poll just the count. Reading it must not keep an idle session alive.
-export function useRequestAlerts(space: "enterprise" | "personal") {
+export function useRequestAlerts(space: "enterprise" | "personal" | null) {
   const [version, setVersion] = useState(0);
   const [count, setCount] = useState(0);
   useEffect(() => {
+    if (!space) return;
     const controller = new AbortController();
     const signal = controller.signal;
     let pending = false;
