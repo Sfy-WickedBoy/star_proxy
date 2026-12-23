@@ -531,7 +531,15 @@ def test_next_day_calls_at_beijing_month_boundary(client, monkeypatch):
     assert "1.280000" in c.get(path, params={**params, "format": "csv"}).text
 
 
-def test_enterprise_video_access(client):
+@pytest.fixture
+def enterprise_guide(client):
+    path = client.app.state.database.path.parent / "enterprise-guides" / "access.md"
+    path.parent.mkdir()
+    path.write_text("测试企业专属资料", encoding="utf-8")
+    return path
+
+
+def test_enterprise_video_access(client, enterprise_guide):
     import time
     import httpx
     c = client
@@ -605,7 +613,15 @@ def test_enterprise_video_access(client):
     assert c.post(path, headers={"Authorization": "Bearer " + other}, json={}).status_code == 403
     assert c.post(path, headers=bearer, json={}).status_code == 422
     assert c.post("/api/customer/studio" + path, headers=studio, json={}).status_code == 422
-    assert path in c.get(access + "/guide" + project).json()["guide"]
+    assert c.get(access + "/guide" + project).json() == {"guide": "测试企业专属资料"}
+    for content in (None, b"  ", b"\xfe\xff"):
+        if content is None:
+            enterprise_guide.unlink()
+        else:
+            enterprise_guide.write_bytes(content)
+        missing = c.get(access + "/guide" + project)
+        assert missing.status_code == 503 and missing.json()["error"]["code"] == "guide_unavailable"
+        assert "access.md" not in missing.text
     with c.app.state.database.connect() as db:
         db.execute("UPDATE enterprise_video_requests SET expires=1")
     assert c.post(path, headers=bearer, json={}).status_code == 403
@@ -617,7 +633,7 @@ def test_enterprise_video_access(client):
     assert calls == ["POST"]
 
 
-def test_video_review_security_and_owner_change(client):
+def test_video_review_security_and_owner_change(client, enterprise_guide):
     import time
 
     c = client
@@ -654,7 +670,7 @@ def test_video_review_security_and_owner_change(client):
     assert c.get(ADMIN + "/access", headers=ADMIN_HEADERS).json()["items"][0]["status"] == "revoked"
 
 
-def test_existing_enterprise_upgrade_needs_explicit_review_and_preserves_approval(client):
+def test_existing_enterprise_upgrade_needs_explicit_review_and_preserves_approval(client, enterprise_guide):
     import time
 
     c = client

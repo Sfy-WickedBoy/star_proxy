@@ -137,5 +137,5 @@ POST /api/internal/quota/event/ack
 ## 9. 中转站风控待办（2026-12-14，待评审）
 
 - [ ] **API Key IP 白名单**。按 Key 配置，每条白名单记录对应一个 IP 地址。现有 `allowedIps` 已支持单个 IP 和 CIDR 网段，评审时确认是否只允许单个 IP，以及如何兼容已有网段配置。
-- [x] **国内方舟视频二级标识**。按[接入要求](https://bytedance.larkoffice.com/docx/GhaNdvvcdoBXEFxjRD1cpezanSc)在每次创建请求上送 `safety_identifier`。按项目控制必填，按已鉴权的归属和抽卡师脱敏 ID 生成固定摘要，独立个人账号自动补齐，日志可按来源短摘要排查。见[管理说明](../README.md#国内方舟视频的二级流量标识)和[客户接入说明](app/data/videos.md#视频用户标识)。此项不包含本地自动封禁。
+- [x] **国内方舟视频二级标识**。按[接入要求](https://bytedance.larkoffice.com/docx/GhaNdvvcdoBXEFxjRD1cpezanSc)在每次创建请求上送 `safety_identifier`。按项目控制必填，按已鉴权的归属和抽卡师脱敏 ID 生成固定摘要，独立个人账号自动补齐，日志可按来源短摘要排查。见[管理说明](../README.md#企业专项服务授权内部操作说明)和企业项目获批后可查看的专属接入说明。此项不包含本地自动封禁。
 - [ ] **反蒸馏策略**。前期复用现有的多网段共用、批量生成等风险信号，补充识别异常来源 IP 和短时间内大量相似的请求。评审时确定如何在不保存提示词和输出原文的前提下判断相似度，后续接入 AI 网关。

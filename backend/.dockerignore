@@ -19,3 +19,6 @@ __pycache__
 **/*.pem
 data
 tests
+**/enterprise-guides
+app/data/videos.md
+app/data/vega.md

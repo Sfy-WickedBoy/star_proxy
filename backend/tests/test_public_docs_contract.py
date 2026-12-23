@@ -28,10 +28,12 @@ CUSTOMER_DOCS = [CLIENT_DOC, *sorted(REFERENCE_ROOT.glob("*.md"))]
 
 
 def test_public_docs_exclude_restricted_models():
-    for path in [*CUSTOMER_DOCS, BACKEND_ROOT / "CLIENT_API.html", BACKEND_ROOT.parent / "public/docs/client-api.html"]:
+    for path in [*CUSTOMER_DOCS, MODEL_RELAY_DOC, RICHIDRAMA_DOC, BACKEND_ROOT / "CLIENT_API.html", BACKEND_ROOT.parent / "public/docs/client-api.html"]:
         assert not re.search(r"seedance|contents/generations/tasks|视频生成|视频任务", _text(path), re.I)
     assert all(not route.include_in_schema for route in ark_router.routes)
-    assert "/api/v3/contents/generations/tasks" in _text(BACKEND_ROOT / "app/data/videos.md")
+    for name in ("videos.md", "vega.md"):
+        assert not (REFERENCE_ROOT / name).exists()
+        assert not (BACKEND_ROOT / "app" / "data" / name).exists()
 
 
 def _text(path: Path) -> str:
@@ -62,7 +64,7 @@ def test_each_model_has_its_own_reference_and_public_metadata() -> None:
     documented = set(re.findall(r"^### `([^`]+)`$", reference, re.M))
     assert documented == expected
     metadata = json.loads((BACKEND_ROOT.parent / "tools/client-docs/models.json").read_text(encoding="utf-8"))
-    metadata = [row for row in metadata if row["modality"] != "video"]
+    assert all(row["modality"] != "video" for row in metadata)
     assert {row["id"] for row in metadata} == expected
     assert len(metadata) == len(expected)
     catalog = {row[0]: row for row in BUILTIN_MODEL_CATALOG}
@@ -160,12 +162,8 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     assert "版本：6.11.0" in client
     assert "Token 只取本次上游实际返回的数值" in client
     assert "safety_identifier" in ARK_VIDEO_FIELDS
-    videos = _text(BACKEND_ROOT / "app/data/videos.md")
-    assert "实际出口 IP" in videos
-    assert "个人 Key" in videos
-    assert "传入有效 `safety_identifier` 时也优先按用户识别" in videos
     for code in ("safety_identifier_required", "safety_identifier_invalid", "video_source_changed", "safety_identifier_rate_limited"):
-        assert code in videos
+        assert code not in client
     assert "volc_project_credentials_unavailable" in client
     assert "volc_response_rejected" in client
     assert "/api/public/models" in client
@@ -179,8 +177,7 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     assert "negative_prompt" not in IMAGE_FIELDS
     assert "`negative_prompt` 不属于当前公开图片契约" in client
     assert "aspect_ratio" not in ARK_VIDEO_FIELDS
-    assert "只使用 `ratio`" in relay
-    assert "只有 `ratio`" in richidrama
+    assert "ratio" in ARK_VIDEO_FIELDS
 
 
 @pytest.mark.parametrize("path", CUSTOMER_DOCS + [MODEL_RELAY_DOC, RICHIDRAMA_DOC, ADMIN_BILLING_DOC])

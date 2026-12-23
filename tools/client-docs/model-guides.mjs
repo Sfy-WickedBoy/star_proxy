@@ -9,8 +9,6 @@ export function modelFamily(model) {
   if (model.id.startsWith('gpt-image')) return 'GPT Image';
   if (model.id.startsWith('doubao-seedream')) return 'Doubao Seedream';
   if (model.id.startsWith('dola-seedream')) return 'Dola Seedream';
-  if (model.id.startsWith('doubao-seedance')) return 'Doubao Seedance';
-  if (model.id.startsWith('dreamina-seedance')) return 'Dreamina Seedance';
   if (model.id.startsWith('deepseek')) return 'DeepSeek';
   if (model.id.startsWith('coze-')) return 'Coze';
   if (model.id.startsWith('glm-')) return 'GLM';
@@ -208,113 +206,6 @@ function imageGuide(model) {
   return parts.join('\n\n');
 }
 
-function vegaGuide({ id }) {
-  const path = '/api/v3/contents/generations/tasks';
-  const body = { model: id, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }], duration: 5,
-    ratio: '16:9' };
-  return [
-    '### 接口', inline('POST ' + path) + '\n\n' + inline('GET ' + path + '/{taskId}'),
-    '由腾讯云 TokenHub 异步生成，不支持取消。仅使用星辰平台业务 Key；TokenHub API Key 由后台渠道加密保管。',
-    '### 请求参数', table([modelField(id),
-      [inline('content'), '是', '必须包含text；图片/视频/音频使用TokenHub定义的type、role和HTTP(S) URL'],
-      [inline('duration'), '否', '4～15秒整数，默认5秒'],
-      [inline('resolution'), '否', '768P、1080P、2K或4K'],
-      [inline('ratio'), '否', '21:9、16:9、4:3、1:1、3:4、9:16或adaptive'],
-      [inline('return_last_frame'), '否', '布尔值；为true时查询结果可能包含content.last_frame_url'],
-    ]),
-    '### 创建示例', curl(path, body, { idempotency: true }),
-    '### 素材限制',
-    '图片role为first_frame、last_frame或reference_image；视频为reference_video；音频为reference_audio。首帧和尾帧各最多一张。只接受HTTP(S) URL，不接受Data URL、VOD asset://或素材组ID。仅接受TokenHub官方文档列出的字段；generate_audio、seed、watermark等字段会被拒绝。',
-    '### 创建响应', json({ id: 'vid_example' }),
-    '### 查询结果', fence('bash', 'curl "$BASE_URL' + path + '/$TASK_ID" -H "Authorization: Bearer $API_KEY"'),
-    '使用创建任务的同一枚业务Key轮询；queued/running为未完成，succeeded/failed为终态。供应商错误不会自动切换渠道或重复提交。',
-    '### 成功结果示例', json({ id: 'vid_example', model: id, status: 'succeeded',
-      content: { video_url: 'https://media.example.com/generated/video.mp4', last_frame_url: 'https://media.example.com/generated/frame.png' },
-      usage: { output_video_seconds: 5 } }),
-    '平台测量输出视频时长。无法安全读取时，任务仍成功，platform_usage_status 标为 pending，已收到的 Token 仍会返回。供应商 HTTPS 地址可能含签名参数，请在过期前保存媒体。平台不会自动保存到 TOS。',
-  ].join('\n\n');
-}
-function videoGuide(model) {
-  const { id, capabilities: caps } = model;
-  if (id.startsWith('vega-')) return vegaGuide(model);
-  if (model.provider === 'maxmodel') return [
-    '### 接口', inline('POST /api/v3/contents/generations/tasks') + '\n\n' + inline('GET /api/v3/contents/generations/tasks/{taskId}'),
-    'MaxModel 视频目录当前仅接入文生视频；创建请求只接受文本提示词，不支持上游取消。',
-    '### 创建示例', curl('/api/v3/contents/generations/tasks', { model: id, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }] }, { idempotency: true }),
-    '### 请求参数', table([modelField(id), [inline('prompt'), '是', '视频生成的文本提示词']]),
-    '### 查询任务', fence('bash', 'curl "$BASE_URL/api/v3/contents/generations/tasks/$TASK_ID" \\\n  -H "Authorization: Bearer $API_KEY"'),
-    '使用创建任务的同一枚业务 Key 轮询；任务状态和视频 URL 按 MaxModel 返回字段归一化。供应商没有返回的 usage 保持未知。',
-    '### 成功结果', json({ id: 'vid_example', model: id, status: 'succeeded',
-      content: { video_url: 'https://media.example.com/generated/video.mp4' } }),
-    '### 取消限制', 'MaxModel 文档未定义视频取消接口；平台不会尝试未确认的上游路径。',
-  ].join('\n\n');
-  const seedance = id.includes('seedance');
-  const domesticArk = (model.provider ?? model.defaultProvider) === 'volcengine_ark';
-  let audioOption = id.startsWith('minimax') ? '不支持该字段' : '按模型能力决定是否接受，示例中省略';
-  if (domesticArk) {
-    audioOption = caps.generateAudio
-      ? '布尔值，false 生成无声视频，true 生成有声视频，省略时默认有声'
-      : '不支持该字段，请省略';
-  }
-  const identity = domesticArk ? { safety_identifier: 'userid-7f2a94bc51e8' } : {};
-  const overseas = id.startsWith('dreamina');
-  const cancellable = caps.cancelSupported !== false && seedance;
-  const path = '/api/v3/contents/generations/tasks';
-  const body = { model: id, ...identity, content: [{ type: 'text', text: '晨光下的海面，镜头缓慢推进' }],
-    duration: seedance ? 4 : id.startsWith('wan') ? 8 : 6,
-    resolution: seedance ? caps.resolutions[0] : id.startsWith('wan') ? '1080P' : '768P', ratio: '16:9' };
-  const parts = ['### 接口', [inline('POST ' + path), inline('GET ' + path + '/{taskId}'), ...(cancellable ? [inline('DELETE ' + path + '/{taskId}')] : [])].join('\n\n'),
-    '创建为异步操作。' + (cancellable ? '支持取消；排队任务可取消，运行中任务可能被拒绝。' : '当前模型渠道不支持取消任务；调用 DELETE 会返回 422 video_cancel_unsupported。'),
-    '### 创建示例', curl(path, body, { idempotency: true }),
-    '### 请求参数', table([modelField(id),
-      [inline('content'), '是', '内容数组，包含文本及模型支持的参考素材'],
-      ...(domesticArk ? [[inline('safety_identifier'), '新建企业项目默认必填', '个人工作台默认自动补齐，始终按个人账号识别。已有项目沿用原设置，以 GET /api/auth/me 返回的 arkVideoSafetyRequired 为准。企业服务端传入当前账号的固定脱敏 ID（1～64 位）时，用户标识优先于出口 IP。必填项目配置了 IP 白名单也要传。详见[视频用户标识](videos.md#视频用户标识)']] : []),
-      [inline('duration'), '否', seedance ? caps.durationMin + '～' + caps.durationMax + ' 秒' + (caps.smartDuration ? '；支持 -1 智能时长' : '') : '模型支持的时长，按当前能力和返回校验结果设置'],
-      [inline('resolution'), '否', seedance ? caps.resolutions.join('、') : id.startsWith('wan') ? '当前默认 1080P' : '当前默认 768P'],
-      [inline('ratio'), '否', '画幅比例，例如 16:9；不使用 aspect_ratio'],
-      [inline('generate_audio'), '否', audioOption],
-      [inline('watermark'), '否', '布尔值，按模型能力决定是否支持'],
-      ...(caps.draft ? [[inline('draft'), '否', '布尔值；true 开启样片，必须明确指定 resolution=480p；成片须省略或为 false']] : []),
-      ...(overseas && caps.seed ? [[inline('seed'), '否', '随机种子；当前渠道接受，具体范围由服务端校验']] : []),
-      ...(caps.returnLastFrame ? [[inline('return_last_frame'), '否', '传 true 请求返回末帧，结果从 content.last_frame_url 读取']] : []),
-      ...(caps.omniReferenceTaskTypes ? [[inline('omni_reference_task_type'), '否', caps.omniReferenceTaskTypes.join('、')]] : []),
-      ...(overseas ? [[inline('service_tier'), '否', '仅 default'], [inline('execution_expires_after'), '否', '3600～259200 的整数秒'], [inline('task_type'), '否', 't2v 或 i2v']] : []),
-      ...(caps.outputFormats ? [[inline('output_format'), '否', caps.outputFormats.join('、')]] : []),
-    ]), '### 模型与素材限制'];
-  if (seedance) parts.push('ratio 仅允许 16:9、4:3、1:1、3:4、9:16、21:9、adaptive。请用整数 duration 指定时长，当前型号不支持 frames。execution_expires_after 为 3600～259200 的整数秒。其他可选参数见[视频参数](videos.md#参数与轮询注意事项)。');
-  if (caps.omniReferenceTaskTypes) parts.push(
-    '最多参考 ' + caps.maxImages + ' 张图片、' + caps.maxVideos + ' 个视频、' + caps.maxAudios + ' 段音频。参考视频和音频每段至少 ' + caps.referenceClipMinSeconds + ' 秒，各类分别合计最多 ' + caps.referenceTotalMaxSeconds + ' 秒。',
-    '首末帧与参考素材不能混用。首帧、首尾帧、编辑和延长使用自适应比例。编辑还需智能时长，目标视频至少 ' + caps.editSourceMinSeconds + ' 秒。',
-    '默认 720p，省略时长时由模型决定，最长 30 秒。不支持 Draft、seed、camera_fixed、task_type 和离线推理。详见[参考模式与参数限制](videos.md#seedance-26-与-25-flash)。');
-  else if (overseas) parts.push(
-    '图片最多 ' + caps.maxImages + ' 张，视频最多 ' + caps.maxVideos + ' 个，音频最多 ' + caps.maxAudios + ' 段。首末帧不能与全能参考混用；2.0 系列音频需搭配图片或视频。',
-    '不接受 seed、camera_fixed、frames、draft 或 service_tier=flex。' + (caps.returnLastFrame ? '支持 return_last_frame。' : '不支持 return_last_frame=true。'),
-    '素材 ID 不能保证跨渠道复用，优先使用目标模型可访问的 HTTP(S) URL 或允许的 Data URL。');
-  else if (id.startsWith('wan')) parts.push('最多一张 HTTP(S) 首帧图片，role 必须为 first_frame。只支持 duration、resolution、ratio、generate_audio、watermark，不支持 seed 等额外参数。');
-  else if (id.startsWith('minimax')) parts.push('只接受 HTTP(S) 图片，内容总计不超过 20 项。支持 duration、resolution、ratio、seed、watermark，不支持 generate_audio 与取消任务。');
-  else parts.push('参考图片、视频、音频及特殊参数须符合该模型 /v1/models 的能力。图片角色为 first_frame、last_frame 或 reference_image，视频使用 reference_video，音频使用 reference_audio。');
-  if (caps.draft) parts.push(
-    '### Draft 样片与高清成片',
-    '仅当前国内火山渠道的本型号支持。普通480p生成不等于样片：必须设置draft=true。先创建样片，使用同一枚业务Key查询至succeeded，再引用本站vid_任务ID生成1080p成片。',
-    curl(path, {model:id, ...identity, content:[{type:'text',text:'一只纸船缓缓漂过池塘，镜头平稳推进'}], draft:true, resolution:'480p', duration:4}, {idempotency:'seedance-draft-001'}),
-    '保存上述返回的id作为样片ID；查询接口与普通视频相同。成功样片查询返回draft=true、draft_expires_at（Unix秒）。7天有效期从created_at开始，包含排队和生成耗时；供应商未确认样片模式时不能升格。',
-    '把第一步返回的本站样片ID保存为DRAFT_TASK_ID环境变量（Shell中执行export DRAFT_TASK_ID="vid_实际样片ID"），再创建成片：',
-    curl(path, {model:id, ...identity, content:[{type:'draft_task',draft_task:{id:'$DRAFT_TASK_ID'}}], resolution:'1080p'}, {idempotency:'seedance-final-001'}),
-    '两步必须使用不同Idempotency-Key；同一步请求重放保持相同键和完全相同的请求体。成片返回新的任务ID，查询返回draft=false及draft_task_id，后者仍是本站样片ID，不是上游ID。',
-    '样片和成片均须按项目要求传入同一抽卡师的 safety_identifier。成片 content 只能包含一个 draft_task。禁止重复提供文本、图片/视频/音频、duration、ratio、seed、generate_audio、frames、camera_fixed 或 task_type。draft 须省略或为 false。可重新指定 watermark、return_last_frame、output_format（mp4/mov）、service_tier 和 execution_expires_after，不能假定它们继承样片。本站不开放 callback_url 和 priority。',
-    '仅能引用当前项目和业务Key下成功且未过期的样片。更换渠道或真实模型后须恢复原绑定或重做样片，渠道禁用时不能新建成片；沿用样片原凭证版本，原凭证已失效时需核对供应商，不自动换渠道重提。',
-    '样片与成片分别记录上游实报 Token 和平台测得的输出视频秒数。成片是否包含输入视频沿用样片最初的参考素材，Draft 本身不另算参考视频。完整可复制的分步 curl 见[样片流程](videos.md#seedance-25-draft样片转成片)。');
-  parts.push('### 创建响应', json({ id: 'vid_example' }),
-    '### 查询结果', fence('bash', 'curl "$BASE_URL' + path + '/$TASK_ID" \\\n  -H "Authorization: Bearer $API_KEY"'),
-    '必须使用创建任务的同一枚业务 Key，每 5～10 秒查询一次。queued / running 未完成，succeeded / failed / cancelled 为终态。',
-    '### 成功结果示例', json({ id: 'vid_example', model: id, status: 'succeeded', resolution: body.resolution, ratio: '16:9', duration: body.duration, content: { video_url: 'https://media.example.com/generated/video.mp4' }, usage: { output_video_seconds: body.duration } }),
-    'usage 中的 Token 来自上游，输出读 completion_tokens 或 output_tokens。仅返回总量时不推算输入和输出。平台单独测量视频秒数，无法测量时保留成功结果和已报告的 Token。媒体 URL 可能过期，请及时下载。resolution、ratio、duration 等字段可能缺省。');
-  if (cancellable) parts.push('### 取消任务', fence('bash', 'curl -X DELETE "$BASE_URL' + path + '/$TASK_ID" \\\n  -H "Authorization: Bearer $API_KEY"'),
-    '仅在项目绑定渠道支持取消时执行。成功返回 204，无响应体。');
-  parts.push('公共可选参数及渠道限制见[视频参考](videos.md#渠道与模型参数)。');
-  return parts.join('\n\n');
-}
-
 function embeddingGuide(model) {
   const id = model.id;
   return [
@@ -361,7 +252,7 @@ export function modelGuide(model, refs) {
   let body;
   if (model.modality === 'text') body = textGuide(model);
   else if (model.modality === 'image') body = imageGuide(model);
-  else if (model.modality === 'video') body = videoGuide(model);
+  else if (model.modality === 'video') throw new Error('Restricted model in public guide');
   else if (model.modality === 'embedding') body = embeddingGuide(model);
   else if (model.provider === 'maxmodel') body = maxmodelAudioGuide(model);
   else {

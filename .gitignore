@@ -73,3 +73,12 @@ yarn-error.log*
 /toc-portal/dist/
 *.py[cod]
 /.idea/
+
+# Private material is provisioned outside the application source.
+**/enterprise-guides/
+/backend/app/data/videos.md
+/backend/app/data/vega.md
+/backend/docs/client-api/videos.md
+/backend/docs/client-api/vega.md
+/docs/screenshots/studio-create.jpg
+/SEEDANCE_API_CN.md

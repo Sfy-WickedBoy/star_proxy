@@ -27,10 +27,7 @@
 
 独立部署的客户工具使用业务 Key 登录。下方模型测试取自本机演示环境，响应和用量均来自模拟调用。
 
-| 项目素材库 | 视频生成 |
-|---|---|
-| [![上传图片、视频或音频，或通过 URL 登记素材](studio-assets.jpg)](studio-assets.jpg) | [![在提示词中引用素材并调整视频参数](studio-create.jpg)](studio-create.jpg) |
-| 上传图片、视频或音频，或通过 URL 登记素材。 | 在提示词中引用素材并调整视频参数。 |
+[![上传图片、视频或音频，或通过 URL 登记素材](studio-assets.jpg)](studio-assets.jpg)
 
 **本机模型测试**　查看模拟 Chat 的响应、Token 用量和请求 ID。
 
