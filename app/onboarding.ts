@@ -116,7 +116,7 @@ export function parseImport(text: string, workspace: Workspace): Spec {
 
 export function sourceLabel(access: Access) {
   if (access.mode === "pending") return "等待提供出口 IP";
-  return access.mode === "allowlist" ? access.allowedIps.join("、") : "不限制 IP";
+  return access.mode === "allowlist" ? access.allowedIps.join("、") : "不设白名单，首次验证绑定";
 }
 
 export function quotaLabels(quotas: QuotaValues) {

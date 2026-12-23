@@ -603,7 +603,7 @@ describe("内部控制台", () => {
     expect(JSON.stringify(window.sessionStorage)).not.toContain("test-only-local");
   });
 
-  it("不限来源必须单独确认，切换策略会撤销之前的确认", async () => {
+  it("不设白名单时须确认首次绑定，切换策略会撤销之前的确认", async () => {
     const { calls } = installFetch();
     const user = await login();
     await user.click(screen.getByRole("button", { name: "API Keys" }));
@@ -614,7 +614,7 @@ describe("内部控制台", () => {
     await user.type(form.getByLabelText("Key 名称"), "企业服务");
     await user.selectOptions(mode, "unrestricted");
     expect(submit).toBeDisabled();
-    await user.click(form.getByRole("checkbox", { name: /确认允许任何 IP/ }));
+    await user.click(form.getByRole("checkbox", { name: /确认允许任何 IP 首次绑定，绑定后仅该 IP 可用/ }));
     await user.selectOptions(mode, "allowlist");
     await user.selectOptions(mode, "unrestricted");
     expect(submit).toBeDisabled();

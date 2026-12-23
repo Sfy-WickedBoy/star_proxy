@@ -80,14 +80,25 @@ def require_business_admin(
     return principal
 
 
-def check_key_access(row: dict | sqlite3.Row, host: str | None) -> None:
+def _ip_denied() -> ApiError:
+    return ApiError("当前出口 IP 无法使用此 Key，请核对绑定 IP 和白名单。更换出口需轮换密钥。", 403, "api_key_ip_denied")
+
+
+def check_key_access(row: dict | sqlite3.Row, host: str | None) -> str:
     now = int(time.time())
     for scope in ("operator", "owner"):
         expiry = row[f"{scope}_expiry"]
         if expiry is not None and expiry <= now:
             raise ApiError("API Key 已到期", 401, "api_key_expired")
         if not allowed(host, row[f"{scope}_networks"] or ""):
-            raise ApiError("当前网络无权使用此 API Key", 403, "api_key_ip_denied")
+            raise _ip_denied()
+    try:
+        ip = canonical_ip(host or "")
+    except ValueError:
+        raise _ip_denied() from None
+    if row["bound_ip"] is not None and row["bound_ip"] != ip:
+        raise _ip_denied()
+    return ip
 
 
 def has_enterprise_ip_allowlist(row: dict | sqlite3.Row) -> bool:
@@ -127,16 +138,20 @@ def _authenticate_key(
     request.state.api_key_id = row["id"]
     request.state.api_project_name = project_name or "unbound"
     host = request.client.host if request.client else None
-    check_key_access(row, host)
+    ip = check_key_access(row, host)
     if not project_name or not database.project_exists(project_name):
         raise ApiError("API Key 未绑定有效项目", 403, "invalid_project_binding")
+    if row["bound_ip"] is None and not database.bind_api_key_ip(
+        row["id"], row["generation"], row["access_revision"], ip,
+    ):
+        raise _ip_denied()
     return ApiPrincipal(
         id=row["id"], project_name=project_name, customer_ref=row["customer_ref"],
         toc_account_id=row["toc_account_id"], ark_video_safety_required=bool(row["ark_video_safety_required"]),
         onboarding_ref=row["onboarding_ref"],
         # Recheck enterprise network access after media probing, even when an
         # end-user ID is required and the address cannot be the identifier.
-        ark_video_source_ip=canonical_ip(host) if host and has_enterprise_ip_allowlist(row) else None,
+        ark_video_source_ip=ip if has_enterprise_ip_allowlist(row) else None,
     )
 
 

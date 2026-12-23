@@ -7,6 +7,7 @@ import { useCustomerData } from "./use-customer-data";
 type Access = {
   revision: number;
   allowedIps: string[];
+  boundIp: string | null;
   expiresAt: string | null;
   effectiveExpiresAt: string | null;
   hasIpLimits: boolean;
@@ -92,7 +93,9 @@ function AccessEditor({ initial, path, busy, setBusy, onSaved, reload }: {
   }
 
   return <form className="accessEditor" onSubmit={(event) => void submit(event)}>
-    {confirm ? <p role="alert">轮换会立即停用旧密钥，正在使用它的应用需要更新。额度、访问设置和历史记录会保留。新密钥只显示一次。</p> : <>
+    {confirm ? <p role="alert">轮换会立即停用旧密钥，正在使用它的应用需要更新。额度、白名单、有效期和历史记录会保留。新密钥只显示一次，首次验证时重新绑定出口 IP。</p> : <>
+      <p>绑定 IP <code>{initial.boundIp ?? "等待首次验证"}</code><br />
+        修改白名单不会解除绑定，更换出口需轮换密钥。</p>
       <label>IP 白名单
         <textarea value={ips} onChange={(event) => setIps(event.target.value)} disabled={busy}
           placeholder={"203.0.113.10\n2001:db8::/48"} rows={3} maxLength={4096} spellCheck={false} />

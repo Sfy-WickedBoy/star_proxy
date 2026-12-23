@@ -112,7 +112,8 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
               <li>只在服务端保存 Key，不要写入网页代码、公开仓库或 URL。</li>
               <li>工作台登录 Cookie 不能代替业务 Key 调用模型。</li>
               <li>完整 Key 只在创建或轮换时显示一次。轮换后旧 Key 立即失效。</li>
-              <li>在访问设置中填写服务器出口 IP 或 CIDR 网段，支持 IPv4 和 IPv6。管理员和持有人的限制同时生效。</li>
+              <li>每把 Key 只绑定首次通过验证的出口 IP。请从调用服务器首次验证，更换出口需轮换密钥。</li>
+              <li>访问设置中的 IPv4、IPv6 或 CIDR 白名单限制可绑定的地址范围。管理员和持有人的限制同时生效。</li>
             </ul>
             <p>遇到 <code>api_key_ip_denied</code> 时检查出口 IP，遇到 <code>api_key_expired</code> 时检查到期时间。登录后可在账号安全中查看操作记录。</p>
             <a className="docsWorkspaceLink" href="/workspace/app/?view=keys">管理 API Key</a>

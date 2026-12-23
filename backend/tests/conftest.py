@@ -1,5 +1,6 @@
 import smtplib
 from collections.abc import Callable, Iterator
+from functools import partialmethod
 from io import BytesIO
 from pathlib import Path
 
@@ -41,6 +42,13 @@ HEIF = image_bytes("HEIF")
 class FakeVolcengine:
     async def call(self, action, payload, principal):
         return JSONResponse({"action": action, "payload": payload, "projectName": principal.project_name})
+
+
+@pytest.fixture(autouse=True)
+def numeric_test_peer(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Starlette's default peer is the hostname "testclient". Use a real
+    # address in ASGI scopes while preserving explicit client= overrides.
+    monkeypatch.setattr(TestClient, "__init__", partialmethod(TestClient.__init__, client=("127.0.0.1", 50000)))
 
 
 @pytest.fixture(autouse=True)

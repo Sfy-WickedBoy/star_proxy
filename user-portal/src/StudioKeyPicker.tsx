@@ -41,7 +41,7 @@ export function StudioKeyPicker({ session, destination, view }: {
   if (workspace) return <section className="loginCard keyPicker" aria-labelledby="key-picker-title">
     <div className="ownerLine"><Check size={16} />已登录工作台 <span>{workspace.name}</span></div>
     <h1 id="key-picker-title">选择业务 Key</h1>
-    <p>选择后进入「{destination}」，用量记在所选 Key 下。</p>
+    <p>选择后进入「{destination}」，用量记在所选 Key 下。未绑定的 Key 会绑定当前出口 IP，请勿选择服务器专用 Key。</p>
     {alert}
     {workspace.keys.length > 5 && <input type="search" className="plainInput" aria-label="搜索业务 Key"
       placeholder="搜索名称、项目名称或 Key 前缀" value={search} onChange={event => setSearch(event.target.value)} />}
@@ -63,7 +63,7 @@ export function StudioKeyPicker({ session, destination, view }: {
   return <section className="loginCard" aria-labelledby="login-title">
     <h1 id="login-title">{LOCAL_LAB ? "本机模型测试" : "使用业务 Key"}</h1>
     <p>{LOCAL_LAB ? "请使用本机工作台生成的测试密钥，勿填生产密钥。" :
-      `验证后进入「${destination}」。生成视频和真实模型测试可能产生费用。`}</p>
+      `首次验证会将 Key 绑定到当前出口 IP，请勿使用服务器专用 Key。验证后进入「${destination}」。生成视频和真实模型测试可能产生费用。`}</p>
     {EMBEDDED && <a className="workspaceSignIn" href={"/workspace/app/?studio=" + view}>登录工作台，直接选择已有 Key <ChevronRight size={16} /></a>}
     <form className="loginForm" onSubmit={event => { event.preventDefault(); select(draft, remember); }}>
       <label className="loginKeyLabel" htmlFor="api-key-login">API Key</label>

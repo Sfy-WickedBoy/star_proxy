@@ -456,6 +456,11 @@ def test_old_database_and_safe_configuration(tmp_path):
     db.initialize()
     db.initialize()
     assert db.find_api_key("hash")["onboarding_ref"] is None
+    assert db.find_api_key("hash")["bound_ip"] is None
+    assert db.bind_api_key_ip("old", 1, 0, "192.0.2.10")
+    db.initialize()
+    assert db.find_api_key("hash")["bound_ip"] == "192.0.2.10"
+    assert not db.bind_api_key_ip("old", 1, 0, "192.0.2.11")
     assert db.list_projects()[0]["name"] == "legacy"
     for invalid in ("{", "[]", '{"bad":{"password":"untrusted"}}'):
         with pytest.raises(ValidationError) as failure:

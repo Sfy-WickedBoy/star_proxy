@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="4e6134ad42a071ad9a394101a8940f30d759dc793c522bc7ca152e3c8d429184"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="b8466dc6c0e4f32335f916f0db1ee744ebff11fb8f039118947d41f766bacb3b"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -568,7 +568,7 @@ tbody tr:last-child td { border: none; }
 <div class="sidebar-foot"><span class="dot"></span>HTTP API · Bearer Key<br><code>api.richbest.cn</code></div></aside>
 <details class="toc" hidden><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10"/></svg>本页内容</summary><nav id="toc" aria-label="本页目录"></nav></details>
 <main id="main" tabindex="-1"><noscript><p>当前已展示全部文档；启用 JavaScript 后可使用分类导航、搜索和代码复制。</p></noscript><article class="docs-page" id="start" data-kind="reference" data-label="快速开始"><h1 id="start--星辰平台-api-文档">星辰平台 API 文档</h1>
-<p>版本：6.11.0 · 更新日期：2026-12-22　</p>
+<p>版本：6.11.0 · 更新日期：2026-12-23　</p>
 <p>使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 <code>https://api.richbest.cn</code>。在<a href="#toc-workspace--创作空间">创作空间</a>中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。</p>
 <p><a href="#start--按模型查阅">按模型查阅</a> · <a href="#start--接口总览">接口总览</a> · <a href="#errors">错误与安全重试</a></p>
 <h2 id="start--快速开始">快速开始</h2>
@@ -577,6 +577,7 @@ tbody tr:last-child td { border: none; }
 <li><strong>企业项目（ToB）</strong>　负责人可在登录页选择「企业首次接入」，用已验证邮箱<a href="#toc-workspace--开通申请与领取">申请首把 Key</a>。已有授权的企业可在<a href="#toc-workspace--企业工作台">工作台</a>切换项目、申请增发，也可联系管理员签发 Key 并开通模型。登录后使用 <code>GET /api/customer/enterprise/usage</code> 查询已授权项目和 Key 的请求明细，按月用量及账单通过企业项目与概览接口查询。</li>
 <li><strong>个人用户（ToC）</strong>　注册<a href="#start--toc-自助工作台账户与会话">自助工作台</a>后，在「API Keys」申请开通或按平台设置自助创建 Key。工作台 Cookie 不能替代业务 Key。</li>
 </ul>
+<p><strong>每把 Key 只能绑定一个出口 IP。</strong> 企业和个人 Key 首次通过鉴权时自动绑定，包括下方的验证请求和创作空间里的验证。请直接从正式调用服务器执行验证，避免在个人电脑上先行绑定。多个出口请分别使用独立的 Key。更换出口需<a href="#toc-workspace--白名单到期与轮换">轮换密钥</a>。</p>
 <p>在自己的服务器上用 Bash 验证 Key。每个应用使用独立的 Key，请勿将它放进浏览器、公开仓库或 URL。</p>
 <div class="code-block"><div class="code-head"><span>bash</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>export BASE_URL=&quot;https://api.richbest.cn&quot;
 export API_KEY=&quot;替换为你的业务 Key&quot;
@@ -1034,6 +1035,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 Accept: application/json</code></pre></div>
 <p>JSON 请求还需携带 <code>Content-Type: application/json</code>。</p>
 <ul>
+<li><strong>单 IP 绑定</strong>　首次鉴权成功时绑定一个出口 IP，包括验证 Key、查询模型、读取素材和创作空间调用。即使后续业务参数错误或上游失败，绑定也会保留。白名单为空或包含多个地址、网段时同样只绑定一个 IP。同网段内的其他地址、不同 IPv6 地址以及无法识别来源的请求均返回 <code>403 api_key_ip_denied</code>。同一出口可使用多把 Key。</li>
+<li><strong>更换出口</strong>　请先确认新地址符合所有白名单，再轮换密钥，从新服务器验证。企业 Key 由普通管理员轮换，个人 Key 由持有人在工作台轮换。原密钥立即失效。仅修改白名单不会更换绑定。</li>
 <li><strong>项目范围</strong>　同一项目的有效业务 Key 共享已开通的模型，每把 Key 单独校验 IP 白名单、有效期和额度。私有素材还会校验素材账号归属。请勿在请求中指定 <code>projectName</code>、供应商、渠道、Base URL 或供应商 API Key。</li>
 <li><strong>密钥安全</strong>　只在服务端保存业务 Key，不要写入网页代码、公开仓库、日志或 URL。</li>
 </ul>
@@ -2553,7 +2556,8 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <p>在 <code>/workspace/studio/</code> 选择视频生成、素材库、模型测试或任务记录后，网站可复用当前登录状态。选择一把业务 Key 即可进入。已勾选企业 Key 的负责人（含已有授权）可直接使用对应 Key，操作包含项目素材读写、模型调用及相应任务的查询和取消。调用消耗所选 Key 的额度。授权不覆盖同项目内未勾选的 Key。</p>
 <p>以下接口仅供工作台同源工具使用。访问需要有效客户会话，响应禁止缓存。</p>
 <ul>
-<li><code>GET /api/customer/studio/keys</code> 返回 <code>accountId</code> 和 <code>keys</code>。每项含 <code>id</code>、<code>name</code>、脱敏的 <code>keyPrefix</code>、来源 <code>scope</code>（<code>personal</code> 或 <code>enterprise</code>）和 <code>unavailableReason</code>。本人创建的业务 Key 可附带钱包可用金额 <code>availableYuan</code> 与核对标记 <code>reviewRequired</code>，企业来源提供项目显示名 <code>project</code>。列表不提供完整密钥。</li>
+<li><code>GET /api/customer/studio/keys</code> 返回 <code>accountId</code> 和 <code>keys</code>。每项含 <code>id</code>、<code>name</code>、脱敏的 <code>keyPrefix</code>、来源 <code>scope</code>（<code>personal</code> 或 <code>enterprise</code>）和 <code>unavailableReason</code>。本人创建的业务 Key 可附带钱包可用金额 <code>availableYuan</code> 与核对标记 <code>reviewRequired</code>，企业来源提供项目显示名 <code>project</code>。查看列表不会绑定 IP，也不会返回完整密钥。</li>
+<li>创作空间与直接调用 API 共用同一绑定。选中未绑定的 Key 并通过验证后，只有当前出口 IP 可用，其他出口将收到 <code>403 api_key_ip_denied</code>。为服务器和浏览器准备不同的 Key。</li>
 <li>选中后，工具在原操作路径前加 <code>/api/customer/studio</code>，例如 <code>GET /api/customer/studio/api/auth/me</code>、<code>GET /api/customer/studio/v1/models</code>、<code>POST /api/customer/studio/api/v3/contents/generations/tasks</code>。每次请求带 <code>X-Studio-Key-Id</code> 和当前会话的 <code>X-CSRF-Token</code>，写操作还要通过 Origin 校验。只开放指定工具操作，禁止混用 Authorization。请求体、幂等键和任务归属与原业务操作一致。</li>
 <li>每次调用重新确认账号、授权、Key 状态、来源限制和有效期。项目模型权限、项目与 Key 额度及个人钱包预占规则继续生效。可用余额耗尽后仍可查询已提交任务。请求记录关联工作台账号、业务 Key 及项目。</li>
 <li>缺少选择返回 <code>400 studio_key_required</code>，混用凭据返回 <code>400 studio_mixed_auth</code>，未登录或会话过期返回 <code>401 customer_session_required</code>，校验失败返回 <code>403 customer_csrf_failed</code>，无权使用或已停用返回 <code>404 studio_key_unavailable</code>。发生会话变更时清除选择，重新登录或选择后手动继续。不会自动切换到其他 Key 或重放提交。结果 URL 可能过期，请及时保存。</li>
@@ -2962,14 +2966,14 @@ with urllib.request.urlopen(request, timeout=1900) as response:
     print(json.loads(response.read()))</code></pre></div>
 <p><code>secret</code> 仅在创建或轮换成功的响应中展示一次。请立即保存到受保护的密钥存储中。业务接口使用 <code>Authorization: Bearer &lt;完整业务 Key&gt;</code>，工作台会话仅用于账户接口。</p>
 <h3 id="toc-workspace--白名单到期与轮换">白名单、到期与轮换</h3>
-<p>先读取 <code>access</code>。使用返回的整数 <code>revision</code> 提交修改，冲突时返回 <code>409 api_key_revision_conflict</code>。请先重新读取并核对新策略。<code>allowedIps</code> 最多包含 64 条 IPv4、IPv6 或网络起始地址正确的 CIDR，空数组解除本人设置的来源限制。<code>expiresAt</code> 是带时区的未来时间，传 <code>null</code> 解除本人设置的到期限制。</p>
+<p>先读取 <code>access</code>。只读字段 <code>boundIp</code> 是已绑定的出口 IP，未绑定时为 <code>null</code>。使用返回的整数 <code>revision</code> 提交修改，冲突时返回 <code>409 api_key_revision_conflict</code>。请先重新读取并核对新策略。<code>allowedIps</code> 最多包含 64 条 IPv4、IPv6 或网络起始地址正确的 CIDR，空数组清除本人设置的白名单。白名单限定首次绑定范围，绑定后仍会逐次校验。修改白名单不会解除绑定，排除已绑定地址后会拒绝所有来源。<code>expiresAt</code> 是带时区的未来时间，传 <code>null</code> 解除本人设置的到期限制。</p>
 <div class="code-block"><div class="code-head"><span>json</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>{
   &quot;revision&quot;: 0,
   &quot;allowedIps&quot;: [&quot;192.0.2.10&quot;, &quot;2001:db8:42::/48&quot;],
   &quot;expiresAt&quot;: null
 }</code></pre></div>
-<p>请将示例地址换成应用服务器的真实出口地址。个人规则和管理员规则分别校验，取最早到期时间。<code>otherRestrictions</code> 表示另一方也设置了限制。<code>effectiveExpiresAt</code>、<code>hasIpLimits</code>、<code>canRotate</code> 和 <code>keyPrefix</code> 分别表示实际到期时间、是否限制 IP、能否轮换和当前前缀。到期或网络不符会在计费前返回 <code>401 api_key_expired</code> 或 <code>403 api_key_ip_denied</code>。非法到期时间返回 <code>422 invalid_key_expiry</code>。</p>
-<p>轮换保留原 ID、项目、访问规则、用量和账本，旧密钥立即失效。已停用的密钥不能轮换，返回 <code>409 api_key_rotation_forbidden</code>。安全记录包含 <code>id</code>、<code>action</code>、<code>createdAt</code>、可空的 <code>sourceIp</code> 和 <code>keyName</code>。下一页使用上一页最后一条的 <code>id</code> 作为 <code>before</code>。记录可用于核对登录、绑定、密码重置、退出和密钥变更。</p>
+<p>请将示例地址换成应用服务器的真实出口地址。个人规则和管理员规则分别校验，取最早到期时间。<code>otherRestrictions</code> 表示另一方也设置了限制。<code>effectiveExpiresAt</code>、<code>hasIpLimits</code>、<code>canRotate</code> 和 <code>keyPrefix</code> 分别表示实际到期时间、是否另设 IP 白名单、能否轮换和当前前缀。到期或网络不符会在计费前返回 <code>401 api_key_expired</code> 或 <code>403 api_key_ip_denied</code>。非法到期时间返回 <code>422 invalid_key_expiry</code>。</p>
+<p>轮换后旧密钥立即失效，新密钥首次鉴权时重新绑定一个出口 IP。原 ID、项目、白名单、有效期、用量和账本保留。已停用的密钥不能轮换，返回 <code>409 api_key_rotation_forbidden</code>。安全记录包含 <code>id</code>、<code>action</code>、<code>createdAt</code>、可空的 <code>sourceIp</code> 和 <code>keyName</code>。下一页使用上一页最后一条的 <code>id</code> 作为 <code>before</code>。记录可用于核对登录、绑定、密码重置、退出和密钥变更。</p>
 <p>停用示例：</p>
 <div class="code-block"><div class="code-head"><div class="code-tabs" role="tablist" aria-label="请求示例语言"><button type="button" class="code-tab" role="tab" aria-selected="true" tabindex="0" data-language="shell">Shell</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="javascript">JavaScript</button><button type="button" class="code-tab" role="tab" aria-selected="false" tabindex="-1" data-language="python">Python</button></div><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0" data-language="shell" ><code>curl -X PUT &quot;$BASE_URL/api/customer/keys/$KEY_ID/disable&quot; \
   -H &quot;Cookie: $TOC_COOKIE&quot; \
@@ -5470,14 +5474,14 @@ DELETE /api/v3/contents/generations/tasks/{taskId}</code></pre></div>
 </ol>
 <p>IP 白名单限制允许调用的服务器出口，<code>safety_identifier</code> 用于追踪与限流。平台会校验字段格式，无法据此核实实际操作者。企业仍须校验登录身份和任务访问权限。切换已有项目到必填前，请先为该项目下所有调用方接好账号映射，包括批量任务、样片和成片。</p>
 <h3 id="videos--按出口-ip-自动补齐">按出口 IP 自动补齐</h3>
-<p>企业 Key 的 IP 白名单始终限制访问。即使项目允许自动补齐，传入有效 <code>safety_identifier</code> 时也优先按用户识别。同一客户的同一用户更换允许的出口，标识保持不变。共用同一出口的不同用户应各自传入固定脱敏 ID。</p>
+<p>企业 Key 始终校验单 IP 绑定和 IP 白名单。即使项目允许自动补齐，传入有效 <code>safety_identifier</code> 时也优先按用户识别。同一客户的同一用户轮换密钥并更换出口后，显式传入的标识保持不变。共用同一出口的不同用户应各自传入固定脱敏 ID。</p>
 <p>仅当项目允许自动补齐且企业 Key 省略该字段时，平台才按以下顺序确定来源。</p>
 <ol>
-<li>管理员已为 Key 配置 IP 白名单时，按这把 Key 和实际出口 IP 区分。同一网段内的不同地址分别绑定，更换出口会改变后续标识。</li>
+<li>管理员已为 Key 配置 IP 白名单时，按这把 Key 和实际出口 IP 区分。即使在同一网段，也只有已绑定的 IP 可以调用。轮换密钥后更换出口会改变后续标识。</li>
 <li>未配置管理员 IP 白名单时，优先按该项目内登记的客户编号归集。同一业务组可为多把 Key 登记同一编号。</li>
 <li>也未登记客户编号时，按业务 Key 的固定内部 ID 区分。轮换同一 Key 的密钥不会改变标识。</li>
 </ol>
-<p>多人共用出口且都省略标识时，无法区分个人。多用户平台应完成账号映射后联系管理员将项目设为必填。查询和取消仍按业务 Key 授权。同一 Key 的不同出口应各自使用全局唯一的 <code>Idempotency-Key</code>，同一请求重试沿用原值。</p>
+<p>多人共用出口且都省略标识时，无法区分个人。多用户平台应完成账号映射后联系管理员将项目设为必填。查询和取消仍按业务 Key 授权。每次新建任务应使用唯一的 <code>Idempotency-Key</code>，同一请求重试沿用原值。</p>
 <h3 id="videos--普通脱敏-id-的取值与重试">普通脱敏 ID 的取值与重试</h3>
 <ol>
 <li>在接入方服务端根据已登录用户的稳定账号 ID 生成脱敏值。可为每个账号分配并保存一个无业务含义的随机编码，也可用固定的服务端专用密钥对内部账号 ID 计算 HMAC-SHA256，取 64 位十六进制字符串。请勿把密钥交给浏览器。</li>
@@ -7529,7 +7533,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <tr>
 <td align="right"><code>403</code></td>
 <td><code>api_key_ip_denied</code></td>
-<td>应用出口 IP 不满足白名单，请核对个人和管理员设置的网段</td>
+<td>来源无法识别、与已绑定 IP 不符或不在白名单内。请核对服务器实际出口与访问设置。更换出口须轮换密钥</td>
 </tr>
 <tr>
 <td align="right"><code>403</code></td>

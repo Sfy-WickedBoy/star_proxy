@@ -135,7 +135,7 @@ def verify(ark_key: SecretStr, *, transport: httpx.AsyncBaseTransport) -> None:
             key_risk_webhook_url="", key_risk_webhook_secret=None, toc_sms_enabled=False,
             model_generation_timeout_seconds=90, model_stream_idle_timeout_seconds=60,
         )
-        with TestClient(create_app(settings)) as client:
+        with TestClient(create_app(settings), client=("127.0.0.1", 50000)) as client:
             db = client.app.state.database
             relay = client.app.state.provider_relay
             relay.transport = _CheckTransport(transport)

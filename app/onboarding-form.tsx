@@ -16,15 +16,16 @@ export function PolicyFields({ value, onChange, disabled = false }: {
       <select value={value.mode} disabled={disabled} onChange={(event) => onChange({ mode: event.target.value as Access["mode"], allowedIps: [] })}>
         <option value="pending">等待客户提供 IP</option>
         <option value="allowlist">指定 IP 或网段</option>
-        <option value="unrestricted">不限制 IP</option>
+        <option value="unrestricted">不设白名单，首次验证绑定</option>
       </select>
     </label>
     {value.mode === "allowlist" ? <label>客户服务器公网出口 IP
       <textarea rows={3} required disabled={disabled} spellCheck={false} maxLength={4096} placeholder="每行一个 IPv4、IPv6 或 CIDR，最多 64 条，不接受 /0"
         value={value.allowedIps.join("\n")} onChange={(event) => onChange({ ...value, allowedIps: event.target.value.split("\n") })} />
     </label> : <p className={value.mode === "pending" ? "obHint" : "obWarning"}>
-      {value.mode === "pending" ? "确认客户出口 IP 或明确选择不限制 IP 后，才能签发 Key。" : "任何持有有效 Key 的来源 IP 都能调用。"}
+      {value.mode === "pending" ? "签发前请确认客户出口 IP，或明确选择不设白名单。" : "任何持有密钥的人都能抢先绑定，请从客户服务器首次验证。"}
     </p>}
+    {value.mode === "allowlist" && <p className="obHint">只绑定白名单内首个通过验证的出口 IP。多个出口请分别签发 Key。</p>}
   </div>;
 }
 

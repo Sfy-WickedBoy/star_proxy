@@ -32,7 +32,8 @@ export function Delivery({ order, catalog, secret, close }: { order: Order; cata
       const version = modelVersion(alias, catalog);
       return version ? [`模型版本 ${alias} · ${version}`] : [];
     }),
-    "来源 IP " + sourceLabel(spec.access), "单模型推理 QPS " + (spec.qps ?? "沿用平台设置"),
+    "来源 IP " + sourceLabel(spec.access), "请从调用服务器首次验证。每把 Key 只能绑定一个出口 IP。",
+    "单模型推理 QPS " + (spec.qps ?? "沿用平台设置"),
     "项目额度 " + quotaLabels(spec.quotas), "到期时间 " + (spec.expiresAt ?? "长期有效"), "接入文档 " + docs,
   ].join("\n");
   async function copy(text: string, label: string) {
@@ -122,7 +123,7 @@ export function OrderDetail({ order, catalog, supervisor, busy, onAction }: {
           <p>确认后将启用所选模型、设置项目额度与来源策略，并签发一把业务 Key。计费默认关闭。</p>
           {needsPolicy && <PolicyFields value={access} onChange={setAccess} disabled={busy} />}
           {expired && <label>原到期时间已过，请重新指定<input type="datetime-local" name="expiresAt" required /></label>}
-          {unrestricted && <label className="obConfirm"><input type="checkbox" name="confirmUnrestricted" required />确认允许任何 IP 使用这把 Key</label>}
+          {unrestricted && <label className="obConfirm"><input type="checkbox" name="confirmUnrestricted" required />确认允许任何 IP 首次绑定，绑定后仅该 IP 可用</label>}
         </>}
       {(cancel || (mine && stage !== "project")) && <div className="obGrid" key={String(cancel)}>
         <label>当前管理员密码<input type="password" name="currentPassword" maxLength={128} autoComplete="current-password" required disabled={busy} /></label>

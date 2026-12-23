@@ -6,7 +6,7 @@ import KeyAccessDialog from "../app/key-access-dialog";
 import { AdminApiError, type AdminApi } from "../app/admin-api";
 
 function setup(personal = false, stale = false) {
-  const policy = { revision: 2, allowedIps: ["192.0.2.10"], expiresAt: null, otherRestrictions: personal,
+  const policy = { revision: 2, allowedIps: ["192.0.2.10"], boundIp: "192.0.2.10", expiresAt: null, otherRestrictions: personal,
     effectiveExpiresAt: null, canRotate: !personal, keyPrefix: "prefix…" };
   const adminApi = vi.fn<AdminApi>(async (_path, request) => {
     if (!request?.method) return policy;
@@ -47,6 +47,7 @@ describe("业务密钥的访问限制", () => {
     expect(screen.queryByText("视频出口编号（可选）")).toBeNull();
     expect(screen.queryByRole("button", { name: "轮换密钥" })).not.toBeInTheDocument();
     expect(input).toHaveValue("192.0.2.10");
+    expect(screen.getByText(/修改白名单不会解除绑定/)).toHaveTextContent("192.0.2.10");
     expect(screen.getByText(/用户还设置了访问限制/)).toBeInTheDocument();
     await user.clear(input);
     await user.paste("192.0.2.0/24\n2001:db8::1");

@@ -64,7 +64,7 @@ class OperatorRotation(Version):
 
 def _read(connection: sqlite3.Connection, key_id: str, owner: str | None) -> sqlite3.Row:
     row = connection.execute(
-        "SELECT k.id,k.key_prefix,k.status,k.toc_account_id,k.customer_ref,p.operator_networks,p.operator_expiry,"
+        "SELECT k.id,k.key_prefix,k.status,k.toc_account_id,k.customer_ref,k.bound_ip,p.operator_networks,p.operator_expiry,"
         "p.owner_networks,p.owner_expiry,COALESCE(p.revision,0) AS revision,project.ark_video_safety_required "
         "FROM api_keys k LEFT JOIN api_key_access p ON p.key_id=k.id "
         "LEFT JOIN projects project ON project.name=k.project_name COLLATE NOCASE "
@@ -86,6 +86,7 @@ def _view(connection: sqlite3.Connection, row: sqlite3.Row, scope: str) -> dict:
     other = "operator" if scope == "owner" else "owner"
     data = {
         "allowedIps": networks.split(",") if networks else [],
+        "boundIp": row["bound_ip"],
         "expiresAt": _iso(row[f"{scope}_expiry"]),
         "effectiveExpiresAt": _iso(min(expirations)) if expirations else None,
         "hasIpLimits": bool(row["operator_networks"] or row["owner_networks"]),
@@ -171,7 +172,7 @@ def _access(request: Request, key_id: str, admin: AdminPrincipal | None = None,
             secret = generate_api_key()
             db.remember_retirement(connection, key_id)
             connection.execute(
-                "UPDATE api_keys SET key_hash=?,key_prefix=? WHERE id=?",
+                "UPDATE api_keys SET key_hash=?,key_prefix=?,bound_ip=NULL WHERE id=?",
                 (hash_api_key(secret), secret[:16] + "…", key_id),
             )
             connection.execute("UPDATE api_key_access SET revision=revision+1 WHERE key_id=?", (key_id,))

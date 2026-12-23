@@ -697,7 +697,7 @@ export default function ConsolePage() {
         {keyForm.access.mode === "unrestricted" && <label className="keyIpConsent">
           <input type="checkbox" required disabled={creatingKey} checked={keyForm.confirmUnrestricted}
             onChange={(event) => setKeyForm({ ...keyForm, confirmUnrestricted: event.target.checked })} />
-          确认允许任何 IP 使用这把 Key
+          确认允许任何 IP 首次绑定，绑定后仅该 IP 可用
         </label>}
         <label>当前管理员密码
           <input name="currentPassword" autoComplete="current-password" type="password" required disabled={creatingKey} maxLength={256} />
@@ -935,8 +935,8 @@ function KeysPanel({ apiKeys, onAccess, projects, projectFilter, onProject, onLo
               </button>}
           </span>
           <span className="mono" data-label="Key 前缀">{key.keyPrefix}
-            <small>{key.isPersonal ? "个人" : "业务"}{key.hasIpLimits ? " · IP 白名单" :
-              !key.isPersonal && <span className="keyNoIpLimit"> · 未限制 IP</span>}</small>
+            <small>{key.isPersonal ? "个人" : "业务"} · 单 IP{key.hasIpLimits ? " · IP 白名单" :
+              !key.isPersonal && <span className="keyNoIpLimit"> · 无白名单</span>}</small>
           </span>
           <span data-label="绑定项目">{key.isPersonal || key.projectFixed ? <span>{key.projectName}{key.projectFixed && <small>专用账号 · 固定项目</small>}</span> : <select aria-label={"绑定项目 " + key.name} className="inlineSelect" value={key.projectName} disabled={key.status !== "active"} onChange={(event) => void onBind(key.id, event.target.value)}>{businessProjects.map((project) => <option key={project.name} value={project.name}>{project.name}</option>)}</select>}</span>
           <span data-label="最近使用">{formatTime(key.lastUsedAt)}

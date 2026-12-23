@@ -23,7 +23,7 @@ def test_bypass_login_restore_and_credential_preservation(tmp_path):
         session, secret, codes = enroll_super(client, app)
         data = client.get(URL).json()
         assert data["policy"] == {"loginTotpBypass": False, "totpEnabled": True}
-        assert data["network"] == {"sourceIp": "testclient", "allowedIps": []}
+        assert data["network"] == {"sourceIp": "127.0.0.1", "allowedIps": []}
         restricted = client.get("/api/internal/apikey/test-only/access")
         assert restricted.status_code == 403 and restricted.json()["error"]["code"] == "super_admin_security_only"
         for action in ("apikey.create", "apikey.access", "apikey.rotate"):

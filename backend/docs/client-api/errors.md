@@ -24,7 +24,7 @@
 |---:|---|---|
 | `401` | `missing_api_key` / `invalid_api_key` | 业务 Key 缺失、无效或已禁用 |
 | `401` | `api_key_expired` | 已到期，请查询该 Key 的有效期并核对双方的访问限制 |
-| `403` | `api_key_ip_denied` | 应用出口 IP 不满足白名单，请核对个人和管理员设置的网段 |
+| `403` | `api_key_ip_denied` | 来源无法识别、与已绑定 IP 不符或不在白名单内。请核对服务器实际出口与访问设置。更换出口须轮换密钥 |
 | `403` | `model_not_allowed` | 项目未开通模型、未绑定渠道或渠道已禁用 |
 | `503` | `asset_account_scope_mismatch` | 素材账号与项目不匹配，请联系管理员核对归属 |
 | `422` | `provider_resource_route_ambiguous` | 无法确定私有资源所属渠道，请联系管理员核对资源和项目渠道，或改用可访问的 HTTPS 素材链接 |
