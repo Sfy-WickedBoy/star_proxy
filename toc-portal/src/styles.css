@@ -145,6 +145,12 @@ input::placeholder { color: #000; opacity: 1; }
   font-weight: 600;
 }
 
+.docsReference { display: flex; flex-direction: column; height: calc(100dvh - 80px); min-height: 560px; }
+.docsReference nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; padding: 8px var(--gutter); border-bottom: var(--line); }
+.docsReference strong { margin-right: auto; }
+.docsReference a { display: inline-flex; align-items: center; min-height: 40px; color: var(--blue); }
+.docsReference a:hover { text-decoration: underline; }
+.docsReference iframe { width: 100%; flex: 1; min-height: 0; border: 0; }
 .docsLayout { padding-block: clamp(32px, 5vw, 72px); display: grid; grid-template-columns: 200px minmax(0, 840px); justify-content: space-between; gap: 48px; }
 .docsSidebar { position: sticky; top: 28px; align-self: start; }
 .docsSidebar p { margin-bottom: 16px; font-weight: 700; font-size: 1.125rem; }
