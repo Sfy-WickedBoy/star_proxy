@@ -38,12 +38,11 @@ import RecoveryNotice from "./RecoveryNotice";
 import VideoSafetyField from "./VideoSafetyField";
 import type { AssetPromptEditorHandle, AssetPromptValue } from "./AssetPromptEditor";
 import {
-  DEFAULT_MODEL,
   EMBEDDED as embedded,
   apiKeyFingerprint,
   type ToolConnection,
   LOCAL_LAB,
-  VIDEO_MODELS,
+  type VideoModelOption,
   assetContentItem,
   assetReferenceLabel,
   assetTypeOf,
@@ -206,8 +205,7 @@ function formatTaskTime(value: number, withDate = false) {
 }
 
 function modelLabel(model?: string) {
-  const id = model || DEFAULT_MODEL;
-  return VIDEO_MODELS.find((item) => item.id === id)?.label || id;
+  return model || "历史任务";
 }
 
 function StudioDialog({ title, className, action, onClose, children }: {
@@ -328,7 +326,7 @@ function ResultPanel({ task, busy, onRefresh, onCancel }: {
 }
 
 function VideoSettingsPanel({
-  model,
+  videos, model,
   ratio,
   resolution,
   duration,
@@ -343,6 +341,7 @@ function VideoSettingsPanel({
   onGenerationCountChange,
   onClose,
 }: {
+  videos: VideoModelOption[];
   model: string;
   ratio: string;
   resolution: string;
@@ -358,7 +357,7 @@ function VideoSettingsPanel({
   onGenerationCountChange: (value: number) => void;
   onClose: () => void;
 }) {
-  const { resolutions, durationMax } = videoLimits(model);
+  const { resolutions, durationMax } = videoLimits(model, videos);
   const durations = Array.from({ length: durationMax - 3 }, (_, index) => index + 4);
   return (
     <StudioDialog className="videoSettingsPopover" title="视频生成设置" action="完成" onClose={onClose}>
@@ -503,7 +502,9 @@ function currentView(): Workspace {
 function App() {
   const session = useStudioConnection();
   const { connected, workspace: owner, disconnect } = session;
-  const [view, setView] = useState<Workspace>(currentView);
+  const [requested, setView] = useState<Workspace>(currentView);
+  const videoEnabled = Boolean(connected?.videos.length);
+  const view = !videoEnabled && (requested === "create" || requested === "tasks") ? "models" : requested;
   const [navigation, setNavigation] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   useEffect(() => {
@@ -529,8 +530,7 @@ function App() {
         <b>{site.name}<small lang="en">{site.alternateName}</small></b>
       </a>
       {(connected || embedded) && <nav className="officialNav" aria-label="创作空间功能">
-        {embedded && <a href="/workspace/studio/">视频效果</a>}
-        {workspaceItems.filter(({ id }) => !LOCAL_LAB || id === "models").map(({ id, label, icon: Icon }) => (
+        {workspaceItems.filter(({ id }) => LOCAL_LAB ? id === "models" : videoEnabled || (id !== "create" && id !== "tasks")).map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => changeView(id)}>
             {!embedded && <Icon size={18} />}{label}
           </button>
@@ -548,7 +548,7 @@ function App() {
     {connected ? <Tools key={connected.access.requestScope} connected={connected} setSubmitting={setSubmitting}
       workspace={view} navigation={navigation} changeView={changeView} /> :
       <main id="login" className="loginMain"><StudioKeyPicker session={session} destination={destination} view={view} /></main>}
-    <footer className="officialFooter"><span>{site.name} · 创作空间</span><p>素材与视频任务按项目隔离</p></footer>
+    <footer className="officialFooter"><span>{site.name} · 创作空间</span><p>项目数据按权限隔离</p></footer>
   </div>;
 }
 
@@ -562,7 +562,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const normalizedKey = connected.access;
   const { pending } = connected;
   const { entries, warning } = useSyncExternalStore(pending.subscribe, pending.snapshot);
-  const recovery = entries.create?.restored ? entries.create : undefined;
+  const recovery = connected.videos.length && entries.create?.restored ? entries.create : undefined;
   const draft = recovery?.draft.kind === "create" ? recovery.draft : undefined;
   const [previousNavigation, setPreviousNavigation] = useState(navigation);
   const [prompt, setPrompt] = useState(draft?.prompt ?? "");
@@ -570,7 +570,9 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const [mentionedAssetIds, setMentionedAssetIds] = useState<string[]>([]);
   const [selectedAssets, setSelectedAssets] = useState<Asset[]>(draft?.assets ?? []);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
-  const [model, setModel] = useState(draft?.model || VIDEO_MODELS[0]?.id || DEFAULT_MODEL);
+  const videos = connected.videos;
+  const defaultModel = videos[0]?.id ?? "";
+  const [model, setModel] = useState(draft?.model || defaultModel);
   const [arkVideoSafetyRequired, setArkVideoSafetyRequired] = useState(
     connected.safetyRequired || !!draft?.needsIdentifier ||
       (entries.video?.draft.kind === "video" && entries.video.draft.needsIdentifier),
@@ -585,7 +587,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   const [generationCount, setGenerationCount] = useState(recovery?.remaining ?? 1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentTask, setCurrentTask] = useState<VideoTask | null>(null);
-  const [taskHistory, setTaskHistory] = useState(() => readTaskHistory(normalizedKey));
+  const [taskHistory, setTaskHistory] = useState(() => videos.length ? readTaskHistory(normalizedKey) : []);
   const [taskSnapshots, setTaskSnapshots] = useState<Record<string, VideoTask>>({});
   const [conversationTaskIds, setConversationTaskIds] = useState(() => readConversation(normalizedKey.scope, taskHistory));
   const [conversationVersion, setConversationVersion] = useState(0);
@@ -632,7 +634,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
       setIdentifierIssue(issue);
     },
   };
-  const needsIdentifier = requiresVideoIdentifier(model, arkVideoSafetyRequired);
+  const needsIdentifier = requiresVideoIdentifier(model, arkVideoSafetyRequired, videos);
   const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const promptEditorRef = useRef<AssetPromptEditorHandle>(null);
   const composerRef = useRef<HTMLElement>(null);
@@ -861,8 +863,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   async function submitVideoTasks(
     metadata: Partial<TaskRecord>, sourceAssets: TaskAsset[], action: string, onCreated?: () => void,
   ) {
-    const modelId = metadata.model || DEFAULT_MODEL;
-    const identifier = requiresVideoIdentifier(modelId, arkVideoSafetyRequired) ? safetyIdentifier : undefined;
+    const modelId = metadata.model || defaultModel;
+    const identifier = requiresVideoIdentifier(modelId, arkVideoSafetyRequired, videos) ? safetyIdentifier : undefined;
     if (identifier !== undefined && identifierProblem) throw new VideoIdentifierInputError(identifierProblem);
     const content: Array<Record<string, unknown>> = [{ type: "text", text: metadata.prompt?.trim() || "" }];
     for (const asset of sourceAssets) content.push(assetContentItem(asset));
@@ -891,8 +893,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     setNotice("");
     if (!hasPrompt) return setError("请至少输入两个字描述要生成的视频");
     if (!selectedAssetsReady) return setError("所选素材中有暂不可用的内容，请重新选择");
-    if (selectedAssets.some((asset) => assetTypeOf(asset) !== "Image") && !model.startsWith("doubao-seedance-2.")) {
-      return setError("视频和音频参考素材仅支持 Seedance 2.x，请先切换模型");
+    if (selectedAssets.some((asset) => assetTypeOf(asset) !== "Image") && !videos.find(video => video.id === model)?.mediaReferences) {
+      return setError("当前模型不支持所选音视频参考素材，请先切换模型");
     }
     setBusy("generate");
     let createdCount = 0;
@@ -927,7 +929,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
     try {
       const completed = await submitVideoTasks({
         ...record, id: undefined, createdAt: Date.now(), status: "queued", videoUrl: undefined, lastFrameUrl: undefined,
-        model: record.model || DEFAULT_MODEL,
+        model: record.model || defaultModel,
         ratio: record.ratio || "16:9",
         resolution: record.resolution || "720p",
         duration: record.durationMode === "smart" ? undefined : record.duration || 5,
@@ -979,7 +981,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
   }
 
   function selectVideoModel(id: string, size = resolution, seconds = Number(duration)) {
-    const limits = videoLimits(id);
+    const limits = videoLimits(id, videos);
     setModel(id);
     setResolution(limits.resolutions.includes(size) ? size : "720p");
     setDuration(String(Math.min(limits.durationMax, Math.max(4, seconds))));
@@ -987,7 +989,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
 
   function editTask(record: Partial<TaskRecord> & { prompt: string }, count = 1) {
     detailReturnTop.current = 0;
-    selectVideoModel(record.model || DEFAULT_MODEL, record.resolution || "720p", record.duration || 5);
+    selectVideoModel(record.model || defaultModel, record.resolution || "720p", record.duration || 5);
     setRatio(record.ratio || "16:9");
     setDurationMode(record.durationMode || "seconds");
     setGenerationCount(count);
@@ -1100,8 +1102,8 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
                 <label className="modelPicker">
                   <Video size={18} />
                   <select aria-label="选择视频模型" title={model} value={model} onChange={(event) => selectVideoModel(event.target.value)}>
-                    {!VIDEO_MODELS.some(({ id }) => id === model) && <option value={model} disabled>{model}</option>}
-                    {VIDEO_MODELS.map(({ id, label }) => <option key={id} value={id} title={id}>{label}</option>)}
+                    {!videos.some(({ id }) => id === model) && <option value={model} disabled>{model}</option>}
+                    {videos.map(({ id, label }) => <option key={id} value={id} title={id}>{label}</option>)}
                   </select>
                   <ChevronDown size={16} />
                 </label>
@@ -1123,7 +1125,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
                   {correctionLabel || "生成视频"}
                 </button>
               </div>
-              {settingsOpen ? <VideoSettingsPanel
+              {settingsOpen ? <VideoSettingsPanel videos={videos}
                 model={model}
                 ratio={ratio}
                 resolution={resolution}
@@ -1152,7 +1154,7 @@ function Tools({ workspace, navigation, changeView, connected, setSubmitting }: 
 
         {workspace === "library" ? <section className="officialSection" aria-labelledby="library-title"><div className="sectionTitleRow"><div><h1 id="library-title">项目素材库</h1><p>按照方舟素材规范上传并管理图片、视频和音频，处理状态以方舟返回结果为准。</p></div></div><AssetLibrary apiKey={normalizedKey} apiKeyValid mode="manage" selectedAssets={selectedAssets} onSelectionChange={setSelectedAssets} onMessage={handleLibraryMessage} /></section> : null}
 
-        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid videoSafety={videoSafety} pending={pending} /> : null}
+        {workspace === "models" ? <ModelPlayground apiKey={normalizedKey} apiKeyValid videoSafety={videoSafety} videos={videos} pending={pending} /> : null}
 
         {workspace === "tasks" && !detailRecord ? <section className="officialSection taskSection" aria-labelledby="tasks-title">
           <div className="sectionTitleRow"><div><h1 id="tasks-title">任务记录</h1><p>任务索引保存在当前浏览器，任务状态通过中转站实时查询。</p></div><div className="taskHeaderActions"><button type="button" className="secondaryButton" disabled={historyRefreshing} onClick={() => setHistoryRefreshToken((value) => value + 1)}>{historyRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}刷新状态</button>{taskHistory.length ? <button type="button" className="quietDanger" disabled={historyRefreshing} onClick={clearTaskHistory}><Trash2 size={14} />清空</button> : null}</div></div>

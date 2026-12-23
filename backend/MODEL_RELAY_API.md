@@ -9,7 +9,7 @@
 | 模型价格与名称过滤 | [价格查询](docs/client-api/models.md#查询模型价格) |
 | Chat / Responses / 视觉 / 翻译 | [文本接口](docs/client-api/text.md) |
 | Seedream / GPT Image | [图片接口](docs/client-api/images.md) |
-| Seedance / Wan / MiniMax | [视频接口](docs/client-api/videos.md) |
+| Seedance / Wan / MiniMax | [视频接口](app/data/videos.md) |
 | 向量 | [向量接口](docs/client-api/embeddings.md) |
 | TTS / ASR / 音频生成 | [音频接口](docs/client-api/audio.md) |
 | 幂等、超时与错误 | [安全重试](docs/client-api/errors.md) |

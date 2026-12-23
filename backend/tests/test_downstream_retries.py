@@ -86,7 +86,7 @@ def toc_image(client):
 
 
 @pytest.mark.parametrize("key,expected", [(None, 2), ("order-1", 1)])
-def test_lost_video_response_then_retry(tmp_path, key, expected):
+def test_lost_video_response_then_retry(mock_video_grant, tmp_path, key, expected):
     with relay_client(tmp_path, model_rate_enabled=True) as client:
         _, secret, _ = provision(client, provider="volcengine_ark", alias=VIDEO_BODY["model"], upstream_model="ignored")
         calls = mock_video(client)
@@ -107,7 +107,7 @@ def test_lost_video_response_then_retry(tmp_path, key, expected):
 
 
 @pytest.mark.parametrize("initial_accepted", [True, False])
-def test_toc_video_rate_limit_and_recovery(tmp_path, initial_accepted):
+def test_toc_video_rate_limit_and_recovery(historical_video_wallet, tmp_path, initial_accepted):
     with relay_client(tmp_path, model_rate_enabled=True, **TOC) as client:
         key_id, secret, *_ = _configure_toc_video(client)
         h = headers(secret)
@@ -189,7 +189,7 @@ def test_toc_image_retry_during_generation(tmp_path):
 
 
 @pytest.mark.parametrize("failure", ["read", "write", "no_id", "rejected", "connect"])
-def test_toc_video_ambiguous_result(tmp_path, failure):
+def test_toc_video_ambiguous_result(historical_video_wallet, tmp_path, failure):
     with relay_client(tmp_path, **TOC) as client:
         h = headers(_configure_toc_video(client)[1])
         calls = []
@@ -221,7 +221,7 @@ def test_toc_video_ambiguous_result(tmp_path, failure):
             assert final["wallet"] == [(500000, 500000)] and final["holds"][0][0] == "pending_review"
 
 
-def test_duplicate_cancel_is_local(tmp_path):
+def test_duplicate_cancel_is_local(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, **TOC) as client:
         h = headers(_configure_toc_video(client)[1])
         calls = mock_video(client)
@@ -235,7 +235,7 @@ def test_duplicate_cancel_is_local(tmp_path):
         assert calls == ["POST", "DELETE"]
 
 
-def test_restart_with_missing_upstream_id(tmp_path):
+def test_restart_with_missing_upstream_id(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, **TOC) as client:
         h = headers(_configure_toc_video(client)[1])
         mock_video(client)
@@ -279,7 +279,7 @@ def test_legacy_image_digest_replays_without_loosening_conflict_check(tmp_path):
         assert calls == ["POST"]
 
 
-def test_concurrent_toc_retry_before_task_is_saved(tmp_path):
+def test_concurrent_toc_retry_before_task_is_saved(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, **TOC) as client:
         key_id, secret, *_ = _configure_toc_video(client)
         catalog = client.app.state.toc_model_catalog.get_model("toc_shared", VIDEO_BODY["model"])
@@ -296,7 +296,7 @@ def test_concurrent_toc_retry_before_task_is_saved(tmp_path):
         assert calls == [] and snapshot(client)["wallet"] == [(500000, 500000)]
 
 
-def test_concurrent_video_retry_releases_unused_channel_slot(tmp_path, monkeypatch):
+def test_concurrent_video_retry_releases_unused_channel_slot(mock_video_grant, tmp_path, monkeypatch):
     with relay_client(tmp_path) as client:
         _, secret, channel = provision(client, provider="volcengine_ark", alias=VIDEO_BODY["model"], upstream_model="ignored")
         relay = client.app.state.provider_relay
@@ -318,7 +318,7 @@ def test_concurrent_video_retry_releases_unused_channel_slot(tmp_path, monkeypat
         slot.release()
 
 
-def test_cancel_during_video_submit_keeps_original_reservation(tmp_path):
+def test_cancel_during_video_submit_keeps_original_reservation(historical_video_wallet, tmp_path):
     with relay_client(tmp_path, **TOC) as client:
         h = headers(_configure_toc_video(client)[1])
         entered, release = Event(), Event()

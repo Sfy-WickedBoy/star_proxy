@@ -597,7 +597,6 @@ def test_api_key_login_returns_enterprise_video_policy(tmp_path: Path) -> None:
     assert response.json() == {
         "authenticated": True,
         "apiKeyId": key_id,
-        "arkVideoSafetyRequired": True,
     }
 
 

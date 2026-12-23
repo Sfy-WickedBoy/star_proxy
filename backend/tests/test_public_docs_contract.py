@@ -27,6 +27,13 @@ RICHIDRAMA_DOC = BACKEND_ROOT / "RICHIDRAMA_RELAY_ALIGNMENT.md"
 CUSTOMER_DOCS = [CLIENT_DOC, *sorted(REFERENCE_ROOT.glob("*.md"))]
 
 
+def test_public_docs_exclude_restricted_models():
+    for path in [*CUSTOMER_DOCS, BACKEND_ROOT / "CLIENT_API.html", BACKEND_ROOT.parent / "public/docs/client-api.html"]:
+        assert not re.search(r"seedance|contents/generations/tasks|视频生成|视频任务", _text(path), re.I)
+    assert all(not route.include_in_schema for route in ark_router.routes)
+    assert "/api/v3/contents/generations/tasks" in _text(BACKEND_ROOT / "app/data/videos.md")
+
+
 def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -43,18 +50,19 @@ def test_client_api_model_table_matches_builtin_catalog() -> None:
     model_section = _text(REFERENCE_ROOT / "models.md").split("## 模型与接口对照表", 1)[1].split("\n## ", 1)[0]
     rows = re.findall(r"^\| `([^`]+)` \| (.+)$", model_section, flags=re.MULTILINE)
     documented = {alias for alias, _ in rows}
-    expected = {row[0] for row in BUILTIN_MODEL_CATALOG if row[0] not in BUILTIN_DISABLED_MODEL_ALIASES}
+    expected = {row[0] for row in BUILTIN_MODEL_CATALOG if row[3] != "video" and row[0] not in BUILTIN_DISABLED_MODEL_ALIASES}
     assert documented == expected
     assert len(rows) == len(documented), "每个模型只保留一个对照行"
     assert all("POST /" in row for _, row in rows)
 
 
 def test_each_model_has_its_own_reference_and_public_metadata() -> None:
-    expected = {row[0] for row in BUILTIN_MODEL_CATALOG if row[0] not in BUILTIN_DISABLED_MODEL_ALIASES}
+    expected = {row[0] for row in BUILTIN_MODEL_CATALOG if row[3] != "video" and row[0] not in BUILTIN_DISABLED_MODEL_ALIASES}
     reference = _text(REFERENCE_ROOT / "model-reference.md")
     documented = set(re.findall(r"^### `([^`]+)`$", reference, re.M))
     assert documented == expected
     metadata = json.loads((BACKEND_ROOT.parent / "tools/client-docs/models.json").read_text(encoding="utf-8"))
+    metadata = [row for row in metadata if row["modality"] != "video"]
     assert {row["id"] for row in metadata} == expected
     assert len(metadata) == len(expected)
     catalog = {row[0]: row for row in BUILTIN_MODEL_CATALOG}
@@ -96,8 +104,6 @@ def test_client_api_lists_current_public_model_routes() -> None:
         "/v1/images/tasks", "/v1/images/tasks/{task_id}",
         "/v1/audio/speech", "/v1/audio/transcriptions",
         "/v1/audio/transcriptions/{task_id}", "/v1/audio/generations",
-        "/api/v3/contents/generations/tasks",
-        "/api/v3/contents/generations/tasks/{task_id}",
     }
     assert expected_paths <= route_paths
     references = "\n".join(_text(p) for p in CUSTOMER_DOCS if p != CLIENT_DOC)
@@ -154,13 +160,12 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     assert "版本：6.11.0" in client
     assert "Token 只取本次上游实际返回的数值" in client
     assert "safety_identifier" in ARK_VIDEO_FIELDS
-    assert "arkVideoSafetyRequired" in client
-    videos = _text(REFERENCE_ROOT / "videos.md")
+    videos = _text(BACKEND_ROOT / "app/data/videos.md")
     assert "实际出口 IP" in videos
-    assert "个人 Key 始终按所属账号识别" in videos
+    assert "个人 Key" in videos
     assert "传入有效 `safety_identifier` 时也优先按用户识别" in videos
     for code in ("safety_identifier_required", "safety_identifier_invalid", "video_source_changed", "safety_identifier_rate_limited"):
-        assert code in _text(REFERENCE_ROOT / "errors.md")
+        assert code in videos
     assert "volc_project_credentials_unavailable" in client
     assert "volc_response_rejected" in client
     assert "/api/public/models" in client

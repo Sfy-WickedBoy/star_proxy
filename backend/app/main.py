@@ -198,7 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Star Proxy API",
         version="1.0.0",
-        description="独立部署的虚拟人像素材库与 Seedance 视频生成代理服务。",
+        description="企业素材库与模型服务。",
         lifespan=lifespan,
         docs_url="/docs" if resolved.enable_api_docs else None,
         redoc_url="/redoc" if resolved.enable_api_docs else None,
@@ -328,7 +328,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
             )
         response = await call_next(request)
-        if internal or path.startswith("/api/customer/"):
+        if internal or path.startswith(("/api/customer/", "/api/v3/")) or path in {"/api/auth/me", "/v1/models", "/v1/pricing"}:
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Robots-Tag"] = "noindex"
         return response

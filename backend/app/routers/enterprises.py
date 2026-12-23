@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 import uuid
 from datetime import date
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from .. import enterprise
+from .. import enterprise, video_access
 from ..admin_auth import AdminPrincipal
 from ..customer_bills import BillQuery, bill_response
 from ..customer_usage import EnterpriseProject, read_usage
@@ -150,6 +152,18 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
             ON CONFLICT(id) DO UPDATE SET name=excluded.name,email_normalized=excluded.email_normalized,
                 enabled=excluded.enabled,revision=revision+1,updated_at=CURRENT_TIMESTAMP
         """, (workspace_id, change.name.strip(), email, change.enabled))
+        # Rebuilding grants must never transfer an approval to a new owner or a re-added project.
+        if old:
+            previous_projects = {p["project_name"] for p in previous["projects"]}
+            keep = previous_projects & {p.projectName for p in change.projects} if (
+                change.enabled and email == old["email_normalized"] and change.name.strip() == old["name"]
+            ) else set()
+            for item in db.execute("SELECT id,project_name FROM enterprise_video_requests WHERE enterprise_id=? "
+                                   "AND status IN ('pending','approved')", (workspace_id,)).fetchall():
+                if item["project_name"] not in keep:
+                    db.execute("UPDATE enterprise_video_requests SET status='revoked' WHERE id=?", (item["id"],))
+                    audit_action(request, admin, "video.revoke", "video_request", item["id"], connection=db,
+                                 after={"reason": "enterprise_changed"})
         _install(db, workspace_id, change.projects, shared)
         # A stale browser session must never acquire new access, even on first assignment.
         emails = (email, old["email_normalized"] if old else email)
@@ -200,10 +214,11 @@ def project(request: Request, project_name: str = Query(alias="projectName", min
     state = request.app.state
     with state.database.connect() as db:
         company, projects = _scope(db, request, project_name)
+        enabled = video_access.allowed(db, project_name, state.settings.toc_shared_project_name, company=company["id"])
         data = enterprise.project_detail(db, company["id"], projects[project_name], month, key_id, before, limit)
     # Workspace grants scope usage and billing. Expired or disabled Keys do not revoke project models.
     try:
-        models = state.provider_relay.available_models(project_name)
+        models = video_access.visible(state.provider_relay.available_models(project_name), enabled)
         data["models"] = [{"id": item["id"], "displayName": item["display_name"], "modality": item["modality"],
                            "capabilities": public_capabilities(item)}
                           for item in models]
@@ -246,3 +261,114 @@ def bill_details(request: Request, filters: Annotated[BillQuery, Query()]):
         if not statement:
             raise ApiError("暂无可见账单", 404, "enterprise_bill_not_found")
         return bill_response(db, filters, statement=statement)
+
+COMMITMENT = ("本企业确认已获授权申请本项目的受限生成服务，仅按已申报用途和供应商许可使用，"
+              "对本企业及授权使用者的输入素材、生成内容和传播行为承担相应责任。"
+              "禁止转售、共享密钥或向第三方开放接口。违规时平台可暂停或撤销授权。")
+
+
+class Application(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    projectName: str = Field(pattern=PROJECT_NAME_PATTERN, max_length=64)
+    registration: str = Field(pattern="^[0-9A-HJ-NPQRTUWXY]{18}$")
+    contact: str = Field(min_length=1, max_length=80)
+    phone: str = Field(pattern=r"^\+?[0-9 -]{6,24}$")
+    purpose: str = Field(min_length=5, max_length=500)
+    commitment: str = Field(max_length=500)
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approved", "rejected", "revoked"]
+    permission: str = Field(default="", max_length=150)
+    confirmed: bool = Field(default=False, strict=True)
+    expires: int | None = Field(default=None, strict=True, le=253402300799)
+    currentPassword: SecretStr = Field(min_length=1, max_length=256)
+
+
+@router.get(CUSTOMER + "/access", include_in_schema=False)
+def access_status(request: Request, projectName: str):
+    with request.app.state.database.connect() as db:
+        company, _ = _scope(db, request, projectName)
+        item = db.execute("""SELECT status,expires FROM enterprise_video_requests
+            WHERE enterprise_id=? AND project_name=? ORDER BY rowid DESC LIMIT 1""",
+                          (company["id"], projectName)).fetchone()
+        enabled = video_access.allowed(db, projectName, request.app.state.settings.toc_shared_project_name,
+                                       company=company["id"])
+        return {"enabled": enabled, "owner": not company.get("isMember"), "commitment": COMMITMENT,
+                "status": item["status"] if item else None, "expires": item["expires"] if item else None}
+
+
+@router.get(CUSTOMER + "/access/guide", include_in_schema=False)
+def access_guide(request: Request, projectName: str):
+    state = request.app.state
+    with state.database.connect() as db:
+        company, _ = _scope(db, request, projectName)
+        if not video_access.allowed(db, projectName, state.settings.toc_shared_project_name, company=company["id"]):
+            raise ApiError("当前项目未获授权", 403, "model_not_allowed")
+    directory = Path(__file__).parents[1] / "data"
+    return {"guide": "\n\n".join((directory / filename).read_text(encoding="utf-8")
+                                  for filename in ("videos.md", "vega.md"))}
+
+
+@router.post(CUSTOMER + "/access", include_in_schema=False)
+def apply_access(request: Request, change: Application):
+    state, user = request.app.state, request.state.toc_principal
+    if change.commitment != COMMITMENT or sum(c.isdigit() for c in change.phone) < 6:
+        raise ApiError("请核对联系方式并确认最新承诺书", 422, "application_invalid")
+    with state.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        company = enterprise.membership(db, user.account_id, user.session_id)
+        project = change.projectName
+        if not company or not enterprise.grants(db, company["id"], state.settings.toc_shared_project_name, project):
+            raise ApiError("仅企业负责人可申请本企业项目", 403, "enterprise_owner_required")
+        if db.execute("""SELECT 1 FROM enterprise_video_requests WHERE enterprise_id=? AND project_name=?
+                AND (status='pending' OR (status='approved' AND expires>?))""",
+                      (company["id"], project, int(time.time()))).fetchone():
+            raise ApiError("已有申请或授权，请刷新", 409, "application_exists")
+        rid = uuid.uuid4().hex
+        db.execute("""INSERT INTO enterprise_video_requests
+            (id,enterprise_id,project_name,company,registration,contact,phone,purpose,applicant,commitment,status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,'pending')""",
+                   (rid, company["id"], project, company["name"], change.registration, change.contact,
+                    change.phone, change.purpose, user.account_id, COMMITMENT))
+        state.database.write_admin_audit(actor="customer", actor_id=user.account_id,
+            source_ip=request.client.host if request.client else None, user_agent=None, action="video.apply",
+            target_type="video_request", target_id=rid, connection=db, after={"project": project})
+    return {"id": rid}
+
+
+@router.get(ADMIN + "/access", include_in_schema=False)
+def applications(request: Request, _: BusinessAdminDependency):
+    with request.app.state.database.connect() as db:
+        return {"items": [dict(row) for row in db.execute(
+            "SELECT * FROM enterprise_video_requests ORDER BY rowid DESC")]}
+
+
+@router.post(ADMIN + "/access/{rid}", include_in_schema=False)
+def review(request: Request, admin: BusinessAdminDependency, rid: str, change: Review):
+    state = request.app.state
+    action = "video." + change.decision
+    state.admin_auth.verify_current_password(admin, change.currentPassword.get_secret_value(),
+        request.client.host if request.client else None, request.headers.get("user-agent"), action)
+    with state.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM enterprise_video_requests WHERE id=?", (rid,)).fetchone()
+        expected = "approved" if change.decision == "revoked" else "pending"
+        if not row or row["status"] != expected:
+            raise ApiError("申请状态已变化，请刷新", 409, "application_conflict")
+        if change.decision == "approved":
+            if not change.confirmed or not change.permission.strip() or (change.expires or 0) <= time.time():
+                raise ApiError("请确认上游许可、填写许可编号与有效期", 422, "permission_required")
+            if not enterprise.grants(db, row["enterprise_id"], state.settings.toc_shared_project_name, row["project_name"]):
+                raise ApiError("项目已解除绑定", 409, "application_conflict")
+        if change.decision == "revoked":
+            db.execute("UPDATE enterprise_video_requests SET status='revoked' WHERE id=?", (rid,))
+        else:
+            approve = change.decision == "approved"
+            db.execute("""UPDATE enterprise_video_requests SET status=?,reviewer=?,reviewed_at=CURRENT_TIMESTAMP,
+                permission_ref=?,expires=? WHERE id=?""", (change.decision, admin.username,
+                change.permission.strip() if approve else None, change.expires if approve else None, rid))
+        audit_action(request, admin, action, "video_request", rid, connection=db,
+                     before={"status": expected}, after={"status": change.decision, "project": row["project_name"]})
+    return {"status": change.decision}

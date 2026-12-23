@@ -172,7 +172,7 @@ def test_retired_ark_models_keep_legacy_usage_dimensions_without_seeding_rates(t
                 assert not db.execute("SELECT 1 FROM billing_model_rates WHERE model_alias=?", (alias,)).fetchone()
 
 
-def test_retired_video_finishes_once_with_original_credential_after_rotation(tmp_path):
+def test_retired_video_finishes_once_with_original_credential_after_rotation(mock_video_grant, tmp_path):
     alias = "doubao-seedance-1.0-pro"
     model = "doubao-seedance-1-0-pro-250528"
     path = "/api/v3/contents/generations/tasks"

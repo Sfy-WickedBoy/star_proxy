@@ -39,7 +39,7 @@ def test_only_authorized_keys_and_never_a_public_authentication_shortcut(client)
     assert choices.json()["keys"][0]["keyPrefix"].endswith("…")
     assert "unselected" not in choices.text and "key_hash" not in choices.text
     assert c.get(ME, headers=headers).json() == {
-        "authenticated": True, "apiKeyId": c.film, "arkVideoSafetyRequired": True,
+        "authenticated": True, "apiKeyId": c.film,
     }
     assert c.get(ME, headers={"X-Studio-Key-Id": c.film}).status_code == 403
     assert c.get(ME, headers={"X-CSRF-Token": c.cookies["toc_csrf"]}).status_code == 400
@@ -156,7 +156,7 @@ def test_personal_and_enterprise_in_same_picker(tmp_path, client_factory):
         assert c.get(ME, headers={**h, "X-Studio-Key-Id": own}).status_code == 404
 
 
-def test_video_reuses_real_key_for_idempotency_quota_and_settlement(tmp_path, monkeypatch):
+def test_video_reuses_real_key_for_idempotency_quota_and_settlement(historical_video_wallet, tmp_path, monkeypatch):
     from app.toc_wallet import TocWalletService
 
     # Keep this test's explicit GET in charge of settling the queued task.

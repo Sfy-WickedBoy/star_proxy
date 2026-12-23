@@ -33,7 +33,7 @@ def test_usage_accepts_only_reported_counts_and_safe_details():
 
 
 @pytest.mark.parametrize("seconds", [Decimal("4.042"), None])
-def test_seedance_fast_replay_uses_saved_provider_counts_even_if_local_meter_is_pending(tmp_path, monkeypatch, seconds):
+def test_seedance_fast_replay_uses_saved_provider_counts_even_if_local_meter_is_pending(mock_video_grant, tmp_path, monkeypatch, seconds):
     alias = "doubao-seedance-2.0-fast"
     path = "/api/v3/contents/generations/tasks"
     tokens = {"completion_tokens": 40594, "total_tokens": 40594}

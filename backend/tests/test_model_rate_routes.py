@@ -55,7 +55,7 @@ def test_embeddings_and_speech_requests_are_limited_before_upstream(tmp_path):
         assert len(calls) == 5
 
 
-def test_video_replay_is_rate_limited_after_model_disabled(tmp_path):
+def test_video_replay_is_rate_limited_after_model_disabled(mock_video_grant, tmp_path):
     requests = []
     def upstream(request):
         requests.append(request)
@@ -101,7 +101,7 @@ def test_image_rate_limit_applies_to_idempotent_replay(tmp_path):
         assert len(calls) == 1
 
 
-def test_video_query_uses_separate_bucket_and_preserves_ownership(tmp_path):
+def test_video_query_uses_separate_bucket_and_preserves_ownership(mock_video_grant, tmp_path):
     def upstream(request):
         if request.method == 'POST':
             return httpx.Response(200, json={'id': 'upstream-video'})
@@ -145,7 +145,7 @@ def test_transcription_replay_consumes_inference_tokens(tmp_path, monkeypatch):
 @pytest.mark.parametrize("alias,limit", [
     ("glm-5.2", 5), ("doubao-seedance-2.6", 1), ("doubao-seedance-2.5-flash", 1),
 ])
-def test_model_rate_rejection_does_not_consume_existing_qpm_quota(tmp_path, alias, limit):
+def test_model_rate_rejection_does_not_consume_existing_qpm_quota(mock_video_grant, tmp_path, alias, limit):
     calls = []
 
     def upstream(request):

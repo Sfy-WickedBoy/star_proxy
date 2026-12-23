@@ -6,21 +6,20 @@
 
 文本计量候选：平台统一使用 `tiktoken==0.14.0` 与 `o200k_base` 词表，词表 SHA-256 为 `446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d`，规范化规则 `text-v2`（每段最多 1024 个 Unicode 码点，独立计数求和）；词表须随部署提供且校验，实际字段序列化完成后方可启用。各别名使用同一平台计量定义，不宣称其为模型原生 tokenizer。词表及哈希来源：[tiktoken 官方实现](https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py)。
 
-下表描述平台内部计量。带文本提示的图片、视频和音频操作也使用该 tokenizer 记录文本 Token。客户接口只返回上游实报的 Token，不用平台分词结果、媒体数或时长补齐缺失项。内部计量与接口 Token 可能不同，具体字段见[平台用量](../CLIENT_API.md#平台用量)。
+带文本提示的图片和音频操作也使用该 tokenizer 记录文本 Token；对应销售价目是否使用该指标由平台规则明确配置，不能将媒体数或时长伪装成 Token。
 
 | 规则版本 | 已定义的指标与计算 | 销售价维度 |
 | --- | --- | --- |
 | `text-v2` | 规范化请求和公开输出的 `input_tokens`、`output_tokens`；图片项另记 `image` | Token 的输入/输出；图片的 `input` |
 | `embedding-v1` | 输入文本的 `input_tokens`；图片项数、输入视频实际秒数；`output_tokens` 固定为零 | Token 的输入、`image:input`、`video_second:input` |
 | `image-v1` | 提示文本 Token、有效输入图片数及成功输出图片数 | `image:input`、`image:output`，输出按模型配置的尺寸和质量分档 |
-| `video-v1` | 提示文本 Token、输入图片项数、本地测得的输入音频和输入/输出视频秒数 | `image:input`、`audio_second:input`、`video_second:input`、`video_second:output`；视频按输出分辨率和是否含输入视频分档 |
 | `tts-v1` | 规范化输入文本字符数和文本 Token | `characters` |
 | `asr-v1` | 本地测得输入音频秒数 | `audio_second:input` |
 | `audio-v1` | 文本提示 Token 和本地测得的输出音频秒数 | `audio_second:output` |
 
 以上为新平台规则的计量维度定义；历史销售价格沿用历史口径，新单位价格须由管理员配置。各维度是否收费以生效价目为准，未配置价格不能当作零元。
 
-普通管理员可以在计费页面为计划生效账期保存平台价目草稿；草稿单独保存，填写 `0` 表示明确免费，留空表示未配置。保存时需验证当前管理员密码并记录审计。草稿不会改变现有销售价；正式切换前须通过当前全部启用模型/操作的计量规则与价目完整性检查，并从下一个完整账期生效。视频草稿对目录中明确列出的分辨率保留输出档位和视频输入类型。切点之前按旧计费规则归集，切点后平台计量记录成为客户销售账单唯一来源。
+普通管理员可以在计费页面为计划生效账期保存平台价目草稿；草稿单独保存，填写 `0` 表示明确免费，留空表示未配置。保存时需验证当前管理员密码并记录审计。草稿不会改变现有销售价；正式切换前须通过当前全部启用模型/操作的计量规则与价目完整性检查，并从下一个完整账期生效。切点之前按旧计费规则归集，切点后平台计量记录成为客户销售账单唯一来源。
 
 | 模型别名 | 操作及响应 | 平台计量与销售维度 | 规则版本 |
 | --- | --- | --- | --- |
@@ -43,29 +42,16 @@
 | `doubao-seed-evolving` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-translation` | Responses JSON | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-tts-2.0` | 语音合成二进制 | 规范化输入字符数 | `tts-v1` |
-| `doubao-seedance-2.0` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `doubao-seedance-2.0-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `doubao-seedance-2.0-mini` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `doubao-seedance-2.6` | 视频异步创建/查询 JSON | 实测输出秒数，按分辨率和有无视频输入区分。参考视频另计输入秒数 | `video-v1` |
-| `doubao-seedance-2.5-flash` | 视频异步创建/查询 JSON | 实测输出秒数，按分辨率和有无视频输入区分。参考视频另计输入秒数 | `video-v1` |
-| `doubao-seedance-2.5` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `doubao-seedasr-2.0` | 录音识别异步任务 JSON | 本地测量输入音频秒数 | `asr-v1` |
 | `doubao-seedream-4.0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `doubao-seedream-5.0-pro` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `dreamina-seedance-2.0` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `dreamina-seedance-2.0-fast` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `dreamina-seedance-2.0-mini` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `dreamina-seedance-2.5` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `glm-5.2` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `gpt-image-2` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `gpt-image-2.5-flare` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `gpt-image-2.5-sunburst` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `minimax-h3` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
-| `vega-1.0-lite` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `vega-image-1.0-flash` | 同步图片 JSON / 异步图片任务 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `vega-image-1.0-lite` | 同步图片 JSON / 异步图片任务 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `vega-image-1.0-pro` | 同步图片 JSON / 异步图片任务 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
-| `wan3.0-video` | 视频异步创建/查询 JSON | 实际输出秒数；有输入视频时为输入秒数；分辨率及输入类型按模型价目配置 | `video-v1` |
 | `claude-fable-5` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
 | `claude-fable-5-1` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
 | `claude-fable-5-2` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
@@ -90,7 +76,6 @@
 | `doubao-seed-2-0-lite` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
 | `doubao-seed-2-0-mini` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
 | `doubao-seed-2-0-pro` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
-| `doubao-seedance-2-0` | 视频异步创建/查询 JSON | 提示文本 Token、输入图片项数和本地测得的实际视频秒数；维度按模型价目配置 | `video-v1` |
 | `doubao-seedream-4-0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `ernie-5.1` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
 | `ernie-x1-32k` | Chat JSON / SSE | 文本输入/输出 Token；图片和媒体输入按计量规则保留独立指标 | `text-v2` |
@@ -180,6 +165,6 @@
 ## 实施约束
 
 - 每个操作的具体序列化格式、词表和版本必须在代码及验证中固定；相同字段和内容不能因供应商或流式分片而改变计数。
-- 图片和视频由 Token 单位切换到张数或秒数时，管理员需配置新单位价格；未设置不能推算、覆盖或将价格当作零。
+- 图片由 Token 单位切换到张数或秒数时，管理员需配置新单位价格；未设置不能推算、覆盖或将价格当作零。
 - 本清单不含历史停用或移除别名，也不能代替数据库内动态新增模型、实际已启用状态或各项目渠道能力的核对。
 - 输入媒体无法安全读取和计量时应在提交前拒绝；成功的输出媒体暂时无法测量时保留结果并将账单待核算。

@@ -11,7 +11,7 @@ curl "$BASE_URL/v1/models" \
 
 只返回当前项目已启用且至少有一个可用兼容渠道的模型。`manufacturer` 表示模型品牌，`capabilities` 表示平台对外开放的能力；目录不返回渠道或供应商信息。同一项目的有效业务 Key 共享模型授权；任务访问仍按创建任务的 Key 隔离。请求中的 `model` 必须原样使用返回的 `id`，不能拼接版本号或真实上游模型 ID。目录查询不会发起付费推理。若首次推理返回 model_request_rejected，请保留 request_id，供管理员核对具体版本和渠道权限。
 
-ModelTop 渠道当前只接入 `gpt-image-2`、`gpt-image-2.5-flare` 和 `gpt-image-2.5-sunburst` 三款图片模型；Seedance 视频型号不再通过 ModelTop 路由。
+ModelTop 渠道当前只接入 `gpt-image-2`、`gpt-image-2.5-flare` 和 `gpt-image-2.5-sunburst` 三款图片模型。
 
 MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个厂商组和 7 类 endpoint；[MaxModel 完整模型 ID、endpoint 和阿里百炼同名模型能力](../../MAXMODEL_MODEL_CATALOG.md)。阿里百炼只开放当前官方仍可调用的 11 个同名模型，不开放已下线的 Qwen ID。渠道可用性不等于项目授权，实际可调用目录仍以当前业务 Key 的 `/v1/models` 返回为准。
 
@@ -71,21 +71,9 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-seed-evolving` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-evolving) |
 | `doubao-seed-character` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-character) |
 | `doubao-seed-translation` | 文本对话 | `POST /v1/responses` | JSON | [查看接口](model-reference.md#doubao-seed-translation) |
-| `doubao-seedance-2.6` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-26) |
-| `doubao-seedance-2.5-flash` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-25-flash) |
-| `doubao-seedance-2.5` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-25) |
-| `doubao-seedance-2.0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20) |
-| `doubao-seedance-2.0-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20-fast) |
-| `doubao-seedance-2.0-mini` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-20-mini) |
-| `dreamina-seedance-2.5` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-25) |
-| `dreamina-seedance-2.0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-20) |
-| `dreamina-seedance-2.0-fast` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-20-fast) |
-| `dreamina-seedance-2.0-mini` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#dreamina-seedance-20-mini) |
 | `dola-seedream-5.0-pro` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#dola-seedream-50-pro) |
 | `dola-seedream-5.0-flash` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#dola-seedream-50-flash) |
 | `dola-seedream-5.0-lite` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#dola-seedream-50-lite) |
-| `wan3.0-video` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#wan30-video) |
-| `minimax-h3` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#minimax-h3) |
 | `doubao-embedding-vision` | 文本向量化 | `POST /v1/embeddings` | 同步 JSON 向量 | [查看接口](model-reference.md#doubao-embedding-vision) |
 | `doubao-seed-tts-2.0` | 语音合成 | `POST /v1/audio/speech` | 音频二进制响应 | [查看接口](model-reference.md#doubao-seed-tts-20) |
 | `doubao-seedasr-2.0` | 异步录音识别 | `POST /v1/audio/transcriptions` | `GET /v1/audio/transcriptions/{taskId}` | [查看接口](model-reference.md#doubao-seedasr-20) |
@@ -93,7 +81,6 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `gpt-image-2` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#gpt-image-2) |
 | `gpt-image-2.5-flare` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#gpt-image-25-flare) |
 | `gpt-image-2.5-sunburst` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#gpt-image-25-sunburst) |
-| `vega-1.0-lite` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#vega-10-lite) |
 | `vega-image-1.0-lite` | 图片生成、参考图输入 | `POST /v1/images/generations`<br>`POST /v1/images/tasks` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#vega-image-10-lite) |
 | `vega-image-1.0-flash` | 图片生成、参考图输入 | `POST /v1/images/generations`<br>`POST /v1/images/tasks` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#vega-image-10-flash) |
 | `vega-image-1.0-pro` | 图片生成、参考图输入 | `POST /v1/images/generations`<br>`POST /v1/images/tasks` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#vega-image-10-pro) |
@@ -121,7 +108,6 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-seed-2-0-lite` | 文本对话、图片输入 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-2-0-lite) |
 | `doubao-seed-2-0-mini` | 文本对话、图片输入 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-2-0-mini) |
 | `doubao-seed-2-0-pro` | 文本对话、图片输入 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#doubao-seed-2-0-pro) |
-| `doubao-seedance-2-0` | 异步视频生成 | `POST /api/v3/contents/generations/tasks` | `GET /api/v3/contents/generations/tasks/{taskId}` | [查看接口](model-reference.md#doubao-seedance-2-0) |
 | `doubao-seedream-4-0` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-4-0) |
 | `ernie-5.1` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#ernie-51) |
 | `ernie-x1-32k` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#ernie-x1-32k) |
@@ -219,7 +205,6 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `text-v2` | Chat、Responses | 输入与公开输出 Token；支持图片输入的模型另计有效图片项 |
 | `embedding-v1` | Embeddings | 输入 Token；多模态操作另计图片项及输入视频秒数 |
 | `image-v1` | 同步/异步图片 | 成功输出图片数及有效输入图片数；公开提示文本使用平台 Token 规则 |
-| `video-v1` | 视频任务 | 本地测得的输入/输出媒体秒数及有效图片项；文本提示按平台 Token 规则 |
 | `tts-v1` | 语音合成 | 规范化输入字符数 |
 | `asr-v1` | 录音识别 | 本地测得的输入音频秒数 |
 | `audio-v1` | 音频生成 | 本地测得的输出音频秒数及公开文本输入 Token |
@@ -299,7 +284,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 |---|---|---|
 | `id` | string | 请求模型接口时使用的公开模型名称 |
 | `display_name` | string | 用于界面展示的模型名称 |
-| `modality` | string | `text`、`image`、`video`、`embedding` 或 `audio` |
+| `modality` | string | `text`、`image`、`embedding` 或 `audio` |
 | `configured` | boolean | 是否已有可用价格；为 `false` 时 `prices` 为空且不代表免费 |
 | `prices[].metric` | string | 生效价目的平台计量指标，例如输入/输出 Token、图片张数、视频/音频秒数或字符数 |
 | `prices[].dimension` | string/null | 上下文档位、图片规格、分辨率和是否包含视频输入等计价维度 |
@@ -326,17 +311,8 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 |---|---|---|---|---|
 | 文本模型 | `input_tokens`、`output_tokens` | `1000000` | 空值 | 本地固定版本 tokenizer 对规范化输入和公开输出计数 |
 | 图片模型 | `image` | `1` | `input`、`output` | 按实际输入图片项数与成功输出图片数计量 |
-| 视频模型 | `video_second` | `1` | `input`、`output:<resolution>[:video]` | 输入素材和成功输出媒体的本地实测秒数；支持相应模型维度时按分辨率/视频输入区分 |
 | 向量模型 | `input_tokens` | `1000000` | 空值 | 按固定版本 tokenizer 统计输入文本 |
 | 语音模型 | `characters` 或 `audio_second` | `10000` 字符或 `1` 秒 | `input`、`output` | TTS 按请求文本字符数；识别和音频生成按实际媒体时长 |
-
-当价目使用 `video_second` 时，平台读取视频并测量输出时长。无法测量时保留成功结果，时长进入待核算，不用请求时长或 Token 数替代。以下示例仅展示秒数。
-
-```json
-{"model": "dreamina-seedance-2.0-mini", "usage": {"output_video_seconds": 4.125}}
-```
-
-`output_video_seconds` 对应 `/v1/pricing` 中 `video_second` 的视频输出时长价目。若单价按秒配置，则 4.125 秒的原价金额为 `4.125 × list_price_yuan`。视频输入时长（如适用）使用独立的输入维度计价。若当期价目按 `output_tokens` 计量，请核对上游实报的 `completion_tokens` 或 `output_tokens`，不要用输入或总 Token 代替。历史已确认账单不会重算。
 
 客户销售价由平台按模型和账期独立设置，不沿用渠道成本、缓存 Token 口径或供应商价格。项目价格系数（`discount_bps`）对全部模型统一生效，`/v1/pricing` 与月度账单使用同一份生效价目。
 

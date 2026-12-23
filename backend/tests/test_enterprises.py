@@ -529,3 +529,157 @@ def test_next_day_calls_at_beijing_month_boundary(client, monkeypatch):
     assert len(result["items"][0]["breakdown"]) == 2
     assert any("0.480000" in detail for detail in result["items"][0]["breakdown"])
     assert "1.280000" in c.get(path, params={**params, "format": "csv"}).text
+
+
+def test_enterprise_video_access(client):
+    import time
+    import httpx
+    c = client
+    key, secret = create_key(c, name="restricted")
+    _, other = create_key(c, name="unassigned")
+    bearer = {"Authorization": "Bearer " + secret}
+    path = "/api/v3/contents/generations/tasks"
+    access = "/api/customer/enterprise/access"
+    project = "?projectName=drama_prod"
+    admin = ADMIN + "/access"
+    invite(c, grant(key))
+    activate(c)
+    csrf = {"Origin": c.app.state.settings.toc_public_base_url, "X-CSRF-Token": c.cookies["toc_csrf"]}
+    studio = {**csrf, "X-Studio-Key-Id": key}
+    relay = c.app.state.provider_relay
+    alias = "doubao-seedance-2.5"
+    channel = relay.create_channel(project_name="drama_prod", name="example", provider="volcengine_ark",
+                                   config={}, secret="mock-ark-credential", actor_id="owner")
+    for model in (alias, "glm-5.2"):
+        relay.set_model_channel_group("drama_prod", model, [{"channelId": channel["id"], "weight": 1}],
+                                      True, 0, "admin")
+    calls = []
+    def upstream(request):
+        calls.append(request.method)
+        return httpx.Response(200, json={"id": "upstream-job", "status": "queued"})
+
+    relay.transport = httpx.MockTransport(upstream)
+    body = {"model": alias, "safety_identifier": "artist_one", "content": [{"type": "text", "text": "paper boat"}]}
+    assert alias not in c.get(DETAIL + project).text
+    assert alias not in c.get("/v1/pricing", headers=bearer).text
+    assert c.get(access + "/guide" + project).status_code == 403
+    assert c.get("/v1/models", headers=bearer).json()["data"][0]["id"] == "glm-5.2"
+    assert c.post(path, headers=bearer, json={}).status_code == 403
+    assert c.post("/api/customer/studio" + path, headers=studio, json={}).status_code == 403
+    assert c.get(path + "/task", headers=bearer).status_code == 403
+    assert c.delete(path + "/task", headers=bearer).status_code == 403
+    payload = dict(projectName="drama_prod", registration="9"*18, contact="负责人", phone="123456789",
+                   purpose="企业内部演示", commitment=c.get(access + project).json()["commitment"])
+    assert c.post(access, json=payload).status_code == 403
+    assert c.post(access, headers=csrf, json={**payload, "projectName": "ads"}).status_code == 403
+    assert c.post(access, headers=csrf, json={**payload, "commitment": ""}).status_code == 422
+    rid = c.post(access, headers=csrf, json=payload).json()["id"]
+    assert c.post(access, headers=csrf, json=payload).status_code == 409
+    assert c.get(admin, headers=ADMIN_HEADERS).json()["items"][0]["id"] == rid
+    review = admin + "/" + rid
+    decision = dict(currentPassword=PASSWORD, decision="approved", expires=int(time.time())+3600)
+    assert c.post(review, headers=ADMIN_HEADERS, json=decision).status_code == 422
+    decision.update(confirmed=True, permission="test-reference")
+    assert c.post(review, headers=ADMIN_HEADERS, json=decision).status_code == 200
+    assert c.post(review, headers=ADMIN_HEADERS, json=decision).status_code == 409
+    assert c.get("/api/auth/me", headers=bearer).json()["videoAccess"]
+    listed = c.get("/v1/models", headers=bearer)
+    assert listed.headers["cache-control"] == "no-store"
+    assert next(m for m in listed.json()["data"] if m["id"] == alias)["capabilities"]["supportsUserIdentifier"]
+    assert alias not in c.get("/v1/models", headers={"Authorization": "Bearer " + other}).text
+    assert alias not in c.get("/api/public/models").text
+    assert c.get(access + "/guide?projectName=ads").status_code == 404
+    with c.app.state.database.connect() as db:
+        db.execute("INSERT INTO api_key_access(key_id,operator_expiry) VALUES (?,1) "
+                   "ON CONFLICT(key_id) DO UPDATE SET operator_expiry=1", (key,))
+    assert not c.get(access + project).json()["enabled"]
+    assert c.get(access + "/guide" + project).status_code == 403
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE api_key_access SET operator_expiry=NULL WHERE key_id=?", (key,))
+    assert alias in c.get("/v1/pricing", headers=bearer).text
+    assert alias in c.get(DETAIL + project).text
+    assert calls == []
+    created = c.post(path, headers={**bearer, "Idempotency-Key": "one"}, json=body)
+    assert created.status_code == 200, created.text
+    assert calls == ["POST"]
+    assert c.post(path, headers={"Authorization": "Bearer " + other}, json={}).status_code == 403
+    assert c.post(path, headers=bearer, json={}).status_code == 422
+    assert c.post("/api/customer/studio" + path, headers=studio, json={}).status_code == 422
+    assert path in c.get(access + "/guide" + project).json()["guide"]
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE enterprise_video_requests SET expires=1")
+    assert c.post(path, headers=bearer, json={}).status_code == 403
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE enterprise_video_requests SET expires=?", (decision["expires"],))
+    assert c.post(review, headers=ADMIN_HEADERS, json=dict(currentPassword=PASSWORD, decision="revoked")).is_success
+    assert c.get(access + "/guide" + project).status_code == 403
+    assert c.get(path + "/" + created.json()["id"], headers=bearer).status_code == 403
+    assert calls == ["POST"]
+
+
+def test_video_review_security_and_owner_change(client):
+    import time
+
+    c = client
+    key, token = create_key(c, name="owner-bound")
+    url = invite(c, grant(key))
+    activate(c)
+    access = "/api/customer/enterprise/access"
+    query = "?projectName=drama_prod"
+    csrf = {"Origin": c.app.state.settings.toc_public_base_url, "X-CSRF-Token": c.cookies["toc_csrf"]}
+    payload = dict(projectName="drama_prod", registration="9" * 18, contact="负责人", phone="123456789",
+                   purpose="企业内部演示", commitment=c.get(access + query).json()["commitment"])
+
+    def apply():
+        return ADMIN + "/access/" + c.post(access, headers=csrf, json=payload).json()["id"]
+
+    review = apply()
+    decision = dict(currentPassword=PASSWORD, decision="approved", confirmed=True, permission="ref",
+                    expires=int(time.time()) + 3600)
+    assert c.post(review, json=decision).status_code in (401, 403)
+    failure = c.post(review, headers=ADMIN_HEADERS, json=dict(decision, currentPassword="invalid"))
+    assert failure.status_code == 401 and failure.json()["error"]["code"] == "admin_reauthentication_failed"
+    assert c.post(review, headers=ADMIN_HEADERS, json=dict(decision, expires=1)).status_code == 422
+    assert c.post(review, headers=ADMIN_HEADERS, json=dict(decision, confirmed=False)).status_code == 422
+    assert c.post(review, headers=ADMIN_HEADERS, json=dict(decision, decision="rejected")).is_success
+    assert c.get(access + query).json()["status"] == "rejected"
+    review = apply()
+    assert c.post(review, headers=ADMIN_HEADERS, json=decision).is_success
+    auth = {"Authorization": "Bearer " + token}
+    assert c.get("/api/auth/me", headers=auth).json()["videoAccess"]
+    assert c.get(access + "/guide" + query).headers["cache-control"] == "no-store"
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(grant(key), email="new@example.test", revision=1)).is_success
+    assert "videoAccess" not in c.get("/api/auth/me", headers=auth).json()
+    assert c.get(access + "/guide" + query).status_code == 401
+    assert c.get(ADMIN + "/access", headers=ADMIN_HEADERS).json()["items"][0]["status"] == "revoked"
+
+
+def test_existing_enterprise_upgrade_needs_explicit_review_and_preserves_approval(client):
+    import time
+
+    c = client
+    invite(c, grant(c.film))
+    activate(c)
+    status = "/api/customer/enterprise/access?projectName=drama_prod"
+    guide = status.replace("access?", "access/guide?")
+    database = c.app.state.database
+    with database.connect() as db:
+        db.execute("DROP TABLE enterprise_video_requests")
+    for _ in range(2):
+        database.initialize()
+    assert c.get(status).json()["status"] is None
+    assert c.get(guide).status_code == 403
+    csrf = {"Origin": c.app.state.settings.toc_public_base_url, "X-CSRF-Token": c.cookies["toc_csrf"]}
+    request = c.post(status.split("?")[0], headers=csrf, json={
+        "projectName": "drama_prod", "registration": "9" * 18, "phone": "123456789",
+        "contact": "负责人", "purpose": "仅企业内部制作素材", "commitment": c.get(status).json()["commitment"],
+    })
+    review = ADMIN + "/access/" + request.json()["id"]
+    assert c.post(review, headers=ADMIN_HEADERS, json={
+        "currentPassword": PASSWORD, "decision": "approved", "confirmed": True, "permission": "proof",
+        "expires": int(time.time()) + 3600,
+    }).is_success
+    for _ in range(2):
+        database.initialize()
+    assert c.get(status).json()["enabled"]
+    assert c.get(guide).is_success

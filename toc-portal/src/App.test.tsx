@@ -187,7 +187,7 @@ describe("ToC 工作台", () => {
     window.history.replaceState({}, "", "/workspace/");
     const home = render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "星辰模型开放平台" })).toBeInTheDocument();
-    expect(screen.getByText(/用一套 API 接入文本、图片、视频和音频模型/)).toBeInTheDocument();
+    expect(screen.getByText(/用一套 API 接入文本、图片和音频模型/)).toBeInTheDocument();
     const wordmarks = screen.getAllByRole("link", { name: "星辰模型开放平台 Star Proxy 首页" });
     expect(wordmarks).toHaveLength(2);
     for (const wordmark of wordmarks) {
@@ -201,8 +201,8 @@ describe("ToC 工作台", () => {
     expect(nav.getByRole("link", { name: "登录" })).toHaveAttribute("href", "/workspace/app/");
     expect(nav.getByRole("link", { name: "模型广场" })).toHaveAttribute("href", "/workspace/models/");
     expect(nav.getAllByRole("link").map(link => link.textContent)).toEqual(["模型广场", "创作空间", "接入文档", "登录"]);
-    expect(screen.getByRole("link", { name: "看视频效果" })).toHaveAttribute("href", "/workspace/studio/");
-    await user.click(screen.getByText("查看视频效果需要登录吗？"));
+    expect(screen.getByRole("link", { name: "使用创作工具" })).toHaveAttribute("href", "/workspace/studio/");
+    await user.click(screen.getByText("如何进入创作空间？"));
     expect(screen.getByRole("link", { name: "进入创作空间" })).toHaveAttribute("href", "/workspace/studio/");
     expect(screen.getByRole("link", { name: /创建 API Key/ })).toHaveAttribute("href", "/workspace/app/?view=keys");
     expect(screen.getByRole("link", { name: /核对用量/ })).toHaveAttribute("href", "/workspace/app/?view=usage");
@@ -215,7 +215,7 @@ describe("ToC 工作台", () => {
     expect(await screen.findByRole("heading", { name: "用业务 Key 调用开放模型" })).toBeInTheDocument();
     expect(screen.getByTitle("完整 API 接口文档")).toHaveAttribute("src", "/docs/client-api.html");
     expect(screen.getByRole("link", { name: "素材管理" })).toHaveAttribute("href", "/docs/client-api.html#assets");
-    expect(screen.getByRole("link", { name: "视频生成" })).toHaveAttribute("href", "/docs/client-api.html#videos");
+    expect(screen.queryByRole("link", { name: "视频生成" })).toBeNull();
     expect(docs.container.querySelector(".publicNav .platformBrand")).toEqual(homeBrand);
     expect(screen.getAllByText(/YOUR_API_KEY/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/MODEL_ID/).length).toBeGreaterThan(0);
@@ -403,7 +403,7 @@ describe("ToC 工作台", () => {
     expect(screen.getByRole("link", { name: "暂未定价模型 模型详情" })).toHaveTextContent("目录");
   });
 
-  it("游客能筛选和比较官方参考价，视频详情显示规格与分档，仍只提供查询示例", async () => {
+  it("游客可比较官方参考价，旧版目录的受限模型不会出现在筛选结果中", async () => {
     const user = userEvent.setup();
     const video: TocModel = {
       id: "video-preview", displayName: "样片模型", manufacturer: null, modality: "video",
@@ -415,23 +415,24 @@ describe("ToC 工作台", () => {
         unitPriceYuan: index ? "32.500000" : "40.000000", sourceMonth: "2026-09",
       })),
     };
-    configureApi({ sessionStatus: 401, models: [video, sampleModels[0], { ...sampleModels[1], prices: [] }] });
+    const image = { ...sampleModels[1], id: "test-image", displayName: "参考图像模型", prices: [],
+      referencePrices: video.referencePrices };
+    configureApi({ sessionStatus: 401, models: [video, image, sampleModels[0], { ...sampleModels[1], prices: [] }] });
     window.history.replaceState({}, "", "/workspace/models/?priced=1");
     render(<App />);
     expect(await screen.findByText("官方参考价 · 2026-09")).toBeVisible();
     expect(screen.getByText("¥32.5–40")).toBeVisible();
     expect(screen.queryByText("示例图像模型")).not.toBeInTheDocument();
-    await user.click(screen.getByLabelText("对比 样片模型"));
+    expect(screen.queryByText("样片模型")).toBeNull();
+    await user.click(screen.getByLabelText("对比 参考图像模型"));
     await user.click(screen.getByLabelText("对比 示例文本模型"));
     await user.click(screen.getByRole("button", { name: /对比模型（2/ }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("table")).toHaveTextContent("官方参考价 · 2026-09");
     expect(dialog.getByRole("table")).toHaveTextContent("销售价");
     await user.click(dialog.getByRole("button", { name: "关闭对比" }));
-    await user.click(screen.getByRole("link", { name: "样片模型 模型详情" }));
-    expect(screen.getByText("4–30 秒")).toBeVisible();
-    expect(screen.getByText("文本、图片、视频")).toBeVisible();
-    expect(screen.getByText("/api/v3/contents/generations/tasks/{taskId}")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "参考图像模型 模型详情" }));
+    expect(screen.queryByText(/contents\/generations\/tasks/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "查看价格" }));
     expect(screen.getByRole("region", { name: "当前计价" })).toHaveFocus();
     expect(screen.getByRole("table")).toHaveTextContent("480p · 无视频输入");

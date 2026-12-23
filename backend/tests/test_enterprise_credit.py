@@ -99,7 +99,7 @@ def enterprise(tmp_path):
         yield c
 
 
-def test_policy_is_opt_in_business_admin_only_and_atomic(enterprise):
+def test_policy_is_opt_in_business_admin_only_and_atomic(mock_video_grant, enterprise):
     c = enterprise
     assert c.get(ADMIN, headers=ADMIN_HEADERS).json()["accounts"] == []
     assert c.post(ADMIN, json=policy()).status_code == 403
@@ -210,7 +210,7 @@ def test_personal_wallet_and_enterprise_credit_are_isolated_for_one_login(tmp_pa
             assert {row[0] for row in db.execute("SELECT api_key_id FROM toc_usage_reservations")} == {personal}
 
 
-def test_whole_project_credit_only_applies_to_business_keys_in_a_legacy_mixed_project(enterprise):
+def test_whole_project_credit_only_applies_to_business_keys_in_a_legacy_mixed_project(historical_video_wallet, enterprise):
     from test_toc_model_requests import _configure_toc_video
 
     c = enterprise
@@ -233,7 +233,7 @@ def test_whole_project_credit_only_applies_to_business_keys_in_a_legacy_mixed_pr
     assert not entries(c, url) and account(c)["usedYuan"] == "0.000000"
 
 
-def test_old_credit_scope_cannot_fund_new_calls_on_current_personal_project(enterprise, monkeypatch):
+def test_old_credit_scope_cannot_fund_new_calls_on_current_personal_project(mock_video_grant, enterprise, monkeypatch):
     c = enterprise
     url = create(c)
     assert c.post(IMAGE, headers=headers(c.token), json=PHOTO).is_success
@@ -248,7 +248,7 @@ def test_old_credit_scope_cannot_fund_new_calls_on_current_personal_project(ente
     assert removed.is_success and removed.json()["unpaidYuan"] == before["unpaidYuan"]
 
 
-def test_shared_projects_new_keys_scope_and_concurrent_last_slot(enterprise):
+def test_shared_projects_new_keys_scope_and_concurrent_last_slot(mock_video_grant, enterprise):
     c = enterprise
     _, second = setup(c, "postprod")
     url = create(c, limitYuan="8.832", scopes=[dict(SCOPE, customerRef="C-BATCH"), {"projectName": "postprod"}])
@@ -283,7 +283,7 @@ def test_shared_projects_new_keys_scope_and_concurrent_last_slot(enterprise):
         assert db.execute("SELECT COUNT(*) FROM inference_tasks").fetchone()[0] == 3
 
 
-def test_concurrent_reordered_video_replay_reserves_last_credit_only_once(enterprise, monkeypatch):
+def test_concurrent_reordered_video_replay_reserves_last_credit_only_once(mock_video_grant, enterprise, monkeypatch):
     c = enterprise
     url = create(c, limitYuan="8.832")
     relay = c.app.state.provider_relay
@@ -306,7 +306,7 @@ def test_concurrent_reordered_video_replay_reserves_last_credit_only_once(enterp
     assert account(c)["reservedYuan"] == "8.832000"
 
 
-def test_video_inflight_success_terminal_replay_and_pricing_snapshot(enterprise):
+def test_video_inflight_success_terminal_replay_and_pricing_snapshot(mock_video_grant, enterprise):
     c = enterprise
     url = create(c, openingYuan="1")
     task = c.post(VIDEO, headers=headers(c.token, "v"), json=BODY).json()["id"]
@@ -389,7 +389,7 @@ def test_monthly_credit_stops_a_retry_loop_even_if_call_logging_fails(enterprise
     }
 
 
-def test_stalled_reservation_warns_without_submitting_again_or_releasing(enterprise):
+def test_stalled_reservation_warns_without_submitting_again_or_releasing(mock_video_grant, enterprise):
     c = enterprise
     url = create(c, limitYuan="9")
     task = c.post(VIDEO, headers=headers(c.token), json=BODY).json()["id"]
@@ -411,7 +411,7 @@ def test_stalled_reservation_warns_without_submitting_again_or_releasing(enterpr
     assert account(c)["unpaidYuan"] == "4.600000" and account(c)["reservedYuan"] == "0.000000"
 
 
-def test_manual_video_rate_reserves_at_least_requested_or_smart_duration(enterprise):
+def test_manual_video_rate_reserves_at_least_requested_or_smart_duration(mock_video_grant, enterprise):
     c = enterprise
     rule = {"model": MODEL, "unit": "video_second", "unitPriceYuan": "2", "reserveYuan": "1"}
     url = create(c, rules=[rule])
@@ -427,7 +427,7 @@ def test_manual_video_rate_reserves_at_least_requested_or_smart_duration(enterpr
 
 @pytest.mark.parametrize(("result", "review"), [("rejected", False), ("connect", False),
                                                  ("read", True), ("malformed", True)])
-def test_definite_failure_releases_unknown_holds_and_audited_resolution(enterprise, result, review):
+def test_definite_failure_releases_unknown_holds_and_audited_resolution(mock_video_grant, enterprise, result, review):
     c = enterprise
     url = create(c)
 
@@ -454,7 +454,7 @@ def test_definite_failure_releases_unknown_holds_and_audited_resolution(enterpri
     assert account(c)["availableYuan"] == "10.000000"
 
 
-def test_unknown_usage_later_cost_manual_receipt_and_overrun(enterprise):
+def test_unknown_usage_later_cost_manual_receipt_and_overrun(mock_video_grant, enterprise):
     c = enterprise
     url = create(c)
     c.query.pop("usage")
@@ -552,7 +552,7 @@ def test_custom_text_price_fail_closed_before_stream_and_real_usage(enterprise):
     assert account(c)["reservedYuan"] == "0.000000"
 
 
-def test_migration_restart_snapshot_and_pending_recovery(enterprise):
+def test_migration_restart_snapshot_and_pending_recovery(mock_video_grant, enterprise):
     c = enterprise
     manager = c.app.state.provider_relay
     database = manager.database
@@ -677,7 +677,7 @@ def test_monthly_sizing_example_crosses_month_and_blocks_next_image(enterprise, 
     assert not c.calls and account(c)["availableYuan"] == "0.000000"
 
 
-def test_read_only_preflight_reports_uncovered_monthly_keys_and_missing_guard(enterprise):
+def test_read_only_preflight_reports_uncovered_monthly_keys_and_missing_guard(mock_video_grant, enterprise):
     c = enterprise
     manager = c.app.state.database
     with manager.connect() as db:
@@ -709,7 +709,7 @@ def test_read_only_preflight_reports_uncovered_monthly_keys_and_missing_guard(en
             check_enterprise_credit(db)
 
 
-def test_cost_history_includes_prior_night_same_second_and_paid_activity(enterprise):
+def test_cost_history_includes_prior_night_same_second_and_paid_activity(mock_video_grant, enterprise):
     c = enterprise
     url = create(c)
     assert c.get(ADMIN + "/missing/days", headers=ADMIN_HEADERS).status_code == 404
@@ -733,7 +733,7 @@ def test_cost_history_includes_prior_night_same_second_and_paid_activity(enterpr
     assert recent["costYuan"] == "0.000000" and recent["peakTenMinutesYuan"] == "8.832000"
 
 
-def test_alert_identity_cannot_suspend_a_different_key_and_webhook_minimizes_data(enterprise, monkeypatch):
+def test_alert_identity_cannot_suspend_a_different_key_and_webhook_minimizes_data(mock_video_grant, enterprise, monkeypatch):
     c = enterprise
     create(c, limitYuan="0")
     _, second = enterprise_key(c)

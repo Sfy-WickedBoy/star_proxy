@@ -30,11 +30,15 @@ async function openPortal(required: boolean, ...results: Response[]) {
   const user = userEvent.setup();
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit) => {
-    const path = new URL(input).pathname;
+    const path = new URL(input, window.location.origin).pathname;
     if (path === "/api/auth/me")
-      return Response.json({ authenticated: true, apiKeyId: "test", arkVideoSafetyRequired: required });
+      return Response.json({ authenticated: true, apiKeyId: "test", videoAccess: true, arkVideoSafetyRequired: required });
     if (path === "/v1/models")
-      return Response.json({ data: [{ id: "doubao-seedance-2.5", modality: "video", capabilities: {} }] });
+      return Response.json({ data: ["2.5", "2.6", "2.0", "2.5-flash"].map(version => ({
+        id: "doubao-seedance-" + version, display_name: "Doubao-Seedance-" + version, modality: "video",
+        capabilities: { supportsUserIdentifier: true, durationMax: version === "2.0" ? 15 : 30, resolutions: version === "2.6"
+          ? ["720p", "1080p", "4k"] : version.endsWith("flash") ? ["480p", "720p"] : ["480p", "720p", "1080p"] },
+      })) });
     if (path === "/v1/pricing")
       return Response.json({ currency: "CNY", tax_inclusive: false, billing_enabled: false, data: [] });
     if (path === "/api/v3/contents/generations/tasks" && init.method === "POST") {
@@ -276,4 +280,26 @@ it("历史视频重新生成被拒绝时回到原视频的编辑界面，补填�
   await screen.findByText(/1 个视频任务已加入当前对话/);
   expect(sends).toHaveLength(3);
   expect(sends[2]).toEqual({ ...sends[0], safety_identifier: "artist_test_f" });
+});
+
+
+it("未授权 Key 即便直接进入任务链接也不展示创作或任务记录", async () => {
+  window.history.replaceState(null, "", "/?view=tasks");
+  const user = userEvent.setup();
+  vi.stubGlobal("scrollTo", vi.fn());
+  const paths: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    const path = new URL(input, window.location.origin).pathname;
+    paths.push(path);
+    if (path === "/api/auth/me") return Response.json({ authenticated: true, apiKeyId: "ordinary" });
+    return Response.json({ data: [] });
+  }));
+  render(<App />);
+  expect(screen.queryByText("任务记录")).toBeNull();
+  set(screen.getByPlaceholderText("vap_live_..."), "vap_live_offline_test");
+  await user.click(button("登录"));
+  await screen.findByRole("button", { name: "退出创作空间" });
+  expect(screen.queryByText("视频生成")).toBeNull();
+  expect(screen.queryByText("任务记录")).toBeNull();
+  expect(paths.some(path => path.includes("contents/generations"))).toBe(false);
 });

@@ -23,7 +23,7 @@ def _video(model):
             "content": [{"type": "text", "text": "waves"}]}
 
 
-def test_rejected_video_and_success_share_chart_without_billing_replay_or_poll_duplicates(client, monkeypatch):
+def test_rejected_video_and_success_share_chart_without_billing_replay_or_poll_duplicates(mock_video_grant, client, monkeypatch):
     c = client
     key_id, secret, channel = provision(c, provider="volcengine_ark", alias=MINI, upstream_model="ignored")
     relay = c.app.state.provider_relay

@@ -266,7 +266,7 @@ function AssetPromptEditorComponent(
   ref: Ref<AssetPromptEditorHandle>,
 ) {
   const [initialConfig] = useState(() => ({
-    namespace: "SeedanceAssetPrompt",
+    namespace: "StudioAssetPrompt",
     nodes: [AssetMentionNode],
     editorState: initialState || (initialText
       ? () => {

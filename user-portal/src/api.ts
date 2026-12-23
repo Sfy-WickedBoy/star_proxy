@@ -67,6 +67,7 @@ export function connectTool(access: string | SelectedKey, onExpired: (message: s
       if ([401, 403, 404].includes(response.status)) {
         const code = (await response.clone().json().catch(() => null))?.error?.code;
         if (!signal.aborted && (response.status === 401 ||
+            (code === "model_not_allowed" && path.startsWith("/api/v3/")) ||
             ["studio_key_unavailable", "api_key_ip_denied", "invalid_project_binding", "customer_csrf_failed"].includes(code))) {
           onExpired(code === "customer_session_required" || code === "customer_csrf_failed"
             ? "工作台登录状态已变更，请重新连接。"
@@ -78,62 +79,22 @@ export function connectTool(access: string | SelectedKey, onExpired: (message: s
   };
 }
 
-export const DEFAULT_MODEL = "doubao-seedance-2.0";
-
 export type VideoModelOption = {
   id: string;
   label: string;
   resolutions: string[];
   durationMax: number;
+  supportsUserIdentifier: boolean;
+  mediaReferences: boolean;
 };
 
 const customVideoLimits = { resolutions: ["480p", "720p", "1080p", "4k"], durationMax: 15 };
-const DEFAULT_VIDEO_MODELS: VideoModelOption[] = [
-  { id: "doubao-seedance-2.5", label: "Doubao-Seedance-2.5", resolutions: ["480p", "720p", "1080p"], durationMax: 30 },
-  { id: "doubao-seedance-2.6", label: "Doubao-Seedance-2.6", resolutions: ["720p", "1080p", "4k"], durationMax: 30 },
-  { id: "doubao-seedance-2.5-flash", label: "Doubao-Seedance-2.5-Flash", resolutions: ["480p", "720p"], durationMax: 30 },
-  { id: "doubao-seedance-2.0", label: "Doubao-Seedance-2.0", resolutions: ["480p", "720p", "1080p"], durationMax: 15 },
-  { id: "doubao-seedance-2.0-fast", label: "Doubao-Seedance-2.0-Fast", resolutions: ["480p", "720p"], durationMax: 15 },
-  { id: "doubao-seedance-2.0-mini", label: "Doubao-Seedance-2.0-Mini", resolutions: ["480p", "720p"], durationMax: 15 },
-];
-
-const RETIRED_VIDEO_MODELS = new Set([
-  "doubao-seedance-1.0-pro",
-  "doubao-seedance-1.0-pro-fast",
-  "seedance-1.0-pro",
-  "seedance-1.0-pro-fast",
-  "doubao-seedance-1-0-pro-250528",
-  "doubao-seedance-1-0-pro-fast-251015",
-  "doubao-seedance-1.5-pro",
-  "doubao-seedance-1-5-pro-251215",
-]);
-
-function readVideoModels(): VideoModelOption[] {
-  const configured = String(import.meta.env.VITE_VIDEO_MODELS || "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .flatMap((item) => {
-      const [id, label] = item.split("|").map((part) => part.trim());
-      return id && !RETIRED_VIDEO_MODELS.has(id)
-        ? [{ id, label: label || id }]
-        : [];
-    });
-  const models = new Map(
-    DEFAULT_VIDEO_MODELS.map((model) => [model.id, model]),
-  );
-  for (const model of configured) models.set(model.id, { ...(models.get(model.id) ?? customVideoLimits), ...model });
-  return [...models.values()];
+export function videoLimits(id: string, models: VideoModelOption[]) {
+  return models.find((model) => model.id === id) ?? customVideoLimits;
 }
 
-export const VIDEO_MODELS = readVideoModels();
-
-export function videoLimits(id: string) {
-  return VIDEO_MODELS.find((model) => model.id === id) ?? customVideoLimits;
-}
-
-export function requiresVideoIdentifier(modelId: string | undefined, required: boolean) {
-  return required && DEFAULT_VIDEO_MODELS.some(({ id }) => id === modelId);
+export function requiresVideoIdentifier(modelId: string | undefined, required: boolean, models: VideoModelOption[]) {
+  return required && models.some(({ id, supportsUserIdentifier }) => id === modelId && supportsUserIdentifier);
 }
 
 const missingIdentifier = "请补填当前抽卡师的固定脱敏 ID。";
@@ -185,6 +146,7 @@ export type ApiSession = {
   authenticated: true;
   apiKeyId: string;
   arkVideoSafetyRequired?: boolean;
+  videoAccess?: boolean;
 };
 
 export type RelayModel = {

@@ -53,7 +53,7 @@ def requests(article):
             yield method, url.removeprefix("$BASE_URL"), payload, args
 
 
-CASES = [(row[0], provider) for row in BUILTIN_MODEL_CATALOG if row[0] not in BUILTIN_DISABLED_MODEL_ALIASES
+CASES = [(row[0], provider) for row in BUILTIN_MODEL_CATALOG if row[3] != "video" and row[0] not in BUILTIN_DISABLED_MODEL_ALIASES
          for provider in _model_providers(row[0], row[2])]
 
 
@@ -188,7 +188,7 @@ def test_general_model_examples_use_real_routes(tmp_path, monkeypatch):
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *_args, **_kwargs: 4.125)
     all_articles = articles()
     known = {row[0]: row for row in BUILTIN_MODEL_CATALOG}
-    for page in ("text", "images", "videos", "embeddings", "audio"):
+    for page in ("text", "images", "embeddings", "audio"):
         for index, (method, path, payload, _) in enumerate(requests(all_articles[page])):
             if not payload:
                 continue  # Query/cancel lifecycle is exercised above.
@@ -298,9 +298,11 @@ def test_video_python_example_explains_identifier_error_without_retry(monkeypatc
     import urllib.request
 
     monkeypatch.setenv("API_KEY", "mock-business-key")
-    scripts = re.findall(r'<pre[^>]*data-language="python"[^>]*><code>(.*?)</code></pre>',
-                         DOCUMENT.read_text(encoding="utf-8"), re.S)
-    source = next(html.unescape(sample) for sample in scripts if "safety_identifier_required" in sample)
+    monkeypatch.setenv("USER_IDENTIFIER", "example-user")
+    monkeypatch.setenv("REQUEST_ID", "example-request")
+    private = (DOCUMENT.parent / "app/data/videos.md").read_text(encoding="utf-8")
+    source = re.search(r"```python\n(.*?)```", private, re.S).group(1)
+    assert "safety_identifier_required" not in DOCUMENT.read_text(encoding="utf-8")
     for code, help_text in (("safety_identifier_required", "补充 safety_identifier"),
                             ("safety_identifier_invalid", "核对 safety_identifier"),
                             ("safety_identifier_rate_limited", "保留原脱敏 ID")):

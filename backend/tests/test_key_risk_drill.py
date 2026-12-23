@@ -138,7 +138,7 @@ def test_log_failure_leaves_health_green_but_enabled_quotas_still_block(enterpri
 
 
 @pytest.mark.parametrize(("retry", "expected_tasks"), [("stable", 1), ("missing", 3), ("changed", 3)])
-def test_serial_video_retries_with_one_http_slot(tmp_path, retry, expected_tasks):
+def test_serial_video_retries_with_one_http_slot(mock_video_grant, tmp_path, retry, expected_tasks):
     submitted = 0
 
     def upstream(request):

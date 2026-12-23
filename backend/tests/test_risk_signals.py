@@ -173,7 +173,7 @@ def test_features_exclude_shared_context_media_and_sensitive_fields():
     assert not vectorize("！", b"a")
 
 
-def test_images_and_video_only_count_new_successes_and_keep_payloads_private(enterprise):
+def test_images_and_video_only_count_new_successes_and_keep_payloads_private(mock_video_grant, enterprise):
     c = enterprise
     c.app.state.settings.key_risk_similar_calls = 3
     template = "镜头{}，一只{}色狐狸在雪地奔跑，镜头跟随角色从左到右移动，电影感"
@@ -208,7 +208,7 @@ def test_images_and_video_only_count_new_successes_and_keep_payloads_private(ent
     assert "狐狸" not in repr(c.app.state.key_risk.prompts._history)
 
 
-def test_default_seedance_threshold_two_keys_and_ordinary_shots(enterprise):
+def test_default_seedance_threshold_two_keys_and_ordinary_shots(mock_video_grant, enterprise):
     c = enterprise
     first, one = enterprise_key(c)
     second, two = enterprise_key(c)

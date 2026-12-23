@@ -31,7 +31,7 @@ def _payload(alias=MINI):
             "duration": 4, "resolution": "480p", "generate_audio": False, "safety_identifier": "studio_1"}
 
 
-def test_txt_to_customer_calls_only_uses_confirmed_endpoints(center, txt):
+def test_txt_to_customer_calls_only_uses_confirmed_endpoints(mock_video_grant, center, txt):
     raw = _txt_body(txt) + f"\nseedance2.0-mini：{EP1}\nseedance2.5: {EP2}".encode()
     owner, worker = center.owner, center.worker
     draft = _parse_txt(owner, raw).json()["spec"]
@@ -153,7 +153,7 @@ def test_endpoint_failure_is_atomic_and_non_ark_channels_are_ineligible(center, 
     assert result.status_code == 503 and center.owner.get(url).json()["endpoints"] == {}
 
 
-def test_channel_scoped_endpoints_pin_tasks_and_dont_change_discovery_or_idempotency(tmp_path):
+def test_channel_scoped_endpoints_pin_tasks_and_dont_change_discovery_or_idempotency(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         relay, db = client.app.state.provider_relay, client.app.state.database
         kid, secret, channel = provision(client, provider="volcengine_ark", alias=MINI, upstream_model="ignored",
@@ -200,7 +200,7 @@ def test_channel_scoped_endpoints_pin_tasks_and_dont_change_discovery_or_idempot
         assert called == [EP1, DEFAULT_MINI, EP2]
 
 
-def test_access_denied_does_not_resubmit_or_leak_the_endpoint(tmp_path):
+def test_access_denied_does_not_resubmit_or_leak_the_endpoint(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         relay, db = client.app.state.provider_relay, client.app.state.database
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MINI, upstream_model="ignored",
@@ -222,7 +222,7 @@ def test_access_denied_does_not_resubmit_or_leak_the_endpoint(tmp_path):
             assert not conn.execute("SELECT 1 FROM inference_usage WHERE model_alias=?", (MINI,)).fetchone()
 
 
-def test_existing_project_repairs_only_mini_without_replaying_the_failed_submission(tmp_path, monkeypatch):
+def test_existing_project_repairs_only_mini_without_replaying_the_failed_submission(mock_video_grant, tmp_path, monkeypatch):
     monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *args, **kwargs: Decimal("4"))
     with relay_client(tmp_path) as client:
         relay, db = client.app.state.provider_relay, client.app.state.database
@@ -272,7 +272,7 @@ def test_existing_project_repairs_only_mini_without_replaying_the_failed_submiss
             assert [tuple(row) for row in rows] == [(task, MINI, "succeeded")]
 
 
-def test_safe_connection_failover_pins_the_selected_channels_own_endpoint(tmp_path):
+def test_safe_connection_failover_pins_the_selected_channels_own_endpoint(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         relay = client.app.state.provider_relay
         kid, secret, first = provision(client, provider="volcengine_ark", alias=MINI, upstream_model="ignored",
@@ -303,7 +303,7 @@ def test_safe_connection_failover_pins_the_selected_channels_own_endpoint(tmp_pa
         assert len(submitted) == 2
 
 
-def test_poll_failure_keeps_the_endpoint_out_of_error_details_and_usage(tmp_path):
+def test_poll_failure_keeps_the_endpoint_out_of_error_details_and_usage(mock_video_grant, tmp_path):
     with relay_client(tmp_path) as client:
         relay, db = client.app.state.provider_relay, client.app.state.database
         _, secret, _ = provision(client, provider="volcengine_ark", alias=MINI, upstream_model="ignored",
@@ -326,7 +326,7 @@ def test_poll_failure_keeps_the_endpoint_out_of_error_details_and_usage(tmp_path
             assert not conn.execute("SELECT 1 FROM inference_usage WHERE task_id=?", (task,)).fetchone()
 
 
-def test_draft_cannot_be_finalized_on_a_different_endpoint(harness):
+def test_draft_cannot_be_finalized_on_a_different_endpoint(mock_video_grant, harness):
     h = harness
 
     def configure(version, endpoint):

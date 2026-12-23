@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_BASE_URL, authenticateApiKey, connectTool, EMBEDDED, type ToolConnection } from "./api";
+import { listRelayModels, type VideoModelOption, API_BASE_URL, authenticateApiKey, connectTool, EMBEDDED, type ToolConnection } from "./api";
 import { PendingRequests } from "./pending-requests";
 import { clearSelection, hasSelection, readSelection, saveSelection } from "./tab-access";
 
@@ -16,6 +16,7 @@ export type StudioKey = {
 
 type Workspace = { id: string; name: string; csrfToken: string; keys: StudioKey[] };
 type Connected = {
+  videos: VideoModelOption[];
   access: ToolConnection;
   pending: PendingRequests;
   safetyRequired: boolean;
@@ -93,6 +94,14 @@ export function useStudioConnection() {
       const session = await authenticateApiKey(access);
       if (signal.aborted) return;
       if (choice && session.apiKeyId !== choice.id) throw new Error("Key 已变更，请刷新后重选。");
+      const videos = session.videoAccess === true
+        ? (await listRelayModels(access)).filter(m => m.modality === "video").map(m => ({
+          id: m.id, label: m.displayName, supportsUserIdentifier: m.capabilities.supportsUserIdentifier === true,
+          mediaReferences: m.capabilities.video === true && m.capabilities.audio === true,
+          resolutions: Array.isArray(m.capabilities.resolutions) ? m.capabilities.resolutions.map(String) : ["720p"],
+          durationMax: Number(m.capabilities.durationMax) || 15,
+        })) : [];
+      if (signal.aborted) return;
       const saved = remember && await saveSelection(candidate, signal, restoring);
       if (signal.aborted) return;
       if (!remember) clearSelection();
@@ -103,7 +112,7 @@ export function useStudioConnection() {
       if (restoring) await pending.restore();
       if (signal.aborted) return;
       setConnected({
-        access, pending, choice, safetyRequired: session.arkVideoSafetyRequired === true,
+        access, pending, choice, videos, safetyRequired: session.arkVideoSafetyRequired === true,
         warning: remember && !saved ? "浏览器限制了临时存储。本页可继续使用，刷新后需重新连接。" : undefined,
       });
       setPhase("ready");
@@ -169,6 +178,25 @@ export function useStudioConnection() {
       window.removeEventListener("pageshow", restore);
     };
   }, [revision, connect, restart]);
+
+  useEffect(() => {
+    if (!connected?.videos.length) return;
+    let closed = false;
+    const check = async () => {
+      if (closed || document.visibilityState !== "visible") return;
+      try {
+        const session = await authenticateApiKey(connected.access);
+        if (!closed && !session.videoAccess) restart(true, "项目权限已更新，请重新连接。");
+      } catch { /* Network failures do not grant new rights. */ }
+    };
+    const timer = window.setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      closed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [connected, restart]);
 
   useEffect(() => {
     if (!workspace) return;

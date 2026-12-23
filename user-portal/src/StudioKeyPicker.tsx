@@ -41,7 +41,7 @@ export function StudioKeyPicker({ session, destination, view }: {
   if (workspace) return <section className="loginCard keyPicker" aria-labelledby="key-picker-title">
     <div className="ownerLine"><Check size={16} />已登录工作台 <span>{workspace.name}</span></div>
     <h1 id="key-picker-title">选择业务 Key</h1>
-    <p>选择后进入「{destination}」，用量记在所选 Key 下。未绑定的 Key 会绑定当前出口 IP，请勿选择服务器专用 Key。</p>
+    <p>选择后进入「{destination}」，用量记在所选 Key 下。</p>
     {alert}
     {workspace.keys.length > 5 && <input type="search" className="plainInput" aria-label="搜索业务 Key"
       placeholder="搜索名称、项目名称或 Key 前缀" value={search} onChange={event => setSearch(event.target.value)} />}
@@ -54,7 +54,7 @@ export function StudioKeyPicker({ session, destination, view }: {
       </button>)}
       {!list.length && <p role="status">{workspace.keys.length ? "没有匹配的 Key" : "暂无业务 Key，请在工作台创建或联系企业管理员授权。"}</p>}
     </div>
-    <p className="loginSecurityNote"><ShieldCheck size={18} />无需填写完整密钥。本标签页会记住选择，并加密暂存待确认的生成和识别请求。提交可能产生费用。</p>
+    <p className="loginSecurityNote"><ShieldCheck size={18} />本标签页只记住选择，不需要填写完整密钥。提交生成或模型测试可能产生费用。</p>
     <div className="studioLinks"><a href="/workspace/app/?view=keys">查看 API Keys</a>
       <button type="button" disabled={busy} onClick={session.retry}>刷新列表</button>
     </div>
@@ -63,7 +63,7 @@ export function StudioKeyPicker({ session, destination, view }: {
   return <section className="loginCard" aria-labelledby="login-title">
     <h1 id="login-title">{LOCAL_LAB ? "本机模型测试" : "使用业务 Key"}</h1>
     <p>{LOCAL_LAB ? "请使用本机工作台生成的测试密钥，勿填生产密钥。" :
-      `首次验证会将 Key 绑定到当前出口 IP，请勿使用服务器专用 Key。验证后进入「${destination}」。生成视频和真实模型测试可能产生费用。`}</p>
+      `验证后进入「${destination}」。真实模型测试可能产生费用。`}</p>
     {EMBEDDED && <a className="workspaceSignIn" href={"/workspace/app/?studio=" + view}>登录工作台，直接选择已有 Key <ChevronRight size={16} /></a>}
     <form className="loginForm" onSubmit={event => { event.preventDefault(); select(draft, remember); }}>
       <label className="loginKeyLabel" htmlFor="api-key-login">API Key</label>
@@ -79,8 +79,8 @@ export function StudioKeyPicker({ session, destination, view }: {
       <button className="loginButton" type="submit" disabled={busy || !draft.trim()}>
         {busy ? <><LoaderCircle size={18} className="spin" />正在验证</> : EMBEDDED ? "验证并进入" : "登录"}
       </button>
-      <p className="loginSecurityNote"><ShieldCheck size={19} />勾选后可在刷新时恢复待确认的生成和识别请求。共用设备请取消勾选，使用后主动断开连接。</p>
+      <p className="loginSecurityNote"><ShieldCheck size={19} />共用设备请取消勾选，使用后主动断开连接。</p>
     </form>
-    {EMBEDDED && <p className="studioLinks"><a href="/workspace/app/?view=keys">创建 API Key</a><a href="/workspace/studio/">返回视频效果</a></p>}
+    {EMBEDDED && <p className="studioLinks"><a href="/workspace/app/?view=keys">创建 API Key</a><a href="/workspace/studio/">返回创作空间</a></p>}
   </section>;
 }

@@ -6,10 +6,11 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { build, pages, root, escapeHtml, modelCatalog, assetOperations, vegaMaterialOperations, supplierCatalog } from './build.mjs';
-import { supplierPageId, supplierGroups } from './supplier-guides.mjs';
+import { supplierModels, supplierPageId, supplierGroups } from './supplier-guides.mjs';
 import { modelGuide } from './model-guides.mjs';
 import { curlSamples } from './code-samples.mjs';
 
+const internalModels = JSON.parse(await readFile(path.join(root, 'tools/client-docs/models.json'), 'utf8'));
 test('video JavaScript clients guide users on missing and invalid IDs without retrying', async () => {
   const shell = 'curl -X POST "$BASE_URL/api/v3/contents/generations/tasks" -d \'{"safety_identifier":"user-test"}\'';
   const script = curlSamples(shell).find(sample => sample.language === 'javascript').text;
@@ -26,7 +27,7 @@ test('video JavaScript clients guide users on missing and invalid IDs without re
 });
 
 test('domestic image and video guides describe current Ark models and limits', () => {
-  const ark = modelCatalog.filter(item => item.defaultProvider === 'volcengine_ark');
+  const ark = internalModels.filter(item => item.defaultProvider === 'volcengine_ark');
   const images = ark.filter(item => item.modality === 'image');
   assert.deepEqual(images.map(item => item.id).sort(), ['doubao-seedream-4.0', 'doubao-seedream-5.0-pro']);
   const seedream = images.find(item => item.id === 'doubao-seedream-4.0');
@@ -54,7 +55,7 @@ test('domestic image and video guides describe current Ark models and limits', (
 });
 
 test('domestic Seedance Draft has distinct idempotency keys and no repeated inherited fields', () => {
-  const model = modelCatalog.find(item => item.id === 'doubao-seedance-2.5');
+  const model = internalModels.find(item => item.id === 'doubao-seedance-2.5');
   assert.equal(model.capabilities.draft, true);
   const guide = modelGuide(model, {});
   assert.match(guide, /Idempotency-Key: seedance-draft-001/);
@@ -70,13 +71,13 @@ test('domestic Seedance Draft has distinct idempotency keys and no repeated inhe
   assert.deepEqual(Object.keys(final).sort(), ['content', 'model', 'resolution', 'safety_identifier']);
   assert.equal(draft.safety_identifier, 'userid-7f2a94bc51e8');
   assert.equal(final.safety_identifier, draft.safety_identifier);
-  for (const item of modelCatalog.filter(item => item.id.startsWith('dreamina-seedance'))) {
+  for (const item of internalModels.filter(item => item.id.startsWith('dreamina-seedance'))) {
     assert.notEqual(item.capabilities.draft, true);
   }
 });
 
 test('domestic video guides distinguish the output audio switch from audio input', () => {
-  for (const model of supplierCatalog.filter(item => item.modality === 'video' && item.provider === 'volcengine_ark')) {
+  for (const model of internalModels.flatMap(supplierModels).filter(item => item.modality === 'video' && item.provider === 'volcengine_ark')) {
     const row = modelGuide(model, {}).split('\n').find(line => line.includes('| `generate_audio` |'));
     assert.ok(row, model.id);
     assert.match(row, model.capabilities.generateAudio ? /false 生成无声视频/ : /不支持该字段，请省略/, model.id);
@@ -84,7 +85,7 @@ test('domestic video guides distinguish the output audio switch from audio input
 });
 
 test('only domestic Ark video guides include a per-user identifier', () => {
-  for (const model of supplierCatalog.filter(item => item.modality === 'video')) {
+  for (const model of internalModels.flatMap(supplierModels).filter(item => item.modality === 'video')) {
     const guide = modelGuide(model, {});
     if (model.provider === 'volcengine_ark') {
       assert.match(guide, /新建企业项目默认必填/, model.id);
@@ -309,9 +310,10 @@ test('navigation and deep links show only the requested page', t => {
   assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'images');
   assert.equal(document.querySelector('[aria-current="page"]').dataset.page, 'images');
   assert.ok(document.querySelector('#toc a[href="#images--创建图片"]'));
+  assert.doesNotMatch(document.documentElement.outerHTML, /seedance|contents\/generations\/tasks|异步视频/i);
   window.location.hash = '#videos';
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
-  assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'videos');
+  assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'start');
   window.location.hash = '#not-a-real-page';
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
   assert.equal(document.querySelector('.docs-page:not([hidden])').id, 'start');
@@ -478,7 +480,7 @@ test('模型目录按模型厂商分组并区分相同模型的渠道版本', t 
     assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4.1-flash-' + version + '"]'));
   }
   assert.ok(folder('deepseek').querySelector('[data-page="model-deepseek-v4-pro-deepseek"]'));
-  assert.ok(folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5"]'));
+  assert.ok(!folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5"]'));
   assert.ok(!folder('bytedance').querySelector('[data-page="model-dreamina-seedance-2.5-modeltop"]'));
   assert.ok(folder('openai').querySelector('[data-page="model-gpt-image-2"]'));
 });

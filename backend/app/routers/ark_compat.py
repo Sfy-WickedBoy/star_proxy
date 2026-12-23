@@ -5,11 +5,12 @@ from fastapi.responses import JSONResponse, Response
 
 from ..ark_video_safety import ARK_VIDEO_MODELS, resolve_source, validate_identifier
 from ..errors import ApiError
+from ..video_access import require_access
 from ..security import ModelPrincipalDependency, acquire_model_quota
 from ..toc_requests import failed_request_outcome, reserve_toc_request
 
 
-router = APIRouter(prefix="/api/v3", tags=["火山方舟兼容视频中转"])
+router = APIRouter(prefix="/api/v3", include_in_schema=False, tags=["火山方舟兼容视频中转"])
 
 ARK_VIDEO_FIELDS = {
     "model",
@@ -81,6 +82,7 @@ async def create_video_task(
     raw: Annotated[Any, Body()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
+    require_access(request, principal)
     payload = _video_payload(raw)
     alias = str(payload["model"]).strip()
     request.state.requested_alias = alias
@@ -132,6 +134,7 @@ async def create_video_task(
 
 @router.get("/contents/generations/tasks/{task_id}")
 async def get_video_task(task_id: str, request: Request, principal: ModelPrincipalDependency):
+    require_access(request, principal)
     task = request.app.state.provider_relay.get_local_task(principal, task_id)
     if task['operation'] != 'video':
         raise ApiError('视频任务不存在', 404, 'video_task_not_found')
@@ -144,6 +147,7 @@ async def get_video_task(task_id: str, request: Request, principal: ModelPrincip
 
 @router.delete("/contents/generations/tasks/{task_id}")
 async def delete_video_task(task_id: str, request: Request, principal: ModelPrincipalDependency):
+    require_access(request, principal)
     task = request.app.state.provider_relay.get_local_task(principal, task_id)
     if task['operation'] != 'video':
         raise ApiError('视频任务不存在', 404, 'video_task_not_found')

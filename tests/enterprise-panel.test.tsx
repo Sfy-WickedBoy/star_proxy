@@ -70,3 +70,27 @@ it("授权变更冲突保留选择、清空再认证字段，加载失败可以�
   expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({ revision: 4, enabled: false });
   expect(screen.getByRole("checkbox", { name: /视频服务/ })).toBeChecked();
 });
+
+
+it("普通管理员展开审批记录后核验许可并提交审批", async () => {
+  const api = vi.fn().mockResolvedValueOnce(data).mockResolvedValueOnce({ items: [{
+    id: "req", company: "测试公司", project_name: "studio", status: "pending", purpose: "企业内部使用",
+    contact: "负责人", signed_at: "2030-01-01", commitment: "同意承诺",
+  }] }).mockResolvedValueOnce({ status: "approved" }).mockResolvedValue({ items: [] });
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  await user.click(await screen.findByText("企业视频授权"));
+  await user.click(await screen.findByText(/测试公司 · studio/));
+  await user.type(screen.getByLabelText("上游许可编号"), "ref-1");
+  await user.click(screen.getByLabelText("已核验上游许可及适用范围"));
+  await user.selectOptions(screen.getByLabelText("审批决定"), "approved");
+  const input = screen.getByLabelText("授权截止（本地时间）") as HTMLInputElement;
+  input.value = "2099-05-01T10:00";
+  await user.type(screen.getByPlaceholderText("当前管理员密码"), "mock");
+  await user.click(screen.getByText("确认操作"));
+  expect(await screen.findByText("暂无申请")).toBeVisible();
+  expect(api.mock.calls[2][0]).toBe("/api/internal/enterprises/access/req");
+  expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({
+    decision: "approved", confirmed: true, permission: "ref-1", expires: Date.parse("2099-05-01T10:00") / 1000,
+  });
+});

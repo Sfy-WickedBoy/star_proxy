@@ -1162,7 +1162,7 @@ def test_maxmodel_image_envelope_error_redacts_credential() -> None:
     assert caught.value.message == "invalid [REDACTED]"
 
 
-def test_maxmodel_video_submit_poll_passes_url_idempotently_and_keeps_unknown_usage_null(tmp_path: Path) -> None:
+def test_maxmodel_video_submit_poll_passes_url_idempotently_and_keeps_unknown_usage_null(mock_video_grant, tmp_path: Path) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1220,7 +1220,7 @@ def test_maxmodel_video_submit_poll_passes_url_idempotently_and_keeps_unknown_us
     ]
 
 
-def test_maxmodel_video_failure_redacts_task_error_and_unknown_submit_is_not_replayed(tmp_path: Path) -> None:
+def test_maxmodel_video_failure_redacts_task_error_and_unknown_submit_is_not_replayed(mock_video_grant, tmp_path: Path) -> None:
     requests: list[httpx.Request] = []
     all_channel_secrets = {"secret-maxmodel-abcdefgh", "second-maxmodel-abcdefgh"}
 
@@ -1493,7 +1493,7 @@ def test_all_volcengine_image_models_translate_openai_image_requests(
         ("doubao-seedance-2.0-mini", "doubao-seedance-2-0-mini-260615", None),
     ],
 )
-def test_all_volcengine_video_models_submit_and_refresh(
+def test_all_volcengine_video_models_submit_and_refresh(mock_video_grant,
     tmp_path: Path, alias: str, upstream_model: str, image: str | None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from decimal import Decimal
@@ -1573,7 +1573,7 @@ def test_all_volcengine_video_models_submit_and_refresh(
 
 
 @pytest.mark.parametrize("audio", [False, True, None])
-def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(
+def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(mock_video_grant,
     tmp_path: Path, audio: bool | None,
 ) -> None:
     submitted = []
@@ -1611,7 +1611,7 @@ def test_seedance_mini_audio_switch_is_forwarded_without_changing_the_default(
             assert len(submitted) == 1
 
 
-def test_seedance_mini_audio_capability_refreshes_for_existing_projects(tmp_path: Path) -> None:
+def test_seedance_mini_audio_capability_refreshes_for_existing_projects(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         alias = "doubao-seedance-2.0-mini"
         _, secret, _ = provision(client, provider="volcengine_ark", alias=alias, upstream_model="ignored-model")
@@ -1629,7 +1629,7 @@ def test_seedance_mini_audio_capability_refreshes_for_existing_projects(tmp_path
         assert mini["capabilities"]["audio"] is True
 
 
-def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path: Path) -> None:
+def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(mock_video_grant, tmp_path: Path) -> None:
     submitted: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1701,7 +1701,7 @@ def test_volcengine_video_advanced_payloads_are_filtered_and_forwarded(tmp_path:
     ]
 
 
-def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(tmp_path: Path, monkeypatch) -> None:
+def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(mock_video_grant, tmp_path: Path, monkeypatch) -> None:
     from decimal import Decimal
     from app import provider_relay as provider_relay_module
 
@@ -1800,7 +1800,7 @@ def test_ark_native_video_contract_is_owned_idempotent_and_cancellable(tmp_path:
     ]
 
 
-def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
+def test_volcengine_video_model_capability_validation(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         _, secret, _ = provision(
             client,
@@ -1843,7 +1843,7 @@ def test_volcengine_video_model_capability_validation(tmp_path: Path) -> None:
         assert retired.json()["error"]["code"] == "model_not_allowed"
 
 
-def test_aliyun_video_is_restored_on_ark_compatible_contract(tmp_path: Path) -> None:
+def test_aliyun_video_is_restored_on_ark_compatible_contract(mock_video_grant, tmp_path: Path) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -2174,7 +2174,7 @@ def test_response_only_model_rejects_chat_and_stream_before_upstream(tmp_path: P
     assert len(requests) == 1
 
 
-def test_minimax_video_is_restored_on_ark_compatible_contract(tmp_path: Path) -> None:
+def test_minimax_video_is_restored_on_ark_compatible_contract(mock_video_grant, tmp_path: Path) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -2446,7 +2446,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
     }
 
 
-def test_doubao_alias_migration_rewrites_configuration_and_rejects_old_alias(tmp_path: Path) -> None:
+def test_doubao_alias_migration_rewrites_configuration_and_rejects_old_alias(mock_video_grant, tmp_path: Path) -> None:
     with relay_client(tmp_path) as client:
         key_id, secret, channel = provision(
             client,
@@ -2716,7 +2716,7 @@ def test_channel_group_api_rejects_stale_and_invalid_updates(tmp_path: Path) -> 
         assert client.put(url, headers=ADMIN_HEADERS, json=payload).status_code == 422
 
 
-def test_available_group_member_controls_discovery_and_routing(tmp_path: Path) -> None:
+def test_available_group_member_controls_discovery_and_routing(mock_video_grant, tmp_path: Path) -> None:
     from app.security import ApiPrincipal
     with relay_client(tmp_path) as client:
         key_id, key, first = provision(client, provider='byteplus_modelark', alias='dreamina-seedance-2.5', upstream_model='ignored')

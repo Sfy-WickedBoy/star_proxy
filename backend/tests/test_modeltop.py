@@ -268,7 +268,7 @@ def test_existing_embedding_audio_price_forms_remain_compatible(model,prices,met
     assert BillingManager._editable_rule_templates(model)[0]["metric"]==metric
 
 
-def test_idempotent_video_replay_survives_primary_channel_switch(tmp_path):
+def test_idempotent_video_replay_survives_primary_channel_switch(mock_video_grant, tmp_path):
     calls = []
     def handler(request):
         calls.append(request)

@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..errors import ApiError
+from ..ark_video_safety import ARK_VIDEO_MODELS
+from ..video_access import key_allowed, visible
 from ..security import PrincipalDependency, ModelPrincipalDependency, acquire_model_quota
 from ..toc_requests import failed_request_outcome, reserve_toc_request
 from ..platform_media_fetch import MediaFetchError, open_media_stream
@@ -127,7 +129,12 @@ def _check_image_rate(request: Request, principal, alias: str, payload: dict, id
 
 @router.get("/models")
 def models(request: Request, principal: PrincipalDependency) -> dict:
-    return {"object": "list", "data": request.app.state.provider_relay.available_models(principal.project_name)}
+    available = request.app.state.provider_relay.available_models(principal.project_name)
+    items = visible(available, key_allowed(request, principal))
+    for model in items:
+        if model["modality"] == "video" and model["id"] in ARK_VIDEO_MODELS:
+            model["capabilities"]["supportsUserIdentifier"] = True
+    return {"object": "list", "data": items}
 
 
 @router.get("/pricing")
@@ -136,7 +143,7 @@ def pricing(
     principal: PrincipalDependency,
     model: str | None = Query(default=None, min_length=1, max_length=128),
 ) -> dict:
-    available = request.app.state.provider_relay.available_models(principal.project_name)
+    available = visible(request.app.state.provider_relay.available_models(principal.project_name), key_allowed(request, principal))
     return request.app.state.billing.public_rates(principal.project_name, available, model)
 
 

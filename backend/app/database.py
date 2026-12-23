@@ -387,6 +387,29 @@ CREATE TABLE IF NOT EXISTS enterprise_workspaces (
     revision INTEGER NOT NULL DEFAULT 1,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS enterprise_video_requests (
+    id TEXT PRIMARY KEY,
+    enterprise_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    company TEXT NOT NULL,
+    registration TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    applicant TEXT NOT NULL,
+    commitment TEXT NOT NULL,
+    signed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','revoked')),
+    reviewer TEXT,
+    reviewed_at TEXT,
+    permission_ref TEXT,
+    expires INTEGER
+);
+CREATE INDEX IF NOT EXISTS enterprise_video_scope
+    ON enterprise_video_requests(enterprise_id,project_name,status);
+CREATE UNIQUE INDEX IF NOT EXISTS enterprise_video_pending
+    ON enterprise_video_requests(enterprise_id,project_name) WHERE status='pending';
+
 CREATE TABLE IF NOT EXISTS enterprise_projects (
     enterprise_id TEXT NOT NULL REFERENCES enterprise_workspaces(id) ON DELETE CASCADE,
     project_name TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,

@@ -155,7 +155,7 @@ def test_flash_releases_are_separately_issued_routed_and_metered(center, version
         assert [tuple(row) for row in usage] == [(alias, 9) for alias in aliases]
 
 
-def test_new_seedance_models_can_be_selected_and_issued_with_video_limits(center):
+def test_new_seedance_models_can_be_selected_and_issued_with_video_limits(mock_video_grant, center):
     aliases = ["doubao-seedance-2.6", "doubao-seedance-2.5-flash"]
     models = {row["model"]: row for row in center.owner.get(BASE).json()["models"]}
     for alias in aliases:
@@ -219,7 +219,8 @@ def test_full_flow_secret_redaction_real_policy_and_dedicated_ak(center, caplog)
     with closing(TestClient(owner.app, client=("10.1.2.3", 8000))) as trusted:
         headers = {**key_headers, "X-Real-IP": "203.0.113.2"}
         me = trusted.get("/api/auth/me", headers=headers)
-        assert me.status_code == 200 and me.json()["arkVideoSafetyRequired"] is True
+        assert me.status_code == 200 and "arkVideoSafetyRequired" not in me.json()
+        assert "videoAccess" not in me.json()
         assert trusted.get("/api/asset-group/list", headers=headers).status_code == 200
         assert set(item["id"] for item in trusted.get("/v1/models", headers=headers).json()["data"]) == set(ORDER["models"])
         another = worker.post("/api/internal/apikey/create", json={**AUTH, "projectName": PROJECT, "name": "another",

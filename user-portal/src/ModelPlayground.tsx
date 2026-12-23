@@ -38,6 +38,7 @@ import {
   testRelayText,
   testRelayVideo,
   requiresVideoIdentifier,
+  type VideoModelOption,
   VideoIdentifierInputError,
   VideoIdentifierRateLimitError,
   type RelayApiResult,
@@ -195,15 +196,17 @@ export default function ModelPlayground({
   apiKey,
   apiKeyValid,
   videoSafety,
+  videos,
   pending,
 }: {
   apiKey: ToolAccess;
   apiKeyValid: boolean;
   videoSafety: VideoSafetyInput;
+  videos: VideoModelOption[];
   pending: PendingRequests;
 }) {
   const { entries } = useSyncExternalStore(pending.subscribe, pending.snapshot);
-  const recovered = [entries.image, entries.video, entries.asr]
+  const recovered = [entries.image, videos.length ? entries.video : undefined, entries.asr]
     .filter((entry): entry is Attempt & { draft: TestDraft } => !!entry?.restored && entry.draft.kind !== "create")
     .sort((a, b) => b.startedAt - a.startedAt);
   const initial = recovered[0]?.draft;
@@ -253,7 +256,7 @@ export default function ModelPlayground({
     () => models.find((item) => item.id === modelId) ?? models[0],
     [modelId, models],
   );
-  const needsIdentifier = requiresVideoIdentifier(selectedModel?.id, videoSafety.required);
+  const needsIdentifier = requiresVideoIdentifier(selectedModel?.id, videoSafety.required, videos);
   const correctionLabel = needsIdentifier ? videoSafety.correctionLabel : "";
   const submitLabel = LOCAL_LAB ? "发送模拟测试" : "发送真实测试";
   const filteredModels = useMemo(() => {
@@ -290,7 +293,8 @@ export default function ModelPlayground({
       setLoadingModels(true);
       setError("");
       try {
-        const items = await listRelayModels(apiKey);
+        const items = (await listRelayModels(apiKey)).filter(item =>
+          item.modality !== "video" || videos.some(video => video.id === item.id));
         if (disposed) return;
         setModels(items);
         setModelId((current) => current || items[0]?.id || "");
@@ -307,7 +311,7 @@ export default function ModelPlayground({
     return () => {
       disposed = true;
     };
-  }, [apiKey, apiKeyValid, revision]);
+  }, [apiKey, apiKeyValid, revision, videos]);
 
   useEffect(() => () => streamController.current?.abort(), []);
 

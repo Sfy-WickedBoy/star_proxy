@@ -14,8 +14,7 @@ WORKDIR /studio
 COPY user-portal/package.json user-portal/package-lock.json ./
 RUN npm ci
 COPY user-portal/ ./
-ARG VITE_VIDEO_MODELS
-ENV VITE_API_BASE_URL=/ VITE_VIDEO_MODELS=${VITE_VIDEO_MODELS}
+ENV VITE_API_BASE_URL=/
 RUN npm run build -- --base=/workspace/studio/tools/
 
 FROM docker.m.daocloud.io/library/nginx:1.27-alpine

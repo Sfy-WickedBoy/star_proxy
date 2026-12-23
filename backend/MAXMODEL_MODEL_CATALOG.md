@@ -6,7 +6,7 @@
 
 新加入的 MaxModel 模型只写入全局目录，不会自动启用项目模型、渠道组或销售价。只有项目管理员显式启用模型并绑定可用渠道后，客户业务 Key 才能调用。渠道目录表示有协议映射，不保证供应商账号已获模型授权。
 
-MaxModel 新渠道固定使用 `https://api.maxmodel.com/v1`。客户端只能传公开模型别名，不能指定供应商、渠道、Base URL 或真实上游模型 ID。图片和视频任务遵循现有幂等规则；结果 URL 直接透传，可能过期。上游缺失的 token、图片数、视频秒数和音频 usage 保持未知。
+MaxModel 新渠道固定使用 `https://api.maxmodel.com/v1`。客户端只能传公开模型别名，不能指定供应商、渠道、Base URL 或真实上游模型 ID。图片任务遵循现有幂等规则；结果 URL 直接透传，可能过期。上游缺失的 token、图片数、音频 usage 保持未知。
 
 ## endpoint 与客户接口
 
@@ -15,12 +15,10 @@ MaxModel 新渠道固定使用 `https://api.maxmodel.com/v1`。客户端只能�
 | `chat` | `POST /v1/chat/completions` | `POST /v1/chat/completions`（含 SSE） |
 | `responses` | `POST /v1/responses` | `POST /v1/responses` |
 | `image` | `POST /v1/images/generations` | `POST /v1/images/generations` |
-| `video` | `POST /v1/video/generations`；`GET /v1/video/generations/{task_id}` | `POST`/`GET /api/v3/contents/generations/tasks*` |
 | `embedding` | `POST /v1/embeddings` | `POST /v1/embeddings` |
 | `tts` | `POST /v1/audio/speech` | `POST /v1/audio/speech` |
 | `transcription` | `POST /v1/audio/transcriptions` | `POST /v1/audio/transcriptions`；后端安全下载客户 HTTPS 音频 URL 后 multipart 上传 |
 
-MaxModel 文档没有定义视频取消路径，因此 MaxModel 视频任务不提供上游取消。视频轮询按常见状态与 URL 字段归一化；供应商未返回的用量保持未知。
 
 ## MaxModel 当前完整快照
 
@@ -135,7 +133,6 @@ MaxModel 文档没有定义视频取消路径，因此 MaxModel 视频任务不�
 | `doubao-seed-2-0-lite` | `chat` | vision |
 | `doubao-seed-2-0-mini` | `chat` | vision |
 | `doubao-seed-2-0-pro` | `chat` | vision |
-| `doubao-seedance-2-0` | `video` | video-generation |
 | `doubao-seedream-4-0` | `image` | image-generation |
 
 ### 智谱
@@ -200,7 +197,7 @@ MaxModel 文档没有定义视频取消路径，因此 MaxModel 视频任务不�
 | `text-embedding-v3` | 文本 Embedding | — | 北京、新加坡 |
 | `text-embedding-v4` | 文本 Embedding | — | 北京、新加坡 |
 
-阿里百炼 Workspace 专属域名由固定 Workspace ID 与受支持地域组成：`https://{WorkspaceId}.{region}.maas.aliyuncs.com`。Chat、Responses 和 Embedding 分别使用 `/compatible-mode/v1/chat/completions`、`/compatible-mode/v1/responses` 和 `/compatible-mode/v1/embeddings`。当前路由不允许客户端覆盖域名。旧 `wan3.0-video` 模型继续使用其独立 DashScope 异步接口。
+阿里百炼 Workspace 专属域名由固定 Workspace ID 与受支持地域组成：`https://{WorkspaceId}.{region}.maas.aliyuncs.com`。Chat、Responses 和 Embedding 分别使用 `/compatible-mode/v1/chat/completions`、`/compatible-mode/v1/responses` 和 `/compatible-mode/v1/embeddings`。当前路由不允许客户端覆盖域名。
 
 截至核对日，官方计划于 2027-03-01（以实际变更时间为准）下线 `qwen-flash`、`qwen-max`、`qwen-plus`、`qwen3-coder-flash` 和 `qwen3-vl-plus`。代码只在仍可调用期间开放，届时应按官方公告重新审核。
 

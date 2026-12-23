@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEventHandler } from "react";
+import { useEffect, useMemo, useState, type MouseEventHandler } from "react";
 import type { TocModel } from "./api";
 import { catalogSearch } from "./catalog-filters";
 import { MarketplacePage } from "./marketplace-page";
@@ -56,7 +56,7 @@ export function GuestCatalog({ origin, initialCatalog, initialModelId }: Props) 
   // A detail document only carries its own public row. It cannot stand in for the full list.
   const cached = !seed.detail || seed.detail === modelId ? seed.data : undefined;
   const data = catalog.data ?? cached;
-  const models = data?.data ?? empty;
+  const models = useMemo(() => data?.data.filter(item => item.modality !== "video") ?? empty, [data]);
   const model = models.find((item) => item.id === modelId);
   const shared = {
     loading: !data && catalog.loading, error: data ? "" : catalog.error, month: data?.month ?? null,
@@ -64,8 +64,8 @@ export function GuestCatalog({ origin, initialCatalog, initialModelId }: Props) 
   };
 
   useEffect(() => {
-    if (data) updateModelHead(modelId, data.data);
-  }, [data, modelId]);
+    if (data) updateModelHead(modelId, models);
+  }, [data, modelId, models]);
 
   return (
     <div className="publicSite guestCatalog">

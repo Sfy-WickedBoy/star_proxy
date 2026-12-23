@@ -16,3 +16,9 @@
 .enterpriseAdmin .obStatus { font-weight: 500; }
 .enterpriseAdmin small { margin-top: 3px; }
 .enterpriseAdmin footer .obGrid { align-items: end; }
+
+.enterpriseAdmin details.obCard summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.enterpriseAdmin details.enterpriseChoice :is(fieldset, label) { display: grid; gap: 8px; }
+.enterpriseAdmin details.enterpriseChoice fieldset { margin-top: 12px; max-width: 48rem; }
+.enterpriseAdmin details.enterpriseChoice .enterpriseCheck { display: flex; }
+.enterpriseAdmin details.enterpriseChoice p { margin-top: 8px; overflow-wrap: anywhere; }

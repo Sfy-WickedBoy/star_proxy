@@ -130,8 +130,9 @@ describe("model request body limits", () => {
     expect(edgeNginx).toContain("client_max_body_size 210m;");
   });
 
-  it("publishes stable relay aliases instead of upstream video model ids", () => {
-    expect(compose).toContain("doubao-seedance-2.0|Doubao-Seedance-2.0");
+  it("keeps video model aliases and upstream ids out of public build arguments", () => {
+    expect(compose).not.toContain("VITE_VIDEO_MODELS");
+    expect(compose).not.toContain("doubao-seedance-2.0|Doubao-Seedance-2.0");
     expect(compose).not.toContain("doubao-seedance-2-0-260128");
   });
 });
