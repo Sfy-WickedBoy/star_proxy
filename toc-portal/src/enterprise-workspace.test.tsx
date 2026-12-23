@@ -442,3 +442,53 @@ it("没有项目或模型权限查询异常时可继续查看平台目录，不�
   expect(screen.queryByText("新建 API Key")).toBeNull();
   noPersonalRequests();
 });
+
+
+it("负责人按项目授权子用户，并可申请独立项目", async () => {
+  const user = userEvent.setup();
+  let saved: Record<string, unknown> | undefined;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/customer/enterprise/members") {
+      if (init?.method === "PUT") saved = JSON.parse(String(init.body));
+      return json({ revision: 1, members: [] });
+    }
+    return api(path, init);
+  });
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "管理子用户" }));
+  await waitFor(() => expect(button("添加子用户")).toBeEnabled());
+  await user.click(button("添加子用户"));
+  expect(button("保存授权")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("子用户邮箱"), { target: { value: "member@example.test" } });
+  await user.click(screen.getByRole("checkbox", { name: /短剧制作/ }));
+  fireEvent.change(screen.getByLabelText("负责人当前密码"), { target: { value: crypto.randomUUID() } });
+  await user.click(button("保存授权"));
+  await screen.findByText(/已保存。请通知/);
+  expect(saved).toMatchObject({ email: "member@example.test", projectNames: ["studio"], revision: 1 });
+  await user.click(button("关闭子用户管理"));
+  await user.click(button("API Keys"));
+  await user.click(await screen.findByRole("button", { name: "申请新项目" }));
+  expect(screen.getByRole("heading", { name: "申请新项目和首把 Key" })).toBeVisible();
+  expect(screen.queryByLabelText("企业全称")).toBeNull();
+});
+
+it("子用户可用项目 Key 和查询账单，无开通或管理入口", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/customer/auth/session") return json({ ...session,
+      account: { ...account, enterprise: { ...account.enterprise, isMember: true } } });
+    return api(path, init);
+  });
+  render(<App />);
+  await screen.findByText("项目子用户");
+  await user.click(button("API Keys"));
+  await screen.findByText(/开通或更换 Key 请联系企业负责人/);
+  expect(screen.getByText("masked…")).toBeVisible();
+  for (const name of ["管理子用户", "申请增发", "申请新项目", "我的申请", "个人工作台"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  await user.click(button("企业账单"));
+  expect(screen.getByText("原价 ¥3.000001")).toBeVisible();
+  expect(api.mock.calls.some(([path]) => path.includes("key-requests"))).toBe(false);
+  noPersonalRequests();
+});

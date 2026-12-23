@@ -40,11 +40,11 @@ def _ip(request: Request) -> str | None:
 def _customer_filter(request: Request, space: str) -> tuple[str, tuple]:
     user = request.state.toc_principal
     if user.application_only:
-        return "account_id=? AND kind='enterprise_first'", (user.account_id,)
+        return "account_id=? AND kind='enterprise_first' AND scope=''", (user.account_id,)
     if space == "enterprise":
         return "account_id=? AND kind IN ('enterprise_key','enterprise_first')", (user.account_id,)
     if space == "personal":
-        return "account_id=? AND kind IN ('personal_key','credit','enterprise_first')", (user.account_id,)
+        return "account_id=? AND kind IN ('personal_key','credit','enterprise_first') AND scope=''", (user.account_id,)
     return "account_id=?", (user.account_id,)
 
 
@@ -148,7 +148,7 @@ def customer_change(
                 name=payload.name,
                 purpose=payload.purpose,
                 days=payload.days,
-                company=payload.company if row["kind"] == "enterprise_first" else row["company"],
+                company=payload.company if row["kind"] == "enterprise_first" and not row["enterprise_id"] else row["company"],
                 networks=",".join(payload.allowedIps),
                 amount_micros=forms.positive_amount(payload.amountYuan) if payload.amountYuan else None,
             )
@@ -395,19 +395,21 @@ def _enterprise_grant(
     session_id: str,
     enterprise_id: str,
 ) -> None:
-    if row["kind"] == "enterprise_first":
+    if row["kind"] == "enterprise_first" and not row["enterprise_id"]:
         db.execute(
             "INSERT INTO enterprise_workspaces(id,name,email_normalized,enabled) VALUES (?,?,?,1)",
             (enterprise_id, row["company"], account["email_normalized"]),
-        )
-        db.execute(
-            "INSERT INTO enterprise_projects(enterprise_id,project_name,full_project) VALUES (?,?,0)",
-            (enterprise_id, row["project_name"]),
         )
     else:
         db.execute(
             "UPDATE enterprise_workspaces SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
             (enterprise_id,),
+        )
+    if row["kind"] == "enterprise_first":
+        # A new downstream project is empty and exclusive, checked again at claim.
+        db.execute(
+            "INSERT INTO enterprise_projects(enterprise_id,project_name,full_project) VALUES (?,?,?)",
+            (enterprise_id, row["project_name"], row["scope"] == "new_project"),
         )
     db.execute(
         "INSERT INTO enterprise_key_grants(enterprise_id,project_name,key_id) VALUES (?,?,?)",
@@ -470,7 +472,9 @@ def _issue(
             )
     # Close this request before creating the enterprise. Creating an invitation
     # invalidates any other open first-time request for its email.
-    enterprise_id = "ent_" + uuid4().hex if row["kind"] == "enterprise_first" else row["enterprise_id"]
+    enterprise_id = row["enterprise_id"]
+    if row["kind"] == "enterprise_first" and not enterprise_id:
+        enterprise_id = "ent_" + uuid4().hex
     issued = forms.advance(
         db, row, "issued", now, "customer", user.account_id, issued_key_id=key_id, enterprise_id=enterprise_id
     )

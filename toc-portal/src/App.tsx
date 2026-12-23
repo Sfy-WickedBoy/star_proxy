@@ -328,7 +328,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
     enterprise ? "/api/public/models" : "/api/customer/models",
   );
   const accountOnly = !enterprise && catalog.data?.accountOnly === true;
-  const alerts = useRequestAlerts(enterprise ? "enterprise" : "personal");
+  const alerts = useRequestAlerts(company?.isMember ? null : enterprise ? "enterprise" : "personal");
   const grants = enterprise?.details.data?.models;
   const models = useMemo(() => {
     const all = catalog.data?.data.filter(item => item.modality !== "video") ?? [];
@@ -340,7 +340,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
   const aggregate = activeView === "projects" || activeView === "billing";
   const projectData = enterprise?.details.data;
   const needsProject = activeView === "keys" || activeView === "usage";
-  const requestPanel = activeView === "keys" && <RequestCenter key={projectData?.name ?? account.id}
+  const requestPanel = activeView === "keys" && !company?.isMember && <RequestCenter company={company?.name} key={projectData?.name ?? account.id}
     mode={enterprise ? "enterprise" : "personal"} project={projectData?.name} email={account.email}
     canApplyFirst={!account.enterprise && Boolean(account.email)}
     unread={alerts.count} onChanged={() => {
@@ -390,7 +390,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
       </header>}
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
-        {account.enterprise && <WorkspaceContext company={account.enterprise.name} scope={enterprise}
+        {account.enterprise && <WorkspaceContext company={account.enterprise.name} scope={enterprise} member={company?.isMember}
           aggregate={aggregate} onSelect={chooseProject} onSwitch={onSwitch} onLogout={onLogout} />}
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
           {!modelId && activeView !== "keys" && alerts.count > 0 && <div className="requestAlerts" role="status">
@@ -421,7 +421,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
               {requestPanel}
               <a className="textButton" href="/workspace/docs/">查看 API 文档 →</a>
             </section> : !enterprise && !catalog.data ? <Feedback error={catalog.error} retry={catalog.reload} /> :
-              <KeysPage key={keyVersion} project={projectData} approvalRequired={account.keyApprovalRequired}
+              <KeysPage member={company?.isMember} key={keyVersion} project={projectData} approvalRequired={account.keyApprovalRequired}
                 onQuickstart={() => changeView("quickstart")} onUsage={(keyId) => showUsage({ keyId })}>{requestPanel}</KeysPage>
           )}
           {activeView === "usage" && (!enterprise || projectData) && (

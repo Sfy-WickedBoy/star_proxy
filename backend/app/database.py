@@ -419,6 +419,19 @@ CREATE TABLE IF NOT EXISTS enterprise_projects (
     full_project INTEGER NOT NULL CHECK(full_project IN (0,1)),
     PRIMARY KEY(enterprise_id,project_name)
 );
+CREATE TABLE IF NOT EXISTS enterprise_member_accounts (
+    account_id TEXT PRIMARY KEY REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    enterprise_id TEXT NOT NULL REFERENCES enterprise_workspaces(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS enterprise_member_projects (
+    email_normalized TEXT NOT NULL,
+    enterprise_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    PRIMARY KEY(email_normalized,project_name),
+    FOREIGN KEY(enterprise_id,project_name)
+        REFERENCES enterprise_projects(enterprise_id,project_name) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_enterprise_member_projects_scope ON enterprise_member_projects(enterprise_id,project_name);
 CREATE TABLE IF NOT EXISTS enterprise_key_grants (
     key_id TEXT PRIMARY KEY REFERENCES api_keys(id) ON DELETE CASCADE,
     enterprise_id TEXT NOT NULL,

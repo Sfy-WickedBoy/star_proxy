@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from ..config import Settings
-from ..enterprise import has_invitations, membership
+from ..enterprise import has_invitations, workspace_membership
 from ..errors import ApiError
 from ..toc_auth import EmailAction, TocEmailSender
 from ..toc_login_settings import configured
@@ -124,9 +124,12 @@ def _email_access(request: Request, *, sending: bool = False) -> tuple[Settings,
 def _with_workspace(request: Request, account: dict, session_id: str) -> dict:
     state = request.app.state
     with state.database.connect() as db:
+        db.execute("BEGIN")
         if db.execute("SELECT 1 FROM toc_application_sessions WHERE session_id=?", (session_id,)).fetchone():
             return {"id": account["id"], "email": account["email"], "applicationOnly": True}
-        company = membership(db, account["id"], session_id)
+        company = workspace_membership(db, account["id"], session_id)
+        if company and company.get("isMember"):
+            return {**account, "enterprise": company, "personalWorkspaceReady": False}
     if state.settings.toc_key_creation_mode == "approval":
         account = {**account, "keyApprovalRequired": True}
     if not company:

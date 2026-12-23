@@ -84,11 +84,14 @@ class Contents(StrictForm):
 
 class Submit(Contents):
     kind: Kind
+    newProject: bool = Field(default=False, strict=True)
     projectName: Project | None = None
     nonce: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,64}$")
 
     @model_validator(mode="after")
     def check(self):
+        if self.newProject and self.kind != "enterprise_first":
+            raise ValueError("新项目必须申请独立项目的首把 Key")
         self.validate_kind(self.kind, combined=True)
         if (self.kind == "enterprise_key") != bool(self.projectName):
             raise ValueError("仅企业增发可以选择已授权项目")
@@ -173,7 +176,7 @@ def get(db: sqlite3.Connection, request_id: str, owner: TocPrincipal | None = No
         owner
         and (
             row["account_id"] != owner.account_id
-            or (owner.application_only and row["kind"] != "enterprise_first")
+            or (owner.application_only and (row["kind"] != "enterprise_first" or row["scope"] == "new_project"))
         )
     ):
         raise not_found()
@@ -237,6 +240,11 @@ def authorize_submission(
 ) -> dict | None:
     if principal.application_only and kind != "enterprise_first":
         raise ApiError("首次接入会话只能提交企业接入申请", 403, "application_session_limited")
+    if kind == "enterprise_first" and expected_enterprise:
+        company = enterprise.membership(db, principal.account_id, principal.session_id)
+        if principal.application_only or not company or company["id"] != expected_enterprise:
+            raise not_found()
+        return company
     if kind == "enterprise_first":
         if (
             not principal.email
@@ -279,14 +287,19 @@ def submit(
         "SELECT * FROM key_requests WHERE account_id=? AND nonce=? ORDER BY kind DESC",
         (principal.account_id, nonce),
     ).fetchall()
-    payload_hash = digest(form.model_dump())
+    payload_hash = digest(form.model_dump(exclude={"newProject"} if not form.newProject else set()))
     if prior:
         if prior[0]["payload_hash"] != payload_hash or (
-            principal.application_only and form.kind != "enterprise_first"
+            principal.application_only and (form.kind != "enterprise_first" or form.newProject)
         ):
             raise conflict()
         return prior
-    company = authorize_submission(db, principal, form.kind, form.projectName, shared)
+    if form.newProject:
+        company = enterprise.membership(db, principal.account_id, principal.session_id)
+        if principal.application_only or not company or company["name"] != form.company:
+            raise not_found()
+    else:
+        company = authorize_submission(db, principal, form.kind, form.projectName, shared)
     if form.kind in ("personal_key", "credit") and not personal_enabled:
         raise ApiError("个人工作台暂不可用", 503, "toc_workbench_unavailable")
     kinds = [form.kind]
@@ -295,7 +308,7 @@ def submit(
     expire(db, now)
     rows = []
     for kind in kinds:
-        scope = form.projectName or ""
+        scope = "new_project" if form.newProject else form.projectName or ""
         if db.execute(
             f"SELECT 1 FROM key_requests WHERE account_id=? AND kind=? AND scope=? AND status IN {ACTIVE}",
             (principal.account_id, kind, scope),
@@ -338,6 +351,7 @@ def view(row: sqlite3.Row, now: int) -> dict:
     return {
         "id": row["id"],
         "kind": row["kind"],
+        "newProject": row["kind"] == "enterprise_first" and row["scope"] == "new_project",
         "status": status,
         "revision": row["revision"],
         "name": row["name"],

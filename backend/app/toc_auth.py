@@ -50,6 +50,7 @@ class TocPrincipal:
     username: str | None = None
     wechat_bound: bool = False
     application_only: bool = False
+    project_member: bool = False
 
     @property
     def account(self) -> dict:
@@ -279,6 +280,11 @@ class TocAuthService:
                     "INSERT INTO toc_accounts(id,email,email_normalized,password_hash,status) "
                     "VALUES (?,?,?,?, 'pending_email')",
                     (account_id, recipient, normalized, password_hash),
+                )
+                connection.execute(
+                    "INSERT INTO enterprise_member_accounts(account_id,enterprise_id) "
+                    "SELECT ?,enterprise_id FROM enterprise_member_projects WHERE email_normalized=? LIMIT 1",
+                    (account_id, normalized),
                 )
                 connection.execute(
                     "INSERT INTO toc_wallet_accounts(account_id) VALUES (?)", (account_id,)
@@ -554,7 +560,7 @@ class TocAuthService:
             self.database.record_customer_event(connection, row["account_id"], "password.reset", source_ip)
 
     def verify_binding_password(self, account_id: str, password: str, *,
-                                method: Literal["phone", "wechat", "claim"] = "phone") -> str:
+                                method: Literal["phone", "wechat", "claim", "members"] = "phone") -> str:
         now = int(self.clock())
         identifier = _digest(f"identity-bind:{account_id}")
         self._check_login_limit(identifier, now)
@@ -701,6 +707,8 @@ class TocAuthService:
             row = connection.execute(
                 "SELECT s.id,s.account_id,s.csrf_token_hash,s.last_seen_at,s.idle_expires_at,"
                 "s.absolute_expires_at,s.revoked_at,a.email,a.status,a.identity_at,a.masked_number,"
+                "EXISTS(SELECT 1 FROM enterprise_member_projects r JOIN toc_accounts t ON t.email_normalized=r.email_normalized "
+                "WHERE t.id=a.id) AS project_member,"
                 "a.username,a.wechat_verified_at,EXISTS(SELECT 1 FROM toc_application_sessions "
                 "WHERE session_id=s.id) AS application_only FROM toc_sessions s JOIN toc_account_profiles a ON a.id=s.account_id "
                 "WHERE s.token_hash=?",
@@ -739,6 +747,7 @@ class TocAuthService:
                         username=row["username"],
                         wechat_bound=bool(row["wechat_verified_at"]),
                         application_only=bool(row["application_only"]),
+                        project_member=bool(row["project_member"]),
                     )
         if principal is None:
             raise ApiError("客户会话无效或已过期", 401, "customer_session_required")

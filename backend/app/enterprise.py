@@ -13,7 +13,9 @@ from .quota import KEY_METRICS, PROJECT_METRICS, _quota_row
 
 def invited(db: sqlite3.Connection, normalized: str) -> bool:
     return db.execute(
-        "SELECT 1 FROM enterprise_workspaces WHERE enabled=1 AND email_normalized=?", (normalized,)
+        """SELECT 1 FROM enterprise_workspaces WHERE enabled=1 AND email_normalized=?
+           UNION ALL SELECT 1 FROM enterprise_member_projects r JOIN enterprise_workspaces e ON e.id=r.enterprise_id
+           WHERE e.enabled=1 AND r.email_normalized=? LIMIT 1""", (normalized, normalized)
     ).fetchone() is not None
 
 
@@ -31,6 +33,23 @@ def membership(db: sqlite3.Connection, account_id: str, session_id: str) -> dict
           AND a.status='active' AND a.email_verified_at IS NOT NULL AND lower(a.email)=e.email_normalized
     """, (account_id, session_id)).fetchone()
     return dict(row) if row else None
+
+
+def workspace_membership(db: sqlite3.Connection, account_id: str, session_id: str) -> dict | None:
+    # Key issuance and member management use owner-only membership().
+    rows = db.execute("""
+        SELECT e.id,e.name,r.project_name FROM enterprise_member_projects r
+        JOIN enterprise_workspaces e ON e.id=r.enterprise_id
+        JOIN toc_accounts a ON a.email_normalized=r.email_normalized
+        JOIN toc_sessions s ON s.account_id=a.id
+        WHERE a.id=? AND s.id=? AND s.revoked_at IS NULL AND e.enabled=1
+          AND a.status='active' AND a.email_verified_at IS NOT NULL AND lower(a.email)=r.email_normalized
+        ORDER BY r.project_name
+    """, (account_id, session_id)).fetchall()
+    if not rows:
+        return membership(db, account_id, session_id)
+    return {"id": rows[0]["id"], "name": rows[0]["name"], "isMember": True,
+            "projectNames": [r["project_name"] for r in rows if r["id"] == rows[0]["id"]]}
 
 
 def whole_project(db: sqlite3.Connection, enterprise: str, project: str) -> bool:
@@ -53,7 +72,8 @@ def whole_project(db: sqlite3.Connection, enterprise: str, project: str) -> bool
     """, (project, enterprise)).fetchone() is None
 
 
-def grants(db: sqlite3.Connection, enterprise: str, shared: str, project: str | None = None) -> dict[str, dict]:
+def grants(db: sqlite3.Connection, enterprise: str, shared: str, project: str | None = None,
+           *, allowed: list[str] | None = None) -> dict[str, dict]:
     rows = db.execute("""
         SELECT p.name,p.display_name,ep.full_project,k.id,k.name AS key_name,k.key_prefix,k.status,
                k.created_at,k.last_used_at,
@@ -70,6 +90,8 @@ def grants(db: sqlite3.Connection, enterprise: str, shared: str, project: str | 
     projects: dict[str, dict] = {}
     for row in rows:
         name = row["name"]
+        if allowed is not None and name not in allowed:
+            continue
         if name not in projects:
             projects[name] = {
                 "name": name, "displayName": row["display_name"],
