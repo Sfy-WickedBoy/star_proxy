@@ -27,13 +27,20 @@ class UsernameCredentials(BaseModel):
     password: SecretStr = Field(min_length=1, max_length=256)
 
 
+class UsernamePasswordReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(max_length=64)
+    recoveryCode: SecretStr = Field(min_length=1, max_length=64)
+    newPassword: SecretStr = Field(min_length=1, max_length=256)
+
+
 class WechatTicket(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ticket: SecretStr = Field(min_length=1, max_length=1024)
     clientState: str = Field(min_length=1, max_length=256)
 
 
-class WechatBinding(BaseModel):
+class CurrentPassword(BaseModel):
     model_config = ConfigDict(extra="forbid")
     currentPassword: SecretStr = Field(min_length=1, max_length=128)
 
@@ -191,7 +198,8 @@ def username_register(payload: UsernameCredentials, request: Request, response: 
     session = request.app.state.toc_auth.register_username(
         payload.username, payload.password.get_secret_value(), _source(request),
     )
-    return _authenticated_customer_response(request, response, session, event=None)
+    result = _authenticated_customer_response(request, response, session, event=None)
+    return {**result, "recoveryCode": session["recoveryCode"]}
 
 
 @router.post("/username/login")
@@ -201,6 +209,24 @@ def username_login(payload: UsernameCredentials, request: Request, response: Res
         payload.username, payload.password.get_secret_value(), _source(request),
     )
     return _authenticated_customer_response(request, response, session, event="login.username")
+
+
+@router.post("/username/recovery-code")
+def replace_recovery_code(payload: CurrentPassword, request: Request) -> dict[str, str]:
+    _require_ready(request, "username")
+    code = request.app.state.toc_auth.replace_recovery_code(
+        request.state.toc_principal, payload.currentPassword.get_secret_value(), _source(request),
+    )
+    return {"recoveryCode": code}
+
+
+@router.post("/username/password-reset")
+def reset_username_password(payload: UsernamePasswordReset, request: Request) -> dict[str, str]:
+    _require_ready(request, "username")
+    request.app.state.toc_auth.reset_username_password(
+        payload.username, payload.recoveryCode.get_secret_value(), payload.newPassword.get_secret_value(), _source(request),
+    )
+    return {"message": "密码已重置，请使用新密码登录。登录后请在「账号安全」生成新的恢复码。"}
 
 
 def _wechat(request: Request) -> WechatLogin:
@@ -227,7 +253,7 @@ def wechat_complete(payload: WechatTicket, request: Request, response: Response)
 
 
 @router.post("/wechat/bind/start")
-def wechat_bind_start(payload: WechatBinding, request: Request, response: Response) -> dict:
+def wechat_bind_start(payload: CurrentPassword, request: Request, response: Response) -> dict:
     url, browser = _wechat(request).start(
         _source(request), request.state.toc_principal, payload.currentPassword.get_secret_value(),
     )

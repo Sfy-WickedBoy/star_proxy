@@ -558,6 +558,31 @@ def test_cli_bootstrap_is_unique_and_cli_reset_recovers_super_admin(tmp_path: Pa
     assert reset_password != INITIAL_PASSWORD
 
 
+def test_super_admin_password_recovery_keeps_totp_and_requires_password_change(tmp_path: Path) -> None:
+    app = create_app(build_settings(tmp_path / "recovery.db"))
+    with TestClient(app) as client:
+        bootstrap(app)
+        change_initial_password(client, login(client, "owner", INITIAL_PASSWORD))
+        _, temporary = app.state.admin_auth.reset_password_from_cli("owner")
+        assert client.get("/api/internal/auth/me").status_code == 401
+        missing_totp = client.post("/api/internal/auth/login", json={"username": "owner", "password": temporary})
+        assert missing_totp.status_code == 401
+        assert missing_totp.json()["error"]["code"] == "admin_totp_required"
+        restricted = login(client, "owner", temporary)
+        assert restricted["user"]["mustChangePassword"]
+        assert client.get("/api/internal/admin/users").status_code == 403
+        replacement = app.state.admin_auth.generate_initial_password()
+        changed = client.post(
+            "/api/internal/auth/change-password", headers={"X-CSRF-Token": restricted["csrfToken"]},
+            json={"currentPassword": temporary, "newPassword": replacement},
+        )
+        assert changed.status_code == 200
+        assert client.get("/api/internal/auth/me").status_code == 401
+        assert client.post("/api/internal/auth/login", json={"username": "owner", "password": temporary}).status_code == 401
+        assert not login(client, "owner", replacement)["user"]["mustChangePassword"]
+        assert client.get("/api/internal/admin/users").status_code == 200
+
+
 def test_admin_cli_commands(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys) -> None:
     settings = build_settings(tmp_path / "cli.db")
     monkeypatch.setattr(admin_cli, "get_settings", lambda: settings)

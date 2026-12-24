@@ -109,6 +109,136 @@ def test_username_only_roundtrip_and_no_implicit_email_or_admin_access(tmp_path,
         assert client.post(USER + "/login", json=profile, headers=HEADERS).status_code == 401
 
 
+def test_username_recovery_rotation_requires_session_csrf_and_password(tmp_path, client_factory, caplog):
+    with ready_client(tmp_path / "recovery.db", client_factory, toc_username_enabled=True, toc_cookie_secure=False) as c:
+        profile = credentials()
+        issued = c.post(USER + "/register", json=profile, headers=HEADERS)
+        code = issued.json()["recoveryCode"]
+        assert issued.headers["cache-control"] == "no-store"
+        assert "recoveryCode" not in c.get(AUTH + "/session").json()
+        path = USER + "/recovery-code"
+        payload = {"currentPassword": profile["password"]}
+        assert c.post(path, json=payload, headers=HEADERS).status_code == 403
+        assert c.post(path, json={"currentPassword": secrets.token_hex()}, headers=csrf(issued)).status_code == 403
+        rotated = c.post(path, json=payload, headers=csrf(issued))
+        assert rotated.status_code == 200 and rotated.headers["cache-control"] == "no-store"
+        fresh = rotated.json()["recoveryCode"]
+        assert fresh != code
+        again = c.post(USER + "/login", json=profile, headers=HEADERS)
+        assert again.status_code == 200 and "recoveryCode" not in again.json()
+        c.cookies.clear()
+        assert c.post(path, json=payload, headers=csrf(issued)).status_code == 401
+        reset = USER + "/password-reset"
+        new = secrets.token_urlsafe(22)
+        data = {"username": profile["username"].upper(), "recoveryCode": fresh, "newPassword": new}
+        assert c.post(reset, json=data).status_code == 403
+        assert c.post(reset, json=data, headers={"Origin": "https://other.example"}).status_code == 403
+        for password in ("short", fresh, "a" * 129):
+            assert c.post(reset, json={**data, "newPassword": password}, headers=HEADERS).status_code == 422
+        bad = c.post(reset, json={**data, "recoveryCode": code}, headers=HEADERS)
+        unknown = c.post(reset, json={**data, "username": "Other"}, headers=HEADERS)
+        assert bad.status_code == unknown.status_code == 400 and bad.json() == unknown.json()
+        db = c.app.state.database
+        db.initialize()
+        with db.connect() as connection:
+            dump = "\n".join(connection.iterdump())
+            for secret in (code, fresh, fresh.replace("-", ""), profile["password"], new):
+                assert secret not in dump and secret not in caplog.text
+        for _ in range(5):
+            failed = c.post(USER + "/login", json=credentials(), headers=HEADERS)
+        assert failed.status_code == 429
+        assert c.post(reset, json=data, headers=HEADERS).status_code == 200
+        assert c.post(reset, json=data, headers=HEADERS).json() == bad.json()
+        with db.connect() as connection:
+            assert not connection.execute("SELECT 1 FROM toc_sessions WHERE revoked_at IS NULL").fetchone()
+            assert not connection.execute("SELECT 1 FROM toc_username_recovery").fetchone()
+            assert [r[0] for r in connection.execute(
+                "SELECT action FROM toc_security_events WHERE action IN ('recovery.issued','password.reset') ORDER BY id"
+            )] == ["recovery.issued", "password.reset"]
+        assert c.post(USER + "/login", json=profile, headers=HEADERS).status_code == 401
+        login = c.post(USER + "/login", json={**profile, "password": new}, headers=HEADERS)
+        assert login.json()["account"] == issued.json()["account"]
+
+
+def test_legacy_username_can_issue_code_and_concurrent_reset_consumes_once(tmp_path, client_factory, monkeypatch):
+    with ready_client(tmp_path / "old.db", client_factory, toc_username_enabled=True, toc_cookie_secure=False) as c:
+        profile = credentials()
+        issued = c.post(USER + "/register", json=profile, headers=HEADERS)
+        service = c.app.state.toc_auth
+        db = service.database
+        with db.connect() as connection:
+            connection.execute("DROP TABLE toc_username_recovery")
+        db.initialize()
+        db.initialize()
+        result = c.post(USER + "/recovery-code", json={"currentPassword": profile["password"]}, headers=csrf(issued))
+        code = result.json()["recoveryCode"].lower().replace("-", "")
+
+        def attempt(_):
+            try:
+                service.reset_username_password(profile["username"], code, secrets.token_urlsafe(24), "127.0.0.1")
+                return 200
+            except ApiError as error:
+                return error.status_code
+
+        with monkeypatch.context() as patch:
+            def fail(*args):
+                raise RuntimeError("fail audit")
+            patch.setattr(db, "record_customer_event", fail)
+            with pytest.raises(RuntimeError, match="fail audit"):
+                attempt(0)
+        assert c.get(AUTH + "/session").status_code == 200
+        with ThreadPoolExecutor(3) as pool:
+            assert sorted(pool.map(attempt, range(3))) == [200, 400, 400]
+        assert c.get(AUTH + "/session").status_code == 401
+
+
+def test_recovery_code_cannot_be_issued_for_email_or_revoked_session(tmp_path, client_factory, monkeypatch):
+    with ready_client(tmp_path / "boundary.db", client_factory, toc_username_enabled=True, toc_cookie_secure=False) as c:
+        outbox = []
+        c.app.state.toc_email_sender.delivery = outbox.append
+        email = {"email": "owner@example.test", "password": secrets.token_urlsafe(22)}
+        assert c.post(AUTH + "/register", json=email).status_code == 202
+        verified = c.post(AUTH + "/verify-email-code", json={**email, "code": outbox[0].token})
+        path = USER + "/recovery-code"
+        denied = c.post(path, json={"currentPassword": email["password"]}, headers=csrf(verified))
+        assert denied.status_code == 403 and denied.json()["error"]["code"] == "username_required"
+
+        profile = credentials()
+        registered = c.post(USER + "/register", json=profile, headers=HEADERS)
+        service = c.app.state.toc_auth
+        principal = service.authenticate_session(c.cookies["toc_session"])
+        verify = service.verify_binding_password
+
+        def revoke_during_verification(*args, **kwargs):
+            digest = verify(*args, **kwargs)
+            service.revoke_session(principal.session_id)
+            return digest
+
+        monkeypatch.setattr(service, "verify_binding_password", revoke_during_verification)
+        stale = c.post(path, json={"currentPassword": profile["password"]}, headers=csrf(registered))
+        assert stale.status_code == 401 and "recoveryCode" not in stale.json()
+        reset = {"username": profile["username"], "newPassword": secrets.token_urlsafe(22),
+                 "recoveryCode": registered.json()["recoveryCode"]}
+        assert c.post(USER + "/password-reset", headers=HEADERS, json=reset).status_code == 200
+
+
+def test_disabled_and_unknown_username_recovery_are_indistinguishable_and_throttled(tmp_path, client_factory):
+    with ready_client(tmp_path / "limits.db", client_factory, toc_username_enabled=True) as c:
+        profile = credentials()
+        registered = c.post(USER + "/register", json=profile, headers=HEADERS)
+        data = {"username": profile["username"], "recoveryCode": registered.json()["recoveryCode"],
+                "newPassword": secrets.token_urlsafe(24)}
+        with c.app.state.database.connect() as db:
+            db.execute("UPDATE toc_accounts SET status='disabled'")
+        for i in range(21):
+            response = c.post(USER + "/password-reset", headers=HEADERS,
+                              json={**data, "username": data["username"] if i % 2 else "unknown"})
+            if i == 20:
+                assert response.status_code == 429
+            else:
+                assert response.status_code == 400 and response.json()["error"]["code"] == "invalid_recovery_code"
+
+
 def test_concurrent_username_and_registration_limits(tmp_path, client_factory):
     with ready_client(tmp_path / "dupe.db", client_factory, toc_username_enabled=True) as client:
         service = client.app.state.toc_auth

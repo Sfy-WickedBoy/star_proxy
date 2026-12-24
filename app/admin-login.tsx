@@ -26,6 +26,7 @@ export default function AdminLogin({
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(true, dialogRef);
   const [showPassword, setShowPassword] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const title = verifying ? "超级管理员二次验证" : "登录内部控制台";
   const Mark = verifying ? Smartphone : KeyRound;
 
@@ -74,7 +75,17 @@ export default function AdminLogin({
                   </span>
                 </label>
                 <div className="loginPassword">
-                  <label htmlFor="admin-password">密码</label>
+                  <div className="loginPasswordHeader">
+                    <label htmlFor="admin-password">密码</label>
+                    <button type="button" aria-expanded={showRecovery} aria-controls="admin-password-help"
+                      onClick={() => setShowRecovery(!showRecovery)}>
+                      {showRecovery ? "收起说明" : "忘记密码？"}
+                    </button>
+                  </div>
+                  <div id="admin-password-help" hidden={!showRecovery}>
+                    <p><strong>普通管理员</strong>请联系超级管理员，在「管理员账号」中重置密码。使用临时密码登录后，请立即设置新密码。</p>
+                    <p><strong>超级管理员</strong>请联系服务器运维人员，通过管理命令重置密码。验证器恢复码仅用于二次验证。</p>
+                  </div>
                   <div className="loginInput">
                     <KeyRound size={16} aria-hidden="true" />
                     <input id="admin-password" type={showPassword ? "text" : "password"} autoComplete="current-password" required

@@ -296,6 +296,22 @@ describe("内部控制台", () => {
     expect(username).toHaveFocus();
   });
 
+  it("管理员忘记密码时可查看各自的恢复方式，无需提交账号或密码", async () => {
+    const { calls } = installFetch();
+    const user = userEvent.setup();
+    render(<ConsolePage />);
+    const help = await screen.findByRole("button", { name: "忘记密码？" });
+    const instructions = screen.getByText(/请联系超级管理员，在「管理员账号」中重置密码/);
+    expect(instructions).not.toBeVisible();
+    await user.click(help);
+    expect(help).toHaveAttribute("aria-expanded", "true");
+    expect(instructions).toBeVisible();
+    expect(screen.getByText(/验证器恢复码仅用于二次验证/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "收起说明" }));
+    expect(instructions).not.toBeVisible();
+    expect(calls.some(({ init }) => init?.method === "POST")).toBe(false);
+  });
+
   it("登录页介绍管理员分工，切换密码可见性不会提交登录", async () => {
     const { calls } = installFetch();
     const user = userEvent.setup();
@@ -1034,6 +1050,30 @@ describe("内部控制台", () => {
     await user.selectOptions(field, "all");
     await screen.findByText("admin.auth.login");
     expect(screen.queryByRole("button", { name: "下一页" })).not.toBeInTheDocument();
+  });
+
+  it("超级管理员再次验证密码后可为普通管理员重置，关闭后不再显示初始密码", async () => {
+    const { calls } = installFetch({ role: "super_admin" });
+    const user = await login();
+    await user.click(screen.getByRole("button", { name: "管理员账号" }));
+    await screen.findByText("运营管理员");
+    await user.click(screen.getAllByRole("button", { name: "重置密码" })[1]);
+    const verify = await screen.findByRole("dialog", { name: "再次确认超级管理员身份" });
+    const confirm = within(verify).getByRole("button", { name: "验证并继续" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(verify).getByLabelText("超级管理员当前密码"), "correct-password");
+    await user.click(confirm);
+    const delivery = await screen.findByRole("dialog", { name: "复制管理员登录信息" });
+    const text = within(delivery).getByLabelText("可转发的管理员登录信息") as HTMLTextAreaElement;
+    expect(text.value).toContain("用户名：operator");
+    expect(text.value).toContain("一次性初始密码：Reset-Password-456!");
+    const requests = calls.filter(({ path }) => path === "/api/internal/admin/users/admin-2/reset-password");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].init?.method).toBe("POST");
+    expect(new Headers(requests[0].init?.headers).has("x-csrf-token")).toBe(true);
+    await user.click(within(delivery).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByLabelText("可转发的管理员登录信息")).not.toBeInTheDocument();
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("Reset-Password-456!");
   });
 
   it("超级管理员可管理账号和撤销其他会话", async () => {

@@ -9,9 +9,10 @@ import { friendlyError } from "./portal-utils";
 import { Brand } from "./portal-brand";
 import { PhoneForm } from "./phone-form";
 import { useCustomerData } from "./use-customer-data";
+import { SaveRecoveryCode } from "./username-recovery";
 import { WechatLogin } from "./wechat-login";
 
-export type AuthView = "checking" | "login" | "register" | "verify" | "forgot" | "reset" | "authenticated";
+export type AuthView = "checking" | "login" | "register" | "verify" | "forgot" | "reset" | "recover" | "authenticated";
 export type CustomerSession = { authenticated: true; account: CustomerAccount; csrfToken: string };
 
 const modes = [
@@ -46,7 +47,7 @@ function PasswordField({
         autoComplete={autoComplete}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        maxLength={256}
+        maxLength={autoComplete === "one-time-code" ? 64 : 256}
         required
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
@@ -129,13 +130,18 @@ export function AuthPanel({
   const choices = modes.filter((item) => methods.data?.[item.id]);
   const showUserTypes = enterpriseOnly && choices.length === 2 && methods.data?.username && methods.data.email;
   const choosing = view === "login" || view === "register";
-  const mode = choosing ? (selected && methods.data?.[selected] ? selected : choices[0]?.id) : "email";
+  const mode = choosing ? (selected && methods.data?.[selected] ? selected : choices[0]?.id)
+    : view === "recover" ? "username" : "email";
   const useUsername = mode === "username";
+  const resetting = view === "reset" || view === "recover";
+  const missingResetLink = view === "reset" && !resetToken;
   const locating = choosing && methods.loading;
   const unavailable = choosing && !locating && !mode && !methods.data?.wechat;
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [registered, setRegistered] = useState<{ session: CustomerSession; code: string } | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -153,24 +159,26 @@ export function AuthPanel({
     register: application ? "企业首次接入" : "创建账户",
     verify: "验证邮箱",
     forgot: "找回密码",
+    recover: "找回密码",
     reset: "设置新密码",
   }[view];
   const visibleMessage = notice || message;
-  const passwordLength = Array.from(view === "reset" ? newPassword : password).length;
+  const candidatePassword = resetting ? newPassword : password;
+  const passwordLength = Array.from(candidatePassword).length;
   const passwordLengthValid = passwordLength >= 14 && passwordLength <= 128;
-  const passwordDiffers = password.length > 0
-    && password.toLowerCase() !== (useUsername ? username : email).trim().toLowerCase();
-  const passwordsMatch = confirmPassword.length > 0
-    && confirmPassword === (view === "reset" ? newPassword : password);
+  const passwordDiffers = candidatePassword.length > 0
+    && candidatePassword.toLowerCase() !== (useUsername ? username : email).trim().toLowerCase();
+  const passwordsMatch = confirmPassword.length > 0 && confirmPassword === candidatePassword;
   const nameValid = !useUsername || /^[a-zA-Z][a-zA-Z0-9_-]{3,31}$/.test(username.trim());
   const registrationReady = nameValid && passwordLengthValid && passwordDiffers && passwordsMatch;
-  const resetReady = passwordLengthValid && passwordsMatch;
+  const resetReady = passwordLengthValid && passwordsMatch && (useUsername
+    ? nameValid && passwordDiffers && Boolean(recoveryCode.trim()) : Boolean(resetToken));
   const submitLabel = {
     login: application ? "进入申请页" : "登录工作台", register: useUsername ? "注册并登录" : "发送验证码",
-    verify: application ? "验证并进入申请页" : "验证并登录", forgot: "发送重置邮件", reset: "保存新密码",
+    verify: application ? "验证并进入申请页" : "验证并登录", forgot: "发送重置邮件", reset: "保存新密码", recover: "保存新密码",
   }[view];
   const submitDisabled = busy
-    || (view === "reset" && (!resetToken || !resetReady))
+    || (resetting && !resetReady)
     || (view === "register" && !registrationReady)
     || (view === "verify" && verificationCode.length !== 6);
 
@@ -181,17 +189,19 @@ export function AuthPanel({
     onNotice("");
     setPassword("");
     setConfirmPassword("");
+    setNewPassword("");
+    setRecoveryCode("");
     setVerificationCode("");
     setView(nextView);
   }
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || registered) return;
     if (view === "register" && !registrationReady) {
       setError("请按密码要求填写，并确认两次输入一致。");
       return;
     }
-    if (view === "reset" && !resetReady) {
+    if (resetting && !resetReady) {
       setError("请按密码要求填写，并确认两次输入一致。");
       return;
     }
@@ -200,13 +210,23 @@ export function AuthPanel({
     setMessage("");
     onNotice("");
     try {
-      if (useUsername) {
-        const data = await customerApi<CustomerSession>("/api/customer/auth/username/" + view, {
+      if (resetting) {
+        const path = useUsername ? "/api/customer/auth/username/password-reset"
+          : "/api/customer/auth/password-reset/complete" + suffix;
+        const body = useUsername ? { username: username.trim(), recoveryCode: recoveryCode.trim(), newPassword }
+          : { token: resetToken, newPassword };
+        const data = await customerApi<{ message: string }>(path, { method: "POST", body: JSON.stringify(body) });
+        if (!useUsername) onResetComplete();
+        choose(useUsername ? "username" : "email", "login");
+        onNotice(data.message);
+      } else if (useUsername) {
+        const { recoveryCode: code, ...session } = await customerApi<CustomerSession & { recoveryCode?: string }>("/api/customer/auth/username/" + view, {
           method: "POST", body: JSON.stringify({ username: username.trim(), password }),
         });
         setPassword("");
         setConfirmPassword("");
-        onLogin(data);
+        if (view === "register" && code) setRegistered({ session, code });
+        else onLogin(session);
       } else if (view === "login") {
         const data = await customerApi<CustomerSession>("/api/customer/auth/login" + suffix, {
           method: "POST",
@@ -238,20 +258,12 @@ export function AuthPanel({
           body: JSON.stringify({ email }),
         });
         setMessage(data.message);
-      } else {
-        const data = await customerApi<{ message: string }>("/api/customer/auth/password-reset/complete" + suffix, {
-          method: "POST",
-          body: JSON.stringify({ token: resetToken, newPassword }),
-        });
-        onNotice(data.message);
-        onResetComplete();
-        setSelected("email");
-        setPassword("");
-        setConfirmPassword("");
-        setNewPassword("");
-        setView("login");
       }
     } catch (caught) {
+      if (view === "reset" && caught instanceof CustomerApiError && caught.code === "invalid_password_reset_token") {
+        onResetComplete();
+        choose("email", "forgot");
+      }
       setError(authErrorMessage(caught, "操作失败，请稍后重试"));
     } finally {
       setBusy(false);
@@ -304,8 +316,9 @@ export function AuthPanel({
               : useUsername ? (view === "register" ? "设置用户名和密码即可进入工作台。" : "使用用户名和密码登录。")
               : view === "register" ? "设置账户密码后，验证邮箱即可进入工作台。" : "使用注册邮箱登录。")}
             {view === "verify" && (application ? "输入邮件中的 6 位验证码，进入企业申请页。" : "输入邮件中的 6 位验证码，验证后即可进入工作台。")}
-            {view === "forgot" && "输入邮箱地址，我们会发送重置链接。"}
-            {view === "reset" && "密码长度需为 14 至 128 个字符。"}
+            {view === "forgot" && "输入注册邮箱，查收一小时内有效的重置链接。"}
+            {view === "recover" && "输入用户名和之前保存的一次性恢复码。重置后，所有设备都需要重新登录。"}
+            {view === "reset" && (resetToken ? "密码长度需为 14 至 128 个字符。" : "重置链接缺少凭证，请重新申请重置邮件。")}
           </p></div></div>
           {visibleMessage && <Alert className="authAlert" type={wechatReturn && notice ? "warning" : "success"} showIcon title={visibleMessage} role="status" />}
           {choosing && choices.length > 1 &&
@@ -323,10 +336,13 @@ export function AuthPanel({
           </div> : <>
           {mode === "phone" ? <PhoneForm register={view === "register"} onLogin={onLogin} onBusy={setBusy} /> : mode && <>
           {error && <Alert className="authAlert" type="error" showIcon title={error} role="alert" />}
-          <Form component="form" className="authForm" layout="vertical" onFinish={() => void submit()} autoComplete="on">
+          {missingResetLink ? (
+            <button className="button primary" type="button" onClick={() => choose("email", "forgot")}>重发密码重置邮件</button>
+          ) : <Form component="form" className="authForm" layout="vertical" onFinish={() => void submit()} autoComplete="on">
             {useUsername ? (
               <Form.Item label="用户名" htmlFor="auth-username" className="authFieldItem"
-                extra={view === "register" ? "4 至 32 位，字母开头，可含数字、下划线和短横线。用户名不区分大小写。" : undefined}>
+                extra={view === "register" || (view === "recover" && username && !nameValid)
+                  ? "4 至 32 位，字母开头，可含数字、下划线和短横线。用户名不区分大小写。" : undefined}>
                 <Input id="auth-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
                   value={username} onChange={(event) => setUsername(event.target.value)} required maxLength={32}
                   prefix={<UserIcon size={16} />} size="large" />
@@ -356,7 +372,11 @@ export function AuthPanel({
                 invalid={view === "register" && password.length > 0 && (!passwordLengthValid || !passwordDiffers)}
               />
             )}
-            {view === "reset" && (
+            {view === "recover" && (
+              <PasswordField id="auth-recovery-code" label="一次性恢复码" value={recoveryCode}
+                onChange={setRecoveryCode} autoComplete="one-time-code" />
+            )}
+            {resetting && (
               <PasswordField
                 id="auth-new-password"
                 label="新密码"
@@ -364,14 +384,14 @@ export function AuthPanel({
                 onChange={setNewPassword}
                 autoComplete="new-password"
                 describedBy="auth-password-rules"
-                invalid={newPassword.length > 0 && !passwordLengthValid}
+                invalid={newPassword.length > 0 && (!passwordLengthValid || (useUsername && !passwordDiffers))}
               />
             )}
-            {(view === "register" || view === "reset") && (
+            {(view === "register" || resetting) && (
               <>
                 <PasswordField
-                  id={view === "reset" ? "auth-confirm-new-password" : "auth-confirm-password"}
-                  label={view === "reset" ? "确认新密码" : "确认密码"}
+                  id={resetting ? "auth-confirm-new-password" : "auth-confirm-password"}
+                  label={resetting ? "确认新密码" : "确认密码"}
                   value={confirmPassword}
                   onChange={setConfirmPassword}
                   autoComplete="new-password"
@@ -381,7 +401,7 @@ export function AuthPanel({
                 <ul className="authPasswordRules" id="auth-password-rules" aria-label="密码要求" aria-live="polite">
                   <li className="authPasswordRulesTitle">密码要求</li>
                   <PasswordRule valid={passwordLengthValid}>长度为 14 至 128 个字符</PasswordRule>
-                  {view === "register" && <PasswordRule valid={passwordDiffers}>{useUsername ? "不能与用户名相同" : "不能与邮箱地址相同"}</PasswordRule>}
+                  {(view === "register" || useUsername) && <PasswordRule valid={passwordDiffers}>{useUsername ? "不能与用户名相同" : "不能与邮箱地址相同"}</PasswordRule>}
                   <PasswordRule valid={passwordsMatch}>两次输入一致</PasswordRule>
                 </ul>
               </>
@@ -390,16 +410,18 @@ export function AuthPanel({
               aria-label={submitLabel} aria-busy={busy} loading={busy} disabled={submitDisabled}>
               {submitLabel}
             </Button>
-          </Form>
+          </Form>}
           </>}
           {mode &&
           <div className="authLinks">
-            {view === "login" && <>{mode === "email" && <button disabled={busy} onClick={() => choose("email", "forgot")}>忘记密码？</button>}<span>还没有账户？ <button disabled={busy} onClick={() => choose(mode, "register")}>立即注册</button></span></>}
+            {view === "login" && <>{mode !== "phone" && <button disabled={busy} onClick={() => choose(mode, useUsername ? "recover" : "forgot")}>忘记密码？</button>}<span>还没有账户？ <button disabled={busy} onClick={() => choose(mode, "register")}>立即注册</button></span></>}
             {view === "register" && <span>已有账户？ <button disabled={busy} onClick={() => choose(mode, "login")}>返回登录</button></span>}
             {view === "verify" && <><span>没有收到验证码？</span><button disabled={busy || resendCooldown > 0} onClick={() => void resendVerification()}>{resendCooldown > 0 ? `${resendCooldown} 秒后可重新发送` : "重新发送验证码"}</button><button disabled={busy} onClick={() => choose("email", "register")}>更换邮箱</button><span>已经注册？ <button disabled={busy} onClick={() => choose("email", "login")}>返回登录</button></span></>}
-            {view === "forgot" && <button onClick={() => setView("login")}>返回登录</button>}
-            {view === "reset" && !resetToken && <button onClick={() => setView("forgot")}>重发密码重置邮件</button>}
+            {(view === "forgot" || resetting) && <button disabled={busy} onClick={() => choose(mode, "login")}>返回登录</button>}
+            {view === "recover" && methods.data?.email && <button disabled={busy} onClick={() => choose("email", "forgot")}>找回邮箱账号密码</button>}
           </div>}
+          {view === "recover" && <p>没有恢复码？{(methods.data?.wechat || methods.data?.phone) &&
+            "可以用事先绑定的其他方式登录。"}仅凭用户名无法重置密码。如需帮助，请联系平台管理员。</p>}
           {choosing && methods.data?.wechat && <WechatLogin key={view} register={view === "register"} disabled={busy} />}
           </>}
           {choosing && <div className="applicationSwitch">
@@ -420,6 +442,10 @@ export function AuthPanel({
             </div>
           )}
           <p className="authFoot"><ShieldCheck size={15} />工作台登录态与模型调用 Key 分开管理。</p>
+          {registered && <SaveRecoveryCode code={registered.code} onClose={() => {
+            setRegistered(null);
+            onLogin(registered.session);
+          }} />}
           </section>
         </div>
       </main>

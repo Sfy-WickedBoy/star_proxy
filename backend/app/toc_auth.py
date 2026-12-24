@@ -209,7 +209,70 @@ class TocAuthService:
             account_id = self.create_account(db, "username", password_hash)
             db.execute("INSERT INTO toc_username_identities(account_id,username) VALUES (?,?)", (account_id, name))
             self.database.record_customer_event(db, account_id, "username.registered", source_ip)
-            return self._create_session_in_connection(db, account_id, "", int(self.clock()))
+            session = self._create_session_in_connection(db, account_id, "", int(self.clock()))
+            session["recoveryCode"] = self._issue_recovery_code(db, account_id)
+            return session
+
+    @staticmethod
+    def _issue_recovery_code(db, account_id: str) -> str:
+        raw = secrets.token_hex(16).upper()
+        db.execute(
+            "INSERT INTO toc_username_recovery(account_id,code_digest) VALUES (?,?) "
+            "ON CONFLICT(account_id) DO UPDATE SET code_digest=excluded.code_digest",
+            (account_id, _digest(raw)),
+        )
+        return "-".join(raw[i:i + 4] for i in range(0, len(raw), 4))
+
+    def replace_recovery_code(self, principal: TocPrincipal, password: str, source_ip: str | None) -> str:
+        if not principal.username:
+            raise ApiError("只有用户名账号可以生成恢复码", 403, "username_required")
+        account_id = principal.account_id
+        password_hash = self.verify_binding_password(account_id, password, method="recovery")
+        with self.database.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(self.clock())
+            if not db.execute(
+                "SELECT 1 FROM toc_accounts a JOIN toc_sessions s ON s.account_id=a.id "
+                "WHERE a.id=? AND a.status='active' AND a.password_hash=? AND s.id=? "
+                "AND s.revoked_at IS NULL AND CAST(s.idle_expires_at AS INTEGER)>? "
+                "AND CAST(s.absolute_expires_at AS INTEGER)>?",
+                (account_id, password_hash, principal.session_id, now, now),
+            ).fetchone():
+                raise ApiError("客户会话无效或已过期", 401, "customer_session_required")
+            code = self._issue_recovery_code(db, account_id)
+            self.database.record_customer_event(db, account_id, "recovery.issued", source_ip)
+            return code
+
+    def reset_username_password(self, username: str, code: str, new_password: str, source_ip: str | None) -> None:
+        name = normalize_username(username).lower()
+        self.throttle("username-recovery", source_ip, 20)
+        validate_customer_password(new_password, name)
+        raw = code.strip().replace("-", "").upper()
+        if new_password.strip().replace("-", "").upper() == raw:
+            raise ApiError("新密码不能与恢复码相同", 422, "invalid_customer_password")
+        digest = _digest(raw)
+        invalid = ApiError("用户名或恢复码无效，请检查后重试", 400, "invalid_recovery_code")
+        with self.database.connect() as db:
+            row = db.execute(
+                "SELECT r.account_id FROM toc_username_recovery r "
+                "JOIN toc_username_identities u ON u.account_id=r.account_id "
+                "JOIN toc_accounts a ON a.id=r.account_id "
+                "WHERE r.code_digest=? AND u.username=? AND a.status='active'", (digest, name),
+            ).fetchone()
+        if row is None:
+            raise invalid
+        # Hash outside the write transaction. Only one request can consume the current code.
+        account_id = row["account_id"]
+        password_hash = self.password_hasher.hash(new_password)
+        with self.database.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute(
+                "DELETE FROM toc_username_recovery WHERE account_id=? AND code_digest=? "
+                "AND EXISTS (SELECT 1 FROM toc_account_profiles WHERE id=? AND username=? COLLATE NOCASE AND status='active')",
+                (account_id, digest, account_id, name),
+            ).rowcount:
+                raise invalid
+            self._apply_password_reset(db, account_id, name, password_hash, source_ip)
 
     def _issue_email_action(
         self,
@@ -538,29 +601,25 @@ class TocAuthService:
                 or (invited_only and not invited(connection, row["email_normalized"]))
             ):
                 raise ApiError("重置链接无效或已过期", 400, "invalid_password_reset_token")
-            connection.execute(
-                "UPDATE toc_accounts SET password_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                (password_hash, row["account_id"]),
-            )
-            connection.execute(
-                "UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP "
-                "WHERE account_id=? AND purpose='reset_password' AND consumed_at IS NULL",
-                (row["account_id"],),
-            )
-            connection.execute(
-                "UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP "
-                "WHERE account_id=? AND revoked_at IS NULL",
-                (row["account_id"],),
-            )
-            connection.execute(
-                "DELETE FROM toc_auth_login_limits WHERE identifier_hash=?",
-                (_digest(f"login:{row['email_normalized']}"),),
-            )
-            connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE account_id=?", (row["account_id"],))
-            self.database.record_customer_event(connection, row["account_id"], "password.reset", source_ip)
+            self._apply_password_reset(connection, row["account_id"], row["email_normalized"], password_hash, source_ip)
+
+    def _apply_password_reset(self, db, account_id: str, login: str, password_hash: str, source_ip: str | None) -> None:
+        db.execute(
+            "UPDATE toc_accounts SET password_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (password_hash, account_id),
+        )
+        db.execute(
+            "UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP "
+            "WHERE account_id=? AND purpose='reset_password' AND consumed_at IS NULL", (account_id,),
+        )
+        db.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL",
+                   (account_id,))
+        db.execute("DELETE FROM toc_auth_login_limits WHERE identifier_hash=?", (_digest(f"login:{login}"),))
+        db.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE account_id=?", (account_id,))
+        self.database.record_customer_event(db, account_id, "password.reset", source_ip)
 
     def verify_binding_password(self, account_id: str, password: str, *,
-                                method: Literal["phone", "wechat", "claim", "members"] = "phone") -> str:
+                                method: Literal["phone", "wechat", "claim", "members", "recovery"] = "phone") -> str:
         now = int(self.clock())
         identifier = _digest(f"identity-bind:{account_id}")
         self._check_login_limit(identifier, now)

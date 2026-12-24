@@ -58,7 +58,8 @@ export async function customerApi<T = Record<string, unknown>>(
     if (
       response.status === 401 &&
       path.startsWith("/api/customer/") &&
-      (!path.startsWith("/api/customer/auth/") || path.includes("/bind/") || path.endsWith("/bind"))
+      (!path.startsWith("/api/customer/auth/") || path.includes("/bind/") || path.endsWith("/bind")
+        || path === "/api/customer/auth/username/recovery-code")
     ) {
       clearCustomerSessionState();
       window.dispatchEvent(new Event("customer-session-expired"));

@@ -62,6 +62,7 @@ _PUBLIC_CUSTOMER_AUTH_PATHS = frozenset(
         "/api/customer/auth/methods",
         "/api/customer/auth/username/register",
         "/api/customer/auth/username/login",
+        "/api/customer/auth/username/password-reset",
         "/api/customer/auth/wechat/start",
         "/api/customer/auth/wechat/complete",
         "/api/customer/auth/phone/request",
