@@ -34,10 +34,10 @@ async function openPortal(required: boolean, ...results: Response[]) {
     if (path === "/api/auth/me")
       return Response.json({ authenticated: true, apiKeyId: "test", videoAccess: true, arkVideoSafetyRequired: required });
     if (path === "/v1/models")
-      return Response.json({ data: ["2.5", "2.6", "2.0", "2.5-flash"].map(version => ({
+      return Response.json({ data: ["2.5", "2.6", "2.0", "2.5-flash", "2.6-flash"].map(version => ({
         id: "doubao-seedance-" + version, display_name: "Doubao-Seedance-" + version, modality: "video",
         capabilities: { supportsUserIdentifier: true, durationMax: version === "2.0" ? 15 : 30, resolutions: version === "2.6"
-          ? ["720p", "1080p", "4k"] : version.endsWith("flash") ? ["480p", "720p"] : ["480p", "720p", "1080p"] },
+          ? ["720p", "1080p", "4k"] : version === "2.5-flash" ? ["480p", "720p"] : ["480p", "720p", "1080p"] },
       })) });
     if (path === "/v1/pricing")
       return Response.json({ currency: "CNY", tax_inclusive: false, billing_enabled: false, data: [] });
@@ -172,7 +172,10 @@ it("视频创建遇到网关错误时复用幂等键，改提示词后使用新�
   expect(keys[2]).not.toBe(keys[0]);
 });
 
-it("按 Seedance 型号选择分辨率和时长，切换时清除不支持的值", async () => {
+it.each([
+  ["doubao-seedance-2.5-flash", "480p"],
+  ["doubao-seedance-2.6-flash", "1080p"],
+])("切换到 %s 后按模型能力选择分辨率和时长", async (model, resolution) => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   try {
@@ -188,19 +191,19 @@ it("按 Seedance 型号选择分辨率和时长，切换时清除不支持的值
     expect(button(/4K.*30秒/)).toBeVisible();
     await user.selectOptions(select, "doubao-seedance-2.0");
     expect(button(/720P.*15秒/)).toBeVisible();
-    await user.selectOptions(select, "doubao-seedance-2.5-flash");
+    await user.selectOptions(select, model);
     await user.click(button(/720P.*15秒/));
-    expect(screen.queryByRole("button", { name: "1080P" })).toBeNull();
+    if (model === "doubao-seedance-2.5-flash") expect(screen.queryByRole("button", { name: "1080P" })).toBeNull();
+    expect(button("480P")).toBeVisible();
     expect(screen.queryByRole("button", { name: "4K" })).toBeNull();
-    await user.click(button("480P"));
+    await user.click(button(resolution.toUpperCase()));
     await user.click(button("30s"));
     await user.click(button("完成"));
     expect(sends).toEqual([]);
     await user.click(button("生成视频"));
     await screen.findByText(/1 个视频任务已加入当前对话/);
     expect(sends).toHaveLength(1);
-    expect(sends[0]).toMatchObject({ model: "doubao-seedance-2.5-flash", duration: 30,
-      resolution: "480p", safety_identifier: "artist_test_f" });
+    expect(sends[0]).toMatchObject({ model, duration: 30, resolution, safety_identifier: "artist_test_f" });
   } finally {
     Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     Reflect.deleteProperty(HTMLDialogElement.prototype, "close");

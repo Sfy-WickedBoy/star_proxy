@@ -90,6 +90,7 @@ Star Proxy 将多家供应商的文本、图片、向量和音频接口接入同
 - **共享容量**　超级管理员可以为每个渠道设置跨模型和同项目 Key 共享的 QPS 与最大并发。所有健康兼容渠道满载时，网关返回 `429 provider_channel_capacity_limited` 和 `Retry-After`。详见[渠道容量管理](backend/ADMIN_PROVIDER_CHANNELS.md)。
 - **凭证与异步任务**　服务端用独立主密钥加密凭证，客户不能覆盖项目、供应商、渠道、Base URL 或真实上游模型 ID。异步任务固定提交时的渠道、凭证版本和模型，凭证轮换后仍可查询旧任务。
 - **方舟模型版本**　服务启动时刷新固定模型映射。升级前请核对[方舟模型目录与迁移记录](backend/VOLCENGINE_MODEL_CATALOG.md)，特别是已停止服务的模型、替代型号的渠道权限和销售价。查询模型列表不验证上游推理权限。
+- `doubao-seedance-2.6-flash` 与 `doubao-seedance-2.6` 分别授权。Flash 支持 480p、720p、1080p，时长 4–30 秒。使用默认模型 ID 时无需填写接入点。详见[方舟目录与验收记录](backend/VOLCENGINE_MODEL_CATALOG.md)。
 - **DeepSeek V4.1 Flash**　在客户开通单或模型广场搜索 `1017`、`1214` 或完整日期。两个标准版分别使用 `deepseek-v4.1-flash-1017` 和 `deepseek-v4.1-flash-1214`，可单独开通或同时开通。旧单中的 `deepseek-v4.1-flash` 保留原渠道与价格。导入旧单时如需固定版本，请取消勾选兼容 ID，再选择对应版本。
 - **媒体结果**　新生成的图片和音频直接返回供应商 HTTPS URL，链接可能含签名参数并会过期，请及时保存。系统不会自动转存到 TOS。
 

@@ -64,7 +64,7 @@ def test_explicit_models_only_exact_matches_and_no_endpoint_ids():
 @pytest.mark.parametrize("encoding", ["utf-8-sig", "gbk"])
 @pytest.mark.parametrize("separator", [":", "："])
 def test_seedance_named_endpoints_with_mixed_separators(encoding, separator):
-    names = ["2.0", "2.0-mini", "2.0-fast", "2.5", "2.6", "2.5-flash"]
+    names = ["2.0", "2.0-mini", "2.0-fast", "2.5", "2.6", "2.5-flash", "2.6-flash"]
     expected = {f"doubao-seedance-{v}": f"ep-2025010100000{i}-mock{i}" for i, v in enumerate(names)}
     keys = credentials()
     lines = ["项目名：Film", "api-key：" + keys["apiKey"], "用户名：demo", "密码：" + secrets.token_hex(8),

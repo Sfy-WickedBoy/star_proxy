@@ -143,7 +143,7 @@ def test_transcription_replay_consumes_inference_tokens(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("alias,limit", [
-    ("glm-5.2", 5), ("doubao-seedance-2.6", 1), ("doubao-seedance-2.5-flash", 1),
+    ("glm-5.2", 5), ("doubao-seedance-2.6", 1), ("doubao-seedance-2.6-flash", 1), ("doubao-seedance-2.5-flash", 1),
 ])
 def test_model_rate_rejection_does_not_consume_existing_qpm_quota(mock_video_grant, tmp_path, alias, limit):
     calls = []
