@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from . import deepseek_flash
+from . import deepseek_flash, linkcredit
 from .platform_tokenizer import TOKENIZER_VERSION
 from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 
@@ -121,6 +121,14 @@ for _alias, _, _, _modality, _, _, _capabilities in MAXMODEL_MODEL_CATALOG:
         RULES[_alias, "transcription"] = _rule(
             _alias, "transcription", "asr-v1", "local-duration-v1",
             ("audio_second",), ("audio_second",), tokenizer=False,
+        )
+
+
+for _alias in linkcredit.ENGINES:
+    if (_alias, "chat") not in RULES:
+        RULES[_alias, "chat"] = _rule(
+            _alias, "chat", "text-v2", None,
+            ("input_tokens", "output_tokens"), ("input_tokens", "output_tokens"),
         )
 
 
