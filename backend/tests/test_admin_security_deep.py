@@ -472,6 +472,8 @@ def test_super_admin_can_validate_and_restore_server_backup(tmp_path: Path) -> N
                 "INSERT INTO toc_email_tokens(id,account_id,purpose,token_hash,expires_at) "
                 "VALUES ('email','acct','reset_password','digest','2100-01-01')"
             )
+            connection.execute("INSERT INTO toc_username_identities(account_id,username) VALUES ('acct','example')")
+            connection.execute("INSERT INTO toc_username_recovery VALUES ('acct','previous-digest')")
             connection.execute(
                 "INSERT INTO toc_sms_challenges(id,phone_hash,client_hash,code_digest,issued_at,sent) "
                 "VALUES ('sms','phone-digest','client-digest','code-digest',1,1)"
@@ -525,6 +527,7 @@ def test_super_admin_can_validate_and_restore_server_backup(tmp_path: Path) -> N
             ).fetchone()[0]
             assert connection.execute("SELECT revoked_at FROM toc_sessions WHERE id='session'").fetchone()[0]
             assert connection.execute("SELECT consumed_at FROM toc_email_tokens WHERE id='email'").fetchone()[0]
+            assert not connection.execute("SELECT 1 FROM toc_username_recovery").fetchone()
             assert connection.execute("SELECT code_digest FROM toc_sms_challenges WHERE id='sms'").fetchone()[0] is None
             alert = connection.execute(
                 "SELECT event_type,severity FROM admin_security_alerts "

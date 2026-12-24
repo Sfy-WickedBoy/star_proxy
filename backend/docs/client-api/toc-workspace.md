@@ -91,8 +91,10 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 | 方法 | 路径 | 请求字段 | 说明 |
 |---|---|---|---|
 | `GET` | `/api/customer/auth/methods` | 无 | 获取 `username`、`email`、`phone`、`wechat` 四个布尔值，全部为假时暂未开放登录。可选 `enterpriseOnly=true` 表示邮箱注册与登录仅对已授权的企业邮箱开放，其他登录方式仍以各自的开关为准。 |
-| `POST` | `/api/customer/auth/username/register` | `username`、`password` | 注册用户名，成功返回 HTTP 201 和已登录会话。 |
+| `POST` | `/api/customer/auth/username/register` | `username`、`password` | 注册用户名，成功返回 HTTP 201、已登录会话和仅显示一次的 `recoveryCode`。 |
 | `POST` | `/api/customer/auth/username/login` | `username`、`password` | 密码登录，成功返回 HTTP 200 和已登录会话。 |
+| `POST` | `/api/customer/auth/username/recovery-code` | `currentPassword` | 在已登录的用户名账号上生成或替换恢复码。需同源会话与 CSRF，成功返回 `recoveryCode`。 |
+| `POST` | `/api/customer/auth/username/password-reset` | `username`、`recoveryCode`、`newPassword` | 同源匿名请求。成功返回 HTTP 200 和 `message`，恢复码与该账号的全部工作台会话失效。 |
 | `POST` | `/api/customer/auth/wechat/start` | 无 | 返回授权链接 `url`，在当前浏览器打开。 |
 | `POST` | `/api/customer/auth/wechat/complete` | `ticket`、`clientState` | 返回已登录会话，尚未绑定的微信身份首次登录会创建账户。 |
 | `POST` | `/api/customer/auth/wechat/bind/start` | `currentPassword` | 验证当前密码，返回绑定授权链接，需要有效会话和 CSRF。 |
@@ -120,6 +122,14 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 用户名、微信和手机的匿名 POST 请求须携带同源 `Origin`。微信授权由工作台发起，电脑显示二维码，微信内打开授权页。请在同一浏览器完成操作，保留有效期 5 分钟的 HttpOnly、Secure Cookie `toc_wechat`。回到同源 `/workspace/wechat` 后，页面清除地址栏中的授权参数，将一次性 `ticket` 和 `client_state`（对应请求字段 `clientState`）提交到与发起操作配对的接口。仅后端验票成功才生效。切换到微信浏览器后如授权失效，请在微信内重新打开工作台发起登录。
 
 已有用户名或邮箱账户请先登录，再到「账号安全」绑定微信。电脑和微信内授权仅在服务方提供相同的跨应用身份或返回同一个已绑定身份时才能识别为同一账户。账户不会自动合并。授权失效返回 `400 wechat_authorization_invalid`，绑定密码不正确返回 `403 wechat_binding_verification_failed`，身份冲突返回 `409 wechat_binding_conflict`，服务暂不可用返回 `503 wechat_unavailable`。失败后重新发起授权，请勿重放票据。
+
+### 用户名密码找回
+
+用户名注册成功后请立即安全保存一次性恢复码。登录和会话查询不返回恢复码，禁止写入 URL、日志或浏览器存储。已有账号可在「账号安全」输入当前密码生成恢复码。每个账号只有一个有效恢复码，生成新码后旧码立即失效。邮箱账号使用一小时内有效的邮件链接重置密码。
+
+用户名账号忘记密码时，在登录页选择「忘记密码？」并提交用户名、恢复码和新密码。恢复码不区分大小写，可以省略连字符。新密码须符合注册策略，且不能与恢复码相同。成功后请重新登录并生成新码。重置不会变更业务 Key 或余额。没有恢复码时可用事先绑定的手机或微信登录，不能仅凭用户名重置密码。
+
+生成恢复码时，账号没有用户名返回 `403 username_required`，当前密码错误返回 `403 recovery_binding_verification_failed`。重置时，未知账号、已停用账号和无效或已用恢复码统一返回 `400 invalid_recovery_code`。新密码不符合要求返回 `422 invalid_customer_password`。每个来源 IP 每小时最多提交 20 次用户名重置请求，超限返回 `429 customer_auth_rate_limited`。
 
 ### 手机登录与绑定
 
@@ -239,7 +249,7 @@ Key 名称为空或超过 100 个字符时返回 HTTP 422 参数校验错误，�
 
 登录创建 `toc_session`（HttpOnly）和 `toc_csrf` Cookie，路径均为 `/`，SameSite 为 `Lax`；是否设置 Secure 属性由 `TOC_COOKIE_SECURE` 控制，生产环境必须启用。会话同时受空闲时限和绝对时限约束，默认分别为 30 分钟和 12 小时，活动请求会刷新空闲时限但不能超过绝对时限。浏览器应从登录或 `GET /api/customer/auth/session` 响应取得 `csrfToken`，后续写请求把它放入 `X-CSRF-Token` 请求头。
 
-除登录方式查询、用户名或邮箱注册与登录、邮箱验证与重发、手机登录及其验证码申请、微信登录发起与完成、两条密码重置接口外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有需要会话的写请求还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
+除登录方式查询、用户名或邮箱注册与登录、邮箱验证与重发、手机登录及其验证码申请、微信登录发起与完成、邮箱密码重置申请与完成、凭恢复码重置用户名密码外，`/api/customer/*` 需要有效的 `toc_session` Cookie。所有需要会话的写请求（包括生成恢复码）还必须带有与配置的 `TOC_PUBLIC_BASE_URL` 同源的 `Origin`，并同时提交与 `toc_csrf` Cookie 匹配的 `X-CSRF-Token`。不匹配或缺少来源/令牌时返回 HTTP 403 `customer_csrf_failed`。工作台接口响应设置 `Cache-Control: no-store`。
 
 业务错误采用 `{"error":{"code":"...","message":"..."}}` 结构；客户认证接口的参数校验错误采用 `{"detail":[{"loc":[...],"msg":"...","type":"..."}]}`，不会回显密码、令牌或其他提交字段。常见状态码包括：HTTP 401 `customer_session_required`（会话缺失、过期或已撤销）、HTTP 401 `invalid_customer_credentials`、HTTP 403 `customer_csrf_failed`、HTTP 422 `invalid_email` / `invalid_customer_password`，以及 HTTP 503 `toc_workbench_unavailable`（注册、验证、登录或密码重置接口所需的共享项目、事务邮件或启用条件未就绪）。
 

@@ -2353,6 +2353,11 @@ dialog.modal[open] { display: flex; flex-direction: column; }
 .loginCardHead h2 { margin-bottom: 4px; font-size: 1.625rem; line-height: 1.3; }
 .loginCard label { font-weight: 600; }
 .loginPassword { display: grid; gap: 7px; }
+.loginPasswordHeader { display: flex; align-items: center; justify-content: space-between; }
+.loginPasswordHeader button { color: var(--console-action); padding-block: 6px; margin-block: -6px; }
+.loginPasswordHeader button:hover { text-decoration: underline; text-underline-offset: 4px; }
+#admin-password-help { padding: 12px; border: 1px solid var(--console-line); border-radius: 8px; }
+#admin-password-help p + p { margin-top: 8px; }
 .loginInput { position: relative; display: flex; align-items: center; }
 .loginInput > svg { position: absolute; left: 14px; pointer-events: none; }
 .loginInput input { padding-left: 40px; }

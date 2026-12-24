@@ -204,6 +204,10 @@ CREATE TABLE IF NOT EXISTS toc_username_identities (
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS toc_username_recovery (
+    account_id TEXT PRIMARY KEY REFERENCES toc_username_identities(account_id) ON DELETE CASCADE,
+    code_digest TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS toc_wechat_identities (
     account_id TEXT PRIMARY KEY REFERENCES toc_accounts(id) ON DELETE CASCADE,
     unionid_digest TEXT UNIQUE,
@@ -2883,6 +2887,7 @@ class Database:
                 return None
 
             previous_status = str(account["status"])
+            connection.execute("DELETE FROM toc_username_recovery WHERE account_id=?", (account_id,))
             connection.execute(
                 "UPDATE toc_accounts SET status='disabled',disabled_at=COALESCE(disabled_at,CURRENT_TIMESTAMP),"
                 "updated_at=CURRENT_TIMESTAMP WHERE id=?",

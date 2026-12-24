@@ -529,6 +529,37 @@ describe("ToC 工作台", () => {
     expect(JSON.parse(String(registrationCall?.[1]?.body))).toEqual({ email: account.email, password: "a-secure-test-password" });
   });
 
+  it("企业申请的重置链接失效后可重新申请邮件，不再提交旧令牌", async () => {
+    const user = userEvent.setup();
+    configureApi();
+    const normal = apiHandler;
+    apiHandler = async (url, init) => url.endsWith("/password-reset/complete?application=enterprise")
+      ? jsonResponse({ error: { code: "invalid_password_reset_token", message: "重置链接无效或已过期" } }, 400)
+      : normal(url, init);
+    window.history.replaceState({}, "", "/workspace/reset-password?token=expired&application=enterprise");
+    render(<App />);
+    await pasteInto(user, await screen.findByLabelText("新密码"), "example-password-only");
+    await pasteInto(user, screen.getByLabelText("确认新密码"), "example-password-only");
+    await user.click(screen.getByRole("button", { name: "保存新密码" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("重置链接无效或已过期");
+    expect(screen.queryByLabelText("新密码")).not.toBeInTheDocument();
+    await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
+    await user.click(screen.getByRole("button", { name: "发送重置邮件" }));
+    expect(await screen.findByText(/如果该邮箱对应有效账户/)).toBeVisible();
+    const resend = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/password-reset/request?application=enterprise"));
+    expect(JSON.parse(String(resend?.[1]?.body))).toEqual({ email: account.email });
+  });
+
+  it("重置链接缺少令牌时直接提示重新申请邮件", async () => {
+    const user = userEvent.setup();
+    configureApi();
+    window.history.replaceState({}, "", "/workspace/reset-password");
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "重发密码重置邮件" }));
+    expect(screen.getByLabelText("邮箱地址")).toBeVisible();
+    expect(screen.queryByLabelText("新密码")).not.toBeInTheDocument();
+  });
+
   it("验证邮件和重置密码后从 URL 移除单次令牌", async () => {
     configureApi();
     window.history.replaceState({}, "", "/workspace/verify-email?token=mail-one-time-token");
@@ -889,12 +920,16 @@ describe("工作台异常恢复", () => {
 
 
 describe("个人工作台登录与注册", () => {
+  const recoveryCode = Array(8).fill("AB12").join("-");
   function mockLogin(options: { session?: boolean; methods?: Record<string, boolean> } = {}) {
     configureApi({ sessionStatus: options.session ? 200 : 401 });
     const normal = apiHandler;
     apiHandler = async (url, init) => {
       if (url.endsWith("/auth/methods")) return jsonResponse(options.methods ?? { username: true, email: true, phone: true, wechat: true });
-      if (url.includes("/auth/username/")) return jsonResponse({ authenticated: true, account: { id: "unit", email: "", username: "unit_name" }, csrfToken });
+      if (url.endsWith("/username/register") || url.endsWith("/username/login")) return jsonResponse({
+        authenticated: true, account: { id: "unit", email: "", username: "unit_name" }, csrfToken,
+        ...(url.endsWith("/register") ? { recoveryCode } : {}),
+      });
       if (url.endsWith("/wechat/complete")) return jsonResponse({ authenticated: true, account: { id: "wx", email: "", wechatBound: true }, csrfToken });
       if (url.endsWith("/wechat/bind/complete")) return jsonResponse({ wechatBound: true });
       if (url.endsWith("/wechat/start")) return jsonResponse({ error: { message: "微信授权服务暂不可用" } }, 503);
@@ -921,9 +956,101 @@ describe("个人工作台登录与注册", () => {
     }
     await pasteInto(user, screen.getByLabelText("密码"), "example-password-only");
     await user.click(screen.getByRole("button", { name: view === "register" ? "注册并登录" : "登录工作台" }));
+    if (view === "register") {
+      const dialog = await screen.findByRole("dialog", { name: "保存一次性恢复码" });
+      expect(within(dialog).getByText(recoveryCode)).toBeVisible();
+      await user.click(within(dialog).getByRole("button", { name: "复制恢复码" }));
+      expect(await navigator.clipboard.readText()).toBe(recoveryCode);
+      await user.click(within(dialog).getByRole("button", { name: "已安全保存" }));
+    }
     expect(await screen.findByLabelText("账户 unit_name")).toBeVisible();
+    expect(document.body.textContent).not.toContain(recoveryCode);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(recoveryCode);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/auth/username/" + view))).toBe(true);
     expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("example-password-only");
+  });
+
+  it("只启用用户名时可用恢复码重置密码，校验确认输入并清理敏感字段", async () => {
+    const user = userEvent.setup();
+    mockLogin({ methods: { username: true } });
+    const normal = apiHandler;
+    const path = "/api/customer/auth/username/password-reset";
+    const newPassword = "example-new-password";
+    let attempts = 0;
+    apiHandler = async (url, init) => {
+      if (url !== path) return normal(url, init);
+      expect(JSON.parse(String(init?.body))).toEqual({ username: "unit_name", newPassword, recoveryCode });
+      return ++attempts === 1 ? jsonResponse({ error: { message: "用户名或恢复码无效" } }, 400)
+        : jsonResponse({ message: "密码已重置，请使用新密码登录" });
+    };
+    render(<App />);
+    await pasteInto(user, await screen.findByLabelText("用户名"), "unit_name");
+    await pasteInto(user, screen.getByLabelText("密码"), "forgotten");
+    await user.click(screen.getByRole("button", { name: "忘记密码？" }));
+    expect(screen.queryByLabelText("邮箱地址")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("用户名")).toHaveValue("unit_name");
+    await pasteInto(user, screen.getByLabelText("一次性恢复码"), recoveryCode);
+    await pasteInto(user, screen.getByLabelText("新密码"), newPassword);
+    const save = screen.getByRole("button", { name: "保存新密码" });
+    expect(save).toBeDisabled();
+    await pasteInto(user, screen.getByLabelText("确认新密码"), newPassword);
+    await user.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("用户名或恢复码无效");
+    await user.click(save);
+    expect(await screen.findByText("密码已重置，请使用新密码登录")).toBeVisible();
+    expect(screen.getByLabelText("密码")).toHaveValue("");
+    expect(screen.getByLabelText("用户名")).toHaveValue("unit_name");
+    await user.click(screen.getByRole("button", { name: "忘记密码？" }));
+    expect(screen.getByLabelText("一次性恢复码")).toHaveValue("");
+    expect(screen.getByLabelText("新密码")).toHaveValue("");
+    expect(JSON.stringify([localStorage, sessionStorage, window.location.href])).not.toContain(recoveryCode);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/password-reset/request"))).toBe(false);
+  });
+
+  it("账号安全生成恢复码需要密码和 CSRF，关闭弹窗后不保留原文", async () => {
+    const user = userEvent.setup();
+    mockLogin();
+    const normal = apiHandler;
+    const path = "/api/customer/auth/username/recovery-code";
+    apiHandler = async (url, init) => {
+      if (url !== path) return normal(url, init);
+      expect(new Headers(init?.headers).get("x-csrf-token")).toBe(csrfToken);
+      return JSON.parse(String(init?.body)).currentPassword === "example-password-only"
+        ? jsonResponse({ recoveryCode }) : jsonResponse({ error: { message: "当前密码验证失败" } }, 403);
+    };
+    render(<App />);
+    await pasteInto(user, await screen.findByLabelText("用户名"), "unit_name");
+    await pasteInto(user, screen.getByLabelText("密码"), "example-password-only");
+    await user.click(screen.getByRole("button", { name: "登录工作台" }));
+    await user.click(await screen.findByRole("button", { name: "账号安全" }));
+    await user.click(await screen.findByRole("button", { name: "生成恢复码" }));
+    const submit = screen.getByRole("button", { name: "确认生成" });
+    expect(submit).toBeDisabled();
+    await pasteInto(user, screen.getByLabelText("当前账号密码"), "wrong");
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("当前密码验证失败");
+    expect(screen.getByLabelText("当前账号密码")).toHaveValue("");
+    await pasteInto(user, screen.getByLabelText("当前账号密码"), "example-password-only");
+    await user.click(submit);
+    expect(await screen.findByText(recoveryCode)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "关闭恢复码提示" }));
+    expect(document.body.textContent).not.toContain(recoveryCode);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(recoveryCode);
+  });
+
+  it("用户名登录也能转到邮箱找回，手机验证码登录不显示密码重置", async () => {
+    const user = userEvent.setup();
+    mockLogin();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "忘记密码？" }));
+    await user.click(screen.getByRole("button", { name: "找回邮箱账号密码" }));
+    await pasteInto(user, screen.getByLabelText("邮箱地址"), account.email);
+    await user.click(screen.getByRole("button", { name: "发送重置邮件" }));
+    expect(await screen.findByText(/如果该邮箱对应有效账户/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "返回登录" }));
+    expect(screen.getByLabelText("邮箱地址")).toHaveValue(account.email);
+    await user.click(screen.getByRole("button", { name: "手机验证码" }));
+    expect(screen.queryByRole("button", { name: "忘记密码？" })).not.toBeInTheDocument();
   });
 
   it("注册页可切换短信，微信按钮位于主操作之后，服务失败后可以重试", async () => {

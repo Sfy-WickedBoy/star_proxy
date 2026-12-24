@@ -12,6 +12,7 @@ import { friendlyError, timeLabel } from "./portal-utils";
 import { KeyAccess, KeyDialog } from "./key-access";
 import { PhoneForm } from "./phone-form";
 import { WechatLogin } from "./wechat-login";
+import { RecoveryCodeSettings } from "./username-recovery";
 import { SecurityEvents } from "./security-events";
 import { useCustomerData } from "./use-customer-data";
 
@@ -217,9 +218,10 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
   enterprise: boolean;
   account: CustomerAccount; onLogout: () => void; onBound: (masked: string) => void;
 }) {
-  const [binding, setBinding] = useState<"phone" | "wechat" | null>(null);
+  const [binding, setBinding] = useState<"phone" | "wechat" | "recovery" | null>(null);
+  const [recoveryRevision, setRecoveryRevision] = useState(0);
   const canBind = Boolean(account.email || account.username);
-  const methods = useCustomerData<LoginMethods>(canBind && (!account.phoneMasked || !account.wechatBound)
+  const methods = useCustomerData<LoginMethods>(canBind && (account.username || !account.phoneMasked || !account.wechatBound)
     ? "/api/customer/auth/methods" : null);
   return (
     <section className="standardPage securityPage">
@@ -236,6 +238,10 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
             {methods.loading && <p role="status">正在检查可绑定的登录方式…</p>}
             {methods.error && <button className="textButton" onClick={methods.reload}>重新检查可绑定的登录方式</button>}
             <div className="bindingActions">
+              {account.username && methods.data?.username &&
+                <button className="textButton" aria-haspopup="dialog" onClick={() => setBinding("recovery")}>
+                  生成恢复码
+                </button>}
               {!account.phoneMasked && methods.data?.phone &&
                 <button className="textButton" aria-expanded={binding === "phone"} onClick={() => setBinding(binding === "phone" ? null : "phone")}>
                   {binding === "phone" ? "收起绑定" : "绑定手机号"}
@@ -245,6 +251,10 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
                   {binding === "wechat" ? "收起微信绑定" : "绑定微信"}
                 </button>}
             </div>
+            {binding === "recovery" && <RecoveryCodeSettings onClose={() => {
+              setBinding(null);
+              setRecoveryRevision((value) => value + 1);
+            }} />}
             {binding === "phone" && !account.phoneMasked && <div className="bindingForm">
                 <p>绑定后可以用短信验证码登录此账号。其他浏览器上的登录会话将退出。</p>
                 <PhoneForm onBound={(number) => { setBinding(null); onBound(number); }} />
@@ -264,7 +274,7 @@ export function SecurityPage({ account, enterprise, onLogout, onBound }: {
           <button className="button secondary" onClick={onLogout}><LogOut size={16} />退出登录</button>
         </aside>
       </div>
-      <SecurityEvents key={account.phoneMasked} />
+      <SecurityEvents key={account.phoneMasked + ":" + recoveryRevision} />
     </section>
   );
 }

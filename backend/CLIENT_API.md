@@ -1,6 +1,6 @@
 # 星辰平台 API 文档
 
-版本：6.11.0 · 更新日期：2026-12-23　[HTML 阅读版](CLIENT_API.html)
+版本：6.12.0 · 更新日期：2026-12-24　[HTML 阅读版](CLIENT_API.html)
 
 使用业务 API Key 调用文本、图片、视频、向量和音频模型，或管理项目素材。正式地址为 `https://api.richbest.cn`。在[创作空间](docs/client-api/toc-workspace.md#创作空间)中，登录后可直接选择本人创建或企业已授权的业务 Key，无需粘贴原文。用量计入所选 Key。
 
@@ -170,6 +170,7 @@ curl "$BASE_URL/v1/chat/completions" \
 - **账单**　新计量单位的价目由管理员按模型和账期配置，从指定的完整账期生效。已确认的账单金额保持不变。缺失计量或价目时，用量待核算，不视为免费。
 
 ## ToC 自助工作台账户与会话
+- **忘记密码**　用户名账号使用注册时保存的[一次性恢复码](docs/client-api/toc-workspace.md#用户名密码找回)，已有账号可在「账号安全」验证当前密码后生成。邮箱账号使用重置邮件。重置成功后须重新登录工作台。
 - **请求统计**　个人和企业的[请求明细与统计](docs/client-api/toc-workspace.md#用量统计)包含已确认失败的模型请求。同一任务的幂等重放和轮询不增加请求数。只有成功请求的上游实报用量计入用量合计。
 - **开通申请**　个人可申请 Key 和试用额度。企业首把 Key 用负责人邮箱申请，增发时选择授权项目。通过 `/api/customer/key-requests` 提交或查询，获批后最迟 24 小时内由本人重验身份并一次领取。仅账户模式（`accountOnly: true`）可预申请，直接创建仍返回 `503 toc_workbench_unavailable`。审批模式（`account.keyApprovalRequired=true`）下直接创建返回 `403 key_approval_required`。详见[申请与领取](docs/client-api/toc-workspace.md#开通申请与领取)。
 - **公开目录**　工作台位于同源 `/workspace/`。模型广场 `/workspace/models/` 和接入文档 `/workspace/docs/` 无需登录。`GET /api/public/models` 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 `/v1/models` 和 `/v1/pricing` 为准。

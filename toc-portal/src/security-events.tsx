@@ -11,6 +11,7 @@ const events: Record<string, string> = {
   "login.phone": "手机验证码登录",
   "phone.bound": "绑定手机号",
   "password.reset": "重置登录密码",
+  "recovery.issued": "生成一次性恢复码",
   "logout": "退出工作台",
   "key.created": "创建 API Key",
   "key.claimed": "领取已审批的 API Key",
