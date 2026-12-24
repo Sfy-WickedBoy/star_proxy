@@ -1,0 +1,43 @@
+.arkBills {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 22px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--console-ink);
+}
+.arkBills :is(p, h2) { margin: 0; line-height: 1.6; }
+.arkBills p { font-size: 13px; }
+.arkBills [role="alert"], .arkBills [data-status="different"] { color: #b54708; }
+.arkBills [data-status="equal"] { color: #067647; }
+.arkToolbar, .arkToolbar label, .arkToolbar button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.arkToolbar { justify-content: space-between; }
+.arkToolbar :is(input:not([type="checkbox"]), select, button) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 7px;
+  background: var(--console-surface);
+  color: inherit;
+  font: inherit;
+}
+.arkToolbar input[type="checkbox"] { width: 16px; height: 16px; }
+.arkBills summary, .arkToolbar button { cursor: pointer; color: var(--console-action); }
+.arkToolbar button:disabled { cursor: wait; opacity: .65; }
+.arkBills form { justify-content: flex-start; margin-top: 12px; }
+.arkBills form button { color: white; background: var(--console-action); }
+.arkScroll { overflow-x: auto; border: 1px solid var(--console-line); border-radius: 9px; }
+.arkScroll table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.arkScroll :is(th, td) { text-align: right; padding: 12px; white-space: nowrap; }
+.arkScroll :is(th, td):nth-child(-n+2) { text-align: left; }
+.arkScroll tr { border-bottom: 1px solid var(--console-line); }
+.arkScroll tbody tr:last-child { border-bottom: 0; }
+.arkScroll small { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; }

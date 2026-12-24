@@ -499,3 +499,9 @@ HTTPS 网关在 `/` 直接返回公开首页，管理控制台入口为 `/admin`
 所有模型调用都必须在 JSON 顶层传入 `safety_identifier`，包括流式请求。每位用户使用稳定、唯一的脱敏 ID，长度 1～64 位，仅限英文字母、数字、下划线和连字符，至少含一个字母或数字。请勿传入个人信息或密钥。缺失返回 `422 safety_identifier_required`，格式错误返回 `422 safety_identifier_invalid`。查询和取消无需传入。
 
 LinkCredit 文本渠道的站点选择、模型绑定和采购折扣见 [模型中转管理说明](backend/MODEL_RELAY_API.md#linkcredit-文本渠道)。
+
+## 方舟 T+2 自动对账
+
+普通管理员在计费页面选择“火山对账”，按费用日期查看国内方舟渠道的本地参考价、火山原价、折后价、应付额和客户已计价金额。北京时间每天中午自动拉取前 2 至 5 天的分账，覆盖同日快照。T+2 结果可能仍待出账。只读核对，保留客户结算和调整记录。
+
+默认关闭。先开通火山分账，再按[部署说明](backend/DEPLOYMENT.md#方舟分账同步)配置后端 `VOLCENGINE_BILL_ACCOUNTS_JSON`。管理员接口和差异口径见[计费说明](backend/ADMIN_BILLING_API.md#11-方舟分账核对)。

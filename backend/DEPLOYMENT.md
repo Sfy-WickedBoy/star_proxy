@@ -555,3 +555,12 @@ HTTPS模板和8080入口的 `/v1/*` 及视频创建读等待为3660秒，超过�
 将经过审核的 UTF-8 Markdown 文件单独放在数据库所在目录下的 `enterprise-guides/access.md`，生产容器内对应 `/app/data/enterprise-guides/access.md`。只允许服务账号读取，目录和文件权限分别设为 0700 和 0600。使用同目录临时文件原子替换，禁止使用符号链接。升级沿用持久卷，SQLite 备份不包含该文件，请另行受控备份。禁止将正文放进 Git、静态目录或构建上下文。
 
 授权核验先于文件读取。获批时如文件不可用、为空或编码错误，专属说明接口返回 `503 guide_unavailable`。未授权访问仍按权限拒绝。回滚时保留该目录。
+
+## 方舟分账同步
+
+1. 各费用归属账号提前[开通分账账单](https://console.volcengine.com/finance/bill/split-bill)，检查方舟的 `apikey_id` 分拆维度。火山只提供开通后的数据，已删除的 API Key 可能无法查询。参考[火山分账说明](https://docs.volcengine.com/docs/billing-center/common-billing-issues?lang=zh)。
+2. 单独创建只允许查询相应账单的 IAM 身份，确认有权访问对应归属账号的 [ListSplitBillDetail](https://docs.volcengine.com/docs/billing-center/list-split-bill-detail-page-query-split-bill?lang=zh)。后端直连 `open.volcengineapi.com`，使用 billing 服务、cn-north-1 区域和 2022-01-01 版本。无需向控制台提交凭证。
+3. 在后端 Secret 注入 `VOLCENGINE_BILL_ACCOUNTS_JSON`。格式见 `.env.example`。每个数组元素填一个费用归属账号 ID 字符串 `owner_id`、只读 `ak` 和 `sk`，以及映射对象 `channels`。键为本地国内方舟渠道 ID，可从管理接口 `GET /api/internal/provider/channels` 核对。值为该渠道的火山分拆项 ID（API Key 资源 ID）数组。严禁填写推理密钥、客户 Key 或将配置复制到日志和前端。每个渠道仅绑定一个账号，同一账号内一个资源只能映射一次。密钥轮换时保留旧资源 ID，补入新 ID。若同一上游 Key 被多个渠道共用，先拆分资源，无法分摊的费用应留为未匹配。
+4. 先验证 SQLite 持久卷和可恢复备份。首次启动幂等新增 `ark_bill_sync`、`ark_bill_comparison` 及用量日期索引，大库预留建索引时间和空间。单实例、单后台进程运行。重建 API 容器使配置生效。普通管理员从“火山对账”核对已出账日期的渠道金额、上次成功时间和未匹配条数。出现未匹配或配置变更时核实映射并手动同步。停用时清空该变量并重建容器。应用回滚保留新增表和持久卷，原有用量与冻结账单不受影响。
+
+按北京时间自然日计算，12:00 起每分钟检查任务。首次从费用发生后第 2 天开始，同一日期在第 3、4、5 天中午复核。火山建议核对五天前的数据，前期结果可能变化。自动窗口内失败后在当日中午至午夜每小时重试。中断任务在单实例恢复后重新排队，长时间离线错过的日期和窗口外更正可手动补拉。仅查人民币方舟分账，每账号每天最多 500 页，每页 300 条，整日拉取超时 10 分钟。任一账号出错、返回警告、跨账号、日期错位或分页异常，均不发布部分结果。只保存日汇总及状态，备份不包含该凭证配置。

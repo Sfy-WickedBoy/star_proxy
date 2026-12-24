@@ -23,6 +23,7 @@ from .model_rate_limit import ModelRateService
 from .security import ModelQuotaLifetimeMiddleware
 from .provider_relay import ProviderRelay
 from .quota import QuotaManager
+from .ark_bills import ArkBills
 from .routers import (
     admin,
     ark_compat,
@@ -149,6 +150,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         backup_maintenance = asyncio.create_task(app.state.backup.maintenance_loop())
         system_monitor_maintenance = asyncio.create_task(app.state.system_monitor.maintenance_loop())
         billing_maintenance = asyncio.create_task(app.state.billing.maintenance_loop())
+        app.state.ark_bills = ArkBills(database, resolved, app.state.maintenance_gate)
+        ark_sync = asyncio.create_task(app.state.ark_bills.run())
         video_maintenance = asyncio.create_task(
             app.state.provider_relay.video_maintenance_loop(app.state.maintenance_gate)
         )
@@ -171,12 +174,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             backup_maintenance.cancel()
             system_monitor_maintenance.cancel()
             billing_maintenance.cancel()
+            ark_sync.cancel()
             video_maintenance.cancel()
             toc_wallet_maintenance.cancel()
             model_rate_maintenance_task.cancel()
             risk_checks.cancel()
             risk_delivery.cancel()
-            for task in (risk_checks, risk_delivery):
+            for task in (risk_checks, risk_delivery, ark_sync):
                 with suppress(asyncio.CancelledError):
                     await task
             with suppress(asyncio.CancelledError):

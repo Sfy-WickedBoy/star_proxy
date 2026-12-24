@@ -19,6 +19,7 @@ import {
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
+import ArkReconciliation from "./ark-reconciliation";
 import BillingCalls from "./billing-calls";
 import EnterpriseCreditPanel from "./enterprise-credit";
 import PlatformRateDrafts from "./platform-rate-drafts";
@@ -163,7 +164,7 @@ export default function BillingPanel({
 }) {
   const [projectName, setProjectName] = useState(projects[0]?.name || "");
   const [month, setMonth] = useState(monthNow());
-  const [view, setView] = useState<"overview" | "statements" | "toc-wallet" | "credit">(
+  const [view, setView] = useState<"overview" | "statements" | "toc-wallet" | "credit" | "ark">(
     initialCreditId ? "credit" : "overview",
   );
   const monthlyView = view === "overview" || view === "statements";
@@ -458,6 +459,14 @@ export default function BillingPanel({
           月度账单
         </button>
         <button
+          className={view === "ark" ? "active" : ""}
+          aria-pressed={view === "ark"}
+          onClick={() => setView("ark")}
+        >
+          <FileClock size={16} />
+          火山对账
+        </button>
+        <button
           className={view === "credit" ? "active" : ""}
           aria-pressed={view === "credit"}
           onClick={() => setView("credit")}
@@ -536,6 +545,7 @@ export default function BillingPanel({
           {message}
         </div>
       )}
+      {view === "ark" && <ArkReconciliation adminApi={adminApi} />}
       {view === "toc-wallet" && <TocWalletAdmin adminApi={adminApi} />}
       {view === "credit" && <EnterpriseCreditPanel adminApi={adminApi} initialId={initialCreditId} />}
       {monthlyView && loading ? (

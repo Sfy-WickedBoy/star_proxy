@@ -1350,6 +1350,31 @@ CREATE TABLE IF NOT EXISTS billing_sales_card_resets (
     PRIMARY KEY(model_alias,effective_month),
     FOREIGN KEY(model_alias) REFERENCES model_catalog(alias) ON DELETE RESTRICT
 );
+CREATE TABLE IF NOT EXISTS ark_bill_sync (
+    expense_date TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK(state IN ('queued','running','failed','done')),
+    attempted_at INTEGER,
+    synced_at INTEGER,
+    error_code TEXT,
+    unmapped_lines INTEGER,
+    mapping_hash TEXT
+);
+CREATE TABLE IF NOT EXISTS ark_bill_comparison (
+    expense_date TEXT NOT NULL REFERENCES ark_bill_sync(expense_date) ON DELETE CASCADE,
+    channel_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    line_count INTEGER NOT NULL,
+    original_micros INTEGER,
+    discounted_micros INTEGER,
+    payable_micros INTEGER,
+    local_count INTEGER NOT NULL,
+    missing_count INTEGER NOT NULL,
+    reference_micros INTEGER,
+    sales_micros INTEGER,
+    status TEXT NOT NULL,
+    PRIMARY KEY(expense_date, channel_id)
+);
 CREATE TABLE IF NOT EXISTS billing_reference_rates (
     legacy_rate_id TEXT PRIMARY KEY,
     model_alias TEXT NOT NULL,
@@ -1585,6 +1610,8 @@ CREATE INDEX IF NOT EXISTS idx_inference_video_poll
     ON inference_tasks(updated_at,id) WHERE operation='video' AND status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS idx_inference_tasks_project_created
     ON inference_tasks(project_name, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inference_usage_created
+    ON inference_usage(created_at);
 CREATE INDEX IF NOT EXISTS idx_inference_usage_project_created
     ON inference_usage(project_name, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_usage_key_created

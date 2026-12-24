@@ -11,6 +11,7 @@ from hypothesis import settings as hypothesis_settings
 from PIL import Image
 from pillow_heif import register_heif_opener
 
+from app.ark_bills import ArkBills
 from app.config import Settings
 from app.errors import ApiError
 from app.main import create_app
@@ -57,6 +58,19 @@ def stub_volcengine_project_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"ProjectName": project_name, "Status": "active"}
 
     monkeypatch.setattr(VolcengineClient, "get_project", get_project)
+
+
+@pytest.fixture(autouse=True)
+def block_real_ark_bills(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("VOLCENGINE_BILL_ACCOUNTS_JSON", raising=False)
+    sync = ArkBills.sync
+
+    async def mock_only(service, day):
+        if service.transport is None:
+            raise AssertionError("Ark billing tests require a mock transport")
+        await sync(service, day)
+
+    monkeypatch.setattr(ArkBills, "sync", mock_only)
 
 
 @pytest.fixture(autouse=True)
