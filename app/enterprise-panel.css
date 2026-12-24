@@ -17,8 +17,40 @@
 .enterpriseAdmin small { margin-top: 3px; }
 .enterpriseAdmin footer .obGrid { align-items: end; }
 
-.enterpriseAdmin details.obCard summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
-.enterpriseAdmin details.enterpriseChoice :is(fieldset, label) { display: grid; gap: 8px; }
-.enterpriseAdmin details.enterpriseChoice fieldset { margin-top: 12px; max-width: 48rem; }
-.enterpriseAdmin details.enterpriseChoice .enterpriseCheck { display: flex; }
-.enterpriseAdmin details.enterpriseChoice p { margin-top: 8px; overflow-wrap: anywhere; }
+.enterpriseAdmin details.accessReviews,
+.accessReviews details { padding: 0; }
+.accessReviews { overflow-wrap: anywhere; }
+.accessReviews summary { cursor: pointer; }
+.accessReviews .reviewHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 16px var(--ob-padding);
+  list-style: none;
+  font-weight: 600;
+}
+.reviewHeading::-webkit-details-marker { display: none; }
+.reviewHeading svg { grid-column: 3; color: var(--ob-muted); }
+details[open] > .reviewHeading svg { transform: rotate(180deg); }
+.accessReviews > .reviewHeading { font-size: 1.1rem; }
+.accessReviews > p { margin: 0 var(--ob-padding) 16px; }
+.reviewHeading:hover, .reviewRecord[open] > .reviewHeading { background: var(--console-shell); }
+.reviewBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: var(--ob-padding); }
+.reviewBody .obSummary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.reviewBody .reviewTerms {
+  border: 0;
+  background: var(--console-shell);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: .9rem;
+}
+.reviewTerms p { padding-top: 8px; line-height: 1.8; color: var(--ob-muted); }
+.reviewBody .obBlock, .reviewBody .reviewRevoke { border-top: 1px solid var(--console-line); padding: 16px 0 0; }
+.reviewActions { display: grid; grid-template-columns: 1fr 2fr auto; gap: 12px; align-items: end; max-width: 48rem; }
+.reviewActions label { display: grid; min-width: 0; gap: 7px; font-weight: 550; }
+.reviewActions :is(input, select, button) { min-height: 42px; }
+.reviewRevoke .reviewActions { grid-template-columns: 1fr auto auto; max-width: 36rem; }
+@container onboarding (max-width: 620px) {
+  .reviewBody :is(.reviewActions, .obGrid) { grid-template-columns: minmax(0, 1fr); }
+}

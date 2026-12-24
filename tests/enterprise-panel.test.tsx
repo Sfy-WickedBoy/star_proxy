@@ -94,3 +94,26 @@ it("普通管理员展开审批记录后核验许可并提交审批", async () =
     decision: "approved", confirmed: true, permission: "ref-1", expires: Date.parse("2099-05-01T10:00") / 1000,
   });
 });
+
+it("已批准记录收起撤销操作时清空密码，确认后只提交撤销决定和密码", async () => {
+  const api = vi.fn().mockResolvedValueOnce(data).mockResolvedValueOnce({ items: [{
+    id: "active", company: "测试公司", project_name: "studio", status: "approved",
+    expires: 4102444800, commitment: "同意承诺",
+  }] }).mockResolvedValueOnce({ status: "revoked" }).mockResolvedValue({ items: [] });
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  await user.click(await screen.findByText("企业视频授权"));
+  await user.click(await screen.findByText(/测试公司 · studio/));
+  expect(screen.queryByLabelText("当前管理员密码")).toBeNull();
+  await user.click(screen.getByText("撤销授权"));
+  await user.type(screen.getByLabelText("当前管理员密码"), "mock");
+  await user.click(screen.getByText("取消"));
+  await user.click(screen.getByText("撤销授权"));
+  const password = screen.getByLabelText("当前管理员密码");
+  expect(password).toHaveValue("");
+  await user.type(password, "mock");
+  await user.click(screen.getByText("确认撤销"));
+  expect(await screen.findByText("暂无申请")).toBeVisible();
+  expect(api.mock.calls[2][0]).toBe("/api/internal/enterprises/access/active");
+  expect(JSON.parse(api.mock.calls[2][1].body)).toEqual({ decision: "revoked", currentPassword: "mock" });
+});
