@@ -55,6 +55,14 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 
 | 对外模型别名 | 能力 | 发起请求接口 | 响应方式或结果接口 | 独立参考 |
 |---|---|---|---|---|
+| `gemini-3.1-pro` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gemini-31-pro) |
+| `gemini-4-hydrogen` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gemini-4-hydrogen) |
+| `gpt-6-sol` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-6-sol) |
+| `gpt-6-luna` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-6-luna) |
+| `gpt-6.1-terra` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-61-terra) |
+| `gpt-6.2-astra` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-62-astra) |
+| `gpt-6.2-sol` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-62-sol) |
+| `gpt-6.3-astra` | 文本对话 | `POST /v1/chat/completions` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#gpt-63-astra) |
 | `deepseek-v4.1-flash-1017` | 1017 标准版，文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash-1017) |
 | `deepseek-v4.1-flash-1214` | 1214 标准版，文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash-1214) |
 | `deepseek-v4.1-flash` | 兼容 ID，能力以项目为准 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash) |

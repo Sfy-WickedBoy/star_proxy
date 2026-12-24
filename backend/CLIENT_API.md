@@ -190,3 +190,5 @@ curl "$BASE_URL/v1/chat/completions" \
 | 文本生成 | `POST /v1/chat/completions` 或 `/v1/responses` | 根据模型能力选择接口和流式模式，不把公开别名转换成供应商 Model ID |
 | 图片生成 | `POST /v1/images/generations` | Seedream 不发送 `negative_prompt`。Seedream 4.0 的参考图与生成图合计最多 15 张，详见[图片生成](docs/client-api/images.md) |
 | 素材库 | `/api/asset*`、`/api/asset-group*` | 上传与登记分两步。素材变为 `Active` 后再用于生成任务 |
+
+通过项目开通的 LinkCredit 文本模型支持 `POST /v1/chat/completions`。使用项目业务 Key 查询 `GET /v1/models`，选择具有 Chat 能力的模型别名（例如 `gpt-6.3-astra`），流式请求可传 `stream: true`。

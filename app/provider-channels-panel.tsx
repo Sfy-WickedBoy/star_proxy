@@ -23,6 +23,8 @@ import { getProviderIconPath } from "./model-icon-library";
 type Provider =
   | "vega"
   | "openai"
+  | "linkcredit"
+  | "linkcredit_us"
   | "deepseek"
   | "maxmodel"
   | "modeltop"
@@ -57,9 +59,22 @@ type Channel = {
   lastTestError?: string | null;
 };
 
+function LinkCreditPricing() {
+  return (
+    <div>
+      <p>上游采购价含跨境专线，支持人民币结算和 6% 技术服务费发票。</p>
+      <p>月消费不足 3 万元享 8.5 折，满 3 万元享 8 折，超过 5 万元享 7.8 折。</p>
+      <p>按采购方提供的 25% 税收影响假设测算，三档成本分别为原价的 63.75%、60%、58.5%。实际税务处理以财务核算为准。</p>
+      <p>GPT-6.3 Astra 至 2027 年 1 月 31 日限时 7 折。</p>
+    </div>
+  );
+}
+
 const providerLabels: Record<Provider, string> = {
   vega: "腾讯云 TokenHub",
   openai: "OpenAI",
+  linkcredit: "LinkCredit（广州）",
+  linkcredit_us: "LinkCredit（硅谷）",
   deepseek: "DeepSeek",
   maxmodel: "MaxModel",
   modeltop: "ModelTop",
@@ -486,6 +501,7 @@ export default function ProviderChannelsPanel({
                 <small>
                   {providerLabels[channel.provider]}  /  {channel.projectName}
                 </small>
+                {(channel.provider === "linkcredit" || channel.provider === "linkcredit_us") && <LinkCreditPricing />}
               </div>
               <i className={channel.legacyRetired ? "disabled" : channel.status}>
                 {channel.legacyRetired ? "仅历史" : channel.status === "active" ? "启用" : "禁用"}
@@ -736,6 +752,9 @@ export default function ProviderChannelsPanel({
                   请填写语音技术控制台中新创建的 API Key。它与火山方舟 API Key
                   不通用；模型开通后创建的新 Key 才会包含对应资源权限。
                 </div>
+              )}
+              {(form.provider === "linkcredit" || form.provider === "linkcredit_us") && (
+                <LinkCreditPricing />
               )}
               {form.provider === "deepseek" && (
                 <div className="note">

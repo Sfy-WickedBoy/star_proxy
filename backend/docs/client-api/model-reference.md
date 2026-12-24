@@ -143,6 +143,232 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `claude-fable-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-fable-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `claude-fable-5-1`
 
 文本对话、图片理解
@@ -282,6 +508,232 @@ curl "$BASE_URL/v1/pricing?model=claude-fable-5-1" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5-1` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `claude-fable-5-1`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5-1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-1",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-1",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5-1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5-1" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5-1` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-fable-5-1`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5-1`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-1",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-1",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5-1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5-1" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5-1` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `claude-fable-5-2`
 
 文本对话、图片理解
@@ -384,6 +836,232 @@ curl "$BASE_URL/v1/chat/completions" \
   "stream": false
 }'
 ```
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5-2",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5-2" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5-2` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-fable-5-2`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5-2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-2",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-2",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-fable-5-2",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-fable-5-2" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-fable-5-2` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-fable-5-2`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-fable-5-2`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-2",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-fable-5-2",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
 
 #### 返回结果
 
@@ -662,6 +1340,232 @@ curl "$BASE_URL/v1/chat/completions" \
   "stream": false
 }'
 ```
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-haiku-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-haiku-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-haiku-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-haiku-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-haiku-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-haiku-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-haiku-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-haiku-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-haiku-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-haiku-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-haiku-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-haiku-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-haiku-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-haiku-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
 
 #### 返回结果
 
@@ -1255,6 +2159,232 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-4-8" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-4-8` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `claude-opus-4-8`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-4-8`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-4-8",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-4-8",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-4-8",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-4-8" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-4-8` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-opus-4-8`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-4-8`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-4-8",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-4-8",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-4-8",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-4-8" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-4-8` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `claude-opus-5`
 
 文本对话、图片理解
@@ -1394,6 +2524,232 @@ curl "$BASE_URL/v1/pricing?model=claude-opus-5" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `claude-opus-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-opus-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `claude-opus-5-5`
 
 文本对话、图片理解
@@ -1496,6 +2852,232 @@ curl "$BASE_URL/v1/chat/completions" \
   "stream": false
 }'
 ```
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-opus-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-opus-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-opus-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-opus-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-opus-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-opus-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-opus-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
 
 #### 返回结果
 
@@ -1950,6 +3532,232 @@ curl "$BASE_URL/v1/pricing?model=claude-sonnet-5" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-sonnet-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `claude-sonnet-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-sonnet-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-sonnet-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-sonnet-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-sonnet-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-sonnet-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-sonnet-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-sonnet-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-sonnet-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-sonnet-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `claude-sonnet-5-5`
 
 文本对话、图片理解
@@ -2052,6 +3860,232 @@ curl "$BASE_URL/v1/chat/completions" \
   "stream": false
 }'
 ```
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-sonnet-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-sonnet-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-sonnet-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-sonnet-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-sonnet-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "claude-sonnet-5-5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=claude-sonnet-5-5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `claude-sonnet-5-5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `claude-sonnet-5-5`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `claude-sonnet-5-5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "claude-sonnet-5-5",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
 
 #### 返回结果
 
@@ -5079,6 +7113,232 @@ curl "$BASE_URL/v1/pricing?model=gemini-3.8-flash" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-3.8-flash` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `gemini-3.8-flash`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-3.8-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.8-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.8-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-3.8-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-3.8-flash" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-3.8-flash` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-3.8-flash`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-3.8-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.8-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.8-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-3.8-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-3.8-flash" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-3.8-flash` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `gemini-3-pro-image-preview`
 
 文本对话
@@ -5331,6 +7591,232 @@ curl "$BASE_URL/v1/pricing?model=gemini-4-argon" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-4-argon` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `gemini-4-argon`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-4-argon`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-argon",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-argon",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-4-argon",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-4-argon" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-4-argon` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-4-argon`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-4-argon`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-argon",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-argon",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-4-argon",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-4-argon" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-4-argon` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `gemini-4-carbon`
 
 文本对话、图片理解
@@ -5542,6 +8028,458 @@ curl "$BASE_URL/v1/pricing?model=gemini-embedding-001" \
 ```
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-embedding-001` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-3.1-pro`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-3.1-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.1-pro",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.1-pro",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-3.1-pro",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-3.1-pro" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-3.1-pro` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-3.1-pro`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-3.1-pro`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.1-pro",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-3.1-pro",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-3.1-pro",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-3.1-pro" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-3.1-pro` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-4-hydrogen`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-4-hydrogen`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-hydrogen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-hydrogen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-4-hydrogen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-4-hydrogen" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-4-hydrogen` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gemini-4-hydrogen`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gemini-4-hydrogen`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-hydrogen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gemini-4-hydrogen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gemini-4-hydrogen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gemini-4-hydrogen" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gemini-4-hydrogen` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
 ## OpenAI
 
@@ -8158,6 +11096,232 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-luna" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-luna` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `gpt-5.6-luna`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-luna`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-luna",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-luna" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-luna` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-5.6-luna`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-luna`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-luna",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-luna" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-luna` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `gpt-5.6-sol`
 
 文本对话、图片理解
@@ -8297,6 +11461,232 @@ curl "$BASE_URL/v1/pricing?model=gpt-5.6-sol" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `gpt-5.6-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-5.6-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `gpt-5.6-terra`
 
 文本对话、图片理解
@@ -8399,6 +11789,232 @@ curl "$BASE_URL/v1/chat/completions" \
   "stream": false
 }'
 ```
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-terra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-terra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-terra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-5.6-terra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-terra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-5.6-terra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-5.6-terra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-5.6-terra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-5.6-terra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-5.6-terra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-5.6-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
 
 #### 返回结果
 
@@ -8951,9 +12567,461 @@ curl "$BASE_URL/v1/pricing?model=gpt-6.1-sol" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.1-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `gpt-6.1-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.1-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.1-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.1-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.1-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.1-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.1-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.1-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.1-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.1-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `gpt-6-astra`
 
 文本对话
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-astra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-astra`
+
+文本对话，支持流式输出。
 
 每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
 
@@ -9644,6 +13712,1362 @@ curl "$BASE_URL/v1/pricing?model=whisper-1" \
 ```
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `whisper-1` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-luna`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-luna`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-luna",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-luna" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-luna` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6-luna`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6-luna`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6-luna",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6-luna",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6-luna" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6-luna` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.1-terra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.1-terra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.1-terra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.1-terra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.1-terra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.1-terra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.1-terra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.1-terra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.1-terra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.1-terra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.1-terra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.2-astra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.2-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.2-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.2-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.2-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.2-astra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.2-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.2-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.2-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.2-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.2-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.2-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.2-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.2-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.2-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.2-sol`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.2-sol`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.2-sol",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.2-sol",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.2-sol" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.2-sol` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.3-astra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.3-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.3-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.3-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.3-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.3-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.3-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `gpt-6.3-astra`
+
+文本对话，支持流式输出。
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。调用模型会产生真实用量。
+
+#### 接口
+
+`POST /v1/chat/completions`
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `gpt-6.3-astra`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `messages` | 是 | 消息数组，包含 role 和 content |
+| `stream` | 否 | 布尔值；true 为 SSE，false 为同步 JSON |
+| `stream_options` | 否 | Chat 流式用量可使用 `{"include_usage":true}` |
+| `max_completion_tokens` / `max_tokens` | 否 | Chat 输出上限，具体支持情况由模型决定 |
+| `temperature` / `top_p` | 否 | 采样参数，模型支持范围以实际能力为准 |
+
+顶层可接收字段完整列表见[文本通用参数](text.md#chat-completions)。未列入白名单的字段返回 422。
+
+#### Chat 示例
+
+```bash
+curl "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.3-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话介绍你自己"
+    }
+  ],
+  "stream": false
+}'
+```
+
+#### 流式调用
+
+```bash
+curl -N "$BASE_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "gpt-6.3-astra",
+  "messages": [
+    {
+      "role": "user",
+      "content": "用一句话描述春天"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}'
+```
+
+逐段消费 `choices[].delta`。不能等待整个响应完成后才解析，也不能将中断当作完整成功。
+
+#### 输入限制
+
+该模型当前不接受图片输入；需要识图时选择 /v1/models 中 imageInput=true 的模型。
+
+#### 返回结果
+
+```json
+{
+  "id": "chatcmpl_example",
+  "object": "chat.completion",
+  "model": "gpt-6.3-astra",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "你好。"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 8,
+    "completion_tokens": 3,
+    "total_tokens": 11
+  }
+}
+```
+
+用量仅为示例。Token 字段按上游实报值返回，缺失表示未知。Responses 从 output 中读取文本，字段区别见[读取结果](text.md#读取结果)。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=gpt-6.3-astra" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `gpt-6.3-astra` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
 ## xAI
 

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 // Public, request-relevant channel differences only. Contract tests compare
 // these capabilities with the backend's effective per-channel catalogue.
 export const supplierLabels = {
+  linkcredit: 'LinkCredit（广州）', linkcredit_us: 'LinkCredit（硅谷）',
   vega: 'Vega（腾讯云 TokenHub）',
   volcengine_ark: '火山引擎', deepseek: 'DeepSeek 官方', byteplus_modelark: 'BytePlus', modeltop: 'ModelTop',
   volcengine_speech: '豆包语音', aliyun_bailian: '阿里百炼', minimax: 'MiniMax', maxmodel: 'MaxModel 中转',
@@ -22,6 +23,9 @@ export const supplierGroups = [
   { id: 'minimax', label: 'MiniMax' },
 ];
 
+const linkcreditEngines = JSON.parse(readFileSync(
+  new URL('../../backend/app/model_catalog/linkcredit-text.json', import.meta.url), 'utf8',
+));
 const maxmodelSnapshot = JSON.parse(readFileSync(
   new URL('../../backend/app/model_catalog/maxmodel-2026-12-04.json', import.meta.url), 'utf8',
 ));
@@ -75,6 +79,8 @@ export function modelManufacturer(id) {
   if (id.startsWith('deepseek-')) return 'deepseek';
   if (id.startsWith('glm-')) return 'zhipu';
   if (/^(doubao-|dreamina-|dola-|coze-)/.test(id)) return 'bytedance';
+  if (id.startsWith('gemini-')) return 'google';
+  if (id.startsWith('claude-')) return 'anthropic';
   if (id.startsWith('gpt-')) return 'openai';
   if (/^(vega-|wand-vega-)/.test(id)) return 'tencent';
   if (/^(wan|qwen|text-embedding-v)/.test(id)) return 'alibaba';
@@ -102,6 +108,12 @@ export function supplierModels(model) {
         customSizes: false, outputFormat: false,
       },
     });
+  }
+  if (Object.hasOwn(linkcreditEngines, model.id)) {
+    for (const provider of ['linkcredit', 'linkcredit_us']) {
+      if (provider !== primary) variants.push({ ...model, primary: false, provider, supplierLabel: supplierLabels[provider],
+        capabilities: { chat: true, stream: true, responses: false }, summary: '文本对话，支持流式输出。' });
+    }
   }
   const hasMaxModel = maxmodelById.get(model.id);
   if (hasMaxModel && primary !== 'maxmodel') {

@@ -119,7 +119,7 @@ class TocWalletAdjustment(TocWalletSourceOperation):
 class AdminProviderChannelCreate(ApiModel):
     project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
     name: str = Field(min_length=1, max_length=100)
-    provider: str = Field(pattern=r"^(openai|deepseek|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$")
+    provider: str = Field(pattern=r"^(openai|linkcredit|linkcredit_us|deepseek|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$")
     config: dict[str, Any] = Field(default_factory=dict)
     secret: str = Field(min_length=8, max_length=4096)
     max_qps: StrictInt | None = Field(default=None, ge=1, le=MAX_CHANNEL_CAPACITY)
