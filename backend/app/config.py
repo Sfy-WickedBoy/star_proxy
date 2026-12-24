@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
                                       hide_input_in_errors=True)
 
+    # Billing identity is separate from asset and inference credentials.
+    volcengine_bill_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     volcengine_access_key: str = Field(default="", repr=False)
     volcengine_secret_key: str = Field(default="", repr=False)
     volcengine_project_encryption_key: SecretStr | None = None

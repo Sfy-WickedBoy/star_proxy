@@ -590,3 +590,16 @@ paid（已支付）
 - 按视频秒计价时预占至少覆盖已知的请求秒数，自动时长或含行内参数时采用可知的模型最大时长。渠道另收的附加费用仍需在单次预占中预留。
 - 明细 `state` 可按 `reserved`、`review`、`unpaid`、`paid`、`released` 筛选。`requestId` 对异步任务为本地任务 ID，`createdAt` 为 Unix 秒。`costYuan` 未核实时为 null。仅对 `review` 可提交 `action: no_charge` 释放或 `action: confirm_cost` 并传正值 `costYuan`。仅在 `canRegisterPayment` 为真且确认到账后可提交 `action: external_payment`。重复或不适用的操作返回 `409 credit_entry_conflict`。这些操作不修改用量或客户账单。
 - 月结通过账单 `mark-paid` 释放其中已计价来源对应的采购成本。按用量关联，跨月或迟到记录沿用实际归属账单。退款、期初占用和未核实的预占不会随月初重置。
+
+## 11. 方舟分账核对
+
+仅普通管理员使用同源会话访问。按北京时间、国内方舟渠道汇总，独立于客户账单生成、确认与支付。详见[部署说明](DEPLOYMENT.md#方舟分账同步)。
+
+- `GET /api/internal/billing/ark-reconciliation?day=YYYY-MM-DD` 查询已保存的日期，默认前天。返回 `configuration`（disabled、invalid、ready）、`day`、`latest`、`state`（none、queued、running、done、failed）、`error`、`syncedAt`（上次成功的 Unix 秒）、`mappingChanged`、`unmappedLines`（未匹配的上游分账条数）、`rows` 及最近 31 个费用日期的 `history`。同步失败时仍返回上次成功结果。
+- `POST /api/internal/billing/ark-reconciliation?day=YYYY-MM-DD` 携带 CSRF 和 JSON 字段 `currentPassword`，校验当前管理员密码后异步入队，审计动作 `billing.ark.sync`。返回 `state`，同日已排队或运行中不重复入队。仅允许前天及以前、与本月相距至多 24 个月的日期。未配置或配置有误返回 `409 ark_sync_unavailable`，超范围返回 `422 ark_sync_date_invalid`。后台自动同步无需保持登录。
+
+每行包含项目和渠道标识、火山明细数 `lines`、本地成功或用量未知记录数 `calls`、无法计算参考金额的数量 `missing`。上游以 ExpenseDate 归集，本地以 inference_usage.created_at 转北京时间归集。跨日入账和异步任务可能产生时间差。分账条数与推理调用次数不能逐条对应。
+
+金额为六位小数的元字符串，缺失为 null。原价差额 `delta` 等于火山原价 `original` 减去按真实用量与当月适用的本地火山参考价计算的 `reference`。按渠道日汇总后四舍五入至微元。火山折后 `discounted`、应付 `payable` 和客户计价 `sales` 各自列示。仅全部本地记录都已计价时展示对应净额，未包含手工或跨月调整。
+
+`equal` 和 `different` 分别表示原价一致和有差异。其余状态分别为 `awaiting` 待出账、`incomplete` 用量或参考价不全、`upstream_only` 仅火山有记录、`unmapped` 渠道未映射、`empty` 双方无记录。未匹配的上游分账单独计数，无法据此判断所有费用已核清。

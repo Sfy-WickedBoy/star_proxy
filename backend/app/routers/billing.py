@@ -196,6 +196,22 @@ def reverse_toc_wallet_entry(
     )
 
 
+@router.get("/ark-reconciliation")
+def ark_reconciliation(request: Request, _: BusinessAdminDependency, day: date | None = None) -> dict:
+    return request.app.state.ark_bills.report(day)
+
+
+@router.post("/ark-reconciliation")
+def queue_ark_reconciliation(
+    request: Request, day: date, payload: BillingSensitiveAction, principal: BusinessAdminDependency,
+) -> dict:
+    action = "billing.ark.sync"
+    _reauth(request, principal, payload.current_password, action)
+    result = request.app.state.ark_bills.enqueue(day)
+    _audit(request, principal, action, "ark_bill_day", day.isoformat(), after={"state": result["state"]})
+    return result
+
+
 @router.get("/rates")
 def list_rates(
     request: Request,
