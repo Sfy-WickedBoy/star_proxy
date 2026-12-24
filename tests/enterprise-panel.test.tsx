@@ -4,17 +4,17 @@ import { expect, it, vi } from "vitest";
 import EnterprisePanel from "../app/enterprise-panel";
 import { operatorNavGroups, superAdminNavGroups } from "../app/admin-sections";
 
-const key = (name: string, customerRef: string, owner?: string) =>
+const key = (name: string, customerRef: string | null, owner?: string) =>
   ({ id: name, name, customerRef, owner, keyPrefix: "masked…", status: "active" });
 const data = {
   emailConfigured: true, enterprises: [],
   projects: [
     { name: "studio", displayName: "工作室", keys: [key("视频服务", "C-01")] },
-    { name: "shared", displayName: "共用项目", keys: [key("广告服务", "C-02"), key("搜索服务", "C-03"), key("其他", "C-02", "other")] },
+    { name: "shared", displayName: "共用项目", keys: [key("广告服务", "C-02"), key("搜索服务", "C-03"), key("未登记服务", null), key("其他", "C-02", "other")] },
   ],
 };
 
-it("普通管理员在一份授权里选择多个项目，不默认开放账单，不跨客户编号", async () => {
+it("普通管理员在一份授权里选择多个项目，支持跨客户编号授权，保留企业隔离", async () => {
   expect(operatorNavGroups.flatMap((g) => g.items).some((i) => i.id === "enterprises")).toBe(true);
   expect(superAdminNavGroups.flatMap((g) => g.items).some((i) => i.id === "enterprises")).toBe(false);
   const api = vi.fn().mockResolvedValueOnce(data).mockResolvedValueOnce({ id: "saved" }).mockResolvedValue(data);
@@ -31,8 +31,10 @@ it("普通管理员在一份授权里选择多个项目，不默认开放账单�
   expect(billing).not.toBeChecked();
   await user.click(billing);
   await user.click(screen.getByRole("checkbox", { name: /广告服务/ }));
-  expect(screen.getByRole("checkbox", { name: /搜索服务/ })).toBeDisabled();
-  expect(screen.getByRole("checkbox", { name: /已授权给其他企业/ })).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /搜索服务/ }));
+  await user.click(screen.getByRole("checkbox", { name: /未登记服务/ }));
+  expect(screen.getByRole("checkbox", { name: /整项目授权需/ })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: /已授权给 未知企业/ })).toBeDisabled();
   await user.type(screen.getByLabelText("当前管理员密码"), "mock");
   await user.click(save);
   expect(await screen.findByText(/已保存授权/)).toBeVisible();
@@ -41,8 +43,18 @@ it("普通管理员在一份授权里选择多个项目，不默认开放账单�
   expect(JSON.parse(api.mock.calls[1][1].body)).toMatchObject({
     email: "film@example.test", enabled: true, revision: 0,
     projects: [{ projectName: "studio", keyIds: ["视频服务"], fullProject: true },
-      { projectName: "shared", keyIds: ["广告服务"], fullProject: false }],
+      { projectName: "shared", keyIds: ["广告服务", "搜索服务", "未登记服务"], fullProject: false }],
   });
+});
+
+it("标明已保存的授权企业并禁止重复授权", async () => {
+  const company = { id: "other", name: "星河影视", email: "other@example.test", enabled: true,
+    revision: 1, projects: [{ projectName: "shared", keyIds: ["其他"], fullProject: false }] };
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={vi.fn().mockResolvedValue({ ...data, enterprises: [company] })} />);
+  await user.click(await screen.findByText("新增企业"));
+  expect(screen.getByRole("checkbox", { name: /已授权给 星河影视/ })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: /视频服务.*未授权/ })).toBeEnabled();
 });
 
 it("授权变更冲突保留选择、清空再认证字段，加载失败可以重试", async () => {

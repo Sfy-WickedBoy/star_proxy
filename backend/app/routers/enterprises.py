@@ -188,15 +188,13 @@ def _install(db: sqlite3.Connection, workspace_id: str, grants: list[Grant], sha
             raise ApiError("不能重复授权项目或选择个人工作台项目", 409, "enterprise_project_invalid")
         seen.add(name)
         keys = {row["id"]: row for row in db.execute("""
-            SELECT k.id,k.customer_ref,g.enterprise_id FROM api_keys k
+            SELECT k.id,g.enterprise_id FROM api_keys k
             LEFT JOIN enterprise_key_grants g ON g.key_id=k.id
             WHERE k.project_name=? AND k.toc_account_id IS NULL
         """, (name,))}
         if len(set(grant.keyIds)) != len(grant.keyIds) or any(
                 kid not in keys or keys[kid]["enterprise_id"] for kid in grant.keyIds):
             raise ApiError("Key 已被占用、重复或不属于所选企业项目，请刷新核对", 409, "enterprise_grant_invalid")
-        if len({keys[kid]["customer_ref"] for kid in grant.keyIds}) > 1:
-            raise ApiError("同一项目只能选择同一客户编号的 Key，请先补齐客户编号", 409, "enterprise_owner_conflict")
         db.execute("INSERT INTO enterprise_projects(enterprise_id,project_name,full_project) VALUES (?,?,?)",
                    (workspace_id, name, grant.fullProject))
         db.executemany("INSERT INTO enterprise_key_grants(enterprise_id,project_name,key_id) VALUES (?,?,?)",
