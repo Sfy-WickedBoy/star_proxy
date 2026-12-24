@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import ark_coze, ark_endpoints, deepseek_flash
+from . import ark_coze, ark_endpoints, deepseek_flash, linkcredit
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -82,6 +82,7 @@ from .aliyun_bailian_catalog import (
 
 PROVIDERS = {
     "openai",
+    *linkcredit.BASE_URLS,
     "deepseek",
     "maxmodel",
     "modeltop",
@@ -240,6 +241,10 @@ def _channel_model(
         # Resolve before reserving the task so its effective model is pinned just like the credential.
         endpoints = (channel_config or {}).get("arkEndpoints", {})
         return ark_endpoints.validate_endpoints(endpoints).get(alias, upstream), _loaded(capabilities, {})
+    if provider in linkcredit.BASE_URLS:
+        if alias not in linkcredit.ENGINES:
+            raise ApiError("LinkCredit 不支持该模型", 422, "model_provider_mismatch")
+        return linkcredit.ENGINES[alias], dict(linkcredit.CAPABILITIES)
     if provider == "maxmodel":
         model_capabilities = maxmodel_model_capabilities(alias)
         if model_capabilities is None:
@@ -272,6 +277,8 @@ def _channel_model(
 
 def _model_providers(alias: str, default: str) -> list[str]:
     providers = [default]
+    if alias in linkcredit.ENGINES:
+        providers.extend(linkcredit.BASE_URLS)
     if alias in MODELTOP_MODELS:
         providers.append("modeltop")
     if alias in DEEPSEEK_MODELS:
@@ -293,6 +300,8 @@ def _model_manufacturer(alias: str) -> str | None:
         (("deepseek-",), "deepseek"),
         (("glm-",), "zhipu"),
         (("doubao-", "dreamina-", "dola-", "coze-"), "bytedance"),
+        (("gemini-",), "google"),
+        (("claude-",), "anthropic"),
         (("gpt-",), "openai"),
         (("vega-", "wand-vega-"), "tencent"),
         (("wan", "qwen"), "alibaba"),
@@ -824,6 +833,7 @@ class ProviderRelay:
             return {}
         allowed: dict[str, set[str]] = {
             "openai": {"organization", "project"},
+            **{site: set() for site in linkcredit.BASE_URLS},
             "deepseek": set(),
             "maxmodel": set(),
             "modeltop": set(),
@@ -1681,6 +1691,8 @@ class ProviderRelay:
                             resilient=resilient, excluded_channels=excluded_channels)
 
     def _base_url(self, route: ModelRoute) -> str:
+        if route.provider in linkcredit.BASE_URLS:
+            return linkcredit.BASE_URLS[route.provider]
         if route.provider == "vega" and route.modality == "text" and route.alias in TOKENHUB_TEXT_MODELS:
             return "https://tokenhub.tencentmaas.com/v1"
         if route.provider == "modeltop":
@@ -3219,8 +3231,8 @@ class ProviderRelay:
         upstream_payload = dict(payload)
         upstream_payload["model"] = route.upstream_model
         upstream_payload["stream"] = True
-        if route.alias == ark_coze.ALIAS and operation == "chat":
-            # Ark omits final token counts by default. Only the upstream copy
+        if (route.alias == ark_coze.ALIAS or route.provider in linkcredit.BASE_URLS) and operation == "chat":
+            # The provider omits final token counts by default. Only the upstream copy
             # needs the option, since the public stream has its own usage event.
             options = upstream_payload.get("stream_options")
             if options is None or isinstance(options, dict):

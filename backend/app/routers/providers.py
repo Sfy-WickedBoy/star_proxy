@@ -461,7 +461,7 @@ def inference_usage(
     project_name: str | None = Query(default=None, alias="projectName"),
     key_id: str | None = Query(default=None, alias="keyId"),
     model: str | None = Query(default=None),
-    provider: str | None = Query(default=None, pattern="^(openai|deepseek|maxmodel|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$"),
+    provider: str | None = Query(default=None, pattern="^(openai|linkcredit|linkcredit_us|deepseek|maxmodel|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$"),
     start: str | None = Query(default=None, max_length=40),
     end: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=200, ge=1, le=1000),
@@ -486,7 +486,7 @@ def inference_channel_stats(
     project_name: str | None = Query(default=None, alias="projectName", max_length=64),
     key_id: str | None = Query(default=None, alias="keyId", max_length=64),
     model: str | None = Query(default=None, max_length=128),
-    provider: str | None = Query(default=None, pattern="^(openai|deepseek|maxmodel|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$"),
+    provider: str | None = Query(default=None, pattern="^(openai|linkcredit|linkcredit_us|deepseek|maxmodel|modeltop|volcengine_ark|byteplus_modelark|volcengine_speech|aliyun_bailian|minimax|vega)$"),
     start: str | None = Query(default=None, max_length=40),
     end: str | None = Query(default=None, max_length=40),
 ) -> dict:

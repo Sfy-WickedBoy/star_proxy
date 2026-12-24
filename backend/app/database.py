@@ -14,6 +14,7 @@ from . import ark_coze, deepseek_flash
 from .relay_metrics import RelayMetrics
 from .token_usage import COMPLETE_TOKENS_SQL, KNOWN_TOKENS_SQL
 
+from . import linkcredit
 from .modeltop import MODELTOP_MODEL_CATALOG, MODELTOP_RATES, MODELTOP_RATE_VERSION, MODELTOP_RATE_EFFECTIVE_MONTH, MODELTOP_RETIRED_VIDEO_ALIASES
 from .vega import VEGA_MODEL_CATALOG, VEGA_RATES, VEGA_VERSION
 from .vega_image import MODEL_CATALOG as VEGA_IMAGE_CATALOG, RATES as VEGA_IMAGE_RATES
@@ -116,6 +117,12 @@ _MAXMODEL_ONLY_MODEL_ALIASES = {
 BUILTIN_MODEL_CATALOG += tuple(
     row for row in MAXMODEL_MODEL_CATALOG if row[0] not in _existing_model_aliases
 )
+BUILTIN_MODEL_CATALOG += tuple(
+    (alias, alias, "linkcredit", "text", "openai_text", engine, linkcredit.CAPABILITIES)
+    for alias, engine in linkcredit.ENGINES.items()
+    if alias not in {row[0] for row in BUILTIN_MODEL_CATALOG}
+)
+
 
 # Ark batch 10. No equivalent version exists for these public models.
 # Keep any pre-prefix history under the actual alias that was billed.
@@ -1033,7 +1040,7 @@ CREATE TABLE IF NOT EXISTS provider_channels (
     id TEXT PRIMARY KEY,
     project_name TEXT NOT NULL,
     name TEXT NOT NULL,
-    provider TEXT NOT NULL CHECK(provider IN ('openai','deepseek','maxmodel','modeltop','volcengine_ark','byteplus_modelark','volcengine_speech','aliyun_bailian','minimax','vega')),
+    provider TEXT NOT NULL CHECK(provider IN ('openai','linkcredit','linkcredit_us','deepseek','maxmodel','modeltop','volcengine_ark','byteplus_modelark','volcengine_speech','aliyun_bailian','minimax','vega')),
     config_json TEXT NOT NULL DEFAULT '{}',
     status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
     last_test_status TEXT CHECK(last_test_status IN ('success','failed','manual')),
@@ -1832,7 +1839,7 @@ def _upgrade_relay_table_constraints(path: Path) -> None:
         }
         rebuild_provider = definitions.get("provider_channels") and any(
             value not in definitions["provider_channels"]
-            for value in ("volcengine_speech", "maxmodel", "byteplus_modelark", "modeltop", "manual", "'vega'", "'deepseek'")
+            for value in ("volcengine_speech", "maxmodel", "byteplus_modelark", "modeltop", "manual", "'vega'", "'deepseek'", "'linkcredit_us'")
         )
         rebuild_catalog = definitions.get("model_catalog") and "'embedding'" not in definitions["model_catalog"]
         rebuild_rates = definitions.get("billing_model_rates") and any(
@@ -1854,7 +1861,7 @@ def _upgrade_relay_table_constraints(path: Path) -> None:
                 """
                 CREATE TABLE provider_channels_new (
                     id TEXT PRIMARY KEY, project_name TEXT NOT NULL, name TEXT NOT NULL,
-                    provider TEXT NOT NULL CHECK(provider IN ('openai','deepseek','maxmodel','modeltop','volcengine_ark','byteplus_modelark','volcengine_speech','aliyun_bailian','minimax','vega')),
+                    provider TEXT NOT NULL CHECK(provider IN ('openai','linkcredit','linkcredit_us','deepseek','maxmodel','modeltop','volcengine_ark','byteplus_modelark','volcengine_speech','aliyun_bailian','minimax','vega')),
                     config_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
                     last_test_status TEXT CHECK(last_test_status IN ('success','failed','manual')),
                     last_test_at TEXT, last_test_latency_ms INTEGER, last_test_error TEXT,

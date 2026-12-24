@@ -492,3 +492,5 @@ HTTPS 网关首页进入 `/workspace/`，管理控制台入口为 `/admin`。已
 ## 模型用户标识
 
 所有模型调用都必须在 JSON 顶层传入 `safety_identifier`，包括流式请求。每位用户使用稳定、唯一的脱敏 ID，长度 1～64 位，仅限英文字母、数字、下划线和连字符，至少含一个字母或数字。请勿传入个人信息或密钥。缺失返回 `422 safety_identifier_required`，格式错误返回 `422 safety_identifier_invalid`。查询和取消无需传入。
+
+LinkCredit 文本渠道的站点选择、模型绑定和采购折扣见 [模型中转管理说明](backend/MODEL_RELAY_API.md#linkcredit-文本渠道)。

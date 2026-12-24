@@ -2357,5 +2357,101 @@
     },
     "summary": "录音识别",
     "defaultProvider": "maxmodel"
+  },
+  {
+    "id": "gemini-3.1-pro",
+    "name": "gemini-3.1-pro",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gemini-4-hydrogen",
+    "name": "gemini-4-hydrogen",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6-sol",
+    "name": "gpt-6-sol",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "gpt-6-luna",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6.1-terra",
+    "name": "gpt-6.1-terra",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6.2-astra",
+    "name": "gpt-6.2-astra",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "name": "gpt-6.2-sol",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
+  },
+  {
+    "id": "gpt-6.3-astra",
+    "name": "gpt-6.3-astra",
+    "modality": "text",
+    "capabilities": {
+      "chat": true,
+      "stream": true,
+      "responses": false
+    },
+    "summary": "文本对话，支持流式输出。",
+    "defaultProvider": "linkcredit"
   }
 ]
