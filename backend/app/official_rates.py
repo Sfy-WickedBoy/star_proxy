@@ -173,11 +173,20 @@ SEEDANCE_DECEMBER_RATES = {
     "doubao-seedance-2.6": _video_rules({
         "720p": ("70.00", "42.00"), "1080p": ("77.00", "46.00"), "4k": ("31.00", "19.00"),
     }),
+    "doubao-seedance-2.6-flash": _video_rules({
+        "480p": ("31.00", "19.00"), "720p": ("28.00", "17.00"), "1080p": ("25.00", "15.00"),
+    }),
     "doubao-seedance-2.5-flash": _video_rules({
         "480p": ("46.00", "28.00"), "720p": ("46.00", "28.00"),
     }),
 }
 OFFICIAL_VOLCENGINE_RATES.update(SEEDANCE_DECEMBER_RATES)
+
+
+def seedance_rate_version(alias: str) -> str:
+    # Preserve the original reference IDs and procurement snapshots on upgrade.
+    return "2026-12-24" if alias == "doubao-seedance-2.6-flash" else SEEDANCE_VERSION
+
 
 # ---------------------------------------------------------------------------
 # BytePlus ModelArk (overseas).  Published in USD, stored in CNY.

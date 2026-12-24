@@ -27,7 +27,7 @@ from .official_rates import (
     OFFICIAL_RATES,
     SEEDANCE_DECEMBER_RATES,
     SEEDANCE_SOURCE,
-    SEEDANCE_VERSION,
+    seedance_rate_version,
     USD_CNY_FX,
     VOLCENGINE_RATE_SOURCE_URL,
     VOLCENGINE_RATE_VERSION,
@@ -670,10 +670,11 @@ class BillingManager:
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
         elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
             official = {"version": COZE_RATE_VERSION, "url": COZE_RATE_SOURCE_URL}
-        elif provider == "volcengine_ark" and alias in SEEDANCE_DECEMBER_RATES and month >= SEEDANCE_VERSION[:7]:
-            official = {"version": SEEDANCE_VERSION, "url": SEEDANCE_SOURCE}
+        elif provider == "volcengine_ark" and alias in SEEDANCE_DECEMBER_RATES and month >= seedance_rate_version(alias)[:7]:
+            version = seedance_rate_version(alias)
+            official = {"version": version, "url": SEEDANCE_SOURCE}
             reference_rows = [row for row in reference_rows if not (
-                row["source"].startswith("system:volcengine:") and row["effective_month"] < SEEDANCE_VERSION[:7]
+                row["source"].startswith("system:volcengine:") and row["effective_month"] < version[:7]
             )]
         elif provider == "volcengine_ark" and alias in VOLCENGINE_SEPTEMBER_RATES:
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_RATE_SOURCE_URL}

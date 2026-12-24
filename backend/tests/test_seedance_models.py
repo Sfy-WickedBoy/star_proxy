@@ -14,6 +14,7 @@ from test_provider_relay import provision, relay_client
 
 
 SEEDANCE_26 = "doubao-seedance-2.6"
+FLASH_26 = "doubao-seedance-2.6-flash"
 FLASH = "doubao-seedance-2.5-flash"
 TASKS = "/api/v3/contents/generations/tasks"
 TEXT = {"type": "text", "text": "A paper boat floats down a stream."}
@@ -24,8 +25,45 @@ def media(kind, role):
     return {"type": field, "role": role, field: {"url": f"https://media.example.com/{kind}"}}
 
 
+def test_flash_requires_enterprise_video_grant_even_when_bound(tmp_path):
+    with relay_client(tmp_path) as client:
+        _, key, _ = provision(client, provider="volcengine_ark", alias=FLASH_26, upstream_model="ignored")
+        client.app.state.provider_relay.transport = httpx.MockTransport(lambda _: pytest.fail("unexpected submit"))
+        headers = {"Authorization": "Bearer " + key}
+        assert client.get("/v1/models", headers=headers).json()["data"] == []
+        response = client.post(TASKS, headers=headers, json={
+            "model": FLASH_26, "safety_identifier": "test-user", "content": [TEXT],
+        })
+        assert response.status_code == 403 and response.json()["error"]["code"] == "model_not_allowed"
+
+
+@pytest.mark.usefixtures("mock_video_grant")
+def test_flash_accepts_twenty_references_with_prompt(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.provider_relay.measure_remote_duration", lambda *a, **kw: Decimal("4"))
+    content = [TEXT] + [media(kind, f"reference_{kind}") for kind, count in (
+        ("image", 10), ("video", 5), ("audio", 5),
+    ) for _ in range(count)]
+    calls = []
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "cgt-flash"})
+
+    with relay_client(tmp_path) as client:
+        _, key, _ = provision(client, provider="volcengine_ark", alias=FLASH_26, upstream_model="ignored")
+        client.app.state.provider_relay.transport = httpx.MockTransport(handler)
+        response = client.post(TASKS, headers={"Authorization": "Bearer " + key}, json={
+            "model": FLASH_26, "safety_identifier": "test-user", "content": content,
+            "resolution": "480p", "duration": 4, "omni_reference_task_type": "reference",
+        })
+        assert response.status_code == 200
+        body, = calls
+        assert body["content"] == content and body["resolution"] == "480p"
+
+
 @pytest.mark.parametrize("alias,resolution,upstream", [
     (SEEDANCE_26, "4k", "doubao-seedance-2-6-261215"),
+    (FLASH_26, "1080p", "doubao-seedance-2-6-flash-261215"),
     (FLASH, "480p", "doubao-seedance-2-5-flash-261115"),
 ])
 def test_video_replay_and_measurement(mock_video_grant, tmp_path, monkeypatch, alias, resolution, upstream):
@@ -85,7 +123,7 @@ def test_video_replay_and_measurement(mock_video_grant, tmp_path, monkeypatch, a
         assert json.loads(row["metrics_json"])[f"video_second:output:{resolution}:no_video"] == "29.875"
 
 
-@pytest.mark.parametrize("alias", [SEEDANCE_26, FLASH])
+@pytest.mark.parametrize("alias", [SEEDANCE_26, FLASH_26, FLASH])
 def test_identifier_and_task_ownership_on_failure_and_cancellation(mock_video_grant, tmp_path, alias):
     calls = []
     identifiers = []
@@ -136,7 +174,7 @@ def test_identifier_and_task_ownership_on_failure_and_cancellation(mock_video_gr
 
 
 @pytest.mark.parametrize("alias,unsupported,limits", [
-    (SEEDANCE_26, "480p", (30, 10, 10)), (FLASH, "1080p", (10, 5, 5)),
+    (SEEDANCE_26, "480p", (30, 10, 10)), (FLASH_26, "4k", (10, 5, 5)), (FLASH, "1080p", (10, 5, 5)),
 ])
 def test_reject_incompatible_options_before_submission(mock_video_grant, tmp_path, alias, unsupported, limits):
     first = media("image", "first_frame")
@@ -178,6 +216,7 @@ def test_reject_incompatible_options_before_submission(mock_video_grant, tmp_pat
 
 
 @pytest.mark.parametrize("alias,task,kind", [
+    (FLASH_26, "reference", "audio"), (FLASH_26, "edit", "video"), (FLASH_26, "extend", "video"),
     (SEEDANCE_26, "edit", "video"), (FLASH, "extend", "video"), (FLASH, "reference", "audio"),
 ])
 def test_omni_reference_submission(mock_video_grant, tmp_path, monkeypatch, alias, task, kind):
@@ -295,6 +334,7 @@ def test_simple_price_api_uses_model_resolutions(tmp_path):
         billing = client.app.state.billing
         month = current_month()
         for alias, options, unsupported in [(SEEDANCE_26, ["720p", "1080p", "4k"], "480p"),
+                                             (FLASH_26, ["480p", "720p", "1080p"], "4k"),
                                              (FLASH, ["480p", "720p"], "1080p")]:
             with pytest.raises(ApiError) as failure:
                 billing.set_rate(alias, month, {"perSecondByResolution": {unsupported: "1"}}, SUPER_ACTOR)
@@ -313,9 +353,9 @@ def test_catalog_upgrade_preserves_existing_access_and_price_history(mock_video_
         billing = client.app.state.billing
         database = client.app.state.database
         previous = billing.get_rate(old_alias, "2026-11")
-        # Simulate the catalog before either new model existed, retaining the migration history.
+        # Simulate the catalog before the new models existed, retaining the migration history.
         with database.connect() as conn:
-            for alias in (SEEDANCE_26, FLASH):
+            for alias in (SEEDANCE_26, FLASH_26, FLASH):
                 conn.execute("DELETE FROM billing_reference_rates WHERE model_alias=?", (alias,))
                 conn.execute("DELETE FROM model_catalog WHERE alias=?", (alias,))
         database.initialize()
@@ -325,13 +365,14 @@ def test_catalog_upgrade_preserves_existing_access_and_price_history(mock_video_
         assert [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]] == [old_alias]
         for alias, expected in (
             (SEEDANCE_26, {"720p": (70, 42), "1080p": (77, 46), "4k": (31, 19)}),
+            (FLASH_26, {"480p": (31, 19), "720p": (28, 17), "1080p": (25, 15)}),
             (FLASH, {"480p": (46, 28), "720p": (46, 28)}),
         ):
             earlier = billing.get_rate(alias, "2026-11")
             assert not earlier["referenceRates"] and earlier["officialSource"] is None
             current = billing.get_rate(alias, "2026-12")
             assert not current["configured"] and not current["rules"]
-            assert current["officialSource"]["version"].startswith("2026-12")
+            assert current["officialSource"]["version"] == ("2026-12-24" if alias == FLASH_26 else "2026-12-21")
             prices = {f"{res}:{variant}": price for res, pair in expected.items()
                       for variant, price in zip(("no_video", "video"), pair, strict=True)}
             rows = current["referenceRates"]
@@ -353,6 +394,8 @@ def test_catalog_upgrade_preserves_existing_access_and_price_history(mock_video_
     (SEEDANCE_26, "720p", False, 87300, 6111000),
     (SEEDANCE_26, "4k", False, 1000000, 31000000),
     (SEEDANCE_26, "4k", True, 1000000, 19000000),
+    (FLASH_26, "720p", False, 87300, 2444400),
+    (FLASH_26, "1080p", True, 1000000, 15000000),
     (FLASH, "480p", False, 38830, 1786180),
     (FLASH, "720p", True, 1000000, 28000000),
 ])
@@ -362,5 +405,7 @@ def test_video_reservation_and_actual_supplier_tokens(alias, resolution, has_vid
     reserve, snapshot = quote(account, alias, "video", {}, metadata, "volcengine_ark")
     short, _ = quote(account, alias, "video", {}, {**metadata, "requestedDuration": 4}, "volcengine_ark")
     assert reserve > short > 0
+    if alias == FLASH_26:
+        assert snapshot["version"] == "2026-12-24"
     assert measured_cost(snapshot, {"output_tokens": tokens}, {}) == micros
     assert measured_cost(snapshot, {"output_tokens": None}, {}) is None

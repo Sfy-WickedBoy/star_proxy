@@ -38,7 +38,7 @@ _IMAGE = (
     "vega-image-1.0-lite", "vega-image-1.0-flash", "vega-image-1.0-pro",
 )
 _VIDEO = (
-    "doubao-seedance-2.6", "doubao-seedance-2.5-flash",
+    "doubao-seedance-2.6", "doubao-seedance-2.6-flash", "doubao-seedance-2.5-flash",
     "doubao-seedance-2.5", "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
     "dreamina-seedance-2.5",
     "dreamina-seedance-2.0", "dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini",

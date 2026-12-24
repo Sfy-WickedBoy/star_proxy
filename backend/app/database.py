@@ -29,7 +29,7 @@ from .official_rates import (
     COZE_RATES,
     OFFICIAL_BYTEPLUS_RATES,
     SEEDANCE_DECEMBER_RATES,
-    SEEDANCE_VERSION,
+    seedance_rate_version,
     VOLCENGINE_RATE_EFFECTIVE_MONTH,
     VOLCENGINE_RATE_VERSION,
     VOLCENGINE_SEPTEMBER_RATES,
@@ -84,6 +84,9 @@ BUILTIN_MODEL_CATALOG = (
     ("doubao-seedance-2.6", "Doubao Seedance 2.6", "volcengine_ark", "video", "async_video",
      "doubao-seedance-2-6-261215", {**ARK_SEEDANCE_VIDEO_CAPABILITIES, "resolutions": ["720p", "1080p", "4k"],
                                    "maxImages": 30, "maxVideos": 10, "maxAudios": 10, "maxContent": 51}),
+    ("doubao-seedance-2.6-flash", "Doubao Seedance 2.6 Flash", "volcengine_ark", "video", "async_video",
+     "doubao-seedance-2-6-flash-261215", {**ARK_SEEDANCE_VIDEO_CAPABILITIES, "resolutions": ["480p", "720p", "1080p"],
+                                         "maxImages": 10, "maxVideos": 5, "maxAudios": 5, "maxContent": 21}),
     ("doubao-seedance-2.5-flash", "Doubao Seedance 2.5 Flash", "volcengine_ark", "video", "async_video",
      "doubao-seedance-2-5-flash-261115", {**ARK_SEEDANCE_VIDEO_CAPABILITIES, "resolutions": ["480p", "720p"],
                                          "maxImages": 10, "maxVideos": 5, "maxAudios": 5, "maxContent": 21}),
@@ -2562,14 +2565,15 @@ class Database:
             _migrate_sales_rate_snapshots(connection)
             _separate_system_reference_rates_from_sales(connection)
             for alias, rules in SEEDANCE_DECEMBER_RATES.items():
+                version = seedance_rate_version(alias)
                 for metric, dimension, unit, price in rules:
                     connection.execute("""
                         INSERT INTO billing_reference_rates
                             (legacy_rate_id,model_alias,metric,dimension,effective_month,unit_size,unit_price_micros,source)
                         SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM model_catalog WHERE alias=?)
                         ON CONFLICT(legacy_rate_id) DO NOTHING
-                    """, (f"ark:{SEEDANCE_VERSION}:{alias}:{dimension}", alias, metric, dimension,
-                          SEEDANCE_VERSION[:7], unit, int(price * 1_000_000), f"system:volcengine:{SEEDANCE_VERSION}", alias))
+                    """, (f"ark:{version}:{alias}:{dimension}", alias, metric, dimension,
+                          version[:7], unit, int(price * 1_000_000), f"system:volcengine:{version}", alias))
             # New list prices are references only. Do not replay the legacy sales migration.
             connection.executemany(
                 "INSERT INTO billing_reference_rates(legacy_rate_id,model_alias,metric,dimension,"

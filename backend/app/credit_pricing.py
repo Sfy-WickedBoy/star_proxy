@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_CEILING
 from typing import Any
 
 from .billing import BillingManager, yuan_to_micros
-from .official_rates import OFFICIAL_VOLCENGINE_RATES, SEEDANCE_VERSION
+from .official_rates import OFFICIAL_VOLCENGINE_RATES, SEEDANCE_VERSION, seedance_rate_version
 
 # Rounded-up planning envelopes, not provider measurements. Ark's published
 # 16:9 examples are about 10k, 21.6k, 48.6k and 194.4k tokens/s. Allow for
@@ -16,7 +16,7 @@ from .official_rates import OFFICIAL_VOLCENGINE_RATES, SEEDANCE_VERSION
 VIDEO_TOKEN_BUDGET = {"480p": 15_000, "720p": 32_000, "1080p": 72_000, "4k": 288_000}
 ARK_MEDIA = frozenset({
     "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
-    "doubao-seedance-2.5", "doubao-seedance-2.5-flash", "doubao-seedance-2.6",
+    "doubao-seedance-2.5", "doubao-seedance-2.5-flash", "doubao-seedance-2.6", "doubao-seedance-2.6-flash",
     "doubao-seedream-4.0", "doubao-seedream-5.0-pro",
 })
 UNITS = {
@@ -104,7 +104,7 @@ def quote(account, alias: str, operation: str, payload: dict, metadata: dict,
     maximum_cost = max(_charge(VIDEO_TOKEN_BUDGET[res] * seconds, prices[res], 1_000_000, bps)
                        for res in choices)
     return maximum_cost, {"unit": "ark_video", "resolution": resolution if not inline else None,
-                          "rates": prices, "bps": bps, "version": SEEDANCE_VERSION}
+                          "rates": prices, "bps": bps, "version": seedance_rate_version(alias)}
 
 
 def measured_cost(snapshot: dict, usage: Any, metadata: dict) -> int | None:

@@ -156,7 +156,7 @@ def test_flash_releases_are_separately_issued_routed_and_metered(center, version
 
 
 def test_new_seedance_models_can_be_selected_and_issued_with_video_limits(mock_video_grant, center):
-    aliases = ["doubao-seedance-2.6", "doubao-seedance-2.5-flash"]
+    aliases = ["doubao-seedance-2.6", "doubao-seedance-2.6-flash", "doubao-seedance-2.5-flash"]
     models = {row["model"]: row for row in center.owner.get(BASE).json()["models"]}
     for alias in aliases:
         assert models[alias]["modality"] == "video"

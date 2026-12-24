@@ -195,7 +195,15 @@ curl -b admin-cookies.txt -X PUT \
   }'
 ```
 
-国内 `doubao-seedance-2.6` 和 `doubao-seedance-2.5-flash` 从 2026-12 起提供供应商参考价，按每百万输出 Token 区分 `no_video` 与 `video`。前者有 720p、1080p、4k 三档，后者有 480p、720p 两档。升级不写入客户销售价。平台按秒计量的价目需单独配置，不能直接套用 Token 单价。
+以下国内型号从 2026-12 起提供供应商参考价，按每百万输出 Token 区分 `no_video` 与 `video`。升级不写入客户销售价。平台按秒计量的价目需单独配置，不能直接套用 Token 单价。
+
+| 型号 | 支持的分辨率 |
+| --- | --- |
+| `doubao-seedance-2.6` | 720p、1080p、4k |
+| `doubao-seedance-2.6-flash` | 480p、720p、1080p |
+| `doubao-seedance-2.5-flash` | 480p、720p |
+
+2.6 Flash 参考价采用[方舟刊例价](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-pricing)，未计入限时八折。实际采购折扣按渠道合同核对。
 
 火山 Seedance 2.5 示例（价格单位为人民币 / 百万输出 Token）：
 
