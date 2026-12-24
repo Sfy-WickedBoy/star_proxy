@@ -388,6 +388,23 @@ def test_whole_project_billing_and_downgrade_on_unapproved_key(client):
     assert c.get(OVERVIEW).status_code == 200
 
 
+def test_mixed_customer_keys_allow_partial_grants_only(client):
+    c = client
+    second, _ = create_key(c, name="second")
+    third, _ = create_key(c, name="unregistered")
+    with c.app.state.database.connect() as db:
+        db.executemany("UPDATE api_keys SET customer_ref=? WHERE id=?", [("C-01", c.film), ("C-02", second)])
+    keys = [c.film, second, third]
+    url = invite(c, grant(*keys))
+    data = c.get(ADMIN, headers=ADMIN_HEADERS).json()
+    project = next(p for p in data["projects"] if p["name"] == "drama_prod")
+    assert {k["id"]: k["owner"] for k in project["keys"]} == dict.fromkeys(keys, url.split("/")[-1])
+    result = c.put(url, headers=ADMIN_HEADERS, json=change(grant(*keys, full=True), revision=1))
+    assert result.status_code == 409 and result.json()["error"]["code"] == "enterprise_not_exclusive"
+    conflict = change(grant(second), email="another@example.test")
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=conflict).status_code == 409
+
+
 def test_replacing_contact_revokes_old_login_and_recovery_link(client):
     c = client
     url = invite(c, grant(c.film))

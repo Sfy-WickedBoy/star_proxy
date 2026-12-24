@@ -20,12 +20,11 @@ type Data = { enterprises: Company[]; projects: Project[]; emailConfigured: bool
 const empty: Company = { id: "", name: "", email: "", revision: 0, enabled: true, projects: [] };
 const statuses: Record<string, string> = { active: "启用", disabled: "停用", deleted: "已注销" };
 
-function ProjectPicker({ project, company, grant, update }: {
-  project: Project; company: Company; grant?: Grant; update: (next: Grant) => void;
+function ProjectPicker({ project, company, owners, grant, update }: {
+  project: Project; company: Company; owners: Map<string, string>; grant?: Grant; update: (next: Grant) => void;
 }) {
   const keys = project.keys;
   const selected = grant?.keyIds ?? [];
-  const first = keys.find((key) => selected.includes(key.id));
   const complete = selected.length === keys.length && new Set(keys.map((key) => key.customerRef)).size === 1;
   return <section className="enterpriseChoice" aria-label={project.displayName}>
     <div className="obRow"><div><b>{project.displayName}</b> <code>{project.name}</code></div>
@@ -33,14 +32,17 @@ function ProjectPicker({ project, company, grant, update }: {
     <div className="obModels">
       {keys.map((key) => {
         const checked = selected.includes(key.id);
-        const reason = key.owner && key.owner !== company.id ? "已授权给其他企业"
-          : !checked && first && first.customerRef !== key.customerRef ? "客户编号不同" : "";
-        return <label key={key.id} data-unavailable={Boolean(reason)}>
-          <input type="checkbox" checked={checked} disabled={Boolean(reason)}
+        const occupied = Boolean(key.owner && key.owner !== company.id);
+        const authorization = key.owner
+          ? `已授权给 ${owners.get(key.owner) ?? "未知企业"}${occupied ? "" : checked ? "（当前企业）" : "（待取消）"}`
+          : checked ? "待授权给当前企业" : "未授权";
+        return <label key={key.id} data-unavailable={occupied}>
+          <input type="checkbox" checked={checked} disabled={occupied}
             onChange={() => update({ projectName: project.name, fullProject: false,
               keyIds: checked ? selected.filter((id) => id !== key.id) : [...selected, key.id] })} />
           <span>{key.name} · {key.customerRef || "未登记客户编号"}
-            <small>{key.keyPrefix} · {statuses[key.status]} {reason}</small></span>
+            <small>{key.keyPrefix} · {statuses[key.status]}</small>
+            <small>{authorization}</small></span>
         </label>;
       })}
     </div>
@@ -63,8 +65,9 @@ function Editor({ data, company, adminApi, close }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const query = search.trim().toLowerCase();
+  const owners = new Map(data.enterprises.map((item) => [item.id, item.name]));
   const projects = data.projects.filter((project) => [project.name, project.displayName,
-    ...project.keys.flatMap((key) => [key.name, key.customerRef ?? "", key.keyPrefix])]
+    ...project.keys.flatMap((key) => [key.name, key.customerRef ?? "", key.keyPrefix, owners.get(key.owner ?? "") ?? ""])]
     .some((value) => value.toLowerCase().includes(query)));
   function update(grant: Grant) {
     const rest = grants.filter((item) => item.projectName !== grant.projectName);
@@ -109,9 +112,9 @@ function Editor({ data, company, adminApi, close }: {
       </section>
       <section className="obBlock">
         <div className="obRow"><h3>项目与 Key 授权</h3><span>已选 {grants.length} 个项目 · {grants.reduce((n, g) => n + g.keyIds.length, 0)} 把 Key</span></div>
-        <p className="obHint">负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 仅供核对历史用量。新增 Key 需要另行授权。</p>
-        <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号或 Key 名称" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company}
+        <p className="obHint">可跨客户编号勾选尚未授权的 Key。负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 仅供核对历史用量。新增 Key 需要另行授权。</p>
+        <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号、Key 或授权企业" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company} owners={owners}
           grant={grants.find((g) => g.projectName === project.name)} update={update} />)}
         {!projects.length && <ConsoleEmptyState title={query ? "没有匹配的项目" : "暂无可授权的企业 Key"}
           description={query ? "请调整搜索条件。" : "请先在「API Keys」为企业项目签发业务 Key。"} />}
