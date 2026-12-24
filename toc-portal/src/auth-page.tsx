@@ -282,7 +282,7 @@ export function AuthPanel({
   return (
     <ConfigProvider locale={zhCN} theme={AUTH_THEME}>
       <main className="authScreen">
-        <header className="authBrand"><a href="/workspace/" aria-label="返回首页"><Brand /></a><a href="/workspace/docs/">API 文档</a></header>
+        <header className="authBrand"><a href="/" aria-label="返回首页"><Brand /></a><a href="/workspace/docs/">API 文档</a></header>
         <div className="authLayout">
           <section className="authStory" aria-label="工作台简介">
             <h1>管理模型调用，<br />从这里开始。</h1>

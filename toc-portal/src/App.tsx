@@ -262,7 +262,7 @@ function App() {
     return <GuestCatalog />;
   }
   if (initialRoute.route.kind === "not-found") {
-    return <main className="publicRoutePlaceholder" data-testid="not-found-route"><h1>找不到这个页面</h1><a href="/workspace/">返回首页</a></main>;
+    return <main className="publicRoutePlaceholder" data-testid="not-found-route"><h1>找不到这个页面</h1><a href="/">返回首页</a></main>;
   }
 
   if (returnToStudio || authView === "checking") return <main className="authScreen checkingScreen"><Brand /><div className="checkingMessage"><LoaderCircle className="spin" size={22} />{returnToStudio ? "正在返回创作空间…" : "正在检查登录状态…"}</div></main>;

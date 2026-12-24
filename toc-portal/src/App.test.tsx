@@ -184,14 +184,14 @@ describe("ToC 工作台", () => {
       value: { writeText: clipboardWrite },
     });
     configureApi();
-    window.history.replaceState({}, "", "/workspace/");
+    window.history.replaceState({}, "", "/");
     const home = render(<App />);
     expect(await screen.findByRole("heading", { level: 1, name: "星辰模型开放平台" })).toBeInTheDocument();
     expect(screen.getByText(/用一套 API 接入文本、图片和音频模型/)).toBeInTheDocument();
     const wordmarks = screen.getAllByRole("link", { name: "星辰模型开放平台 Star Proxy 首页" });
     expect(wordmarks).toHaveLength(2);
     for (const wordmark of wordmarks) {
-      expect(wordmark).toHaveAttribute("href", "/workspace/");
+      expect(wordmark).toHaveAttribute("href", "/");
       expect(wordmark).toHaveTextContent("星辰模型开放平台 Star Proxy");
     }
     const homeBrand = home.container.querySelector(".publicNav .platformBrand");

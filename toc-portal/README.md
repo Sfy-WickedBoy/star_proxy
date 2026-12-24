@@ -1,6 +1,6 @@
 # 星辰模型开放平台 · 个人与企业工作台
 
-生产首页位于 `/workspace/`，公开模型广场位于 `/workspace/models/`，企业、个人和访客共用 `/workspace/docs/`，默认展示公开 API 文档，可直达素材管理。快速入门保留在 `/workspace/docs/#start`。生产环境由同源控制台提供 `/docs/client-api.html`，本地开发服务器读取仓库中的同一份公开文件。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
+生产首页位于 `/`，旧链接 `/workspace/` 仍可直接访问，公开模型广场位于 `/workspace/models/`，企业、个人和访客共用 `/workspace/docs/`，默认展示公开 API 文档，可直达素材管理。专项服务由企业负责人在项目「额度与用量」中提交申请，通过后在同一位置查阅专属文档。快速入门保留在 `/workspace/docs/#start`。生产环境由同源控制台提供 `/docs/client-api.html`，本地开发服务器读取仓库中的同一份公开文件。登录和工作台使用 `/workspace/app/`。验证与重置链接分别使用 `/workspace/verify-email`、`/workspace/reset-password`。
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
 

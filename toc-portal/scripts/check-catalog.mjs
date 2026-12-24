@@ -40,7 +40,7 @@ test("拒绝项目折扣、私有字段、危险文件名、重复路径、空�
 async function checkCatalog(directory, catalog, base) {
   const read = path => readFile(join(directory, path), "utf8");
   const grid = new JSDOM(await read("models/index.html")).window;
-  const urls = ["/workspace/", "/workspace/models/", "/workspace/docs/", "/workspace/studio/"].map(p => base + p);
+  const urls = ["/", "/workspace/models/", "/workspace/docs/", "/workspace/studio/"].map(p => base + p);
   const links = new Set([...grid.document.querySelectorAll("a")].map(a => a.getAttribute("href")));
   const folder = await readdir(join(directory, "model-pages"));
   assert.equal(folder.length, catalog?.data.length ?? 0);

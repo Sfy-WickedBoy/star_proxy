@@ -124,7 +124,7 @@ python3 deploy/volcengine/station.py status
 
 - 管理白名单在登录前执行。管理员在安全管理页查看服务识别的来源和生效配置，规则通过服务器环境维护。保留服务器控制台作为恢复通道。若前方还有 CDN 或负载均衡器，先核实直连来源和可信地址重写。Uvicorn 禁用自动代理头处理，Nginx 覆盖 `X-Real-IP`。
 - Key 白名单和到期时间分别由运营方与个人持有人维护。两个来源范围同时生效，以更早的到期时间为准。轮换保留用量、权限、配额和历史，旧密钥立即失效。管理员写入要求当前密码。详细接口见 [部署与安全说明](../../backend/DEPLOYMENT.md)。
-- SEO 是搜索引擎优化，让搜索引擎理解公开页面，帮助用户通过搜索找到站点。`/workspace/`、`/workspace/models/`、`/workspace/studio/`、`/workspace/docs/` 预渲染 HTML，并输出标题、摘要、规范链接、结构化数据、`/robots.txt` 和 `/sitemap.xml`。控制台、登录和个人工作台使用 `noindex`。访问权限由服务端校验。收录和排名由搜索引擎决定，详见 [Google 搜索中心](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)。
+- SEO 是搜索引擎优化，让搜索引擎理解公开页面，帮助用户通过搜索找到站点。网关将 `/` 内部代理到 `toc-workspace` 的 `/workspace/`，两个地址都直接返回首页，规范网址和站点地图只使用根地址。`/`、`/workspace/models/`、`/workspace/studio/`、`/workspace/docs/` 预渲染 HTML，并输出标题、摘要、规范链接、结构化数据、`/robots.txt` 和 `/sitemap.xml`。控制台、登录和个人工作台使用 `noindex`。访问权限由服务端校验。收录和排名由搜索引擎决定，详见 [Google 搜索中心](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)。
 
 ### 下游业务 Key 风险排查
 

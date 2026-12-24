@@ -15,7 +15,7 @@ export function Brand() {
 
 export function BrandWordmark() {
   return (
-    <a className="publicWordmark" href="/workspace/" aria-label={`${site.name} ${site.alternateName} 首页`}>
+    <a className="publicWordmark" href="/" aria-label={`${site.name} ${site.alternateName} 首页`}>
       <Brand />
     </a>
   );

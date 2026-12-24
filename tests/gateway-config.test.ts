@@ -109,6 +109,7 @@ describe("入口隔离与搜索收录", () => {
 
   it("搜索入口和静态公开页面独立于工作台登录态，私有页面不允许缓存", () => {
     const workspace = readFileSync(resolve(root, "deploy/volcengine/toc-workspace-nginx.conf"), "utf8");
+    expect(nginxTemplate).toMatch(/location = \/ \{\s*proxy_pass http:\/\/toc-workspace:8080\/workspace\/;\s*\}/);
     for (const path of ["/robots.txt", "/sitemap.xml"]) {
       expect(nginxTemplate).toContain("location = " + path + " {");
       expect(workspace).toContain("location = " + path + " {");
