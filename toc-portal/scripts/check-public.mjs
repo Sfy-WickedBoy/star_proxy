@@ -65,9 +65,9 @@ test("手册仅在离线资料已通过构建校验时显示下载入口", async
   assert.deepEqual(await readFile(archive), await readFile(new URL("../../output/Enterprise-Onboarding.zip", import.meta.url)));
 });
 
-for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]) {
+for (const path of ["/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]) {
   test(`${path} 不执行 JavaScript 也能读取站名、页面身份和规范地址`, async () => {
-    const doc = await documentFor(path.slice("/workspace/".length) + "index.html");
+    const doc = await documentFor(path.replace(/^\/(?:workspace\/)?/, "") + "index.html");
     const meta = (key) => doc.querySelector(`meta[name="${key}"], meta[property="${key}"]`)?.content;
     assert.equal(meta("robots"), "index, follow");
     assert.equal(doc.querySelector('link[rel="canonical"]')?.href, origin + path);
@@ -87,7 +87,7 @@ for (const path of ["/workspace/", "/workspace/docs/", "/workspace/models/", "/w
     const schema = JSON.parse(blocks[0].textContent);
     assert.equal(schema.url, origin + path);
     assert.equal(schema.description, meta("description"));
-    if (path === "/workspace/") {
+    if (path === "/") {
       assert.equal(schema["@type"], "WebSite");
       assert.equal(schema["@id"], origin + "/#website");
       assert.equal(schema.name, name);

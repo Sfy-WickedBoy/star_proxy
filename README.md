@@ -107,7 +107,7 @@ Star Proxy 将多家供应商的文本、图片、向量和音频接口接入同
 
 | 入口 | 身份与权限 | 代码 |
 |---|---|---|
-| 公开首页、模型广场、接入文档 | 游客可访问 `/workspace/`、`/workspace/models/` 和 `/workspace/docs/`，目录来自 `/api/public/models` | [toc-portal/](toc-portal/) |
+| 公开首页、模型广场、接入文档 | 游客可访问 `/`、`/workspace/models/` 和 `/workspace/docs/`，目录来自 `/api/public/models` | [toc-portal/](toc-portal/) |
 | 个人与企业工作台 | `/workspace/app/` 使用独立客户会话，写操作校验 CSRF。个人管理 Key 和余额，企业查看获授权的项目和账单。 | [toc-portal/](toc-portal/README.md) |
 | 内部控制台 | 管理员使用同源 HttpOnly 会话和 CSRF 访问 `/api/internal/*` | [app/](app/) |
 | 企业或个人应用、可选客户工具 | 使用 `Authorization: Bearer <业务 Key>` 请求业务 API。关闭客户工具不影响 API | [user-portal/](user-portal/README.md) |
@@ -224,7 +224,7 @@ npm run dev
 2. 普通管理员创建个人工作台专用项目。超级管理员准备渠道和模型销售价，普通管理员再启用项目模型。此项目不能绑定企业 Key 或启用企业月结。
 3. 个人用户登录后，普通管理员在「计费账单 → ToC 额度」发放余额。已有邮箱账户建议在「账号安全」中绑定手机号，直接用未绑定的手机号登录会创建独立账户。
 
-生产环境的公开入口为 `/workspace/`。邮箱验证和密码重置分别使用 `/workspace/verify-email` 和 `/workspace/reset-password`。详见[工作台说明](toc-portal/README.md)与[账户、Key 和用量契约](backend/docs/client-api/toc-workspace.md)。
+生产环境的公开首页为 `/`，网关直接返回首页。旧地址 `/workspace/` 仍可访问，规范网址和站点地图统一使用 `/`。邮箱验证和密码重置分别使用 `/workspace/verify-email` 和 `/workspace/reset-password`。详见[工作台说明](toc-portal/README.md)与[账户、Key 和用量契约](backend/docs/client-api/toc-workspace.md)。
 
 ### 5. 启动独立客户工具
 
@@ -420,7 +420,7 @@ unset API_KEY
 
 ### 游客访问与 SEO
 
-构建工作台时，将 `TOC_SITE_ORIGIN` 设为实际 HTTPS 站点根地址。Compose 从 `PUBLIC_BASE_URL` 注入该值。构建脚本为 `/workspace/`、`/workspace/models/` 和 `/workspace/docs/` 预渲染 HTML，写入独立标题、摘要、规范链接、Open Graph 和 JSON-LD，并生成 `/robots.txt` 与 `/sitemap.xml`。实时价格由公开目录接口提供。
+构建工作台时，将 `TOC_SITE_ORIGIN` 设为实际 HTTPS 站点根地址。Compose 从 `PUBLIC_BASE_URL` 注入该值。构建脚本为 `/`、`/workspace/models/` 和 `/workspace/docs/` 预渲染 HTML，写入独立标题、摘要、规范链接、Open Graph 和 JSON-LD，并生成 `/robots.txt` 与 `/sitemap.xml`。实时价格由公开目录接口提供。
 
 管理控制台、登录与个人工作台标记为 `noindex`，访问权限由后端校验。部署时请使用[工作台静态站点配置](deploy/volcengine/toc-workspace-nginx.conf)，确保刷新工作台或模型详情时仍能打开对应页面。
 
@@ -477,7 +477,7 @@ uv run --extra test pytest --cov=app --cov-branch --cov-report=term-missing --co
 
 ## 生产兼容设置
 
-HTTPS 网关首页进入 `/workspace/`，管理控制台入口为 `/admin`。已有部署的 `VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅兼容旧 Key 的素材账号与私有素材归属校验。新推理请求统一按项目渠道组选路，迁移前请核对账号归属。`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。详见[部署与迁移说明](backend/DEPLOYMENT.md#兼容已有账号映射)。
+HTTPS 网关在 `/` 直接返回公开首页，管理控制台入口为 `/admin`。已有部署的 `VOLCENGINE_ASSET_ACCOUNTS_JSON` 仅兼容旧 Key 的素材账号与私有素材归属校验。新推理请求统一按项目渠道组选路，迁移前请核对账号归属。`TOC_ACCOUNT_ONLY_ENABLED` 默认关闭。详见[部署与迁移说明](backend/DEPLOYMENT.md#兼容已有账号映射)。
 
 ## 企业专项服务授权（内部操作说明）
 

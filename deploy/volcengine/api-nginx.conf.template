@@ -109,7 +109,7 @@ server {
     }
 
     location = / {
-        return 308 /workspace/$is_args$args;
+        proxy_pass http://toc-workspace:8080/workspace/;
     }
 
     location = /workspace {

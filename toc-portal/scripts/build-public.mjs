@@ -31,7 +31,7 @@ export async function renderPublicPages({ directory, template, manifest, catalog
   },
 
     {
-      path: "/workspace/", file: "index.html", module: "landing-page", name: "LandingPage",
+      path: "/", file: "index.html", module: "landing-page", name: "LandingPage",
       title: `${site.name} ${site.alternateName} | 多模型 API 接入与创作空间`,
       description: `在${site.name}（${site.alternateName}）比较文本、图片和音频模型的能力与调用限制。查看 API 接入示例，创建密钥，按模型和日期核对用量。`,
     },
