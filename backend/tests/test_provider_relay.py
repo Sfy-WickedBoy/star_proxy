@@ -2350,7 +2350,14 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         bindings = connection.execute("SELECT COUNT(*) FROM project_model_bindings").fetchone()[0]
         permissions = connection.execute("SELECT COUNT(*) FROM api_key_model_permissions").fetchone()[0]
 
+    linkcredit_only = {
+        "gemini-3.1-pro": "Engine-1-2", "gemini-4-hydrogen": "Engine-1-10",
+        "gpt-6-sol": "Engine-2-1", "gpt-6-luna": "Engine-2-2",
+        "gpt-6.1-terra": "Engine-2-8", "gpt-6.2-astra": "Engine-2-9",
+        "gpt-6.2-sol": "Engine-2-10", "gpt-6.3-astra": "Engine-9-1",
+    }
     expected_existing_aliases = [
+        *linkcredit_only,
         "coze-2.2-turbo",
         "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
         "deepseek-v4-pro", "glm-5.2",
@@ -2431,6 +2438,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
     expected_upstream_models.update({
         alias: alias for alias in MAXMODEL_MANUFACTURERS if alias not in expected_upstream_models
     })
+    expected_upstream_models.update(linkcredit_only)
     assert upstream_models == expected_upstream_models
     assert seedream_capabilities
     assert all(
