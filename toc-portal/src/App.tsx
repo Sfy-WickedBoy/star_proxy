@@ -13,6 +13,7 @@ import { DeveloperDocsPage } from "./developer-docs-page";
 import { LandingPage } from "./landing-page";
 import { StudioPage } from "./studio-page";
 import { forgetStudioSelection, studioDestination } from "./studio-navigation";
+import ProjectAccess from "./project-access";
 import { GuestCatalog } from "./guest-catalog";
 import { catalogSearch } from "./catalog-filters";
 import { ModelDetailPage } from "./model-detail-page";
@@ -397,6 +398,11 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
             <span className="requestBadge">{alerts.count}</span>开通申请有新进展
             <button className="textButton" onClick={() => { if (!enterprise) wallet.reload(); changeView("keys"); }}>查看我的申请 →</button>
           </div>}
+          {enterprise?.project && company && !aggregate && activeView !== "security" &&
+            (activeView === "marketplace" || grants?.some(item => item.modality === "video")) &&
+            <ProjectAccess key={"notice:" + enterprise.project.name} company={company.name} project={enterprise.project.name}
+              displayName={enterprise.project.displayName} refresh={enterprise.refresh} noticeOnly
+              modelId={models.find(item => item.modality === "video" && item.id === modelId)?.id} />}
           {enterprise && aggregate && <PortfolioPage scope={enterprise} billing={activeView === "billing"} open={openProject} />}
           {enterprise && !aggregate && activeView !== "security" &&
             <ProjectStatus scope={enterprise} required={needsProject} />}

@@ -351,7 +351,9 @@ it("切换身份时个人钱包独立加载，回到企业重新授权原项目�
   expect(api.mock.calls.some(([url]) => url === "/api/customer/wallet")).toBe(true);
   await user.click(screen.getByText("返回企业工作台"));
   expect(await screen.findByText("commercial 服务")).toBeVisible();
-  expect(api.mock.calls.filter(([url]) => url.includes("projectName=commercial"))).toHaveLength(2);
+  expect(api.mock.calls.filter(([url]) => url.startsWith("/api/customer/enterprise/project?") &&
+    url.includes("projectName=commercial"))).toHaveLength(2);
+  expect(api.mock.calls.filter(([url]) => url === "/api/customer/enterprise/access?projectName=commercial")).toHaveLength(1);
   expect(screen.queryByText("新建 API Key")).toBeNull();
   api.mockResolvedValueOnce(json({ ...summary, projects: [summary.projects[0]] }));
   await user.click(button("刷新项目授权"));

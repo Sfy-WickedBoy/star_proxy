@@ -201,3 +201,37 @@ it("本地授权时间到期即关闭打开的文档", async () => {
   expect(screen.queryByText("短期授权说明")).toBeNull();
   expect(button("重新申请")).toBeVisible();
 });
+
+it("审批通过后站内提醒，按需打开对应模型章节并可查阅全文", async () => {
+  const modelId = "sample-video";
+  api.mockResolvedValueOnce({ ...access, status: "pending" })
+    .mockResolvedValueOnce(approved).mockResolvedValueOnce(approved)
+    .mockResolvedValueOnce({ guide: "# 总览\n## 示例 sample-video\n仅限本项目\n## 其他章节\n其他内容" });
+  render(<ProjectAccess {...scope} noticeOnly modelId={modelId} />);
+  await waitFor(() => expect(api).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("button")).toBeNull();
+  document.dispatchEvent(new Event("visibilitychange"));
+  await userEvent.click(await screen.findByRole("button", { name: "查看视频接入文档" }));
+  expect(await screen.findByText(/仅限本项目/)).toBeVisible();
+  expect(screen.queryByText(/其他内容/)).toBeNull();
+  await userEvent.selectOptions(screen.getByRole("combobox"), "-1");
+  expect(screen.getByText(/其他内容/)).toBeVisible();
+  expect(api.mock.calls.filter(([url]) => url.includes("/guide?"))).toHaveLength(1);
+});
+
+it("站内提示不向未授权项目展示文档或申请入口", async () => {
+  api.mockResolvedValueOnce(access);
+  const { container } = render(<ProjectAccess {...scope} noticeOnly />);
+  await waitFor(() => expect(api).toHaveBeenCalledOnce());
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("型号前缀相同时不误选其他型号的章节", async () => {
+  api.mockResolvedValueOnce(approved).mockResolvedValueOnce({
+    guide: "# 总览\n## sample-video-fast\n快速版说明\n## sample-video\n标准版说明",
+  });
+  render(<ProjectAccess {...scope} noticeOnly modelId="sample-video" />);
+  await userEvent.click(await screen.findByRole("button", { name: "查看视频接入文档" }));
+  expect(await screen.findByText(/标准版说明/)).toBeVisible();
+  expect(screen.queryByText(/快速版说明/)).toBeNull();
+});

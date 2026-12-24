@@ -17,7 +17,9 @@ type Scope = { company: string; project: string; displayName: string };
 type Draft = { registration: string; contact: string; phone: string; purpose: string };
 type Step = "read" | "details" | "done";
 
-export default function ProjectAccess({ company, project, displayName, refresh }: Scope & { refresh: () => void }) {
+export default function ProjectAccess({ company, project, displayName, refresh, noticeOnly, modelId }: Scope & {
+  refresh: () => void; noticeOnly?: boolean; modelId?: string;
+}) {
   const query = "?projectName=" + encodeURIComponent(project);
   const { data, loading, error, reload } = useCustomerData<Access>(path + query);
   const [open, setOpen] = useState(false);
@@ -34,7 +36,7 @@ export default function ProjectAccess({ company, project, displayName, refresh }
 
   const invalidate = useEffectEvent(recheck);
   useEffect(() => {
-    if (!active || !data?.expires) return;
+    if (!data || (!active && data.status !== "pending" && !noticeOnly)) return;
     const controller = new AbortController();
     const { signal } = controller;
     // Long grants can exceed the maximum browser timeout.
@@ -46,12 +48,17 @@ export default function ProjectAccess({ company, project, displayName, refresh }
         else invalidate();
       }, Math.min(Math.max(left, 0), 2147483647));
     }
-    scheduleExpiry(data.expires * 1000);
+    if (active && data.expires) scheduleExpiry(data.expires * 1000);
     const verify = async () => {
       if (document.visibilityState !== "visible") return;
       const current = await customerApi<Access>(path + query, { signal }).catch(() => null);
-      if (!signal.aborted && (!current || current.enabled !== data.enabled || current.expires !== data.expires
-        || current.owner !== data.owner || current.status !== data.status)) invalidate();
+      if (signal.aborted) return;
+      if (!current) {
+        if (active) invalidate();
+        return;
+      }
+      if (current.enabled !== data.enabled || current.expires !== data.expires
+        || current.owner !== data.owner || current.status !== data.status) invalidate();
     };
     const timer = window.setInterval(verify, 60000);
     document.addEventListener("visibilitychange", verify);
@@ -61,7 +68,9 @@ export default function ProjectAccess({ company, project, displayName, refresh }
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", verify);
     };
-  }, [active, data, query]);
+  }, [active, data, query, noticeOnly]);
+
+  if (noticeOnly && !enabled) return null;
 
   if (loading) return <p className="permissionRow" role="status">正在核对项目权限…</p>;
   if (error || !data) return <div className="permissionRow" role="alert">
@@ -74,6 +83,17 @@ export default function ProjectAccess({ company, project, displayName, refresh }
     : data.status === "approved" ? "授权已过期" : data.status === "revoked" ? "授权已撤销"
       : data.status === "rejected" ? "申请未通过" : "";
   const scope = { company, project, displayName };
+  if (noticeOnly) return <>
+    <div className="requestAlerts guideNotice" role="status">
+      <CheckCircle2 size={18} aria-hidden="true" />
+      <span>{displayName || project} 已开通视频生成，接入文档已就绪。</span>
+      <button type="button" aria-haspopup="dialog" className="textButton" onClick={() => setOpen(true)}>
+        查看视频接入文档 <ChevronRight size={16} aria-hidden="true" />
+      </button>
+    </div>
+    {open && <Guide query={query} expires={data.expires!} scope={scope} modelId={modelId}
+      close={() => setOpen(false)} recheck={recheck} />}
+  </>;
   return <>
     <div className="permissionRow">
       <span className="permissionProject"><Layers3 size={17} aria-hidden="true" />
@@ -243,8 +263,25 @@ function Application({ scope, commitment, close, recheck }: {
   </KeyDialog>;
 }
 
-function Guide({ query, scope, expires, close, recheck }: {
-  query: string; scope: Scope; expires: number; close: () => void; recheck: () => void;
+function GuideText({ text, modelId }: { text: string; modelId?: string }) {
+  const sections = text.split(/(?=^## )/m);
+  const [index, setIndex] = useState(() => modelId
+    ? sections.findIndex(section => section.split("\n", 1)[0].split(/[^a-zA-Z0-9._-]+/).includes(modelId)) : -1);
+  return <>
+    {sections.length > 1 && <label className="guideSections">文档章节
+      <select value={index} onChange={event => setIndex(Number(event.target.value))}>
+        <option value={-1}>查看全文</option>
+        {sections.map((section, i) => <option key={i} value={i}>
+          {section.split("\n", 1)[0].replace(/^#+\s*/, "") || "概述"}
+        </option>)}
+      </select>
+    </label>}
+    <pre>{sections[index] ?? text}</pre>
+  </>;
+}
+
+function Guide({ modelId, query, scope, expires, close, recheck }: {
+  query: string; scope: Scope; modelId?: string; expires: number; close: () => void; recheck: () => void;
 }) {
   const { loading, error, data } = useCustomerData<{ guide: string }>(path + "/guide" + query);
   return <KeyDialog className="permissionDialog permissionGuide" titleId="permission-guide" closeLabel="关闭接入文档" onClose={close}>
@@ -255,7 +292,7 @@ function Guide({ query, scope, expires, close, recheck }: {
       <p className="permissionNote">仅限已批准用途，授权截至 {expiryFormat.format(expires * 1000)}（北京时间）。</p>
       {loading ? <p role="status">正在加载文档…</p> : error || !data?.guide
         ? <p role="alert">{error || "文档读取失败"} <button className="textButton" onClick={recheck}>重新验证</button></p>
-        : <pre>{data.guide}</pre>}
+        : <GuideText text={data.guide} modelId={modelId} />}
     </div>
     <footer className="permissionFooter">
       <button className="button" onClick={close}>关闭</button>

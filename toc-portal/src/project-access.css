@@ -167,6 +167,10 @@
 .keyDialog.permissionDialog .permissionReceipt h2 { margin-top: 10px; }
 .permissionReceipt p { color: #52617a; }
 .keyDialog.permissionGuide { width: min(840px, 100% - 32px); }
+.guideNotice { flex-wrap: wrap; overflow-wrap: anywhere; }
+.guideNotice .textButton { display: inline-flex; align-items: center; gap: 4px; }
+.guideSections { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; font-size: .9rem; }
+.guideSections select { flex: 1 1 240px; min-width: 0; padding: 8px; font: inherit; border: var(--line); border-radius: 8px; }
 .permissionGuide pre { padding: 20px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9375rem; }
 .permissionGuide [role] { margin-top: 16px; }
 @media (max-width: 540px) {
