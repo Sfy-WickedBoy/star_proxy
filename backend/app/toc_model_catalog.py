@@ -45,7 +45,7 @@ _IMAGE_DIMENSIONED_USAGE_MODELS = frozenset({
 _PUBLIC_DIMENSION = re.compile(
     r"(?:(?:domestic|international):)?(?:text|image|input|output|input:after_(?:first|three|five)"
     r"|output:(?:le|gt)\d+|tokens:\d+-\d+|(?:output:)?\d+[pk](?::(?:no_video|video))?)"
-    r"|domestic|international"
+    r"|domestic|international|output:(?:standard|video|separation|dubbing)"
 )
 _REFERENCE_SOURCE = re.compile(
     r"system:(?:volcengine|byteplus|modeltop|vega|vega-image-vl):\d{4}-\d{2}-\d{2}"

@@ -259,7 +259,7 @@ export function modelGuide(model, refs) {
   else if (model.modality === 'embedding') body = embeddingGuide(model);
   else if (model.provider === 'maxmodel') body = maxmodelAudioGuide(model);
   else {
-    const heading = model.capabilities.speech ? '## 语音合成' : model.capabilities.transcriptions ? '## 创建录音识别任务' : '## 音频生成';
+    const heading = model.id === 'doubao-seed-audio-1.5' ? '## Seed Audio 1.5' : model.capabilities.speech ? '## 语音合成' : model.capabilities.transcriptions ? '## 创建录音识别任务' : '## 音频生成';
     body = '### 接口与参数\n\n' + section(refs.audio, heading);
     if (model.capabilities.transcriptions) body += '\n\n### 查询结果\n\n' + section(refs.audio, '## 查询录音识别任务');
   }

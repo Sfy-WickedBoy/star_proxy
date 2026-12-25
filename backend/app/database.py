@@ -20,6 +20,7 @@ from .vega import VEGA_MODEL_CATALOG, VEGA_RATES, VEGA_VERSION
 from .vega_image import MODEL_CATALOG as VEGA_IMAGE_CATALOG, RATES as VEGA_IMAGE_RATES
 from .vega_vl import MODEL_CATALOG as VEGA_VL_CATALOG, RATES as VEGA_VL_RATES
 from .errors import ApiError
+from . import ark_audio
 from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 
 from .official_rates import (
@@ -106,6 +107,8 @@ BUILTIN_MODEL_CATALOG = (
     ("doubao-embedding-vision", "Doubao Embedding Vision", "volcengine_ark", "embedding", "ark_embedding", "doubao-embedding-vision-251215", {"embeddings": True, "multimodal": True, "inputTypes": ["text", "image", "video"], "dimensions": [1024, 2048], "billingMetric": "input_tokens", "billingUnit": 1000000}),
     ("doubao-seed-tts-2.0", "Doubao Seed TTS 2.0", "volcengine_speech", "audio", "speech_tts", "seed-tts-2.0", {"speech": True, "formats": ["mp3", "pcm", "ogg_opus"], "billingMetric": "characters", "billingUnit": 10000}),
     ("doubao-seedasr-2.0", "Doubao Seed ASR 2.0", "volcengine_speech", "audio", "speech_asr", "volc.seedasr.auc", {"transcriptions": True, "async": True, "billingMetric": "audio_second", "billingUnit": 3600}),
+    (ark_audio.ALIAS, "Doubao Seed Audio 1.5", "volcengine_ark", "audio", "speech_audio_generation",
+     ark_audio.MODEL, ark_audio.CAPABILITIES),
     ("doubao-seed-audio-1.0", "Doubao Seed Audio 1.0", "volcengine_speech", "audio", "speech_audio_generation", "seed-audio-1.0", {"audioGenerations": True, "maxDuration": 120, "billingMetric": "audio_second", "billingUnit": 60}),
 )
 
@@ -2595,6 +2598,13 @@ class Database:
                 connection.execute("INSERT INTO app_migrations(id) VALUES (?)", (image_vl_migration,))
             _migrate_sales_rate_snapshots(connection)
             _separate_system_reference_rates_from_sales(connection)
+            connection.executemany("""
+                INSERT INTO billing_reference_rates
+                    (legacy_rate_id,model_alias,metric,dimension,effective_month,unit_size,unit_price_micros,source)
+                VALUES (?,?,'audio_second',?,?,60,?,?) ON CONFLICT(legacy_rate_id) DO NOTHING
+            """, [(f"ark:{ark_audio.VERSION}:{ark_audio.ALIAS}:{dim}", ark_audio.ALIAS, dim,
+                   ark_audio.VERSION[:7], int(price * 1_000_000), f"system:volcengine:{ark_audio.VERSION}")
+                  for dim, price in ark_audio.PRICES.items()])
             for alias, rules in SEEDANCE_DECEMBER_RATES.items():
                 version = seedance_rate_version(alias)
                 for metric, dimension, unit, price in rules:

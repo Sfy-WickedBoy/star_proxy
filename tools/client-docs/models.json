@@ -357,6 +357,21 @@
     "defaultProvider": "volcengine_speech"
   },
   {
+    "id": "doubao-seed-audio-1.5",
+    "name": "Doubao Seed Audio 1.5",
+    "modality": "audio",
+    "capabilities": {
+      "audioGenerations": true,
+      "maxDuration": 360,
+      "billingMetric": "audio_second",
+      "billingUnit": 60,
+      "formats": ["wav", "mp3", "ogg_opus"],
+      "maxReferenceAudios": 6
+    },
+    "summary": "多模态音频生成、音频分轨与视频翻配",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
     "id": "doubao-seed-audio-1.0",
     "name": "Doubao Seed Audio 1.0",
     "modality": "audio",

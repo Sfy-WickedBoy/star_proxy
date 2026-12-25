@@ -75,8 +75,10 @@ export function modelProfile(model: TocModel) {
         facts.push(["输入内容", "录音"], ["输出内容", "转写文本"]);
         routes.push(["POST", "/v1/audio/transcriptions", "提交录音"], ["GET", "/v1/audio/transcriptions/{taskId}", "查询转写结果"]);
       } else if (specs.audioGenerations) {
-        description = "通过文本描述生成音频。返回内容可能包含音频链接、音频数据和时长。";
-        facts.push(["输入内容", "文本"], ["输出内容", "音频"]);
+        const arkAudio = model.id === "doubao-seed-audio-1.5";
+        description = arkAudio ? "支持文本生成音频、参考素材配音、音频分轨与视频翻配。分轨按各条音轨累计时长计量。"
+          : "通过文本描述生成音频。返回内容可能包含音频链接、音频数据和时长。";
+        facts.push(["输入内容", arkAudio ? "文本、音频、图片或视频" : "文本"], ["输出内容", arkAudio ? "音频、可选字幕与配音视频" : "音频"]);
         if (specs.maxDuration) facts.push(["时长上限", `${specs.maxDuration} 秒`]);
         routes.push(["POST", "/v1/audio/generations", "生成音频"]);
       }

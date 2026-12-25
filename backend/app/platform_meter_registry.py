@@ -84,6 +84,9 @@ RULES["doubao-seed-tts-2.0", "tts"] = _rule(
     "doubao-seed-tts-2.0", "tts", "tts-v1", "unicode-characters-v1", ("characters",), ("characters",))
 RULES["doubao-seedasr-2.0", "transcription"] = _rule(
     "doubao-seedasr-2.0", "transcription", "asr-v1", "local-duration-v1", ("audio_second",), ("audio_second",), tokenizer=False)
+RULES["doubao-seed-audio-1.5", "audio_generation"] = _rule(
+    "doubao-seed-audio-1.5", "audio_generation", "audio-v1", "local-duration-v1",
+    ("input_tokens", "audio_second"), ("audio_second",))
 RULES["doubao-seed-audio-1.0", "audio_generation"] = _rule(
     "doubao-seed-audio-1.0", "audio_generation", "audio-v1", "local-duration-v1",
     ("input_tokens", "audio_second"), ("audio_second",))

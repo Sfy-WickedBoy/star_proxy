@@ -45,6 +45,7 @@
 | `doubao-seed-2.0-pro` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-2.1-pro` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-2.1-turbo` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
+| `doubao-seed-audio-1.5` | 音频生成 JSON | 按用途累计本地实测音轨秒数，分轨全量核算 | `audio-v1` |
 | `doubao-seed-audio-1.0` | 音频生成 JSON | 本地测量输出音频秒数 | `audio-v1` |
 | `doubao-seed-character` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `doubao-seed-evolving` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |

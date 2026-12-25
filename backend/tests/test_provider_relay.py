@@ -2373,7 +2373,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
         "dola-seedream-5.0-pro", "dola-seedream-5.0-lite", "dola-seedream-5.0-flash",
         "wan3.0-video", "doubao-embedding-vision", "doubao-seed-tts-2.0",
-        "doubao-seedasr-2.0", "doubao-seed-audio-1.0",
+        "doubao-seedasr-2.0", "doubao-seed-audio-1.0", "doubao-seed-audio-1.5",
         "vega-1.0-lite",
         "vega-image-1.0-lite", "vega-image-1.0-flash", "vega-image-1.0-pro",
     ]
@@ -2432,6 +2432,7 @@ def test_schema_migration_is_idempotent_and_catalog_has_no_default_bindings(tmp_
         "doubao-seed-tts-2.0": "seed-tts-2.0",
         "doubao-seedasr-2.0": "volc.seedasr.auc",
         "doubao-seed-audio-1.0": "seed-audio-1.0",
+        "doubao-seed-audio-1.5": "doubao-seed-audio-1-5-261128",
         "vega-1.0-lite": "wand-vega-video-1.0-lite",
         "vega-image-1.0-lite": "wand-vega-image-lite",
         "vega-image-1.0-flash": "wand-vega-image-flash",

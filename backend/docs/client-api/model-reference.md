@@ -18440,6 +18440,67 @@ curl "$BASE_URL/v1/pricing?model=doubao-seedasr-2.0" \
 
 价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedasr-2.0` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
 
+### `doubao-seed-audio-1.5`
+
+多模态音频生成、音频分轨与视频翻配
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+
+#### 接口与参数
+
+`POST /v1/audio/generations` 同步返回 JSON。先用项目业务 Key 查询 `GET /v1/models` 核对授权。所有模式均需传入当前终端用户的稳定脱敏标识。只使用已获授权的声音、肖像和视频素材。
+
+#### 请求参数
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `model` | 是 | `doubao-seed-audio-1.5` |
+| `safety_identifier` | 是 | 同一终端用户固定使用同一个脱敏 ID |
+| `mode` | 否 | 默认 `generate`。分轨用 `separate`，翻配用 `dub` |
+| `prompt` | 生成、分轨必填 | 1～10000 字符。可描述期望时长，省略 `duration`。翻配时不传 |
+| `format` | 否 | 默认 `wav`，也支持 `mp3`、`ogg_opus` |
+| `audio_url` | 否 | 公网 HTTPS 音频地址或地址数组。生成时每段 2～30 秒，分轨仅一段 2～360 秒的 WAV 或 MP3 |
+| `speaker` | 否 | 预置音色 ID。仅生成可用，与参考音频合计最多 6 个 |
+| `image_url` | 否 | 一张人物图片的公网 HTTPS 地址，用于匹配音色，不能和其他参考素材混用 |
+| `video_url` | 否 | 一段 4～360 秒的 MP4 或 MOV 的公网 HTTPS 地址。生成模式作为配音参考，翻配模式为必填且不传其他素材 |
+| `target_language` | 翻配必填 | 如 `zh`、`en`、`ja`、`fr`。仅翻配可用 |
+| `include` | 否 | 字符串数组，可选 `subtitles.srt`、`subtitles.jsonl`。含视频时可选 `video_url`。翻配另支持 `subtitles_source.srt` 和 `subtitles_source.jsonl`。分轨不支持附加产物 |
+
+#### 请求示例
+
+```bash
+curl "$BASE_URL/v1/audio/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"safety_identifier":"userid-7f2a94bc51e8","model":"doubao-seed-audio-1.5","prompt":"窗外轻柔的雨声，约 5 秒，无人声和音乐","format":"wav"}'
+```
+
+分轨时将模式设为 `separate`，传入 `audio_url` 并在提示中说明要拆出的音轨。翻配时改为以下请求体。请替换示例网址。
+
+```json
+{"model":"doubao-seed-audio-1.5","safety_identifier":"userid-7f2a94bc51e8","mode":"dub","video_url":"https://example.com/clip.mp4","target_language":"en","include":["video_url","subtitles.srt"]}
+```
+
+#### 响应结果
+
+从 `data[].url` 读取音轨，分轨可能返回多条，`type` 标明音轨类型。按需返回顶层 `video_url` 和 `subtitles`、`subtitles_source` 数组，字幕项包含 `format` 和 `url`。链接可能过期，请及时保存，平台不自动归档。翻配可能耗时数分钟，超时后请通过请求记录核实结果，避免重复计费。
+
+`data[].duration` 为单轨实测秒数，`usage.output_audio_seconds` 为累计实测音频秒数。任一音轨无法测量时返回 `platform_usage_status=pending`，缺失用量不按零计算。价格维度依次为 `output:standard`（无视频的生成）、`output:video`（以视频为参考的音频生成）、`output:separation`（分轨）和 `output:dubbing`（翻配）。实际销售价以项目价目和合同为准。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=doubao-seed-audio-1.5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seed-audio-1.5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `doubao-seed-audio-1.0`
 
 音频生成

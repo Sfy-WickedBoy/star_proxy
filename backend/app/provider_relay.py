@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import ark_coze, ark_endpoints, deepseek_flash, linkcredit
+from . import ark_audio, ark_coze, ark_endpoints, deepseek_flash, linkcredit
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -1792,6 +1792,8 @@ class ProviderRelay:
             if response.status_code < 400 and response.content:
                 raise ApiError("模型供应商返回了无效响应", 502, "provider_response_invalid")
         if response.status_code >= 400:
+            if route.alias == ark_audio.ALIAS:
+                raise ApiError("音频生成请求被拒绝，请核对素材、权限及额度", response.status_code, "provider_request_failed")
             message = "模型供应商拒绝了请求"
             error_data = data.get("error") if isinstance(data, dict) else None
             if (route.provider == "volcengine_ark" and method == "POST" and path == "/contents/generations/tasks"
@@ -2704,12 +2706,58 @@ class ProviderRelay:
                 headers[f"X-Platform-Usage-{label}-Tokens"] = str(count)
         return audio, media_types[output_format], headers
 
+    async def _ark_audio(self, principal, route, payload, request_id):
+        body, dimension = ark_audio.request_body(payload)
+        started = _now_epoch()
+
+        async def send(candidate, connect_budget):
+            if candidate.provider != "volcengine_ark" or candidate.upstream_model != ark_audio.MODEL:
+                raise ApiError("该渠道不支持此型号", 422, "model_provider_mismatch")
+            return await self._request(candidate, "POST", "/contents/generations", body,
+                                       connect_budget=connect_budget)
+
+        route, (response, data) = await self._call_resilient(principal, route, "audio_generation", send)
+        public, seconds = ark_audio.parse_result(data, body, dimension)
+        # Multi-track billing uses summed track time. The final timeline can be shorter.
+        shadow = {"metrics": {}, "meter_version": "audio-v1", "tokenizer_version": TOKENIZER_VERSION,
+                  "measurement_method": "shadow_media"}
+        # Customer metering stays independent of the supplier's duration_ms.
+        try:
+            hosts = allowed_output_hosts(route.provider, "audio")
+            if not hosts:
+                raise MediaFetchError("音频计量域名未配置")
+            durations = []
+            for track in public["data"]:
+                duration = await asyncio.to_thread(
+                    measure_remote_duration, track["url"], "audio", ffprobe_path=self.settings.ffprobe_path,
+                    allowed_hosts=hosts,
+                )
+                durations.append(Decimal(str(duration)))
+            metrics = {"audio_second:" + dimension: sum(durations)}
+            if payload.get("prompt"):
+                metrics["input_tokens"] = await asyncio.to_thread(count_segmented_tokens, payload["prompt"])
+            shadow["metrics"] = metrics
+            for track, duration in zip(public["data"], durations):
+                track["duration"] = float(duration)
+        except Exception:
+            shadow["pending_reason"] = "audio_output_measurement_unknown"
+        _add_media_usage(public, {}, shadow["metrics"] or None)
+        self._record_usage(
+            request_id=request_id, principal=principal, route=route, status="succeeded",
+            provider_request_id=_provider_request_id(response.headers, data),
+            audio_seconds=float(seconds) if seconds is not None else None, usage_dimension=dimension,
+            shadow_measurement=shadow, operation="audio_generation", meter_policy_started_at=started,
+        )
+        return {"id": request_id, "created": _now_epoch(), "model": route.alias, **public}, request_id
+
     async def generate_audio(
         self, principal: ApiPrincipal, alias: str, payload: dict[str, Any], *, request_id: str | None = None
     ) -> tuple[dict[str, Any], str]:
         route = self.resolve(principal, alias, operation="audio_generation", resilient=True)
         if route.modality != "audio" or route.protocol != "speech_audio_generation":
             raise ApiError("该模型不支持音频生成接口", 422, "model_modality_mismatch")
+        if route.alias == ark_audio.ALIAS:
+            return await self._ark_audio(principal, route, payload, request_id or f"req_{uuid.uuid4().hex}")
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt or len(prompt) > 4000:
             raise ApiError("prompt不能为空或过长", 422, "audio_prompt_invalid")

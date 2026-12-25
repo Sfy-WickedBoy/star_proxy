@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..ark_video_safety import resolve_source, source_hash, validate_identifier
 from ..errors import ApiError
+from .. import ark_audio
 from ..ark_video_safety import ARK_VIDEO_MODELS
 from ..video_access import key_allowed, visible
 from ..security import PrincipalDependency, ModelPrincipalDependency, acquire_model_quota
@@ -483,7 +484,8 @@ async def audio_generations(
     raw: Annotated[dict[str, Any], Body()],
 ):
     payload, principal = _payload(raw, request, principal)
-    unknown = sorted(set(payload) - AUDIO_GENERATION_FIELDS)
+    fields = ark_audio.FIELDS if payload["model"].strip() == ark_audio.ALIAS else AUDIO_GENERATION_FIELDS
+    unknown = sorted(set(payload) - fields)
     if unknown:
         raise ApiError("音频生成请求包含不支持的字段", 422, "audio_parameter_unsupported", details={"fields": unknown})
     request.app.state.provider_relay.require_enabled()
