@@ -97,6 +97,10 @@ def mock_provider(provider, calls):
             return httpx.Response(200, json={}, headers={"x-api-status-code": "20000000"})
         if path.endswith("/bigmodel/query"):
             return httpx.Response(200, json={"audio_info": {"duration": 2500}, "result": {"text": "hello"}}, headers={"x-api-status-code": "20000000"})
+        if path.endswith("/contents/generations"):
+            assert body["model"] == "doubao-seed-audio-1-5-261128"
+            return httpx.Response(200, json={"content": {"audios": [{"url": result_media_url(provider, "audio")}]},
+                                             "usage": {"duration_ms": 2000}})
         if path.endswith("/tts/create"):
             return httpx.Response(200, json={"data": {"url": result_media_url(provider, "audio"), "original_duration": 2}})
         if "/embeddings" in path:

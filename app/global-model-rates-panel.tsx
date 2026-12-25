@@ -96,6 +96,10 @@ function unitLabel(rule: RateRule) {
 }
 
 function dimensionLabel(value: string): string {
+  if (value === "output:standard") return "普通音频生成";
+  if (value === "output:video") return "视频参考音频生成";
+  if (value === "output:separation") return "音频分轨";
+  if (value === "output:dubbing") return "视频翻配";
   if (value === "domestic") return "国内站";
   if (value === "international") return "国际站";
   if (value === "output") return "输出图";

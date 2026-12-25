@@ -85,6 +85,7 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `doubao-embedding-vision` | 文本向量化 | `POST /v1/embeddings` | 同步 JSON 向量 | [查看接口](model-reference.md#doubao-embedding-vision) |
 | `doubao-seed-tts-2.0` | 语音合成 | `POST /v1/audio/speech` | 音频二进制响应 | [查看接口](model-reference.md#doubao-seed-tts-20) |
 | `doubao-seedasr-2.0` | 异步录音识别 | `POST /v1/audio/transcriptions` | `GET /v1/audio/transcriptions/{taskId}` | [查看接口](model-reference.md#doubao-seedasr-20) |
+| `doubao-seed-audio-1.5` | 音频生成、分轨与视频翻配 | `POST /v1/audio/generations` | 同步 JSON | [查看接口](model-reference.md#doubao-seed-audio-15) |
 | `doubao-seed-audio-1.0` | 音频生成 | `POST /v1/audio/generations` | 同步 JSON 或异步结果（按渠道能力） | [查看接口](model-reference.md#doubao-seed-audio-10) |
 | `gpt-image-2` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#gpt-image-2) |
 | `gpt-image-2.5-flare` | 图片生成 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#gpt-image-25-flare) |

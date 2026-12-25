@@ -113,6 +113,7 @@ export function requestLimitLabel(model: TocModel) {
 }
 
 const dimensionLabels: Record<string, string> = {
+  standard: "普通生成", separation: "音频分轨", dubbing: "视频翻配",
   domestic: "国内站", international: "国际站", text: "文本", image: "图片",
   input: "输入", output: "输出", no_video: "无视频输入", video: "含视频输入",
 };

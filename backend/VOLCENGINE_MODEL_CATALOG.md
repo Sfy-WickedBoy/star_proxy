@@ -155,6 +155,7 @@ Seedream 4.0 的两个官方版本写法为 `260415` 和 `20260415`，代码固�
 | `doubao-embedding-vision` | `doubao-embedding-vision-251215` | `/v1/embeddings`、`/v1/embeddings/multimodal` | 同步 JSON |
 | `doubao-seed-tts-2.0` | `seed-tts-2.0` | `/v1/audio/speech` | 音频二进制 |
 | `doubao-seedasr-2.0` | `volc.seedasr.auc` | `/v1/audio/transcriptions` | 异步任务 |
+| `doubao-seed-audio-1.5` | `doubao-seed-audio-1-5-261128` | `/v1/audio/generations` | 国内方舟，同步 JSON |
 | `doubao-seed-audio-1.0` | `seed-audio-1.0` | `/v1/audio/generations` | 同步 JSON |
 
 方舟的固定映射由 `backend/app/database.py` 汇总。管理员只为项目选择供应商渠道并启用模型，客户和管理员都不能在请求中改写上游模型 ID。
@@ -170,6 +171,8 @@ Star Proxy 对外模型别名是稳定的客户接口契约，不等同于火山
 | `seedance-2.0` | `doubao-seedance-2.0` |
 | `seedance-2.0-fast` | `doubao-seedance-2.0-fast` |
 | `seedance-2.5` | `doubao-seedance-2.5` |
+
+2026-12-25 使用国内方舟渠道对 Seed Audio 1.5 进行一次真实雨声音效验收，返回单轨 WAV、模型 ID 匹配、`usage.duration_ms=5000`，已验证 RIFF/WAVE 文件头。视频参考、分轨和翻配只做模拟测试。供应商总时长与平台各轨实测时长独立记录。四类参考价见 [官方计价说明](https://docs.volcengine.com/docs/doubao-voice/billing-instructions?lang=zh)。
 
 Seedream 4.0、Seedream 5.0 Pro 与 Seedance 2.0 Mini 采用相同规则。公开别名统一采用产品品牌前缀，例如 `doubao-seed-audio-1.0`；真实供应商模型 ID 仍由目录固定映射。
 

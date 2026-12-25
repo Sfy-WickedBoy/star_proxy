@@ -13,7 +13,7 @@ from typing import Any
 from .admin_auth import AdminPrincipal
 from .database import Database, _legacy_price_origin
 from .errors import ApiError
-from . import ark_coze, vega
+from . import ark_audio, ark_coze, vega
 from . import vega_image, vega_vl
 from .modeltop import (MODELTOP_FX, MODELTOP_FX_SOURCE_URL, MODELTOP_FX_TIMESTAMP,
                       MODELTOP_RATE_VERSION, MODELTOP_RATE_SOURCE_URL, MODELTOP_MODELS, image_token_measurements)
@@ -315,6 +315,9 @@ class BillingManager:
 
     @staticmethod
     def _editable_rule_templates(model: dict[str, Any]) -> list[dict[str, Any]]:
+        if model.get("alias") == ark_audio.ALIAS:
+            return [{"metric": "audio_second", "dimension": dim, "unitSize": 60, "unitPriceYuan": None}
+                    for dim in ark_audio.PRICES]
         if model.get("provider") == "vega":
             if model["alias"] in vega_image.MODELS:
                 return [{"metric": "image", "dimension": dimension, "unitSize": 1, "unitPriceYuan": None}
@@ -361,6 +364,8 @@ class BillingManager:
     def _platform_rule_templates(model: dict[str, Any]) -> list[dict[str, Any]]:
         """Draft units for the platform meter; never derive new prices from old units."""
         modality, capabilities = model["modality"], model.get("capabilities") or {}
+        if model.get("alias") == ark_audio.ALIAS:
+            return BillingManager._editable_rule_templates(model)
         units: list[tuple[str, str, int]] = []
         if modality == "text":
             units.extend((("input_tokens", "", TOKEN_UNIT), ("output_tokens", "", TOKEN_UNIT)))
@@ -668,6 +673,8 @@ class BillingManager:
                         "currency": "USD", "fxRateToCny": str(USD_CNY_FX)}
         elif provider == "volcengine_speech":
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
+        elif provider == "volcengine_ark" and alias == ark_audio.ALIAS:
+            official = {"version": ark_audio.VERSION, "url": ark_audio.SOURCE, "currency": "CNY"}
         elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
             official = {"version": COZE_RATE_VERSION, "url": COZE_RATE_SOURCE_URL}
         elif provider == "volcengine_ark" and alias in SEEDANCE_DECEMBER_RATES and month >= seedance_rate_version(alias)[:7]:
@@ -758,6 +765,7 @@ class BillingManager:
             ("video", "byteplus_modelark"): {"output_tokens"},
             ("video", "modeltop"): {"output_tokens"},
             ("embedding", "volcengine_ark"): {"input_tokens"},
+            ("audio", "volcengine_ark"): {"audio_second"},
         }.get((modality, provider), set())
         missing = sorted(metrics - known)
         if missing:
@@ -1136,7 +1144,12 @@ class BillingManager:
                 return [("characters", "", Decimal(row["input_characters"]))], None
             if row.get("audio_seconds") is None or Decimal(str(row["audio_seconds"])) <= 0:
                 return None, "usage_unknown"
-            return [("audio_second", "", Decimal(str(row["audio_seconds"])))], None
+            dimension = ""
+            if row.get("model_alias") == ark_audio.ALIAS:
+                dimension = row.get("usage_dimension")
+                if dimension not in ark_audio.PRICES:
+                    return None, "usage_unknown"
+            return [("audio_second", dimension, Decimal(str(row["audio_seconds"])))], None
         billing_meta = _loaded(row.get("billing_metadata_json"), {})
         provider_meta = _loaded(row.get("metadata_json"), {})
         if row.get("provider") in {"volcengine_ark", "byteplus_modelark", "modeltop"}:
