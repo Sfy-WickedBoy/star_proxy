@@ -133,6 +133,9 @@ export function priceLabel(price: DisplayPrice) {
 
 export function dimensionLabel(price: DisplayPrice) {
   const raw = price.dimension ?? "";
+  if (raw === "output:mid4630000") return "输出图 >261 万且 ≤463 万像素";
+  if (raw === "output:layer_le2610000") return "拆分图 ≤261 万像素";
+  if (raw === "output:layer_gt2610000") return "拆分图 >261 万像素";
   const tokens = /^tokens:(\d+)-(\d+)$/.exec(raw);
   if (tokens) return `输入 ${Number(tokens[1]).toLocaleString("zh-CN")}–${Number(tokens[2]).toLocaleString("zh-CN")} Token`;
   const pixels = /^output:(le|gt)(\d+)$/.exec(raw);

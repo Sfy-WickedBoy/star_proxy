@@ -83,6 +83,9 @@ function metricLabel(rate: ModelRate, rule: PriceRule) {
 }
 
 function dimensionLabel(value: string): string {
+  if (value === "output:mid4630000") return "输出图 >261 万且 ≤463 万像素";
+  if (value === "output:layer_le2610000") return "拆分图 ≤261 万像素";
+  if (value === "output:layer_gt2610000") return "拆分图 >261 万像素";
   if (value === "output:standard") return "普通音频生成";
   if (value === "output:video") return "视频参考音频生成";
   if (value === "output:separation") return "音频分轨";

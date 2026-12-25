@@ -34,6 +34,14 @@ export function modelProfile(model: TocModel) {
       description = imageInput ? "用提示词生成图片，也可提供参考图来描述希望保留的主体、构图或风格。"
         : "用提示词描述主体、场景和构图，生成图片。";
       facts.push(["输入内容", imageInput ? "提示词、参考图" : "提示词"], ["输出内容", count ? `单次最多生成 ${count} 张` : "图片"]);
+      if (["doubao-seedream-5.5", "doubao-seedream-5.0-flash", "doubao-seedream-5.0-pro"].includes(model.id)) {
+        const latest = model.id === "doubao-seedream-5.5";
+        description = latest
+          ? "可直接生成透明 PNG，或在参考图上标记编辑区域。企业方舟渠道可拆分图层并提取文字。"
+          : "支持标记参考图编辑。企业方舟渠道可拆分图层，生成透明图片需一张带透明通道的 PNG 参考图。";
+        facts[facts.length - 1] = ["普通生成", "单次 1 张"];
+        facts.push(["图层拆分", latest ? "1 张底图和最多 99 个图层" : "1 张底图和最多 16 个图层"]);
+      }
       if (specs.sizes?.length) facts.push(["图片尺寸", specs.sizes.join(" / ")]);
       if (specs.maxPromptCharacters) facts.push(["提示词上限", `${specs.maxPromptCharacters.toLocaleString("zh-CN")} 字符`]);
       if (specs.qualityLevels?.length) facts.push(["画质选项", specs.qualityLevels.map(key => qualities[key]).join(" / ")]);

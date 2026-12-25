@@ -12,6 +12,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 from typing import Any
 
+from . import seedream
 from .billing import micros_to_yuan, signed_yuan_to_micros, yuan_to_micros
 from .customer_usage import PersonalAccount, read_usage
 from .database import Database
@@ -151,6 +152,8 @@ def prepare_toc_request(
         output_rule = _max_rule(rules, {"output_tokens"})
         max_cost = _ceil_cost_micros(input_upper, input_rule) + _ceil_cost_micros(output_limit, output_rule)
     elif modality == "image" and operation == "image":
+        if normalized.get("layer_decomposition"):
+            raise ApiError("个人钱包暂不支持图层拆分", 422, "toc_image_count_invalid")
         maximum_outputs = min(TOC_MAX_IMAGES, int(limits.get("maxImagesPerRequest") or 1))
         count = normalized.get("n", 1)
         if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= maximum_outputs:
@@ -176,14 +179,21 @@ def prepare_toc_request(
                            details={"maxPixels": maximum_pixels})
         normalized["size"] = size
         image_rules = [rule for rule in rules if rule["metric"] == "image"]
-        output_rules = [rule for rule in image_rules if rule["dimension"] in {"", "output:le2610000"}]
+        tiered = model.get("id") == seedream.V55 and any(rule["dimension"] for rule in image_rules)
+        if tiered and {rule["dimension"] for rule in image_rules} != set(seedream.PRICES[seedream.V55]):
+            raise ApiError("模型的图片分档价格不完整", 422, "toc_model_not_billable")
+        # Actual output dimensions can differ from the requested preset.
+        output_rules = [rule for rule in image_rules if rule["dimension"].startswith("output:")] if tiered else [
+            rule for rule in image_rules if rule["dimension"] in {"", "output:le2610000"}]
         if not output_rules:
             raise ApiError("模型没有已定价的标准2K图片档位", 422, "toc_model_not_billable")
         output_rule = _max_rule(output_rules, {"image"})
         max_cost = _ceil_cost_micros(count, output_rule)
-        extra_inputs = max(0, input_images - 1)
+        extra_inputs = input_images if tiered else max(0, input_images - 1)
+        if model.get("id") in {seedream.V55, seedream.FLASH} and not tiered:
+            extra_inputs = 0
         if extra_inputs:
-            input_rules = [rule for rule in image_rules if rule["dimension"] == "input:after_first"]
+            input_rules = [rule for rule in image_rules if rule["dimension"] == ("input" if tiered else "input:after_first")]
             if not input_rules:
                 raise ApiError("当前模型未配置参考图片计费价格", 422, "toc_model_not_billable")
             max_cost += _ceil_cost_micros(extra_inputs, _max_rule(input_rules, {"image"}))

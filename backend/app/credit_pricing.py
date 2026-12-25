@@ -6,6 +6,7 @@ import json
 from decimal import Decimal, ROUND_CEILING
 from typing import Any
 
+from . import seedream
 from .billing import BillingManager, yuan_to_micros
 from .official_rates import OFFICIAL_VOLCENGINE_RATES, SEEDANCE_VERSION, seedance_rate_version
 
@@ -17,7 +18,7 @@ VIDEO_TOKEN_BUDGET = {"480p": 15_000, "720p": 32_000, "1080p": 72_000, "4k": 288
 ARK_MEDIA = frozenset({
     "doubao-seedance-2.0", "doubao-seedance-2.0-fast", "doubao-seedance-2.0-mini",
     "doubao-seedance-2.5", "doubao-seedance-2.5-flash", "doubao-seedance-2.6", "doubao-seedance-2.6-flash",
-    "doubao-seedream-4.0", "doubao-seedream-5.0-pro",
+    "doubao-seedream-4.0", *seedream.MODELS,
 })
 UNITS = {
     "text": ("tokens", "request"), "embedding": ("input_tokens", "request"),
@@ -35,6 +36,8 @@ def _charge(quantity: int | Decimal, price: int, unit: int = 1, bps: int = 10_00
 
 
 def _outputs(payload: dict, reference_count: int) -> int:
+    if payload.get("layer_decomposition"):
+        return seedream.max_outputs(payload)
     count = payload.get("n", 1)
     if type(count) is not int or not 1 <= count <= 15:
         return 15
@@ -81,10 +84,12 @@ def quote(account, alias: str, operation: str, payload: dict, metadata: dict,
         refs = metadata["inputImageCount"]
         out = _outputs(payload, refs)
         extra = max(refs - 1, 0) * rates.get("input:after_first", 0)
+        extra += refs * rates.get("input", 0)
         # Reserve the expensive bucket until the actual result can be classified.
         maximum = max(rates.values()) * out + extra
         return _charge(maximum, 1, bps=bps), {
-            "rates": rates, "bps": bps, "version": SEEDANCE_VERSION, "unit": "ark_image", "extra": extra,
+            "rates": rates, "bps": bps, "version": seedream.VERSION if alias in seedream.MODELS else SEEDANCE_VERSION, "unit": "ark_image",
+            "imageAlias": alias, "layers": bool(payload.get("layer_decomposition")), "extra": extra,
             "size": BillingManager._image_pixel_bucket(metadata.get("requestedSize")),
         }
     if operation != "video" or not alias.startswith("doubao-seedance-"):
@@ -127,6 +132,11 @@ def measured_cost(snapshot: dict, usage: Any, metadata: dict) -> int | None:
         if "" in rates:
             return _charge(images, rates[""], bps=snapshot["bps"])
         output = (metadata.get("response") or {}).get("data") or []
+        if snapshot.get("imageAlias") == seedream.V55 or snapshot.get("layers"):
+            tiers = seedream.buckets(snapshot["imageAlias"], snapshot["layers"], output, images)
+            if not tiers or not tiers.keys() <= rates.keys():
+                return None
+            return _charge(sum(rates[dim] * n for dim, n in tiers.items()) + snapshot["extra"], 1, bps=snapshot["bps"])
         sizes = [BillingManager._image_pixel_bucket(item.get("size")) or snapshot["size"]
                  for item in output if isinstance(item, dict) and not item.get("error")]
         if len(sizes) != images or any(size not in rates for size in sizes):

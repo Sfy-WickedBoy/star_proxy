@@ -53,6 +53,8 @@
 | `doubao-seed-tts-2.0` | 语音合成二进制 | 规范化输入字符数 | `tts-v1` |
 | `doubao-seedasr-2.0` | 录音识别异步任务 JSON | 本地测量输入音频秒数 | `asr-v1` |
 | `doubao-seedream-4.0` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
+| `doubao-seedream-5.5` | 同步图片 JSON | 输入图与成功输出图数量，含拆分底图和图层，按实际像素分档 | `image-v1` |
+| `doubao-seedream-5.0-flash` | 同步图片 JSON | 输入图与成功输出图数量，含拆分底图和图层 | `image-v1` |
 | `doubao-seedream-5.0-pro` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
 | `glm-5.2` | Chat JSON / SSE；Responses JSON / SSE | 文本输入/输出 Token；多模态输入另按图片数/媒体时长配置 | `text-v2` |
 | `gpt-image-2` | 同步图片 JSON | 有效输入图片数、成功输出图片数；尺寸/质量维度按模型价目配置 | `image-v1` |
