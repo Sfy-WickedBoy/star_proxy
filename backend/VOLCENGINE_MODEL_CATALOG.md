@@ -2,6 +2,15 @@
 
 更新日期：2026-12-24
 
+## 2026-12-25 国内 Seedream 5.5 与 5.0 Flash
+
+| 别名 | 固定上游 ID | 真实验收 |
+|---|---|---|
+| `doubao-seedream-5.5` | `doubao-seedream-5-5-261028` | 1K 单张静物图成功 |
+| `doubao-seedream-5.0-flash` | `doubao-seedream-5-0-flash-260915` | 1K 单张静物图成功 |
+
+经授权在已有生产渠道直连 `POST /images/generations`，每款一次，无重试。两款都返回匹配 ID、1024×1024 图片、1 张用量，下载链接的文件头通过验证。海外 `dola-seedream-5-5-261028` 同次单独请求返回 403 AccessDenied，未加入目录。参考图、拆分和计费边界使用模拟测试。详见[官方接口](https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh)与[官方价格](https://docs.volcengine.com/docs/ark/model-pricing?lang=zh)。
+
 ## 2026-12-24 国内 Seedance 2.6 Flash
 
 公开别名 `doubao-seedance-2.6-flash`，默认上游 ID `doubao-seedance-2-6-flash-261215`，仅适用于国内方舟。项目须独立开通该型号并绑定兼容渠道，业务 Key 仍须具备视频权限。升级不复制已有 2.6 或 2.5 Flash 的渠道、权限、接入点或销售价。

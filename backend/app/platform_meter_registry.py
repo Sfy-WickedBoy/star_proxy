@@ -32,7 +32,7 @@ _TEXT_WITH_IMAGES = frozenset({
     "doubao-seed-2.0-lite", "doubao-seed-2.0-mini", "doubao-seed-evolving",
 })
 _IMAGE = (
-    "doubao-seedream-5.0-pro",
+    "doubao-seedream-5.5", "doubao-seedream-5.0-flash", "doubao-seedream-5.0-pro",
     "doubao-seedream-4.0", "dola-seedream-5.0-pro", "dola-seedream-5.0-flash", "dola-seedream-5.0-lite",
     "gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
     "vega-image-1.0-lite", "vega-image-1.0-flash", "vega-image-1.0-pro",

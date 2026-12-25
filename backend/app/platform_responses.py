@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from . import seedream
 from .token_usage import reported_tokens, token_count
 
 
@@ -234,11 +235,11 @@ def serialize_image_generation(
     rows = provider.get("data")
     if not isinstance(rows, list):
         raise ValueError("模型响应的 data 格式无效")
-    images: list[dict[str, str]] = []
+    images: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
-        image: dict[str, str] = {}
+        image: dict[str, Any] = seedream.layer_fields(row) if alias in seedream.MODELS else {}
         for key in ("url", "b64_json", "revised_prompt"):
             value = row.get(key)
             if isinstance(value, str) and value:

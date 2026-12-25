@@ -68,6 +68,8 @@ MaxModel 按核对日接入完整的 113 模型静态目录，包含全部 9 个
 | `deepseek-v4.1-flash` | 兼容 ID，能力以项目为准 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v41-flash) |
 | `deepseek-v4-pro` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#deepseek-v4-pro) |
 | `glm-5.2` | 文本对话 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#glm-52) |
+| `doubao-seedream-5.5` | 图片生成、参考图编辑、图层拆分 | `POST /v1/images/generations` | 同步 JSON | [查看接口](model-reference.md#doubao-seedream-55) |
+| `doubao-seedream-5.0-flash` | 图片生成、参考图编辑、图层拆分 | `POST /v1/images/generations` | 同步 JSON | [查看接口](model-reference.md#doubao-seedream-50-flash) |
 | `doubao-seedream-5.0-pro` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-50-pro) |
 | `doubao-seedream-4.0` | 图片生成、参考图输入 | `POST /v1/images/generations` | 同步 JSON；结果为供应商 URL | [查看接口](model-reference.md#doubao-seedream-40) |
 | `coze-2.2-turbo` | 文本对话、图片输入 | `POST /v1/chat/completions`<br>`POST /v1/responses` | JSON 或 SSE 流式响应 | [查看接口](model-reference.md#coze-22-turbo) |

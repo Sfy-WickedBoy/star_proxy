@@ -20,10 +20,11 @@ from .vega import VEGA_MODEL_CATALOG, VEGA_RATES, VEGA_VERSION
 from .vega_image import MODEL_CATALOG as VEGA_IMAGE_CATALOG, RATES as VEGA_IMAGE_RATES
 from .vega_vl import MODEL_CATALOG as VEGA_VL_CATALOG, RATES as VEGA_VL_RATES
 from .errors import ApiError
-from . import ark_audio
+from . import ark_audio, seedream
 from .maxmodel_catalog import MAXMODEL_MODEL_CATALOG
 
 from .official_rates import (
+    SEEDREAM_DECEMBER_RATES,
     BYTEPLUS_RATE_EFFECTIVE_MONTH,
     BYTEPLUS_RATE_VERSION,
     COZE_RATE_VERSION,
@@ -71,7 +72,13 @@ BUILTIN_MODEL_CATALOG = (
     *deepseek_flash.MODELS,
     ("deepseek-v4-pro", "DeepSeek V4 Pro", "volcengine_ark", "text", "openai_text", "deepseek-v4-pro-ga-260813", {"chat": True, "responses": True, "stream": True}),
     ("glm-5.2", "GLM 5.2", "volcengine_ark", "text", "openai_text", "glm-5-2-260617", {"chat": True, "responses": True, "stream": True}),
-    ("doubao-seedream-5.0-pro", "Doubao Seedream 5.0 Pro", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-pro-260628", {"generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1}),
+    (seedream.V55, "Doubao Seedream 5.5", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-5-261028",
+     {**BYTEPLUS_SEEDREAM_CAPABILITIES, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES,
+      "maxPixels": 8294400, "optimizePromptModes": ["standard"], "maxLayerImages": 100, "textRecognition": True}),
+    (seedream.FLASH, "Doubao Seedream 5.0 Flash", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-flash-260915",
+     {**BYTEPLUS_SEEDREAM_CAPABILITIES, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES,
+      "optimizePromptModes": ["standard"], "maxLayerImages": 17}),
+    ("doubao-seedream-5.0-pro", "Doubao Seedream 5.0 Pro", "volcengine_ark", "image", "openai_image", "doubao-seedream-5-0-pro-260628", {"outputFormat": True, "maxLayerImages": 17, "generations": True, "imageInput": True, "maxInputImages": 10, "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "maxN": 1}),
     ("doubao-seedream-4.0", "Doubao Seedream 4.0", "volcengine_ark", "image", "openai_image", "doubao-seedream-4-0-260415", {"generations": True, "imageInput": True, "maxInputImages": 14, "maxTotalImages": 15, "sizes": ["1K", "2K", "4K"], "maxInputImageBytes": SEEDREAM_MAX_INPUT_IMAGE_BYTES, "sequentialImages": True, "maxN": 15}),
     ark_coze.MODEL,
     ("doubao-seed-2.1-pro", "Doubao Seed 2.1 Pro", "volcengine_ark", "text", "openai_text", "doubao-seed-2-1-pro-260628", {"chat": True, "responses": True, "stream": True, "imageInput": True, "vision": True}),
@@ -2605,8 +2612,8 @@ class Database:
             """, [(f"ark:{ark_audio.VERSION}:{ark_audio.ALIAS}:{dim}", ark_audio.ALIAS, dim,
                    ark_audio.VERSION[:7], int(price * 1_000_000), f"system:volcengine:{ark_audio.VERSION}")
                   for dim, price in ark_audio.PRICES.items()])
-            for alias, rules in SEEDANCE_DECEMBER_RATES.items():
-                version = seedance_rate_version(alias)
+            for alias, rules in {**SEEDANCE_DECEMBER_RATES, **SEEDREAM_DECEMBER_RATES}.items():
+                version = seedream.VERSION if alias in SEEDREAM_DECEMBER_RATES else seedance_rate_version(alias)
                 for metric, dimension, unit, price in rules:
                     connection.execute("""
                         INSERT INTO billing_reference_rates

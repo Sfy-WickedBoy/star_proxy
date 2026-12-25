@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..ark_video_safety import resolve_source, source_hash, validate_identifier
 from ..errors import ApiError
-from .. import ark_audio
+from .. import ark_audio, seedream
 from ..ark_video_safety import ARK_VIDEO_MODELS
 from ..video_access import key_allowed, visible
 from ..security import PrincipalDependency, ModelPrincipalDependency, acquire_model_quota
@@ -312,6 +312,8 @@ async def images_generations(
     payload, principal = _payload(raw, request, principal)
     from ..vega_image import MODELS as VEGA_IMAGE_MODELS
     allowed = IMAGE_FIELDS | ({"aspect_ratio"} if payload["model"] in VEGA_IMAGE_MODELS else set())
+    if payload["model"] in seedream.MODELS:
+        allowed = allowed | seedream.LAYER_FIELDS
     unknown = sorted(set(payload) - allowed)
     if unknown:
         raise ApiError(
@@ -321,7 +323,7 @@ async def images_generations(
             details={"fields": unknown},
         )
     prompt = payload.get("prompt")
-    reference_only = payload["model"] in VEGA_IMAGE_MODELS and payload.get("image") and prompt in (None, "")
+    reference_only = (payload["model"] in VEGA_IMAGE_MODELS or payload.get("layer_decomposition") is True) and payload.get("image") and prompt in (None, "")
     if not reference_only and (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 32000):
         raise ApiError("prompt不能为空或过长", 422, "image_prompt_invalid")
     if "n" in payload and (not isinstance(payload["n"], int) or isinstance(payload["n"], bool) or not 1 <= payload["n"] <= 15):

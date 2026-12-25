@@ -16206,7 +16206,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 undefined。
+最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 undefined。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -16239,6 +16239,209 @@ curl "$BASE_URL/v1/pricing?model=grok-imagine-image" \
 
 ## 字节跳动
 
+### `doubao-seedream-5.5`
+
+文生图、参考图编辑、透明背景与图层拆分
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
+
+#### 接口
+
+`POST /v1/images/generations`
+
+请求和响应均为 JSON；当前不支持流式图片输出。建议提前保存 Idempotency-Key 和原请求体。
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `doubao-seedream-5.5`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `prompt` | 拆分时选填 | 字符串，1～32000 个字符 |
+| `n` | 否 | 整数；该模型数量限制：1 |
+| `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
+| `response_format` | 否 | url 或 b64_json；默认 url |
+| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
+| `background` | 否 | opaque 或 transparent，5.5 还支持 auto。透明输出用 png，5.0 需一张带透明通道的 PNG 参考图。 |
+| `layer_decomposition` | 否 | 企业方舟渠道传 true 拆分单张图。含底图最多 100 张。详见[图片拆分](images.md#图层拆分)。 |
+| `layer_decomposition_options` | 否 | max_images 取 2～100，默认 30。text_recognition 开启文字识别。 |
+
+#### 请求示例
+
+```bash
+curl "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "doubao-seedream-5.5",
+  "prompt": "白色背景上的蓝色陶瓷杯",
+  "n": 1,
+  "response_format": "url",
+  "size": "2K"
+}'
+```
+
+#### 模型限制
+
+最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 1。
+
+quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
+
+#### 参考图示例
+
+```bash
+curl "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "doubao-seedream-5.5",
+  "prompt": "白色背景上的蓝色陶瓷杯",
+  "n": 1,
+  "response_format": "url",
+  "size": "2K",
+  "image": "https://customer.example.com/reference.jpg"
+}'
+```
+
+#### 返回结果
+
+```json
+{
+  "created": 1792108800,
+  "model": "doubao-seedream-5.5",
+  "data": [
+    {
+      "url": "https://media.example.com/generated/image.png"
+    }
+  ]
+}
+```
+
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
+
+完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.5" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-5.5` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
+### `doubao-seedream-5.0-flash`
+
+文生图、参考图编辑、透明背景与图层拆分
+
+每次调用必填 [`safety_identifier`](basics.md#模型用户标识)。请替换为当前用户的固定脱敏 ID。
+
+[鉴权](basics.md) · [示例约定](basics.md#地址与示例约定) · [错误与安全重试](errors.md)
+
+- **确认权限**　用 [`/v1/models`](models.md#查询可用模型) 核对模型和可用能力。未开通时请联系管理员。
+- **准备示例**　先设置 `BASE_URL` 和 `API_KEY`。请替换示例里的媒体地址或任务 ID。调用模型会产生真实用量。
+- **防止重复提交**　用本次操作的唯一业务 ID 替换示例中的 `Idempotency-Key`。断线恢复时保留原键和请求体。
+
+#### 接口
+
+`POST /v1/images/generations`
+
+请求和响应均为 JSON；当前不支持流式图片输出。建议提前保存 Idempotency-Key 和原请求体。
+
+
+#### 请求参数
+
+| 参数 | 必填 | 类型与说明 |
+|---|---|---|
+| `model` | 是 | 固定填写 `doubao-seedream-5.0-flash`，最长 128 个字符 |
+| `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
+| `prompt` | 拆分时选填 | 字符串，1～32000 个字符 |
+| `n` | 否 | 整数；该模型数量限制：1 |
+| `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
+| `response_format` | 否 | url 或 b64_json；默认 url |
+| `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
+| `background` | 否 | opaque 或 transparent，5.5 还支持 auto。透明输出用 png，5.0 需一张带透明通道的 PNG 参考图。 |
+| `layer_decomposition` | 否 | 企业方舟渠道传 true 拆分单张图。含底图最多 17 张。详见[图片拆分](images.md#图层拆分)。 |
+
+#### 请求示例
+
+```bash
+curl "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "doubao-seedream-5.0-flash",
+  "prompt": "白色背景上的蓝色陶瓷杯",
+  "n": 1,
+  "response_format": "url",
+  "size": "2K"
+}'
+```
+
+#### 模型限制
+
+最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 1。
+
+quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
+
+#### 参考图示例
+
+```bash
+curl "$BASE_URL/v1/images/generations" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: customer-order-unique-id" \
+  -d '{
+  "safety_identifier": "userid-7f2a94bc51e8",
+  "model": "doubao-seedream-5.0-flash",
+  "prompt": "白色背景上的蓝色陶瓷杯",
+  "n": 1,
+  "response_format": "url",
+  "size": "2K",
+  "image": "https://customer.example.com/reference.jpg"
+}'
+```
+
+#### 返回结果
+
+```json
+{
+  "created": 1792108800,
+  "model": "doubao-seedream-5.0-flash",
+  "data": [
+    {
+      "url": "https://media.example.com/generated/image.png"
+    }
+  ]
+}
+```
+
+URL 输出直接使用供应商 HTTPS 地址，域名和签名参数可能可见，有效期由供应商决定。usage 返回平台确认的图片数和上游实报的 Token。
+
+完整可选字段见[图片参数速查](images.md#请求字段速查)。断线后使用同一 Key、同一幂等键及原始请求恢复，不要换键重发。
+
+#### 查询模型价格
+
+```bash
+curl "$BASE_URL/v1/pricing?model=doubao-seedream-5.0-flash" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+价格查询按名称包含匹配，请从 data 中选择 id 完全等于 `doubao-seedream-5.0-flash` 的项目。金额为人民币十进制字符串，未配置价格和未知用量不代表免费。
+
 ### `doubao-seedream-5.0-pro`
 
 生图、参考图改图；最多 10 张参考图，单次 1 张结果
@@ -16264,11 +16467,13 @@ curl "$BASE_URL/v1/pricing?model=grok-imagine-image" \
 |---|---|---|
 | `model` | 是 | 固定填写 `doubao-seedream-5.0-pro`，最长 128 个字符 |
 | `safety_identifier` | 是 | 当前用户的固定脱敏 ID，1～64 位 |
-| `prompt` | 是 | 字符串，1～32000 个字符 |
+| `prompt` | 拆分时选填 | 字符串，1～32000 个字符 |
 | `n` | 否 | 整数；该模型数量限制：1 |
 | `size` | 否 | 本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制 |
 | `response_format` | 否 | url 或 b64_json；默认 url |
 | `image` | 否 | URL、Data URL 或数组；最多 10 张参考图 |
+| `background` | 否 | opaque 或 transparent，5.5 还支持 auto。透明输出用 png，5.0 需一张带透明通道的 PNG 参考图。 |
+| `layer_decomposition` | 否 | 企业方舟渠道传 true 拆分单张图。含底图最多 17 张。详见[图片拆分](images.md#图层拆分)。 |
 
 #### 请求示例
 
@@ -16289,7 +16494,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 1。
+最多 10 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 1。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -16446,7 +16651,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 14 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 15。
+最多 14 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 15。
 
 参考图和生成图合计不超过 15 张。可选尺寸为 1K、2K、4K 或符合模型要求的像素尺寸。
 
@@ -19411,7 +19616,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 undefined。
+最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 undefined。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -23114,7 +23319,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 undefined。
+最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 undefined。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -23212,7 +23417,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 undefined。
+最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 undefined。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 
@@ -23292,7 +23497,7 @@ curl "$BASE_URL/v1/images/generations" \
 
 #### 模型限制
 
-最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 undefined。
+最多 undefined 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 undefined。
 
 quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。
 

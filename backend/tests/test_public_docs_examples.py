@@ -107,6 +107,8 @@ def mock_provider(provider, calls):
             return httpx.Response(200, json={"data": {"embedding": [0.1, 0.2]}, "usage": {"prompt_tokens": 2}})
         if path.endswith(("/images/generations", "/si-image/generation")):
             image = {"b64_json": "aGVsbG8="} if provider == "modeltop" or body.get("response_format") == "b64_json" else {"url": result_media_url(provider, "image")}
+            if body["model"] == "doubao-seedream-5-5-261028":
+                image["size"] = "2048x2048"
             data = {"model": body["model"], "data": [image]}
             return httpx.Response(200, json={"code": 200, "data": data} if provider == "maxmodel" else data)
         if path.endswith(("/chat/completions", "/responses")):

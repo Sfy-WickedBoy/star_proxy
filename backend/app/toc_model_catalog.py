@@ -5,6 +5,7 @@ from threading import Lock
 from time import monotonic
 from typing import Any
 
+from . import seedream
 from .billing import BillingManager
 from .deepseek_flash import release_info
 from .provider_relay import ProviderRelay
@@ -44,7 +45,7 @@ _IMAGE_DIMENSIONED_USAGE_MODELS = frozenset({
 })
 _PUBLIC_DIMENSION = re.compile(
     r"(?:(?:domestic|international):)?(?:text|image|input|output|input:after_(?:first|three|five)"
-    r"|output:(?:le|gt)\d+|tokens:\d+-\d+|(?:output:)?\d+[pk](?::(?:no_video|video))?)"
+    r"|output:(?:le|gt|mid|layer_le|layer_gt)\d+|tokens:\d+-\d+|(?:output:)?\d+[pk](?::(?:no_video|video))?)"
     r"|domestic|international|output:(?:standard|video|separation|dubbing)"
 )
 _REFERENCE_SOURCE = re.compile(
@@ -247,11 +248,14 @@ def _safe_callable_capabilities(
         if metrics != {"image"} or not (capabilities.get("generations") or capabilities.get("imageGeneration")):
             return None
         dimensions = {str(price.get("dimension") or "").lower() for price in prices}
-        if dimensions - {"", "output:le2610000", "output:gt2610000", "input:after_first"}:
+        if model.get("id") == seedream.V55:
+            if dimensions not in ({""}, set(seedream.PRICES[seedream.V55])):
+                return None
+        elif dimensions - {"", "output:le2610000", "output:gt2610000", "input:after_first"}:
             return None
         if not ("" in dimensions or "output:le2610000" in dimensions):
             return None
-        if dimensions - {""} and str(model.get("id") or "") not in _IMAGE_DIMENSIONED_USAGE_MODELS:
+        if dimensions - {""} and model.get("id") != seedream.V55 and str(model.get("id") or "") not in _IMAGE_DIMENSIONED_USAGE_MODELS:
             # The billing ledger only records output-size/input-image dimensions
             # for these image adapters; hide other dimensioned rates rather than
             # accepting calls that could never be safely settled.
@@ -387,7 +391,7 @@ class TocModelCatalog:
                 continue
             sales = _public_prices(rate) if rate and rate.get("configured") else []
             prices = sales
-            if model.get("modality") == "image":
+            if model.get("modality") == "image" and model_id != seedream.V55:
                 prices = [
                     price for price in prices
                     if (price.get("dimension") or "") in {"", "output:le2610000", "input:after_first"}

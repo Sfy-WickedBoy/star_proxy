@@ -167,6 +167,7 @@ function imageGuide(model) {
     'result.usage 返回平台确认的输出图片数和上游实报的 Token。客户收到供应商 HTTPS 图片地址，域名和签名参数可能可见，有效期由供应商决定。',
     '完整流程见[Vega生图与理解](vega-image-vl.md)。',
   ].join('\n\n');
+  const layers = ['doubao-seedream-5.5', 'doubao-seedream-5.0-flash', 'doubao-seedream-5.0-pro'].includes(id);
   const gpt = id.startsWith('gpt-image');
   const overseas = id.startsWith('dola-');
   const modeltop = model.provider === 'modeltop' || id.startsWith('gpt-image-2.5');
@@ -175,12 +176,16 @@ function imageGuide(model) {
   if (gpt) Object.assign(body, { size: '1024x1024', response_format: modeltop ? 'b64_json' : 'url' });
   else Object.assign(body, { response_format: 'url', size: '2K' });
   const rows = [...modelFields(id),
-    [inline('prompt'), '是', '字符串，1～32000 个字符'],
+    [inline('prompt'), layers ? '拆分时选填' : '是', '字符串，1～32000 个字符'],
     [inline('n'), '否', '整数；该模型数量限制：' + n],
     [inline('size'), '否', gpt ? '像素尺寸，例如 1024x1024；不能使用 1K/2K 简写' : overseas ? '支持 ' + caps.sizes.join('、') + '，默认 2K' : '本页示例使用 2K；其他尺寸等级或像素尺寸须符合该型号限制'],
     [inline('response_format'), '否', modeltop ? 'url 或 b64_json；原生返回 Base64，此参数不传往上游，按 data[].b64_json 读取' : 'url 或 b64_json；默认 url'],
   ];
   if (caps.imageInput) rows.push([inline('image'), '否', 'URL、Data URL 或数组；最多 ' + caps.maxInputImages + ' 张参考图']);
+  if (layers) rows.push(
+    [inline('background'), '否', 'opaque 或 transparent，5.5 还支持 auto。透明输出用 png，5.0 需一张带透明通道的 PNG 参考图。'],
+    [inline('layer_decomposition'), '否', '企业方舟渠道传 true 拆分单张图。含底图最多 ' + (caps.maxLayerImages || 17) + ' 张。详见[图片拆分](images.md#图层拆分)。']);
+  if (id === 'doubao-seedream-5.5') rows.push([inline('layer_decomposition_options'), '否', 'max_images 取 2～100，默认 30。text_recognition 开启文字识别。']);
   if (modeltop) rows.push([inline('quality'), '否', caps.qualityLevels.join('、') + '；默认 auto']);
   if (caps.sequentialImages) rows.push([inline('sequential_image_generation') + ' / ' + inline('sequential_image_generation_options'), '否', '组图参数，结果数量不得超过 maxN']);
   const parts = ['### 接口', inline('POST /v1/images/generations'),
@@ -199,7 +204,7 @@ function imageGuide(model) {
     'Pro/Flash 自定义尺寸总像素为 921,600～4,624,220；Lite 为 3,686,400～16,777,216，宽高比为 1/16～16。三款支持 png/jpeg，不接受 quality、style、background；Pro 的提示词优化额外支持 fast。',
     '完整型号差异见[海外 Seedream 参数](images.md#byteplus-seedream)。');
   else parts.push(
-    '最多 ' + caps.maxInputImages + ' 张参考图，单张 Data URL 解码后不超过 10 MiB。结果数量上限为 ' + caps.maxN + '。',
+    '最多 ' + caps.maxInputImages + ' 张参考图，单张 Data URL 解码后不超过 10 MiB。普通生成数量上限为 ' + caps.maxN + '。',
     ...(caps.maxTotalImages ? ['参考图和生成图合计不超过 ' + caps.maxTotalImages + ' 张。可选尺寸为 ' + caps.sizes.join('、') + ' 或符合模型要求的像素尺寸。'] : []),
     'quality、style、user 不向该模型转发；negative_prompt 不属于公开字段，负向要求应写入 prompt。其他选项仅在 /v1/models 的能力声明支持时使用。');
   if (caps.imageInput) parts.push('### 参考图示例', curl('/v1/images/generations', { ...body, image: 'https://customer.example.com/reference.jpg' }, { idempotency: true }));

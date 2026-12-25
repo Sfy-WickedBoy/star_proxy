@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import ark_audio, ark_coze, ark_endpoints, deepseek_flash, linkcredit
+from . import seedream, ark_audio, ark_coze, ark_endpoints, deepseek_flash, linkcredit
 from .config import Settings
 from .credential_checks import open_bound_record
 from .channel_health import ChannelHealth, classify_failure
@@ -150,7 +150,7 @@ def _public_media_usage(metrics: dict[str, Any]) -> dict[str, int | float]:
             parsed = number(metrics[metric])
             if parsed is not None:
                 usage[key] = parsed
-    for metric, key in (("video_second:output", "output_video_seconds"),
+    for metric, key in (("image:output", "output_images"), ("video_second:output", "output_video_seconds"),
                         ("audio_second:output", "output_audio_seconds")):
         parsed = duration(metric)
         if parsed is not None:
@@ -3602,6 +3602,8 @@ class ProviderRelay:
             if route.provider == "vega":
                 billing_metadata["providerTransport"] = "tokenhub"
             image = payload.get("image")
+            if payload.get("layer_decomposition"):
+                billing_metadata["layerDecomposition"] = True
             billing_metadata["inputImageCount"] = len(image) if isinstance(image, list) else int(
                 isinstance(image, str) and bool(image.strip())
             )
@@ -3725,6 +3727,10 @@ class ProviderRelay:
             if len(_json(upstream).encode("utf-8")) > 20_000_000:
                 raise ApiError("TokenHub图片请求体不能超过20 MB", 422, "image_input_too_large")
             return upstream
+        if route.alias in seedream.MODELS and route.provider == "volcengine_ark":
+            seedream.validate(route.alias, payload, image)
+        elif seedream.LAYER_FIELDS.intersection(payload):
+            raise ApiError("当前渠道不支持图层拆分", 422, "image_parameter_unsupported")
         if route.provider not in ARK_PROVIDERS:
             upstream = dict(payload)
             upstream["model"] = route.upstream_model
@@ -3755,7 +3761,21 @@ class ProviderRelay:
         upstream["stream"] = False
         upstream["model"] = route.upstream_model
         if route.provider == "byteplus_modelark":
-            self._validate_byteplus_image_payload(route, payload, upstream)
+            self._validate_ark_image_payload(route, payload, upstream)
+        if route.provider == "volcengine_ark" and route.alias in seedream.MODELS:
+            for key in seedream.LAYER_FIELDS | {"background"}:
+                if key in payload:
+                    upstream[key] = payload[key]
+            if payload.get("background") == "transparent":
+                upstream["output_format"] = "png"
+            if payload.get("layer_decomposition"):
+                if not payload.get("prompt"):
+                    upstream.pop("prompt", None)
+                if set(payload) - ARK_IMAGE_FIELDS - seedream.LAYER_FIELDS - {"n", "model"}:
+                    raise ApiError("图层拆分参数无效", 422, "image_parameter_unsupported")
+            elif route.alias != seedream.PRO:
+                self._validate_ark_image_payload(route, {k: v for k, v in payload.items()
+                                                        if k not in seedream.LAYER_FIELDS | {"background"}}, upstream)
         if route.capabilities.get("sequentialImages"):
             total_limit = int(route.capabilities.get("maxTotalImages", maximum))
             self._validate_image_sequence(payload, upstream, image, count, total_limit)
@@ -3825,7 +3845,7 @@ class ProviderRelay:
         return upstream
 
     @staticmethod
-    def _validate_byteplus_image_payload(
+    def _validate_ark_image_payload(
         route: ModelRoute, payload: dict[str, Any], upstream: dict[str, Any],
     ) -> None:
         unsupported = sorted(set(payload) - ARK_IMAGE_FIELDS - {"n", "model"})
@@ -4235,6 +4255,11 @@ class ProviderRelay:
                 path = "/v1/wand/si-image/generation" if candidate.provider == "vega" and candidate.alias in TOKENHUB_SEEDREAM_MODELS else "/images/generations"
                 return path, self._image_upstream_payload(candidate, payload)
             def validate_image(candidate: ModelRoute, _response: httpx.Response, data: dict[str, Any]) -> None:
+                if candidate.alias in {seedream.V55, seedream.FLASH} or payload.get("layer_decomposition"):
+                    items = data.get("data")
+                    if (not isinstance(items, list) or not 1 <= len(items) <= seedream.max_outputs(payload)
+                            or any(not isinstance(item, dict) or item.get("error") or not (item.get("url") or item.get("b64_json")) for item in items)):
+                        raise ApiError("图片生成结果不完整", 502, "provider_response_invalid", details={"outcomeUnknown": True})
                 if candidate.provider in {"byteplus_modelark", "modeltop"} or candidate.alias in TOKENHUB_SEEDREAM_MODELS and candidate.provider == "vega":
                     images = data.get("data") if isinstance(data.get("data"), list) else []
                     if not any(isinstance(item, dict) and (item.get("url") or item.get("b64_json")) and not item.get("error") for item in images):
@@ -4313,6 +4338,13 @@ class ProviderRelay:
                       "meter_version": "image-v1", "tokenizer_version": TOKENIZER_VERSION,
                       "measurement_method": "shadow_media",
                       **({} if output_image_count is not None else {"pending_reason": "image_measurement_unknown"})}
+            if route.alias == seedream.V55 or (route.alias == seedream.PRO and payload.get("layer_decomposition")):
+                tiers = seedream.buckets(route.alias, bool(payload.get("layer_decomposition")), images, output_image_count)
+                shadow["metrics"].pop("image:output", None)
+                if tiers:
+                    shadow["metrics"].update({"image:" + name: qty for name, qty in tiers.items()})
+                else:
+                    shadow["pending_reason"] = "image_size_unknown"
         except Exception:
             logger.warning("图片影子计量失败")
             shadow = {"metrics": {}, "meter_version": "image-v1", "tokenizer_version": TOKENIZER_VERSION,

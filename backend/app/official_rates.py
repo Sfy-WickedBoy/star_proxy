@@ -16,7 +16,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 
-from . import ark_coze
+from . import ark_coze, seedream
 from .modeltop import MODELTOP_RATES
 
 
@@ -181,6 +181,11 @@ SEEDANCE_DECEMBER_RATES = {
     }),
 }
 OFFICIAL_VOLCENGINE_RATES.update(SEEDANCE_DECEMBER_RATES)
+SEEDREAM_DECEMBER_RATES = {
+    alias: tuple(_rule("image", dim, 1, price) for dim, price in prices.items())
+    for alias, prices in seedream.PRICES.items()
+}
+OFFICIAL_VOLCENGINE_RATES.update(SEEDREAM_DECEMBER_RATES)
 
 
 def seedance_rate_version(alias: str) -> str:

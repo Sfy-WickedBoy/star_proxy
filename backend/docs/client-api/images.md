@@ -14,7 +14,7 @@
 
 ### Seedream 参考图示例
 
-国内 Seedream 4.0 最多接受 14 张参考图，参考图与请求生成的图片合计不超过 15 张。Seedream 5.0 Pro 最多接受 10 张参考图，每次生成 1 张。两款模型的单张参考图上限均为 10 MiB。
+国内 Seedream 4.0 最多接受 14 张参考图，参考图与请求生成的图片合计不超过 15 张。Seedream 5.5、5.0 Flash 和 5.0 Pro 最多接受 10 张参考图，普通生成每次输出 1 张。单张 Data URL 上限为 10 MiB。
 
 - 使用 HTTP(S) URL 时，图片还需通过最终的格式、尺寸和内容校验。
 - 使用 `data:image/*;base64,...` 时，按解码后的真实文件大小校验，不按编码字符串长度估算。
@@ -159,4 +159,28 @@ curl "$BASE_URL/v1/images/generations" \
 | `moderation` / `guidance_scale` / `seed` | 否 | 供应商适配字段，是否生效取决于 `/v1/models` 返回的模型能力 |
 | `stream` | 否 | 只支持非流式；传 `true` 会拒绝 |
 
+国内方舟 5.5、5.0 Flash 和 5.0 Pro 另支持 `background`、`layer_decomposition`，仅 5.5 可用 `layer_decomposition_options`。
+
 未列出的顶层字段返回 `422 image_parameter_unsupported`。不要套用其他平台的图片编辑路径或上传规则。
+
+## 图层拆分
+
+企业项目的国内方舟渠道支持 `doubao-seedream-5.5`、`doubao-seedream-5.0-flash` 和 `doubao-seedream-5.0-pro`。向 `POST /v1/images/generations` 提交单张 PNG 或 JPEG，附上业务 Key 和独立的 `Idempotency-Key`。个人钱包暂不支持拆分。
+
+```json
+{
+  "model": "doubao-seedream-5.5",
+  "safety_identifier": "user-123",
+  "image": "https://example.com/poster.png",
+  "layer_decomposition": true,
+  "layer_decomposition_options": {"max_images": 8, "text_recognition": true}
+}
+```
+
+替换示例图片地址。拆分时 `prompt` 可选，`size` 可选 auto、1K、1.5K、2K。5.5 输出上限包含底图，默认 30 张，可设 2～100。5.0 Flash 和 Pro 最多 17 张，请去掉整个 `layer_decomposition_options`。不传 `background`，不要请求 JPEG 输出。
+
+读取 `data[].url` 或 `data[].b64_json`。按 `z_index` 从小到大叠放，底图为 0，位置见 `bounding_box.absolute`。若返回文字识别结果，读取 `text_recognition.text` 获取全文，`text_recognition.lines[].runs[]` 提供文字片段及识别出的字体、颜色、粗体等样式。识别样式可能有偏差。链接可能过期，请及时保存。底图和每个成功图层分别计量。5.5 按实际输出像素分档，参考图从第一张计量。最终销售价以项目价目为准。
+
+### 参考图标记编辑与透明背景
+
+在参考图上圈出要调整的区域，通过 `image` 传入，在 `prompt` 描述改动。下一轮将上轮结果作为参考图重新提交，使用新幂等键。普通生成时 `background` 可选 opaque 或 transparent，5.5 还支持 auto，透明输出请设 `output_format` 为 png。5.5 支持直接文生透明图，5.0 Flash 和 Pro 需一张带透明通道的 PNG 参考图。

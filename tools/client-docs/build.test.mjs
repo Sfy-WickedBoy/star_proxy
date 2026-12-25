@@ -32,7 +32,14 @@ test('public code samples reject restricted creation and lookup routes', () => {
 test('domestic image guides describe current Ark models and limits', () => {
   const ark = modelCatalog.filter(item => item.defaultProvider === 'volcengine_ark');
   const images = ark.filter(item => item.modality === 'image');
-  assert.deepEqual(images.map(item => item.id).sort(), ['doubao-seedream-4.0', 'doubao-seedream-5.0-pro']);
+  assert.deepEqual(images.map(item => item.id).sort(), [
+    'doubao-seedream-4.0', 'doubao-seedream-5.0-flash', 'doubao-seedream-5.0-pro', 'doubao-seedream-5.5',
+  ]);
+  const latest = modelGuide(images.find(item => item.id === 'doubao-seedream-5.5'), {});
+  assert.match(latest, /max_images 取 2～100/);
+  const flash = modelGuide(images.find(item => item.id === 'doubao-seedream-5.0-flash'), {});
+  assert.match(flash, /含底图最多 17 张/);
+  assert.doesNotMatch(flash, /layer_decomposition_options/);
   const seedream = images.find(item => item.id === 'doubao-seedream-4.0');
   assert.equal(seedream.capabilities.maxInputImages, 14);
   assert.equal(seedream.capabilities.maxTotalImages, 15);

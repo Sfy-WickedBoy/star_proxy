@@ -66,10 +66,63 @@
     "defaultProvider": "volcengine_ark"
   },
   {
+    "id": "doubao-seedream-5.5",
+    "name": "Doubao Seedream 5.5",
+    "modality": "image",
+    "capabilities": {
+      "generations": true,
+      "imageInput": true,
+      "maxInputImages": 10,
+      "maxInputImageBytes": 10485760,
+      "maxN": 1,
+      "outputFormat": true,
+      "sizes": [
+        "1K",
+        "1.5K",
+        "2K"
+      ],
+      "defaultSize": "2K",
+      "minPixels": 921600,
+      "maxPixels": 8294400,
+      "optimizePromptModes": ["standard"],
+      "textRecognition": true,
+      "maxLayerImages": 100
+    },
+    "summary": "文生图、参考图编辑、透明背景与图层拆分",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
+    "id": "doubao-seedream-5.0-flash",
+    "name": "Doubao Seedream 5.0 Flash",
+    "modality": "image",
+    "capabilities": {
+      "generations": true,
+      "imageInput": true,
+      "maxInputImages": 10,
+      "maxInputImageBytes": 10485760,
+      "maxN": 1,
+      "outputFormat": true,
+      "sizes": [
+        "1K",
+        "1.5K",
+        "2K"
+      ],
+      "defaultSize": "2K",
+      "minPixels": 921600,
+      "maxPixels": 4624220,
+      "optimizePromptModes": ["standard"],
+      "maxLayerImages": 17
+    },
+    "summary": "文生图、参考图编辑、透明背景与图层拆分",
+    "defaultProvider": "volcengine_ark"
+  },
+  {
     "id": "doubao-seedream-5.0-pro",
     "name": "Doubao Seedream 5.0 Pro",
     "modality": "image",
     "capabilities": {
+      "outputFormat": true,
+      "maxLayerImages": 17,
       "generations": true,
       "imageInput": true,
       "maxInputImages": 10,

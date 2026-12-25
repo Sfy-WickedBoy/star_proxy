@@ -13,7 +13,7 @@ from typing import Any
 from .admin_auth import AdminPrincipal
 from .database import Database, _legacy_price_origin
 from .errors import ApiError
-from . import ark_audio, ark_coze, vega
+from . import seedream, ark_audio, ark_coze, vega
 from . import vega_image, vega_vl
 from .modeltop import (MODELTOP_FX, MODELTOP_FX_SOURCE_URL, MODELTOP_FX_TIMESTAMP,
                       MODELTOP_RATE_VERSION, MODELTOP_RATE_SOURCE_URL, MODELTOP_MODELS, image_token_measurements)
@@ -315,6 +315,9 @@ class BillingManager:
 
     @staticmethod
     def _editable_rule_templates(model: dict[str, Any]) -> list[dict[str, Any]]:
+        if model.get("alias") in seedream.MODELS:
+            return [{"metric": "image", "dimension": dim, "unitSize": 1, "unitPriceYuan": None}
+                    for dim in seedream.PRICES[model["alias"]]]
         if model.get("alias") == ark_audio.ALIAS:
             return [{"metric": "audio_second", "dimension": dim, "unitSize": 60, "unitPriceYuan": None}
                     for dim in ark_audio.PRICES]
@@ -364,7 +367,7 @@ class BillingManager:
     def _platform_rule_templates(model: dict[str, Any]) -> list[dict[str, Any]]:
         """Draft units for the platform meter; never derive new prices from old units."""
         modality, capabilities = model["modality"], model.get("capabilities") or {}
-        if model.get("alias") == ark_audio.ALIAS:
+        if model.get("alias") in {ark_audio.ALIAS, seedream.V55}:
             return BillingManager._editable_rule_templates(model)
         units: list[tuple[str, str, int]] = []
         if modality == "text":
@@ -381,6 +384,8 @@ class BillingManager:
             if capabilities.get("imageInput"):
                 units.append(("image", "input", 1))
             units.append(("image", "output", 1))
+            if model.get("alias") == seedream.PRO:
+                units.extend(("image", dim, 1) for dim in seedream.PRICES[seedream.PRO] if "layer_" in dim)
         elif modality == "video":
             if capabilities.get("image"):
                 units.append(("image", "input", 1))
@@ -673,6 +678,8 @@ class BillingManager:
                         "currency": "USD", "fxRateToCny": str(USD_CNY_FX)}
         elif provider == "volcengine_speech":
             official = {"version": VOLCENGINE_RATE_VERSION, "url": VOLCENGINE_SPEECH_RATE_SOURCE_URL}
+        elif alias in seedream.MODELS and provider == "volcengine_ark" and month >= seedream.VERSION[:7]:
+            official = {"version": seedream.VERSION, "url": seedream.SOURCE, "currency": "CNY"}
         elif provider == "volcengine_ark" and alias == ark_audio.ALIAS:
             official = {"version": ark_audio.VERSION, "url": ark_audio.SOURCE, "currency": "CNY"}
         elif provider == "volcengine_ark" and alias == ark_coze.ALIAS:
@@ -1097,6 +1104,22 @@ class BillingManager:
                 return ([(metric, "modeltop:" + dimension, quantity) for metric,dimension,quantity in measurements], None) if measurements is not None else (None, reason)
             if row["generated_images"] is None:
                 return None, "usage_unknown"
+            alias = row.get("model_alias")
+            if alias in {seedream.V55, seedream.PRO}:
+                meta = _loaded(row.get("billing_metadata_json"), {})
+                layers = bool(meta.get("layerDecomposition"))
+                if alias == seedream.V55 or layers:
+                    response = _loaded(row.get("metadata_json"), {}).get("response") or {}
+                    tiers = seedream.buckets(alias, layers, response.get("data"), row["generated_images"])
+                    if not tiers:
+                        return None, "image_size_unknown"
+                    if alias == seedream.V55:
+                        refs = meta.get("inputImageCount")
+                        if type(refs) is not int or refs < 0:
+                            return None, "usage_unknown"
+                        if refs:
+                            tiers["input"] = refs
+                    return [("image", dim, Decimal(qty)) for dim, qty in tiers.items()], None
             if row.get("model_alias") == "dola-seedream-5.0-pro":
                 billing_meta = _loaded(row.get("billing_metadata_json"), {})
                 provider_meta = _loaded(row.get("metadata_json"), {})
