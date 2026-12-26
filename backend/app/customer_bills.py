@@ -330,7 +330,7 @@ def _options(db: sqlite3.Connection, entries: str, params: list, enterprise: boo
             "dimensions": sorted({row[1] for row in pairs if row[1]})}
 
 
-def bill_response(db: sqlite3.Connection, filters: BillQuery, *, account=None, statements=None):
+def bill_response(db: sqlite3.Connection, filters: BillQuery, *, account=None, statements=None, include_options=True):
     start, end = month_bounds_utc(filters.month)
     if account is not None and not filters.projectName:
         entries, scope = f"WITH entries AS ({PERSONAL})", [account, start, end]
@@ -407,4 +407,4 @@ def bill_response(db: sqlite3.Connection, filters: BillQuery, *, account=None, s
         fields = filters.column or (LEGACY_CSV if detail and filters.format == "csv" else list(columns))
         return export_bill(items, filters, fields, labels, LABELS)
     return {**meta, "items": list(items), "pageSize": filters.pageSize,
-            **_options(db, entries, scope, bool(statements))}
+            **(_options(db, entries, scope, bool(statements)) if include_options else {})}

@@ -743,6 +743,33 @@ def test_legacy_log_body_hidden_in_list_csv_and_overview_after_repeated_migratio
 
 
 @pytest.mark.asyncio
+async def test_logged_request_waking_monitor_during_shutdown_does_not_swallow_cancel(
+    tmp_path, settings_factory, monkeypatch,
+):
+    settings = settings_factory(tmp_path / "shutdown.db")
+    monitor = risk.KeyRiskMonitor(Database(settings.database_path), settings, MaintenanceGate())
+    checks = []
+
+    async def last_request(*, full):
+        checks.append(full)
+        if len(checks) == 1:
+            # The last HTTP / MCP audit write wakes the worker just as the
+            # lifespan cancels it. Both signals arrive on the same loop turn.
+            monitor.wake()
+            asyncio.get_running_loop().call_soon(worker.cancel)
+
+    monkeypatch.setattr(monitor, "check", last_request)
+    worker = asyncio.create_task(monitor.run())
+    try:
+        done, _ = await asyncio.wait({worker}, timeout=1)
+        assert worker in done and worker.cancelled()
+        assert checks == [True]
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_startup_replays_backlog_after_exclusive_restore_and_timed_sweep(tmp_path, settings_factory, monkeypatch):
     settings = settings_factory(tmp_path / "startup.db", key_risk_volume_calls=2)
     settings.key_risk_scan_seconds = .15  # deterministic, accelerated test clock

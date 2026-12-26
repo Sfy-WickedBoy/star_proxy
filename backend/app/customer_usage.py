@@ -119,6 +119,7 @@ def read_usage(
     key_id: str | None = None,
     model: str | None = None,
     limit: int = 100,
+    billing_time: bool = False,
 ) -> dict[str, Any]:
     if start_date and end_date and start_date > end_date:
         raise ApiError("开始日期不能晚于结束日期", 422, "toc_usage_date_range_invalid")
@@ -154,7 +155,13 @@ def read_usage(
     limit = min(max(int(limit), 1), 200)
     # Constrain each UNION branch before combining rows, even for accounts
     # that have no keys. A filter on the outer join alone can scan all tenants.
-    source = f"""FROM (WITH permitted AS ({permitted}) {_REQUEST_HISTORY}) u
+    history = _REQUEST_HISTORY
+    if billing_time:
+        # Match the statement timezone for both filtering and aggregate buckets.
+        history = f"""SELECT id,request_id,task_id,api_key_id,project_name,model_alias,status,
+                      datetime(created_at,'+8 hours') AS created_at,{", ".join(_METRICS)}
+                      FROM ({history})"""
+    source = f"""FROM (WITH permitted AS ({permitted}) {history}) u
                  JOIN api_keys k ON k.id=u.api_key_id AND k.project_name=u.project_name
                  JOIN model_catalog m ON m.alias=u.model_alias"""
     where = "WHERE " + " AND ".join(clauses) if clauses else ""

@@ -143,6 +143,9 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
     toc_shared_project_name: str = ""
     toc_public_base_url: str = ""
+    mcp_enabled: bool = True
+    mcp_oauth_enabled: bool = True
+    mcp_export_ttl_seconds: int = Field(default=600, ge=60, le=1800)
     toc_cookie_secure: bool = True
     toc_username_enabled: bool = False
     toc_account_only_enabled: bool = False

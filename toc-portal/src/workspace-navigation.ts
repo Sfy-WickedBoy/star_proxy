@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { catalogSearch, readCatalogFilters, type CatalogFilters } from "./catalog-filters";
 
-export type WorkspaceView = "marketplace" | "keys" | "usage" | "quickstart" | "security" | "projects" | "billing";
+export type WorkspaceView = "marketplace" | "keys" | "usage" | "quickstart" | "security" | "projects" | "billing" | "mcp";
 
 function readWorkspaceView(enterprise: boolean): WorkspaceView {
   const value = new URLSearchParams(window.location.search).get("view");
+  if (value === "mcp") return value;
   if (enterprise && (value === "projects" || value === "billing")) return value;
   return value === "keys" || value === "usage" || value === "quickstart" || value === "security" ? value : "marketplace";
 }

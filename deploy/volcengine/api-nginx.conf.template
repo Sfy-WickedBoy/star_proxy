@@ -10,12 +10,17 @@ map $uri $star_service {
     ~^/api/             api;
     ~^/v1/              relay;
     ~^/workspace/       workspace;
+    /mcp                mcp;
+    ~^/oauth/           oauth;
+    ~^/\.well-known/oauth- oauth;
     /                   workspace;
     /health             health;
 }
 log_format star_request_safe
     '$time_iso8601 method=$request_method service=$star_service status=$status '
     'request_time=$request_time request_id=$request_id';
+
+limit_req_zone $binary_remote_addr zone=star_mcp:10m rate=20r/s;
 
 server {
     listen 443 ssl;
@@ -76,6 +81,45 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         proxy_read_timeout 30s;
+    }
+
+    # Stateless Streamable HTTP. No customer/admin cookies or paid retries.
+    location = /mcp {
+        limit_req zone=star_mcp burst=60 nodelay;
+        limit_req_status 429;
+        client_max_body_size 256k;
+        client_body_buffer_size 256k;
+        proxy_pass http://api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Cookie "";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3660s;
+        proxy_send_timeout 300s;
+        proxy_ignore_client_abort on;
+        proxy_buffering off;
+        proxy_next_upstream off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location ~ ^/(?:oauth/(?:register|authorize|token|revoke)|\.well-known/oauth-(?:authorization-server|protected-resource(?:/mcp)?))$ {
+        limit_req zone=star_mcp burst=60 nodelay;
+        limit_req_status 429;
+        client_max_body_size 16k;
+        client_body_buffer_size 16k;
+        proxy_pass http://api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Cookie "";
+        proxy_buffering off;
+        proxy_next_upstream off;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
     }
 
     # Public Baidu site ownership file. Preserve during api.richbest.cn gateway upgrades.

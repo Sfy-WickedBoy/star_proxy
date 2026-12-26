@@ -25,8 +25,10 @@ import { MarketplacePage } from "./marketplace-page";
 import { Brand } from "./portal-brand";
 import { BarChart3, BarChart3Filled, Code2, Code2Filled, FileCode2, KeyRound, KeyRoundFilled, Layers3, LoaderCircle, Menu, ShieldCheck, ShieldCheckFilled, Sparkles, SparklesFilled, Wallet, X, type MingCuteIcon } from "./icons";
 import { friendlyError } from "./portal-utils";
-import { completeWechat } from "./wechat-login";
+import { completeWechat } from "./wechat-session";
 import { KeysPage, QuickstartPage, SecurityPage } from "./workspace-pages";
+import { LinkRegular } from "@mingcute/react/core-regular";
+import { McpPage } from "./mcp-page";
 import { RequestCenter } from "./key-requests";
 import { useRequestAlerts } from "./use-request-alerts";
 import { UsagePage, type UsageFilters, type WalletResponse } from "./usage-page";
@@ -62,6 +64,7 @@ function Sidebar({ active, onChange, mobileNav, enterprise }: { enterprise: bool
     { key: "keys", label: "API Keys", icon: KeyRound, activeIcon: KeyRoundFilled },
     { key: "usage", label: "额度与用量", icon: BarChart3, activeIcon: BarChart3Filled },
     { key: "quickstart", label: "快速接入", icon: Code2, activeIcon: Code2Filled },
+    { key: "mcp", label: "连接豆包", icon: LinkRegular, activeIcon: LinkRegular },
     { key: "security", label: "账号安全", icon: ShieldCheck, activeIcon: ShieldCheckFilled },
   ];
   return (
@@ -391,20 +394,20 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
       </header>}
       {mobileNav && <button className="mobileNavBackdrop" tabIndex={-1} aria-label="收起导航" onClick={() => setMobileNav(false)} />}
       <div className="workspaceMain">
-        {account.enterprise && <WorkspaceContext company={account.enterprise.name} scope={enterprise} member={company?.isMember}
+        {account.enterprise && activeView !== "mcp" && <WorkspaceContext company={account.enterprise.name} scope={enterprise} member={company?.isMember}
           aggregate={aggregate} onSelect={chooseProject} onSwitch={onSwitch} onLogout={onLogout} />}
         <main className={modelId ? "modelDetailPage" : "workspaceContent"} tabIndex={-1} ref={content}>
           {!modelId && activeView !== "keys" && alerts.count > 0 && <div className="requestAlerts" role="status">
             <span className="requestBadge">{alerts.count}</span>开通申请有新进展
             <button className="textButton" onClick={() => { if (!enterprise) wallet.reload(); changeView("keys"); }}>查看我的申请 →</button>
           </div>}
-          {enterprise?.project && company && !aggregate && activeView !== "security" &&
+          {enterprise?.project && company && !aggregate && activeView !== "security" && activeView !== "mcp" &&
             (activeView === "marketplace" || grants?.some(item => item.modality === "video")) &&
             <ProjectAccess key={"notice:" + enterprise.project.name} company={company.name} project={enterprise.project.name}
               displayName={enterprise.project.displayName} refresh={enterprise.refresh} noticeOnly
               modelId={models.find(item => item.modality === "video" && item.id === modelId)?.id} />}
           {enterprise && aggregate && <PortfolioPage scope={enterprise} billing={activeView === "billing"} open={openProject} />}
-          {enterprise && !aggregate && activeView !== "security" &&
+          {enterprise && !aggregate && activeView !== "security" && activeView !== "mcp" &&
             <ProjectStatus scope={enterprise} required={needsProject} />}
           {accountOnly && !modelId && (activeView === "marketplace" || activeView === "quickstart") &&
             <div className="inlineNotice pageAlert" role="status">你可以浏览模型和价格。个人 API Key 创建与模型调用暂未开放。
@@ -442,6 +445,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
           {activeView === "security" && bindingError && <div className="inlineError pageAlert" role="alert">{bindingError}
             <button type="button" className="textButton" onClick={dismissError}>关闭提示</button></div>}
           {activeView === "security" && <SecurityPage account={account} enterprise={enterprise} onLogout={onLogout} onBound={onBound} />}
+          {activeView === "mcp" && <McpPage key={account.id} member={account.enterprise?.isMember} account={accountName(account)} />}
         </main>
       </div>
     </div>

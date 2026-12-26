@@ -231,6 +231,12 @@ npm run dev
 
 忘记工作台密码时，在原登录方式下选择「忘记密码？」。邮箱账号使用一小时内有效的邮件链接。用户名账号使用注册时保存的一次性恢复码。已有用户名账号可在「账号安全 → 生成恢复码」验证当前密码后补设，生成新码会立即作废旧码。重置密码后所有工作台会话失效。使用恢复码的用户请重新登录并生成新码。
 
+#### 连接豆包工作
+
+在[连接豆包](https://api.richbest.cn/workspace/app/?view=mcp)选择一把独立业务 Key，通过 OAuth 授权或复制一次性展示的专用凭证。客户端接入地址为 `https://api.richbest.cn/mcp`，传输方式为 Streamable HTTP。默认只读目录，生成、用量和账单分别选择。首次鉴权将绑定连接器的出口 IP，多个出口需要不同的 Key。
+
+远程服务复用 API 的授权、限额、计费及幂等逻辑，保留本机连接方式。详见[接入说明](backend/docs/client-api/toc-workspace.md#远程-mcp-连接)、[范围及验收方案](docs/DOUBAO_WORK_MCP_PLAN.md)和[部署开关](backend/DEPLOYMENT.md#远程-mcp)。本次不涉及商店提审或支付。
+
 ### 5. 启动独立客户工具
 
 ```powershell

@@ -826,9 +826,9 @@ class BillingManager:
                 "configured": bool(rules),
                 "prices": rules,
             })
-            # Only the catalog consumes these snapshots. /v1/pricing and the
-            # discount calculation above must remain sales-only.
-            if include_references and not rules:
+            # Internal catalogs can compare a sale with its dated reference.
+            # The public pricing endpoint and discount calculation remain sales-only.
+            if include_references:
                 data[-1]["reference_rates"] = rate["referenceRates"]
         return {
             "object": "list",

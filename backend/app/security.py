@@ -134,6 +134,11 @@ def _authenticate_key(
     row = getattr(request.state, "authorized_studio_key", None)
     if row is None:
         row = _bearer_identity(request, credentials)
+    return authenticate_identity(request, row)
+
+
+def authenticate_identity(request: Request, row: dict) -> ApiPrincipal:
+    """Apply the same live project, network, expiry and first-use policy to a verified identity."""
     database: Database = request.app.state.database
     project_name = (row.get("projectName") or "").strip()
     request.state.api_key_identity = row

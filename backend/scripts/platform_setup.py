@@ -50,6 +50,19 @@ def check(db: sqlite3.Connection, required: set[str]) -> None:
         raise ValueError("数据库缺少预期表，请检查文件路径与版本")
 
 
+def check_mcp(db: sqlite3.Connection, settings: Settings) -> dict:
+    """Distinguish an intact previous release from a partial MCP migration."""
+    required = {"table": {"mcp_clients", "mcp_connections", "mcp_consents", "mcp_quotes", "mcp_tokens", "mcp_exports"},
+                "trigger": {"mcp_disable_key", "mcp_disable_account", "mcp_remove_grant"}}
+    objects = set(map(tuple, db.execute("SELECT type,name FROM sqlite_master WHERE name GLOB 'mcp_*'")))
+    ready = all((kind, name) in objects for kind, names in required.items() for name in names)
+    if objects and not ready:
+        raise ValueError("MCP 授权表或撤销触发器不完整，请检查迁移")
+    enabled = settings.mcp_enabled and settings.toc_public_base_url.startswith("https://")
+    return {"schemaReady": ready, "enabled": enabled, "oauthEnabled": enabled and settings.mcp_oauth_enabled,
+            "exportTtlSeconds": settings.mcp_export_ttl_seconds}
+
+
 def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
     """Offline readiness only. Do not advance the monitor or send notifications."""
     columns = {
@@ -190,6 +203,9 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
         if not guards <= {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type IN ('index','trigger')")}:
             raise ValueError("缺少开通申请状态触发器或唯一索引，请检查迁移")
+        mcp = check_mcp(db, settings)
+        if migrate and not mcp["schemaReady"]:
+            raise ValueError("MCP 数据库迁移未完成")
         key_risk = check_key_risk(db, settings)
         credit = check_enterprise_credit(db)
         if production:
@@ -211,7 +227,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
     readiness = evaluate_toc_readiness(settings, reader)
     return {
         "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts, "keyRisk": key_risk,
-        "enterpriseCredit": credit,
+        "enterpriseCredit": credit, "mcp": mcp,
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "enterpriseInvitations": invitations,

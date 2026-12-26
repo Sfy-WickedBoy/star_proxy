@@ -2,6 +2,16 @@
 
 此目录是可独立部署的 FastAPI 服务。使用火山引擎单机部署包时，请先看 [发布、检查与回滚流程](../deploy/volcengine/README.md)。部署包从发布目录之外的 `shared/backend.env` 加载配置。
 
+## 远程 MCP
+
+后端和客户工作台共用唯一的 HTTPS 根地址 `TOC_PUBLIC_BASE_URL`。仅配置 HTTP 或未配置时远程连接关闭。`MCP_ENABLED` 和 `MCP_OAUTH_ENABLED` 默认开启，关闭后者会阻止 OAuth 发现、授权、刷新及已发访问令牌的使用。开关只暂停访问，重新开启时未过期且未撤销的授权仍可使用。调整开关请重新创建 API 容器。专用 Key 最长 90 天，OAuth 访问令牌最长 2 小时，轮换刷新最长 30 天。`MCP_EXPORT_TTL_SECONDS` 为一次性账单票据的秒数，默认 600，范围 60 至 1800。
+
+API 只信任已配置的代理，必须由网关覆盖客户端 IP 及协议头。禁用 Uvicorn 访问日志，禁止记录授权 URL、请求头、正文和下载片段。不要把 MCP 凭证放入浏览器存储或配置文件。账户密码重置、业务 Key 轮换和授权撤销都会令原连接不可用。恢复备份时清理连接及待授权请求，用户需重新授权。
+
+离线预检 `scripts.platform_setup` 的 `mcp` 项报告表和撤销触发器是否齐备、启用开关和导出期限。首次升级前 `schemaReady` 为 false 属于预期，完成迁移后必须为 true。发现部分迁移会中止预检。
+
+在 `backend/` 运行 `uv run --extra test pytest tests/test_mcp.py tests/test_mcp_media.py tests/test_mcp_guards.py tests/check_mcp_sdk.py`。最后一个用例通过 uv 在隔离环境加载官方 Python SDK，只访问本机临时服务，核对两种鉴权、握手、工具列表和调用，同时运行管理员认证验收。工作台构建完成后，可在测试进程中设置 `MCP_TEST_NGINX` 为本机 Nginx 1.27+ 可执行文件的绝对路径，让 SDK 经本地 HTTPS 网关联调，校验临时证书、授权页防嵌入及日志脱敏。另见[网关发布](../deploy/volcengine/README.md#远程-mcp-发布)。
+
 ## 1. 配置
 
 仓库根目录及后端目录的独立 Compose 默认仅将 API 发布至 `127.0.0.1:8000`。如需外部代理接入，请核对防火墙与可信代理后指定 `API_BIND_ADDRESS`。火山部署包通过网关转发，不发布 8000。

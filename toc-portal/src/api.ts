@@ -51,7 +51,7 @@ export async function customerApi<T = Record<string, unknown>>(
     credentials: isPublic ? "omit" : "same-origin",
     cache: isPublic ? "default" : "no-store",
   });
-  if (response.ok && (path === "/api/customer/bill-details" || path.startsWith("/api/customer/bill-details?")) &&
+  if (response.ok && (path === "/api/customer/mcp/download" || path === "/api/customer/bill-details" || path.startsWith("/api/customer/bill-details?")) &&
       /^(text\/csv|application\/zip)(;|$)/i.test(response.headers.get("content-type") ?? "")) return await response.blob() as T;
   const data: unknown = response.status === 204 ? {} : await response.json().catch(() => null);
   if (!response.ok) {

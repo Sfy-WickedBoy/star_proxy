@@ -373,8 +373,10 @@ class TocModelCatalog:
                 self._guest_until = monotonic() + 60
             return self._guest_snapshot
 
-    def list_models(self, project_name: str | None) -> dict[str, Any]:
+    def list_models(self, project_name: str | None, *, aliases: set[str] | None = None) -> dict[str, Any]:
         catalog = _public_catalog(self.provider_relay.catalog())
+        if aliases is not None:
+            catalog = [model for model in catalog if model["id"] in aliases]
         price_book = self.billing.public_rates(project_name, catalog, include_references=True)
         rates_by_model = {
             str(rate.get("id")): rate
@@ -457,6 +459,7 @@ class TocModelCatalog:
     def get_model(self, project_name: str | None, model_id: str) -> dict[str, Any] | None:
         normalized_id = str(model_id or "").strip()
         return next(
-            (model for model in self.list_models(project_name)["data"] if model["id"] == normalized_id),
+            (model for model in self.list_models(project_name, aliases={normalized_id})["data"]
+             if model["id"] == normalized_id),
             None,
         )
