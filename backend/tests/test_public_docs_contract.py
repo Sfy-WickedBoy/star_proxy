@@ -159,10 +159,12 @@ def test_specialized_docs_defer_to_client_contract() -> None:
     billing = _text(ADMIN_BILLING_DOC)
     relay = _text(MODEL_RELAY_DOC)
     richidrama = _text(RICHIDRAMA_DOC)
-    assert "版本：6.14.0" in client
+    assert "版本：6.15.0" in client
     for text in ("https://api.richbest.cn/mcp", "/oauth/register", "code_challenge_method=S256",
                  "confirm_quote", "/api/customer/mcp/connections", "bill_export", "mcp_result_unknown"):
         assert text in client
+    assert "/api/customer/enterprise/ark-bills" in client
+    assert "arkKeyCount" in client and "ark_key_not_found" in client
     assert "/api/customer/auth/username/recovery-code" in client
     assert "/api/customer/auth/username/password-reset" in client
     assert "invalid_recovery_code" in client

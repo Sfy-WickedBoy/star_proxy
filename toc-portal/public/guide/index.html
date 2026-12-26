@@ -874,6 +874,7 @@ curl -sS -i -X PUT "$BASE_URL/api/asset-group/update" \
 <section id="bill">
 <div class="chapter"><span>36</span> 用量与对账</div>
 <h2>查看本月预估和已确认账单</h2>
+<p>在火山官网领取 Key 并直接调用 DeepSeek 等模型的客户，请跳到下方的<a href="#ark-bills">火山官 Key 分账</a>。</p>
 <p>点右上角 <a href="https://api.richbest.cn/workspace/app/?view=billing">企业账单</a>，或从「额度与用量」点「查看账单明细」。选月份后刷新，搜索项目名称或标识，核对账单号、状态、原价、优惠、调整和更新时间。</p>
 <figure class="wide"><a href="screens/billing.png" class="zoom" title="放大截图"><img loading="lazy" width="1720" height="1238" src="screens/billing.png" alt="① 选择账期　② 看可见账单合计　③ 按项目核对原价、优惠、调整和更新时间"></a><figcaption>① 选择账期　② 看可见账单合计　③ 按项目核对原价、优惠、调整和更新时间</figcaption></figure>
 <p class="note"><strong>演示对账</strong>　宣传片制作项目当月原价 1.500000 元，减优惠 0.150000 元，加调整 0.000000 元，预估 1.350000 元。这里包含多个模型，前面图片估算的 0.36 元只是其中一项。</p>
@@ -886,6 +887,18 @@ curl -sS -i -X PUT "$BASE_URL/api/asset-group/update" \
 <tr><td>暂无可见账单</td><td>检查月份、月结是否启用、账单是否归集或确认。无可见金额不能视作免费。</td></tr>
 </tbody></table>
 <p>顶部只汇总可见账单。需要交付逐笔明细时，打开<a href="#member-export">导出完整对账包</a>。</p>
+<div id="ark-bills">
+<h3>火山官 Key 分账</h3>
+<p>直接使用火山签发的 Key 时，即使没有通过星辰调用过模型，也可以在星辰查账。请向管理员提供企业负责人邮箱和对应的资源 ID，申请查账授权。请勿发送 Key 原文。</p>
+<ol>
+<li>用对应的企业邮箱登录，打开<a href="/workspace/app/?view=billing">企业账单</a>，选择「火山官 Key 分账」和月份。仅开通查账的企业会直接进入分账视图。独立授权由负责人查阅。关联本地项目后，拥有该项目完整账单权限的子用户也可以查阅。</li>
+<li>按名称或方舟项目找到 Key，点「查看明细」，核对用量、火山原价、折后和应付金额。可按日期和模型配置筛选，或选「按配置汇总」查看同一计费项、同一单位的合计。火山应付仅供核对，不会加入星辰待支付金额。</li>
+<li>需要留档时，在列表导出全部已授权 Key 的当月 CSV，或在单把 Key 的明细页导出这一把的当月 CSV。文件保留整月明细，页面筛选不影响导出。</li>
+</ol>
+<p class="note"><strong>缺少某天的金额</strong>　按北京时间从用量发生后第 2 天开始同步，至第 5 天每天复核。「—」表示缺失，「上次结果」表示最近一次同步失败后保留的历史数据。遇到「待复核」或「存在差异」请联系管理员核对。</p>
+<p><strong>可核对的费用</strong>　火山按 Key 分账最早覆盖 2026 年 5 月 1 日起符合条件的按量后付费推理，具体从账号开通分账且该 Key 归属本企业后算起。素材库、缓存存储等费用需另行核对。已删除的 Key 目前无法向火山查询，换 Key 前请和管理员核对旧账并导出留档。</p>
+<p>详细字段见<a href="/docs/client-api.html#toc-workspace--火山官-key-分账">分账查询与导出说明</a>。本节为在线手册更新，离线资料包仍沿用此前版本。</p>
+</div>
 </section>
 <section id="billing-api">
 <div class="chapter"><span>37</span> 用量与对账</div>

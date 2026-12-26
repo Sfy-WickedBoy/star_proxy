@@ -32,6 +32,7 @@ export const operatorNavGroups: readonly ConsoleNavGroup[] = [
       onboarding,
       { id: "key-requests", label: "开通申请", title: "开通申请", description: "审核个人及企业的 Key 和试用额度申请，跟踪领取进度。" },
       { id: "enterprises", label: "企业客户", title: "企业客户", description: "授权企业邮箱查看多个项目的 Key、用量和账单。" },
+      { id: "ark-keys", label: "官 Key 与分账", title: "官 Key 与分账", description: "管理火山方舟官 Key 和企业查账授权，按资源核对上游金额。" },
       { id: "projects", label: "项目", title: "项目", description: "将业务资源映射到火山引擎项目。" },
       { id: "keys", label: "API Keys", title: "API Keys", description: "管理客户业务 Key、归属项目与状态。" },
       { id: "models", label: "项目模型", title: "项目模型", description: "为项目配置模型能力和可用供应商渠道。" },
@@ -65,6 +66,7 @@ export const adminSections = [
   { id: "admin-login-phone", label: "短信设置", title: "短信设置", description: "管理中国大陆手机号注册和验证码登录。" },
   { id: "admin-login-email", label: "邮箱注册", title: "邮箱注册", description: "设置个人和企业工作台的注册验证码与密码找回邮件。" },
   { id: "admin-volc", label: "火山项目凭证", title: "火山项目凭证管理", description: "核验项目所属的火山用户，管理素材访问权限和凭证版本。" },
+  { id: "admin-ark-cloud", label: "火山批量开户", title: "火山子账号与项目管理", description: "按主账号批量建立资源项目、IAM 子用户与项目权限，核验方舟模型开通状态。" },
   { id: "admin-channels", label: "供应商渠道", title: "供应商渠道管理", description: "管理客户项目的上游凭证与路由渠道。" },
   { id: "admin-rates", label: "全局模型价目", title: "全局模型价格管理", description: "维护全局模型价格及其生效月份。" },
   { id: "admin-monitor", label: "磁盘与邮件", title: "磁盘监控与邮件通知", description: "查看后台采集状态并配置容量告警。" },
@@ -75,7 +77,7 @@ export const adminSections = [
 export const superAdminNavGroups: readonly ConsoleNavGroup[] = [
   { id: "identity", label: "身份与安全", items: adminSections.slice(0, 2) },
   { id: "login", label: "登录与注册", items: adminSections.filter((item) => item.id.startsWith("admin-login-")) },
-  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
+  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-ark-cloud", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
   { id: "records", label: "审计记录", items: adminSections.filter((item) => item.id === "admin-audits") },
 ];
 

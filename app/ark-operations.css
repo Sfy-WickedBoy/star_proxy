@@ -1,0 +1,99 @@
+.consoleRoot .arkOps {
+  --muted-ark: #586477;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.arkOps :is(h3, h4, p, fieldset) { margin: 0; }
+.arkOps fieldset { padding: 0; border: 0; min-width: 0; }
+.arkOps h3 { font-size: 1.125rem; }
+.arkOps :is(h4, summary) { font-weight: 600; }
+.arkOps summary { cursor: pointer; }
+.arkOps small, .arkOps .arkSub {
+  color: var(--muted-ark);
+  font-size: .875rem;
+  font-weight: 400;
+  line-height: 1.65;
+}
+.arkOps small { display: block; }
+.arkSub svg { display: inline-block; vertical-align: -2px; }
+.arkLine, .arkActions, .arkOps .arkCheck, .arkOps .arkInline, .arkSearch, .arkTags, .arkCalendar, .arkOps h4 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+}
+.arkLine { justify-content: space-between; gap: 14px; }
+.arkRight { justify-content: flex-end; }
+.arkOps :is(.arkLine, .arkActions, .arkFields, .arkRecordNumbers) > * { min-width: 0; }
+.arkOps .arkCheck { flex-wrap: nowrap; cursor: pointer; line-height: 1.6; }
+.arkOps .arkCheck input { width: 17px; height: 17px; flex: none; }
+.arkOps .arkLink { color: var(--console-action); display: inline-flex; align-items: center; gap: 5px; font-size: .925rem; font-weight: 550; }
+.arkOps .arkLink:hover:not(:disabled) { text-decoration: underline; }
+.arkOps .arkLink:disabled { color: var(--muted-ark); opacity: .64; }
+.arkOps :is(input:not([type=checkbox]), select, textarea) {
+  border: 1px solid var(--console-line-strong); background: #fff; padding: 8px 11px; max-width: 100%; border-radius: 7px;
+}
+.arkOps .arkSearch { position: relative; }
+.arkOps .arkSearch svg { position: absolute; left: 10px; color: var(--muted-ark); }
+.arkOps .arkSearch input { padding-left: 34px; width: min(100%, 19rem); }
+.arkStack, .arkRecord, .arkList, .arkPlans, .arkScope {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0;
+}
+.arkStats, .arkFields, .arkRecordNumbers { display: grid; gap: 12px; min-width: 0; }
+.arkStats { grid-template-columns: repeat(auto-fit,minmax(min(100%, 180px), 1fr)); }
+.arkStats > div, .arkSurface {
+  border: 1px solid var(--console-line); border-radius: var(--console-radius-large);
+  padding: clamp(14px, 1.5vw, 22px); min-width: 0; background: #fff;
+}
+.arkStats > div > span { font-size: .9rem; color: var(--muted-ark); }
+.arkStats strong { display: block; font-size: clamp(1.25rem, 1.6vw, 1.6rem); margin: 4px 0; }
+.arkList { gap: 0; }
+.arkRecord { padding: 18px 0; border-top: 1px solid var(--console-line); }
+.arkRecord:last-child { padding-bottom: 0; }
+.arkRecordNumbers {
+  grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(0,1fr));
+  padding: 14px 16px; background: #f7f8fa; border-radius: 9px; gap: 16px;
+}
+.arkRecordNumbers b { display: block; margin-top: 3px; font-weight: 560; }
+.arkPill, .arkCalendar > span, .arkTags code {
+  display: inline-block; font-size: .83rem; padding: 4px 10px; border-radius: 6px;
+  background: #eef1f5; color: #414d60; font-weight: 500; max-width: 100%; overflow-wrap: anywhere;
+}
+.arkOps [data-tone=is-hidden] { color: var(--muted-ark); }
+.arkOps :is([data-tone=ready],[data-tone=active],[data-tone=matched]) { color: #0d654c; }
+.arkOps :is([data-tone=failed],[data-tone=review],[data-tone=different],[data-tone=stale]) { color: #aa3f0f; }
+.arkOps :is(.arkPill,.arkCalendar span):is([data-tone=ready],[data-tone=active]) { background: #e6f7ef; }
+.arkOps :is(.arkPill,.arkCalendar span):is([data-tone=review],[data-tone=failed]) { background: #fff1e4; }
+.arkNote, .arkAlert, .arkGood, .arkScope { padding: 12px 16px; border-radius: 9px; line-height: 1.65; font-size: .925rem; }
+.arkNote, .arkScope { background: #f1f6fd; color: #304761; }
+.arkGood { background: #e9f8ef; color: #09633b; }
+.arkAlert { color: #863900; background: #fff3e6; }
+.arkScope { margin-top: 8px; gap: 6px; }
+.arkPlans > div { border-top: 1px solid var(--console-line); padding-top: 14px; }
+.arkSurface > .arkPlans { margin-top: 14px; }
+.arkScope code { background: white; font-family: var(--console-mono); }
+.consoleRoot .modal.arkDialog { width: min(640px, 100%); }
+.consoleRoot .modal.arkDialog.arkWide { width: min(920px, 100%); }
+.arkDialogBody { padding: clamp(16px, 2vw, 24px); }
+.arkOps .arkDialog label:not(.arkCheck) { display: grid; gap: 7px; min-width: 0; font-weight: 560; }
+.arkDialog label :is(input:not([type=checkbox]),select,textarea) { width: 100%; font-weight: 400; }
+.arkDialog textarea { resize: vertical; font-family: var(--console-mono); }
+.arkFields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; }
+.arkSpan { grid-column: 1/-1; }
+.arkTable { overflow: auto; max-height: 50dvh; }
+.arkTable table { width: 100%; border-spacing: 0; font-size: .9rem; }
+.arkTable :is(td,th) { padding: 10px; border-bottom: 1px solid var(--console-line); text-align: left; white-space: nowrap; }
+.arkTable th { position: sticky; top: 0; background: #f6f7fa; z-index: 1; }
+@media (max-width: 1150px) {
+  .arkRecordNumbers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .arkRecordNumbers > div:first-child { grid-column: 1/-1; }
+}
+@media (max-width: 630px) {
+  .arkFields { grid-template-columns: minmax(0,1fr); }
+  .arkStats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .arkStats strong { font-size: 1.06rem; }
+  .arkOps .arkActions { gap: 12px; }
+  .arkOps .arkActions:has(.arkSearch), .arkOps .arkSearch, .arkOps .arkSearch input { width: 100%; }
+}

@@ -19,6 +19,7 @@ import pyotp
 import uvicorn
 
 from local_demo import HOST, MODEL, ROOT, application, build, console, loopback_only
+from demo_ark import OWNERS, PROJECT as DIRECT_PROJECT, RESOURCE, TEMPLATE
 from demo_storage import demo_storage
 
 DEPLOY = ROOT / "deploy" / "volcengine"
@@ -92,8 +93,9 @@ def verify_onboarding(owner, operator, owner_token, operator_token, owner_passwo
     path = base + "/" + order["id"]
     send(operator, path + "/project", {}, csrf=operator_token)
     # The setup timecode has already been consumed. Use the next timecode in the demo's verification window.
+    code_time = int(time.time()) + totp.interval
     send(owner, path + "/channel", {
-        "currentPassword": owner_password, "totpCode": totp.at(int(time.time()) + totp.interval),
+        "currentPassword": owner_password, "totpCode": totp.at(code_time),
     }, csrf=owner_token)
     auth = {"currentPassword": operator_password}
     blocked = send(operator, path + "/issue", auth, status=422, csrf=operator_token)
@@ -109,6 +111,34 @@ def verify_onboarding(owner, operator, owner_token, operator_token, owner_passwo
         "model": MODEL, "safety_identifier": "local-check", "messages": [{"role": "user", "content": "local"}],
     }, bearer=key)
     check(reply["choices"][0]["message"]["content"].startswith("本地模拟"), "onboarded mock channel")
+    return code_time
+
+
+def verify_cloud_batch(owner, csrf, password, totp, previous, preview):
+    """Exercise the real background worker with the demo's two in-memory accounts."""
+    # Wait for the next allowed OTP instead of disabling replay protection for the simulator.
+    deadline = time.monotonic() + totp.interval + 2
+    while int(time.time()) // totp.interval < previous // totp.interval:
+        check(time.monotonic() < deadline, "demo OTP clock")
+        time.sleep(0.2)
+    cloud = "/api/internal/ark-cloud"
+    receipt = send(owner, cloud + "/submit", {
+        "batchId": preview["batchId"], "currentPassword": password, "confirmCloudChanges": True,
+        "totpCode": totp.at(int(time.time()) + totp.interval),
+    }, csrf=csrf, status=202)
+    check(receipt["count"] == len(OWNERS) and not receipt["duplicate"], "accepted demo batch")
+    deadline = time.monotonic() + 30
+    while True:
+        jobs = send(owner, cloud)["jobs"]
+        if not any(job["state"] in ("queued", "running") for job in jobs):
+            break
+        check(time.monotonic() < deadline, "demo batch completion")
+        time.sleep(0.25)
+    check(len(jobs) == len(OWNERS) and {job["ownerId"] for job in jobs} == set(OWNERS)
+          and all(job["project"] == DIRECT_PROJECT and job["state"] == "active" and job["step"] == "done"
+                  and job["batchId"] == preview["batchId"] and job["canSuspend"] for job in jobs),
+          "isolated IAM, project permissions and model activation readback")
+    print("两个模拟主账号的同名项目、子用户、项目授权与模型开通均已由后台任务核验")
 
 
 def bootstrap(origin, ca, mailbox):
@@ -137,8 +167,9 @@ def bootstrap(origin, ca, mailbox):
                   "local canonical redirect")
             for route in ("/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"):
                 page = owner.get(route)
-                check(page.status_code == 200 and "<h1>" in page.text and origin + route in page.text,
-                      "local public pages")
+                canonical = origin + ("/" if route == "/workspace/" else route)
+                check(page.status_code == 200 and "<h1>" in page.text and
+                      f'<link rel="canonical" href="{canonical}"' in page.text, "local public page " + route)
             check("Disallow: /" in owner.get("/robots.txt").text, "local robots")
             check(owner.get("/health", headers={"Host": "untrusted.invalid"}).status_code == 403, "demo host")
             check(owner.get("/health", headers={"Origin": "https://untrusted.invalid"}).status_code == 403,
@@ -162,7 +193,15 @@ def bootstrap(origin, ca, mailbox):
         send(operator, "/api/internal/admin/users", status=403)
         send(operator, "/api/internal/admin/audits", status=403)
         send(operator, "/api/internal/volcengine/credentials", status=403)
-        verify_onboarding(owner, operator, owner_token, operator_token, owner_password, operator_password, totp)
+        cloud = "/api/internal/ark-cloud"
+        send(operator, cloud, status=403)
+        send(owner, "/api/internal/ark-keys", status=403)
+        plan = {"targets": [{"ownerId": account, "project": DIRECT_PROJECT, "template": TEMPLATE,
+                             "username": "testStudio"} for account in OWNERS]}
+        send(owner, cloud + "/preview", plan, status=403)
+        preview = send(owner, cloud + "/preview", plan, csrf=owner_token)
+        check(len(preview["plan"]) == 2 and not send(owner, cloud)["jobs"], "isolated multi-owner IAM preview")
+        used = verify_onboarding(owner, operator, owner_token, operator_token, owner_password, operator_password, totp)
         sources = send(operator, "/api/internal/project/sources")["sources"]
         check(len(sources) == 2 and {row["accountSuffix"] for row in sources} == {"1001", "2002"},
               "isolated simulated users")
@@ -172,14 +211,26 @@ def bootstrap(origin, ca, mailbox):
         projects = send(operator, "/api/internal/project/list")["projects"]
         check(len({p["name"] for p in projects if p.get("volcProjectName") == "demo_studio"}) == 2,
               "same project name across two simulated accounts")
+        verify_cloud_batch(owner, owner_token, owner_password, totp, used, preview)
         send(operator, auth + "logout", {}, csrf=operator_token)
         send(owner, auth + "logout", {}, csrf=owner_token)
-    if ca:
-        env = {**os.environ, "ADMIN_VERIFY_PASSWORD": operator_password, "NO_PROXY": HOST, "no_proxy": HOST}
-        subprocess.run([sys.executable, str(DEPLOY / "verify_admin_auth.py"), "--base-url", origin,
-                        "--username", "operator", "--expect-no-store", "--ca-file", str(ca)],
-                       check=True, env=env, timeout=60)
+    env = {**os.environ, "ADMIN_VERIFY_PASSWORD": operator_password, "NO_PROXY": HOST, "no_proxy": HOST}
+    subprocess.run([sys.executable, str(DEPLOY / "verify_admin_auth.py"), "--base-url", origin,
+                    "--username", "operator", "--expect-no-store", *(["--ca-file", str(ca)] if ca else [])],
+                   check=True, env=env, timeout=60)
     return settings, operator_password
+
+
+def wait_for_logged(operator, key_id, ready):
+    """The last HTTP chunk can reach the client before the ASGI audit commit."""
+    deadline = time.monotonic() + 10
+    while True:
+        logs = send(operator, "/api/internal/call-logs?apiKeyId=" + key_id)
+        if ready(logs["items"]):
+            return logs
+        if time.monotonic() >= deadline:
+            raise AssertionError("本机验收未等到对应的请求日志")
+        time.sleep(0.1)
 
 
 def flows(settings, password, mailbox):
@@ -212,6 +263,7 @@ def flows(settings, password, mailbox):
         send(customer, cases + "/summary", status=401)
         for _ in range(8):
             send(customer, "/v1/models", bearer=original, status=403)
+        wait_for_logged(operator, key_id, lambda rows: sum(r["errorCode"] == "api_key_ip_denied" for r in rows) >= 8)
         send(operator, cases + "/scan", {}, status=403)
         send(operator, cases + "/scan", {}, csrf=token)
         case, = send(operator, cases + "?rule=access_denied")["items"]
@@ -225,6 +277,7 @@ def flows(settings, password, mailbox):
              method="PUT", csrf=csrf)
         rotated = send(customer, user_path + "/rotate", {"revision": 3}, csrf=csrf)
         send(customer, "/v1/models", bearer=original, status=401)
+        wait_for_logged(operator, key_id, lambda rows: any(r["errorCode"] == "invalid_api_key" for r in rows))
         send(operator, cases + "/scan", {}, csrf=token)
         retired, = send(operator, cases + "?rule=access_denied")["items"]
         check(retired["generation"] == case["generation"] and not retired["canSuspend"]
@@ -242,7 +295,7 @@ def flows(settings, password, mailbox):
         response = send(customer, "/v1/chat/completions",
                         {"model": MODEL, "safety_identifier": "local-check", "messages": [{"role": "user", "content": "local"}]}, bearer=secret)
         check(response["choices"][0]["message"]["content"].startswith("本地模拟"), "mocked inference")
-        logs = send(operator, "/api/internal/call-logs?apiKeyId=" + key_id)
+        logs = wait_for_logged(operator, key_id, lambda rows: any(r["modelAlias"] == MODEL for r in rows))
         check("本地模拟响应" not in str(logs) and "messages" not in str(logs)
               and secret not in str(logs) and original not in str(logs), "call metadata only")
         wallet = send(customer, "/api/customer/wallet")["wallet"]
@@ -258,6 +311,53 @@ def flows(settings, password, mailbox):
         send(customer, "/api/customer/auth/logout", {}, csrf=csrf)
         send(customer, "/api/customer/keys", status=401)
     print("本机验证完成，覆盖真实管理员会话、模拟短信、密钥管理、异常检测与复核、模拟推理、余额结算和安全审计")
+
+
+def verify_direct_bills(settings, password, mailbox):
+    """An independent enterprise sees three amounts, without issuing a relay Key or making an inference."""
+    auth = "/api/customer/auth/"
+    ledger = "/api/internal/ark-keys"
+    direct = "/api/customer/enterprise/ark-bills"
+    identity = {"email": "official-bills@example.test", "password": secrets.token_urlsafe(30)}
+    with httpx.Client(**settings) as customer, httpx.Client(**settings) as admin:
+        csrf = send(admin, "/api/internal/auth/login", {"username": "operator", "password": password})["csrfToken"]
+        send(admin, direct, status=401)
+        ent = send(admin, "/api/internal/enterprises", {
+            "name": "本机模拟直连企业", "email": identity["email"], "enabled": True, "revision": 0,
+            "currentPassword": password, "projects": [], "billsOnly": True,
+        }, csrf=csrf, status=201)
+        day = send(admin, ledger)["latest"]
+        key = send(admin, ledger, {
+            "ownerId": OWNERS[0], "resourceId": RESOURCE, "cloudProject": DIRECT_PROJECT, "label": "本机模拟分账",
+            "enterpriseId": ent["id"], "enterpriseRevision": 1, "currentPassword": password, "start": day,
+        }, status=201, csrf=csrf)["id"]
+        send(customer, auth + "register", identity, status=202)
+        send(customer, auth + "verify-email-code", {**identity, "code": mailbox.pop("邮箱验证码")})
+        query = "?month=" + day[:7] + "&keyId=" + key
+        send(customer, direct + query, status=404)
+        send(customer, ledger, status=401)
+        send(admin, ledger + "/sync", {"currentPassword": password, "start": day, "end": day}, csrf=csrf)
+        for _ in range(100):
+            info = send(admin, ledger + query)["keys"][0]
+            if info["status"] == "ready":
+                break
+            time.sleep(.2)
+        else:
+            raise AssertionError("loopback split bill was not published")
+        change = ledger + "/" + key + "/change"
+        send(admin, change, {"operation": "share", "currentPassword": password, "confirmAmounts": True,
+                             "revision": 1, "enterpriseRevision": 1}, csrf=csrf)
+        overview = send(customer, "/api/customer/enterprise/overview")
+        check(overview["arkKeyCount"] == 1 and not overview["projects"], "independent billing only")
+        data = send(customer, direct + query)
+        check(data["totals"] == {"original": "5.950000", "discounted": "4.400000", "payable": "4.000000"}
+              and len(data["keys"][0]["details"]) == 2, "DeepSeek and Seedance billing totals")
+        csv = customer.get(direct + query + "&export=true")
+        check(csv.status_code == 200 and csv.content.startswith(b"\xef\xbb\xbf") and "DeepSeek" in csv.text
+              and "Seedance" in csv.text and RESOURCE not in csv.text and OWNERS[0] not in csv.text, "restricted CSV")
+        send(admin, change, {"operation": "hide", "currentPassword": password, "revision": 2}, csrf=csrf)
+        send(customer, direct + query + "&export=true", status=404)
+    print("已在本机验证跨主账号预览、独立企业、模拟方舟采集、三列金额和查账撤权")
 
 
 def verify_key_requests(settings, password, mailbox):
@@ -361,5 +461,6 @@ if __name__ == "__main__":
         config, operator_password = bootstrap(site, cert, inbox)
         flows(config, operator_password, inbox)
         verify_key_requests(config, operator_password, inbox)
+        verify_direct_bills(config, operator_password, inbox)
     if args.http:
         verify_restart()

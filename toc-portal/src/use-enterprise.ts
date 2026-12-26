@@ -15,6 +15,7 @@ export type Project = {
 };
 export type Overview = {
   month: string; currentMonth: string; projects: Project[];
+  arkKeyCount?: number;
   billing: { count: number; pendingCount: number; totalYuan: string | null; paidYuan: string | null; unpaidYuan: string | null };
 };
 export type Quota = Record<string, number | null> | null;

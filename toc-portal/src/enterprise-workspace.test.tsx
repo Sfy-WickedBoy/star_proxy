@@ -498,3 +498,34 @@ it("子用户可用项目 Key 和查询账单，无开通或管理入口", async
   expect(api.mock.calls.some(([path]) => path.includes("key-requests"))).toBe(false);
   noPersonalRequests();
 });
+
+it.each([false, true])("直连客户通过企业账单查看官 Key，平台费用隔离（有平台项目 %s）", async (mixed) => {
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    requests.push(path);
+    const url = new URL(path, window.location.href);
+    if (url.pathname === "/api/customer/enterprise/overview") return json({ ...summary, arkKeyCount: 1,
+      projects: mixed ? summary.projects : [], month: url.searchParams.get("month") || summary.month });
+    if (url.pathname === "/api/customer/enterprise/ark-bills") {
+      const amounts = { original: "5.000000", discounted: "3.500000", payable: "3.000000" };
+      return json({ latest: "2026-12-22", totals: amounts, keys: [{ id: "direct", label: "方舟直连组", cloudProject: "studio",
+        ...amounts, lines: 1, days: 1, dueDays: 1, review: "matched", status: "ready" }] });
+    }
+    return api(path, init);
+  });
+  render(<App />);
+  const billing = await screen.findAllByRole("button", { name: "企业账单" });
+  fireEvent.click(billing[0]);
+  if (mixed) {
+    expect(await screen.findByText("平台项目账单")).toBeVisible();
+    expect(screen.queryByText("方舟直连组")).toBeNull();
+    fireEvent.click(button("火山官 Key 分账 · 1"));
+  }
+  expect(await screen.findByText("方舟直连组")).toBeVisible();
+  expect(screen.getAllByText("¥3.500000")).toHaveLength(2);
+  expect(screen.queryByText("¥2.000001")).toBeNull();
+  fireEvent.change(screen.getByLabelText("选择月份"), { target: { value: "2026-11" } });
+  await waitFor(() => expect(requests).toContain("/api/customer/enterprise/ark-bills?month=2026-11"));
+  if (!mixed) expect(requests.some(p => p.startsWith("/api/customer/enterprise/project?"))).toBe(false);
+  noPersonalRequests();
+});

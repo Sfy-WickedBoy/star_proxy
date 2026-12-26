@@ -210,3 +210,36 @@ def test_encrypted_upgrade_and_snapshot_refuse_unpaired_credentials(tmp_path):
     settings.admin_totp_encryption_key = SecretStr("invalid")
     with pytest.raises(ValueError, match="格式无效"):
         prepare(settings, False, production=True)
+
+
+def test_ark_preflight_checks_configuration_and_schema_without_customer_data(tmp_path):
+    options = build_settings(tmp_path / "ark-preflight.db")
+    key = secrets.token_hex(20)
+    options.volcengine_bill_accounts_json = SecretStr(json.dumps([
+        {"owner_id": "999000999", "ak": "test-only", "sk": key, "channels": {}}]))
+    options.volcengine_provision_accounts_json = SecretStr(json.dumps([
+        {"owner_id": "999000999", "ak": "test-iam", "sk": key, "templates": {
+            "Example": {"policy": "DemoPolicy", "models": {"deepseek-v4-pro": "test-model"}, "activate": False}}}]))
+    report = prepare(options, True)
+    assert report["ark"] == {"schema": "ready", "billing": "ready", "billingAccounts": 1, "provision": "ready",
+                             "provisionAccounts": 1, "availableTemplates": 1, "registeredKeys": 0, "sharedKeys": 0,
+                             "jobsNeedingReview": 0}
+    assert not any(s in json.dumps(report) for s in (key, "999000999", "test-only", "DemoPolicy", "test-model"))
+    options.volcengine_bill_accounts_json = options.volcengine_provision_accounts_json = SecretStr(key)
+    invalid = prepare(options, False)
+    assert invalid["ark"]["billing"] == invalid["ark"]["provision"] == "invalid"
+    assert key not in json.dumps(invalid)
+    with Database(options.database_path).connect() as db:
+        db.execute("DROP INDEX idx_ark_job_project")
+    with pytest.raises(ValueError, match="方舟开户任务索引"):
+        prepare(options, False)
+    assert prepare(options, True)["ark"]["schema"] == "ready"
+    with Database(options.database_path).connect() as db:
+        db.execute("DROP TABLE ark_key_reviews")
+    with pytest.raises(ValueError, match="方舟台账"):
+        prepare(options, False)
+    with Database(options.database_path).connect() as db:
+        for name in ("ark_cloud_jobs", "ark_key_days", "ark_official_keys"):
+            db.execute("DROP TABLE " + name)
+    assert prepare(options, False)["ark"]["schema"] == "pending"
+    assert prepare(options, True)["ark"]["schema"] == "ready"

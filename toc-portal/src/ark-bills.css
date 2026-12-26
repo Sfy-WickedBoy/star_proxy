@@ -1,0 +1,53 @@
+.arkBillTabs, .arkBillFilters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.arkBillTabs {
+  width: fit-content;
+  max-width: 100%;
+  background: #f2f4f8;
+  padding: 4px;
+  border-radius: 10px;
+}
+.arkBillTabs button {
+  padding: 9px 14px;
+  border-radius: 7px;
+  color: #445169;
+  font-weight: 550;
+  flex: auto;
+}
+.arkBillTabs [aria-pressed=true] {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 4px #2434551a;
+}
+.arkBill, .arkBillDetails { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.arkBill :is(h2,h3,p) { margin: 0; }
+.arkBill .entMetrics strong { overflow-wrap: anywhere; font-size: clamp(1.2rem, 1.8vw, 1.65rem); }
+.arkBill .entMuted { font-size: .93rem; line-height: 1.65; }
+.arkBillWarn { padding: 12px 16px; border-radius: 8px; color: #944112; background: #fff5eb; }
+.arkBillRow { display: grid; gap: 16px; align-items: center; grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)) auto; }
+.arkBillRow > * { overflow-wrap: anywhere; min-width: 0; }
+.arkBillRow small, .arkBillScroll small { display: block; }
+.arkBill [data-state=ready], .arkBill [data-state=matched] { color: #006947; }
+.arkBill :is([data-state=failed],[data-state=different],[data-state=stale]) { color: #a53614; }
+.arkBillScroll { overflow: auto; max-height: 60dvh; border: var(--line); border-radius: 9px; }
+.arkBillScroll table { min-width: 100%; border-spacing: 0; white-space: nowrap; font-size: .92rem; }
+.arkBillScroll :is(td,th) { border-bottom: var(--line); font-weight: 400; padding: 12px 14px; text-align: right; }
+.arkBillScroll :is(td,th):nth-child(-n+3) { text-align: left; }
+.arkBillScroll thead th { font-weight: 550; position: sticky; top: 0; background: #f5f7fa; }
+.arkBillScroll tbody tr:last-child > * { border-bottom: none; }
+@media (max-width: 1020px) {
+  .arkBillRow { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+  .arkBillRow > div:first-child { grid-column: 1/-1; }
+  .arkBillRow button { grid-column: 1/-1; justify-self: start; }
+}
+@media (max-width: 560px) {
+  .arkBillRow { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .arkBillRow button { grid-column: 2; grid-row: 3; justify-self: end; }
+  .arkBillFilters, .arkBillFilters select { width: 100%; }
+  .arkBill .entMetrics strong { font-size: 1.05rem; }
+  .arkBillTabs button { padding-inline: 10px; }
+}

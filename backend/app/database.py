@@ -1446,6 +1446,71 @@ CREATE TABLE IF NOT EXISTS ark_bill_comparison (
     status TEXT NOT NULL,
     PRIMARY KEY(expense_date, channel_id)
 );
+-- Official Ark resources have no dependency on a relay channel or a business Key.
+-- A binding's identity and start date cannot be reassigned to another customer.
+CREATE TABLE IF NOT EXISTS ark_official_keys (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    resource_hash TEXT NOT NULL,
+    resource_hint TEXT NOT NULL,
+    cloud_project TEXT NOT NULL,
+    label TEXT NOT NULL,
+    enterprise_id TEXT NOT NULL REFERENCES enterprise_workspaces(id) ON DELETE RESTRICT,
+    project_name TEXT REFERENCES projects(name) ON DELETE RESTRICT,
+    start_day TEXT NOT NULL,
+    end_day TEXT,
+    shared INTEGER NOT NULL DEFAULT 0 CHECK(shared IN (0,1)),
+    first_billed_at INTEGER,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(owner_id,resource_hash),
+    UNIQUE(enterprise_id,label COLLATE NOCASE),
+    CHECK(end_day IS NULL OR end_day>=start_day)
+);
+CREATE INDEX IF NOT EXISTS idx_ark_keys_enterprise ON ark_official_keys(enterprise_id,shared);
+CREATE TABLE IF NOT EXISTS ark_key_days (
+    key_id TEXT NOT NULL REFERENCES ark_official_keys(id) ON DELETE RESTRICT,
+    expense_date TEXT NOT NULL,
+    synced_at INTEGER,
+    error_code TEXT,
+    line_count INTEGER,
+    original_micros INTEGER,
+    discounted_micros INTEGER,
+    payable_micros INTEGER,
+    details_json TEXT,
+    PRIMARY KEY(key_id,expense_date)
+);
+CREATE TABLE IF NOT EXISTS ark_key_reviews (
+    key_id TEXT NOT NULL REFERENCES ark_official_keys(id) ON DELETE RESTRICT,
+    month TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    expected_micros INTEGER NOT NULL,
+    reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(key_id,month)
+);
+CREATE TABLE IF NOT EXISTS ark_cloud_jobs (
+    id TEXT PRIMARY KEY,
+    batch_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    project TEXT NOT NULL COLLATE NOCASE,
+    username TEXT NOT NULL COLLATE NOCASE,
+    user_id TEXT,
+    spec_json TEXT NOT NULL,
+    operation TEXT NOT NULL CHECK(operation IN ('create','suspend','resume')),
+    inspect_only INTEGER NOT NULL DEFAULT 0 CHECK(inspect_only IN (0,1)),
+    state TEXT NOT NULL CHECK(state IN ('queued','running','failed','review','active','suspended','cancelled')),
+    step TEXT NOT NULL,
+    error_code TEXT,
+    actor_id TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ark_job_project ON ark_cloud_jobs(owner_id,project) WHERE state!='cancelled';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ark_job_username ON ark_cloud_jobs(owner_id,username) WHERE state!='cancelled';
+CREATE INDEX IF NOT EXISTS idx_ark_job_batch ON ark_cloud_jobs(batch_id);
+CREATE INDEX IF NOT EXISTS idx_ark_job_queue ON ark_cloud_jobs(state,created_at);
 CREATE TABLE IF NOT EXISTS billing_reference_rates (
     legacy_rate_id TEXT PRIMARY KEY,
     model_alias TEXT NOT NULL,
@@ -2917,8 +2982,9 @@ class Database:
             history_count = connection.execute(
                 "SELECT (SELECT COUNT(*) FROM request_logs WHERE project_name=?) + "
                 "(SELECT COUNT(*) FROM api_keys WHERE project_name=? AND status='deleted') + "
-                "(SELECT COUNT(*) FROM enterprise_credit_scopes WHERE project_name=?)",
-                (canonical_name, canonical_name, canonical_name),
+                "(SELECT COUNT(*) FROM enterprise_credit_scopes WHERE project_name=?) + "
+                "(SELECT COUNT(*) FROM ark_official_keys WHERE project_name=?)",
+                (canonical_name, canonical_name, canonical_name, canonical_name),
             ).fetchone()[0]
             if key_count or asset_count or channel_count or billing_count or history_count:
                 return {

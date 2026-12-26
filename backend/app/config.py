@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     # Billing identity is separate from asset and inference credentials.
     volcengine_bill_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    volcengine_provision_accounts_json: SecretStr | None = Field(default=None, exclude=True, repr=False)
     volcengine_access_key: str = Field(default="", repr=False)
     volcengine_secret_key: str = Field(default="", repr=False)
     volcengine_project_encryption_key: SecretStr | None = None

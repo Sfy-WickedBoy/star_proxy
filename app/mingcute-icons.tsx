@@ -1,10 +1,11 @@
 import icons from "./mingcute-data.json";
-import { Building2, ClipboardList, Inbox, KeyRound, Mail, MessagesSquare, Smartphone } from "lucide-react";
+import { Building2, ClipboardList, CloudCog, Inbox, KeyRound, Mail, MessagesSquare, ReceiptText, Smartphone } from "lucide-react";
 
 const sectionIcons: Record<string, typeof Mail> = {
   onboarding: ClipboardList,
   "key-requests": Inbox,
   enterprises: Building2,
+  "ark-keys": ReceiptText, "admin-ark-cloud": CloudCog,
   "admin-login-username": KeyRound, "admin-login-wechat": MessagesSquare,
   "admin-login-phone": Smartphone, "admin-login-email": Mail,
 };

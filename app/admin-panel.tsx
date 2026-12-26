@@ -7,6 +7,7 @@ import type { AdminApi, AdminSession, AdminUser } from "./admin-api";
 import GlobalModelRatesPanel from "./global-model-rates-panel";
 import ProviderChannelsPanel from "./provider-channels-panel";
 import VolcCredentialsPanel, { volcAuditLabels } from "./volc-credentials-panel";
+import ArkCloudPanel from "./ark-cloud-panel";
 import MonitorEmailSettingsForm, { type MonitorEmailSettings } from "./monitor-email-settings";
 import AdminLoginPolicy from "./admin-login-policy";
 import CustomerLoginPanel, { loginMethod } from "./customer-login-panel";
@@ -27,6 +28,12 @@ type AdminAudit = {
 
 const auditLabels: Record<string, string> = {
   ...volcAuditLabels,
+  "ark.key.register": "登记官 Key", "ark.key.share": "披露火山分账", "ark.key.hide": "撤回分账授权",
+  "ark.key.rename": "重命名官 Key", "ark.key.close": "官 Key 归档", "ark.key.sync": "补拉火山分账",
+  "ark.key.discard": "撤销官 Key 误登记",
+  "ark.key.review": "核对官 Key 分账", "ark.cloud.create": "火山批量开户", "ark.cloud.step": "火山开户步骤",
+  "ark.cloud.cancel": "取消火山开户", "ark.cloud.inspect": "核验云端状态", "ark.cloud.retry": "继续火山开户",
+  "ark.cloud.suspend": "撤回火山项目授权", "ark.cloud.resume": "恢复火山项目授权",
   "onboarding.submit": "提交客户开通单", "onboarding.project": "确认客户项目",
   "onboarding.channel": "授权客户方舟渠道", "onboarding.issue": "完成客户开通",
   "onboarding.cancel": "撤销客户开通单",
@@ -618,7 +625,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
 
   const page = adminSections.find((item) => item.id === section)!;
   const method = loginMethod(section);
-  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || Boolean(method);
+  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || section === "admin-ark-cloud" || Boolean(method);
 
   return <div className="content adminConsole">
     <div className="pageIntro"><div><h2>{page.title}</h2><p>{page.description}</p></div>{!hasOwnRefresh && <button className="iconButton" onClick={() => void loadSecurityData()} disabled={loading || Boolean(busyId)} aria-label="刷新当前管理页面"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>}</div>
@@ -628,6 +635,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
     {method && <CustomerLoginPanel adminApi={adminApi} method={method} />}
     {section === "admin-channels" && <ProviderChannelsPanel adminApi={adminApi} />}
     {section === "admin-volc" && <VolcCredentialsPanel adminApi={adminApi} />}
+    {section === "admin-ark-cloud" && <ArkCloudPanel adminApi={adminApi} />}
 
     {section === "admin-rates" && <GlobalModelRatesPanel adminApi={adminApi} />}
 

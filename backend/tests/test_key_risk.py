@@ -9,6 +9,7 @@ import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -805,6 +806,33 @@ async def test_startup_replays_backlog_after_exclusive_restore_and_timed_sweep(t
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+
+
+@pytest.mark.asyncio
+async def test_shutdown_does_not_lose_cancellation_when_new_request_wakes_worker():
+    waiting = asyncio.Event()
+
+    class Wake(asyncio.Event):
+        async def wait(self):
+            waiting.set()
+            return await super().wait()
+
+    async def check(*, full):
+        pass
+
+    monitor = SimpleNamespace(_event=Wake(), gate=MaintenanceGate(), check=check,
+                              settings=SimpleNamespace(key_risk_scan_seconds=60))
+    task = asyncio.create_task(risk.KeyRiskMonitor.run(monitor))
+    try:
+        async with asyncio.timeout(3):
+            await waiting.wait()
+        monitor._event.set()
+        asyncio.get_running_loop().call_soon(task.cancel)
+        done, _ = await asyncio.wait([task], timeout=1)
+        assert task in done and task.cancelled()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 def test_idle_administrator_is_not_kept_logged_in_by_polling(tmp_path, client_factory):

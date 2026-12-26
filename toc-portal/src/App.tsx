@@ -408,7 +408,7 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
               modelId={models.find(item => item.modality === "video" && item.id === modelId)?.id} />}
           {enterprise && aggregate && <PortfolioPage scope={enterprise} billing={activeView === "billing"} open={openProject} />}
           {enterprise && !aggregate && activeView !== "security" && activeView !== "mcp" &&
-            <ProjectStatus scope={enterprise} required={needsProject} />}
+            <ProjectStatus scope={enterprise} required={needsProject} onBills={() => changeView("billing")} />}
           {accountOnly && !modelId && (activeView === "marketplace" || activeView === "quickstart") &&
             <div className="inlineNotice pageAlert" role="status">你可以浏览模型和价格。个人 API Key 创建与模型调用暂未开放。
               <button className="textButton" onClick={() => changeView("keys")}>提前申请开通</button>
@@ -452,12 +452,16 @@ function Workspace({ account, company, projectName, onProjectChange, onLogout, o
   );
 }
 
-function ProjectStatus({ scope, required }: { scope: Enterprise; required: boolean }) {
+function ProjectStatus({ scope, required, onBills }: { scope: Enterprise; required: boolean; onBills: () => void }) {
   const { overview, details, project, refresh } = scope;
   const error = overview.error || details.error;
   if (error || (required && !details.data && (overview.loading || details.loading))) {
     return <Feedback error={error} retry={refresh} />;
   }
+  if (overview.data?.arkKeyCount && !project) return <div className="inlineNotice pageAlert">
+    当前企业已获 {overview.data.arkKeyCount} 把火山官 Key 的查账权限。
+    <button className="textButton" onClick={onBills}>查看方舟分账 →</button>
+  </div>;
   if (overview.data && !project) return <div role="status" className="inlineNotice pageAlert">
     暂无可查看的企业项目，请联系管理员核对授权。
     <button className="textButton" onClick={refresh}>刷新</button>
