@@ -5,6 +5,19 @@ afterEach(() => vi.unstubAllGlobals());
 const user = { id: "owner", role: "super_admin", mfaVerified: true, mustChangePassword: false } as AdminUser;
 
 describe("管理请求安全错误与只读CSRF恢复", () => {
+  it("官 Key 导出保持同源会话与错误处理，其他路径不接受 CSV", async () => {
+    const path = "/api/internal/ark-keys?month=2026-06&export=true";
+    const csv = () => new Response("day,amount", { headers: { "content-type": "text/csv; charset=utf-8" } });
+    const fetch = vi.fn().mockResolvedValueOnce(csv()).mockResolvedValueOnce(csv())
+      .mockResolvedValueOnce(Response.json({ error: { code: "invalid_admin_session" } }, { status: 401 }));
+    vi.stubGlobal("fetch", fetch);
+    const data = await requestAdminApi(path);
+    expect((data.file as Blob).size).toBe(10);
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: "GET", cache: "no-store", credentials: "same-origin" });
+    await expect(requestAdminApi("/api/internal/ark-keys?month=2026-06")).rejects.toMatchObject({ code: "invalid_response" });
+    await expect(requestAdminApi(path)).rejects.toMatchObject({ code: "invalid_admin_session", status: 401 });
+  });
+
   it("仅对已绑定且开启免TOTP登录的同一超级管理员允许恢复CSRF，不伪造MFA状态", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ user: { ...user, mfaVerified: false, totpEnabled: true, loginTotpBypass: true }, csrfToken: "csrf-password-only" })));
     vi.stubGlobal("fetch", fetch);

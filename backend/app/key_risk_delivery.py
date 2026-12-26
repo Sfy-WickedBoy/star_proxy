@@ -90,6 +90,7 @@ async def delivery_loop(monitor: KeyRiskMonitor) -> None:
                 monitor.delivery_failed = True
                 logger.error("API Key risk notification worker unavailable. Retrying.")
             try:
-                await asyncio.wait_for(monitor.notify.wait(), timeout=5)
+                async with asyncio.timeout(5):
+                    await monitor.notify.wait()
             except TimeoutError:
                 pass

@@ -60,6 +60,7 @@ function Editor({ data, company, adminApi, close }: {
   const [grants, setGrants] = useState<Grant[]>(() => company.projects.map((p) =>
     ({ projectName: p.projectName, keyIds: p.keyIds, fullProject: p.fullProject && p.billingAvailable !== false })));
   const [enabled, setEnabled] = useState(company.enabled);
+  const [billsOnly, setBillsOnly] = useState(Boolean(company.id && company.enabled && !company.projects.length));
   const [email, setEmail] = useState(company.email);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,8 @@ function Editor({ data, company, adminApi, close }: {
       const result = await adminApi(company.id ? endpoint + "/" + encodeURIComponent(company.id) : endpoint, {
         method: company.id ? "PUT" : "POST",
         body: JSON.stringify({ name: String(fields.get("businessName")).trim(), email: email.trim(), enabled,
-          revision: company.revision, projects: grants, currentPassword: fields.get("currentPassword") }),
+          revision: company.revision, projects: grants, ...(billsOnly ? { billsOnly: true } : {}),
+          currentPassword: fields.get("currentPassword") }),
       });
       if (!result.id) throw new Error("无法确认授权结果，请刷新核对。");
       close(enabled ? "已保存授权。请企业负责人用指定邮箱注册验证或重新登录工作台。" : "已暂停企业工作台访问。项目 API Key 保持原有状态。");
@@ -112,12 +114,16 @@ function Editor({ data, company, adminApi, close }: {
       </section>
       <section className="obBlock">
         <div className="obRow"><h3>项目与 Key 授权</h3><span>已选 {grants.length} 个项目 · {grants.reduce((n, g) => n + g.keyIds.length, 0)} 把 Key</span></div>
+        <label className="enterpriseCheck"><input type="checkbox" checked={billsOnly} disabled={grants.length > 0}
+          onChange={e => setBillsOnly(e.target.checked)} />仅开通官 Key 独立查账</label>
+        {billsOnly ? <p className="obHint">保存后请在「官 Key 与分账」登记资源并单独授权三列金额。此模式无需签发平台 Key。</p> : <>
         <p className="obHint">可跨客户编号勾选尚未授权的 Key。负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 仅供核对历史用量。新增 Key 需要另行授权。</p>
         <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号、Key 或授权企业" value={search} onChange={(e) => setSearch(e.target.value)} />
         {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company} owners={owners}
           grant={grants.find((g) => g.projectName === project.name)} update={update} />)}
         {!projects.length && <ConsoleEmptyState title={query ? "没有匹配的项目" : "暂无可授权的企业 Key"}
           description={query ? "请调整搜索条件。" : "请先在「API Keys」为企业项目签发业务 Key。"} />}
+        </>}
       </section>
       <footer className="obBlock">
         <div className="obGrid"><label>当前管理员密码<input type="password" autoComplete="current-password"
@@ -126,7 +132,7 @@ function Editor({ data, company, adminApi, close }: {
         {problem && <p role="alert" className="obWarning">{problem}</p>}
         <div className="obActions">
           <button type="button" className="secondary" onClick={() => close()}>取消</button>
-          <button type="submit" className="primary" disabled={busy || (enabled && !grants.length)}>
+          <button type="submit" className="primary" disabled={busy || (enabled && !billsOnly && !grants.length)}>
             {busy ? "正在保存…" : enabled ? "保存授权" : "保存并暂停访问"}
           </button>
         </div>
@@ -188,7 +194,7 @@ export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
           <button className="secondary" aria-label={"编辑授权 " + company.name} onClick={() => setEditing(company)}>编辑授权</button></div>
         <div className="obTags">{company.projects.map((grant) => <code key={grant.projectName}>
           {grant.projectName} · {grant.keyIds.length} 把 Key · {grant.billingAvailable ? "含账单" : "部分授权"}</code>)}
-          {!company.projects.length && <small>暂无项目授权</small>}</div>
+          {!company.projects.length && <small>{company.enabled ? "未授权平台 Key · 官 Key 查账需单独授权" : "暂无项目授权"}</small>}</div>
         {company.projects.some((p) => p.fullProject && !p.billingAvailable) &&
           <p className="obWarning">项目归属发生变化，整项目账单已隐藏。请重新核对 Key。</p>}
       </article>)}

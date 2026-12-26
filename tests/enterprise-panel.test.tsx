@@ -129,3 +129,22 @@ it("已批准记录收起撤销操作时清空密码，确认后只提交撤销�
   expect(api.mock.calls[2][0]).toBe("/api/internal/enterprises/access/active");
   expect(JSON.parse(api.mock.calls[2][1].body)).toEqual({ decision: "revoked", currentPassword: "mock" });
 });
+
+it("只查方舟分账时显式开通企业，不默认授予任何平台 Key", async () => {
+  const api = vi.fn().mockResolvedValueOnce(data).mockResolvedValueOnce({ id: "direct" }).mockResolvedValue(data);
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  await user.click(await screen.findByText("新增企业"));
+  expect(screen.getByText("保存授权")).toBeDisabled();
+  await user.type(screen.getByLabelText("企业名称"), "直连企业");
+  await user.type(screen.getByLabelText("负责人登录邮箱"), "company@example.test");
+  await user.click(screen.getByLabelText("仅开通官 Key 独立查账"));
+  expect(screen.queryByLabelText("搜索项目或 Key")).toBeNull();
+  expect(screen.getByText(/单独授权三列金额/)).toBeVisible();
+  await user.type(screen.getByLabelText("当前管理员密码"), "local-only");
+  await user.click(screen.getByText("保存授权"));
+  expect(await screen.findByText(/已保存授权/)).toBeVisible();
+  expect(JSON.parse(api.mock.calls[1][1].body)).toMatchObject({
+    email: "company@example.test", billsOnly: true, projects: [], revision: 0,
+  });
+});

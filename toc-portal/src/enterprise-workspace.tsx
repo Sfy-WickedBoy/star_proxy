@@ -1,5 +1,6 @@
 import { ProjectMembers } from "./project-members";
 import { CallBill } from "./call-bill";
+import { ArkBills } from "./ark-bills";
 import { useState } from "react";
 import { CopyableId } from "./copy-button";
 import { BarChart3, ChevronRight, CircleDollarSign, KeyRound, Layers3, LoaderCircle, LogOut, Refresh, Wallet } from "./icons";
@@ -118,13 +119,21 @@ function Month({ scope }: { scope: Enterprise }) {
 
 export function PortfolioPage({ scope, billing, open }: { scope: Enterprise; billing: boolean; open: (project: string) => void }) {
   const { data, loading, error } = scope.overview;
+  const [official, setOfficial] = useState(false);
+  const hasArk = Boolean(data?.arkKeyCount);
+  const showArk = hasArk && (!data?.projects.length || (billing && official));
   return <section className="standardPage entBody">
     <div className="pageTitleRow"><div><h1>{billing ? "企业账单" : "项目概览"}</h1>
-      <p className="pageSubtitle">按北京时间自然月统计所有已授权项目。</p></div>
+      <p className="pageSubtitle">{showArk ? "北京时间自然月 · 火山方舟官方分账" : "按北京时间自然月统计所有已授权项目。"}</p></div>
       <div className="entRow"><Month scope={scope} />
         <button className="button" disabled={loading} onClick={scope.refresh}>刷新</button></div>
     </div>
-    {data ? <Portfolio data={data} billing={billing} open={open} /> : <Feedback error={error} retry={scope.refresh} />}
+    {data && billing && hasArk && data.projects.length > 0 && <div className="arkBillTabs" role="group" aria-label="账单来源">
+      <button aria-pressed={!official} onClick={() => setOfficial(false)}>平台项目账单</button>
+      <button aria-pressed={official} onClick={() => setOfficial(true)}>火山官 Key 分账 · {data.arkKeyCount}</button>
+    </div>}
+    {!data ? <Feedback error={error} retry={scope.refresh} /> : showArk ? <ArkBills key={data.month} month={data.month} /> :
+      <Portfolio data={data} billing={billing} open={open} />}
   </section>;
 }
 

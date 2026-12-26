@@ -56,6 +56,9 @@ export function DeveloperDocsPage({ origin = window.location.origin }: { origin?
         <section className="docsReference" aria-label="完整 API 文档">
           <nav aria-label="接口参考">
             <strong>完整 API 文档</strong>
+            <a className="arkDocsLink" href="/workspace/guide/#ark-bills" target="_blank" rel="noopener noreferrer">
+              官 Key 查账 <span aria-hidden="true">↗</span>
+            </a>
             <EnterpriseGuideLink />
             <a href={reference + "#assets"}>素材管理</a>
             <a href="#start">快速入门</a>

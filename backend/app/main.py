@@ -25,9 +25,12 @@ from .security import ModelQuotaLifetimeMiddleware
 from .provider_relay import ProviderRelay
 from .quota import QuotaManager
 from .ark_bills import ArkBills
+from .ark_cloud import ArkCloud
 from .routers import (
     admin,
+    ark_cloud,
     ark_compat,
+    ark_keys,
     assets,
     auth,
     billing,
@@ -141,6 +144,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.provider_relay.credit.recover()
         volcengine = VolcengineClient(resolved, database, vault=app.state.provider_relay.vault)
         app.state.volcengine = volcengine
+        app.state.ark_cloud = ArkCloud(volcengine, app.state.maintenance_gate)
+        app.state.ark_cloud.recover()
         app.state.storage = TosStorage(
             resolved, database, app.state.quota, app.state.maintenance_gate
         )
@@ -153,6 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         billing_maintenance = asyncio.create_task(app.state.billing.maintenance_loop())
         app.state.ark_bills = ArkBills(database, resolved, app.state.maintenance_gate)
         ark_sync = asyncio.create_task(app.state.ark_bills.run())
+        cloud_work = asyncio.create_task(app.state.ark_cloud.run())
         video_maintenance = asyncio.create_task(
             app.state.provider_relay.video_maintenance_loop(app.state.maintenance_gate)
         )
@@ -176,12 +182,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             system_monitor_maintenance.cancel()
             billing_maintenance.cancel()
             ark_sync.cancel()
+            cloud_work.cancel()
             video_maintenance.cancel()
             toc_wallet_maintenance.cancel()
             model_rate_maintenance_task.cancel()
             risk_checks.cancel()
             risk_delivery.cancel()
-            for task in (risk_checks, risk_delivery, ark_sync):
+            for task in (risk_checks, risk_delivery, ark_sync, cloud_work):
                 with suppress(asyncio.CancelledError):
                     await task
             with suppress(asyncio.CancelledError):
@@ -274,6 +281,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ("GET", "/api/customer/enterprise/access"), ("GET", "/api/customer/enterprise/access/guide"),
             ("GET", "/api/customer/enterprise/overview"), ("GET", "/api/customer/enterprise/project"),
             ("GET", "/api/customer/enterprise/usage"), ("GET", "/api/customer/bill-details"),
+            ("GET", "/api/customer/enterprise/ark-bills"),
             ("POST", "/api/customer/bill-details"),
         }:
             return JSONResponse(status_code=403, content={"error": {
@@ -352,6 +360,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(key_risk.router)
     app.include_router(internal.router)
     app.include_router(onboarding.router)
+    app.include_router(ark_keys.router)
+    app.include_router(ark_cloud.router)
     app.include_router(providers.router)
     app.include_router(billing.router)
     app.include_router(enterprise_credit.router)

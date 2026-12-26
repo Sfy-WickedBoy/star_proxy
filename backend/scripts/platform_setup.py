@@ -12,6 +12,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from app.ark_bills import accounts as billing_accounts
+from app.ark_cloud import _accounts as provisioning_accounts, _models as ark_models
 from app.config import Settings
 from app.credential_checks import verify_deployment_keys
 from app.database import Database
@@ -61,6 +63,44 @@ def check_mcp(db: sqlite3.Connection, settings: Settings) -> dict:
     enabled = settings.mcp_enabled and settings.toc_public_base_url.startswith("https://")
     return {"schemaReady": ready, "enabled": enabled, "oauthEnabled": enabled and settings.mcp_oauth_enabled,
             "exportTtlSeconds": settings.mcp_export_ttl_seconds}
+
+
+def check_ark(db: sqlite3.Connection, settings: Settings) -> dict:
+    """Only report aggregate readiness. No cloud credentials, customer identity, fees or network calls."""
+    tables = {"ark_official_keys", "ark_key_days", "ark_key_reviews", "ark_cloud_jobs"}
+    existing = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    ready = tables <= existing
+    if tables & existing and not ready:
+        raise ValueError("方舟台账或开户表不完整，请检查迁移")
+    if ready:
+        indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        if not {"idx_ark_job_project", "idx_ark_job_username", "idx_ark_job_queue"} <= indexes:
+            raise ValueError("缺少方舟开户任务索引，请检查迁移")
+    bills = settings.volcengine_bill_accounts_json
+    cloud = settings.volcengine_provision_accounts_json
+    result = {"schema": "ready" if ready else "pending",
+              "billing": "disabled", "billingAccounts": 0, "provision": "disabled", "provisionAccounts": 0,
+              "availableTemplates": 0, "registeredKeys": 0, "sharedKeys": 0, "jobsNeedingReview": 0}
+    if bills:
+        try:
+            result.update(billing="ready", billingAccounts=len(billing_accounts(bills)))
+        except (ValueError, TypeError, RecursionError):
+            result["billing"] = "invalid"
+    if cloud:
+        try:
+            accounts = provisioning_accounts(cloud)
+            available = ark_models(db) if "model_catalog" in existing else set()
+            count = sum(template["models"].keys() <= available for _, templates in accounts.values()
+                        for template in templates.values())
+            result.update(provision="ready", provisionAccounts=len(accounts), availableTemplates=count)
+        except (ValueError, TypeError, ApiError, RecursionError):
+            result["provision"] = "invalid"
+    if ready:
+        result["registeredKeys"], result["sharedKeys"] = db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(shared),0) FROM ark_official_keys").fetchone()
+        result["jobsNeedingReview"] = db.execute(
+            "SELECT COUNT(*) FROM ark_cloud_jobs WHERE state='review'").fetchone()[0]
+    return result
 
 
 def check_key_risk(db: sqlite3.Connection, settings: Settings) -> dict:
@@ -208,6 +248,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
             raise ValueError("MCP 数据库迁移未完成")
         key_risk = check_key_risk(db, settings)
         credit = check_enterprise_credit(db)
+        ark = check_ark(db, settings)
         if production:
             verify_deployment_keys(settings, db)
         settings = _login_settings(db, settings)
@@ -227,7 +268,7 @@ def prepare(settings: Settings, migrate: bool, backup_directory: Path | None = N
     readiness = evaluate_toc_readiness(settings, reader)
     return {
         "action": operation, "integrity": "ok", "foreignKeys": "ok", "tables": counts, "keyRisk": key_risk,
-        "enterpriseCredit": credit, "mcp": mcp,
+        "enterpriseCredit": credit, "mcp": mcp, "ark": ark,
         "rollbackFile": str(backup) if backup else None, "activeSuperAdmins": super_admin,
         "personalWorkspace": readiness.ready, "workspaceIssue": readiness.reason,
         "enterpriseInvitations": invitations,

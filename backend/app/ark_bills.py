@@ -9,10 +9,12 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as clock, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 import httpx
 
+from . import ark_key_bills
+from .ark_key_bills import FIELDS, SyncError, _amount, _micros
 from .billing import BillingManager, SHANGHAI, micros_to_yuan
 from .errors import ApiError
 from .volcengine import sign_volcengine_post
@@ -22,11 +24,6 @@ log = logging.getLogger(__name__)
 PAGE_SIZE = 300
 LAST_AGE = 5
 FIRST_AGE = 2
-FIELDS = ("OriginalBillAmount", "DiscountBillAmount", "PayableAmount")
-
-
-class SyncError(Exception):
-    """Only constant codes, never upstream payloads."""
 
 
 def _unique(pairs):
@@ -55,7 +52,7 @@ def accounts(secret):
             raise ValueError
         owners.add(owner)
         resources = set()
-        if not isinstance(source["channels"], dict) or not source["channels"]:
+        if not isinstance(source["channels"], dict):
             raise ValueError
         for channel, ids in source["channels"].items():
             if channel in channels or not channel or not isinstance(ids, list) or not ids:
@@ -67,17 +64,6 @@ def accounts(secret):
                     raise ValueError
                 resources.add(rid)
     return sources
-
-
-def _amount(value):
-    # The API may carry more than six fractional places. Round only the sum.
-    if not isinstance(value, str) or not re.fullmatch(r"-?[0-9]{1,12}(?:\.[0-9]{1,12})?", value):
-        raise SyncError("amount")
-    return Decimal(value)
-
-
-def _micros(amount):
-    return int((amount * 1_000_000).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 @dataclass
@@ -108,7 +94,7 @@ class Totals:
                 discounted, payable, self.calls, self.missing, local, self.sales if self.calls else None, status)
 
 
-async def pull(client, source, day, totals):
+async def pull(client, source, day, totals, resources=None):
     mapping = {rid: ch for ch, ids in source["channels"].items() for rid in ids}
     seen = set()
     offset = unmatched = 0
@@ -149,9 +135,13 @@ async def pull(client, source, day, totals):
             if not isinstance(identity, str) or not identity.strip() or identity in seen:
                 raise SyncError("pagination")
             seen.add(identity)
-            ch = mapping.get(row.get("SplitItemID"))
+            rid = row.get("SplitItemID")
+            key = resources.get(ark_key_bills.digest(rid)) if resources and isinstance(rid, str) else None
+            if key:
+                key.add(row)
+            ch = mapping.get(rid)
             if ch is None:
-                unmatched += 1
+                unmatched += int(key is None)
                 continue
             item = totals[ch]
             item.lines += 1
@@ -248,6 +238,7 @@ class ArkBills:
         self.transport = transport
         self.wake = asyncio.Event()
         self.configuration = "disabled"
+        self.sources = []
         self.mapping_hash = ""
         if not settings.volcengine_bill_accounts_json:
             return
@@ -288,19 +279,24 @@ class ArkBills:
             "rows": rows, "history": history,
         }
 
-    def enqueue(self, day):
+    def enqueue_range(self, db, first, last):
         if self.configuration != "ready":
             raise ApiError("方舟分账同步未配置或配置有误", 409, "ark_sync_unavailable")
         today = datetime.now(SHANGHAI).date()
-        if day > self.latest() or (today.year-day.year)*12 + today.month-day.month > 24:
+        if not 0 <= (last - first).days < 31:
+            raise ApiError("每次补拉请选择连续 1 至 31 天", 422, "ark_sync_range_invalid")
+        if last > self.latest() or (today.year-first.year)*12 + today.month-first.month > 24:
             raise ApiError("请选择 T+2 已到期且不超过 24 个月的日期", 422, "ark_sync_date_invalid")
+        db.executemany("""
+            INSERT INTO ark_bill_sync(expense_date,state) VALUES (?,'queued')
+            ON CONFLICT(expense_date) DO UPDATE SET state='queued',error_code=NULL
+            WHERE state NOT IN ('queued','running')
+        """, [((first + timedelta(days=i)).isoformat(),) for i in range((last - first).days + 1)])
+
+    def enqueue(self, day):
         with self.database.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("""
-                INSERT INTO ark_bill_sync(expense_date,state) VALUES (?,'queued')
-                ON CONFLICT(expense_date) DO UPDATE SET state='queued',error_code=NULL
-                WHERE state NOT IN ('queued','running')
-            """, (day.isoformat(),))
+            self.enqueue_range(db, day, day)
             state = db.execute("SELECT state FROM ark_bill_sync WHERE expense_date=?", (day.isoformat(),)).fetchone()[0]
         self.wake.set()
         return {"state": state}
@@ -333,13 +329,31 @@ class ArkBills:
         try:
             totals = defaultdict(Totals)
             unmapped = 0
-            async with asyncio.timeout(600), httpx.AsyncClient(
+            failure = None
+            async with httpx.AsyncClient(
                 transport=self.transport, timeout=25, trust_env=False, follow_redirects=False
             ) as client:
                 for index, source in enumerate(self.sources):
                     if index:
                         await asyncio.sleep(0.25)
-                    unmapped += await pull(client, source, day, totals)
+                    resources = ark_key_bills.targets(self.database, source["owner_id"], day)
+                    try:
+                        with self.database.connect() as db:
+                            bindings = {k: v.local for k, v in resources.items()}
+                            for resource in ark_key_bills.conflicting_channels(db, source, bindings):
+                                resources[resource].error = "mapping"
+                        async with asyncio.timeout(600):
+                            unmapped += await pull(client, source, day, totals, resources)
+                        issue = await asyncio.to_thread(ark_key_bills.publish, self.database, resources, day)
+                        failure = failure or issue
+                    except Exception as exc:
+                        code = exc.args[0] if isinstance(exc, SyncError) else (
+                            "network" if isinstance(exc, (httpx.RequestError, TimeoutError)) else "invalid")
+                        await asyncio.to_thread(ark_key_bills.publish, self.database, resources, day, code)
+                        failure = failure or code
+            # Channel comparisons span all owners. Preserve that whole snapshot on any failure.
+            if failure:
+                raise SyncError(failure)
             rows = await asyncio.to_thread(compare, self.database, day, totals, self.mapped)
             with self.database.connect() as db:
                 db.execute("BEGIN IMMEDIATE")
@@ -380,6 +394,7 @@ class ArkBills:
             except Exception:
                 log.warning("Ark bill worker interrupted, retrying")
             try:
-                await asyncio.wait_for(self.wake.wait(), timeout=60)
+                async with asyncio.timeout(60):
+                    await self.wake.wait()
             except TimeoutError:
                 pass

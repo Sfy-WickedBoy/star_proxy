@@ -22,6 +22,15 @@ test("企业手册从文档页独立打开，目录、截图和请求示例完�
   const guide = await documentFor(file);
   assert.equal(guide.querySelector("h1").textContent, "企业接入与操作手册");
   assert.equal(guide.querySelector("iframe, form"), null);
+  const billsLink = docs.querySelector('a[href="/workspace/guide/#ark-bills"]');
+  assert.equal(billsLink?.target, "_blank");
+  const bills = guide.querySelector(billsLink.hash);
+  for (const label of ["DeepSeek", "火山原价", "折后", "应付", "查账授权", "CSV"]) {
+    assert.ok(bills.closest("section").textContent.includes(label), label);
+  }
+  assert.ok(bills.querySelector('a[href="/workspace/app/?view=billing"]'));
+  assert.ok(bills.querySelector('a[href^="/docs/client-api.html#toc-workspace--"]'));
+  assert.doesNotMatch(bills.closest("section").textContent, /seedance|contents\/generations\/tasks/i);
   const chapters = [...guide.querySelectorAll("main section")].map(section => section.id);
   assert.equal(new Set(chapters).size, 40);
   assert.deepEqual([...guide.querySelectorAll("nav a")].map(a => a.hash.slice(1)), chapters);

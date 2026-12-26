@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from .. import enterprise, video_access
+from .. import ark_key_bills, enterprise, video_access
 from ..admin_auth import AdminPrincipal
 from ..customer_bills import BillQuery, bill_response
 from ..customer_usage import EnterpriseProject, read_usage
@@ -50,6 +50,7 @@ class Change(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     enabled: bool = Field(strict=True)
     projects: list[Grant] = Field(max_length=200)
+    billsOnly: bool = Field(default=False, strict=True)
     revision: int = Field(ge=0, strict=True)
     currentPassword: SecretStr = Field(min_length=1, max_length=256)
 
@@ -213,7 +214,9 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
     email = normalize_email(change.email)
     if not change.email.isascii() or not valid_email(email) or not change.name.strip():
         raise ApiError("请输入企业名称和有效的登录邮箱", 422, "enterprise_invalid")
-    if change.enabled and not change.projects:
+    if change.billsOnly and change.projects:
+        raise ApiError("官 Key 独立查账不能同时选择平台 Key", 422, "enterprise_bill_mode_conflict")
+    if change.enabled and not change.projects and not change.billsOnly:
         raise ApiError("启用前请至少授权一个项目的 Key", 422, "enterprise_grant_required")
     shared = state.settings.toc_shared_project_name
     with state.database.connect() as db:
@@ -255,6 +258,18 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
                     audit_action(request, admin, "video.revoke", "video_request", item["id"], connection=db,
                                  after={"reason": "enterprise_changed"})
         _install(db, workspace_id, change.projects, shared)
+        # Rebuilding grants must never transfer an upstream-cost disclosure to a new customer.
+        if old:
+            same_owner = change.enabled and email == old["email_normalized"] and change.name.strip() == old["name"]
+            full = {grant.projectName for grant in change.projects if grant.fullProject}
+            for item in db.execute(
+                "SELECT id,project_name FROM ark_official_keys WHERE enterprise_id=? AND shared=1", (workspace_id,)
+            ).fetchall():
+                if not same_owner or (item["project_name"] and item["project_name"] not in full):
+                    db.execute("UPDATE ark_official_keys SET shared=0,revision=revision+1,updated_at=CURRENT_TIMESTAMP "
+                               "WHERE id=?", (item["id"],))
+                    audit_action(request, admin, "ark.key.hide", "ark_key", item["id"], connection=db,
+                                 after={"reason": "enterprise_changed"})
         # _install rebuilds the project rows. Keep only uninterrupted grants under the same owner.
         previous_email = old["email_normalized"] if old else email
         kept = {p.projectName for p in change.projects} if email == previous_email else set()
@@ -263,7 +278,7 @@ def _save(request: Request, admin: AdminPrincipal, change: Change, workspace_id:
         members = _members(db, workspace_id)
         _revoke(db, {email, previous_email} | {m["email"] for m in original})
         audit_action(request, admin, action, "enterprise", workspace_id, connection=db, before=previous,
-                     after={"revision": change.revision + 1, "enabled": change.enabled,
+                     after={"revision": change.revision + 1, "enabled": change.enabled, "billsOnly": change.billsOnly,
                             "members": members, "emailChanged": email != previous_email, "projects": [p.model_dump() for p in change.projects]})
     return {"id": workspace_id, "revision": change.revision + 1}
 
@@ -295,7 +310,9 @@ def _scope(db: sqlite3.Connection, request: Request, project: str | None = None)
 def overview(request: Request, month: str | None = None) -> dict:
     with request.app.state.database.connect() as db:
         company, projects = _scope(db, request)
-        return {"enterprise": company, **enterprise.overview(db, company["id"], projects, month)}
+        count = sum(1 for _ in ark_key_bills.visible_keys(db, company, projects))
+        return {"enterprise": company, **enterprise.overview(db, company["id"], projects, month),
+                **({"arkKeyCount": count} if count else {})}
 
 
 @router.get(CUSTOMER + "/project")

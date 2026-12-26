@@ -56,6 +56,8 @@ function responseError(data: unknown, fallback: string) {
     customerName: "客户名称", customerRef: "客户编号", credentialRef: "凭证引用",
     keyName: "Key 名称", volcengineUsername: "火山用户名", access: "IP 白名单策略",
     videoIpLabels: "视频出口编号",
+    resourceId: "方舟资源 ID", cloudProject: "方舟项目名", ownerId: "主账号 ID", enterpriseId: "授权企业",
+    start: "起始日期", end: "结束日期", expected: "核对金额", targets: "开户清单", jobs: "开户任务",
     models: "开通模型", qps: "推理 QPS", quotas: "项目额度",
   };
   // FastAPI's validation detail can contain the submitted password/Key in input.
@@ -84,6 +86,11 @@ export async function requestAdminApi(path: string, init: RequestInit = {}, csrf
     cache: "no-store",
   });
   const requestId = response.headers.get("x-request-id") || undefined;
+  if (response.ok && method === "GET" && path.startsWith("/api/internal/ark-keys?") &&
+      new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("export") === "true" &&
+      /^text\/csv(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
+    return { file: await response.blob() } as Record<string, unknown>;
+  }
   const data = response.status === 204 ? {} : await response.json().catch(() => null);
   if (response.ok && data === null) {
     throw new AdminApiError("服务器返回了无法识别的响应，请刷新列表确认操作结果后再重试", response.status, "invalid_response", undefined, requestId);

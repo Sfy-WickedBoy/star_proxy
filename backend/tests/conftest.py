@@ -4,6 +4,7 @@ from functools import partialmethod
 from io import BytesIO
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from PIL import Image
 from pillow_heif import register_heif_opener
 
 from app.ark_bills import ArkBills
+from app.ark_cloud import ArkCloud
 from app.config import Settings
 from app.errors import ApiError
 from app.main import create_app
@@ -58,6 +60,19 @@ def stub_volcengine_project_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
         return {"ProjectName": project_name, "Status": "active"}
 
     monkeypatch.setattr(VolcengineClient, "get_project", get_project)
+
+
+@pytest.fixture(autouse=True)
+def block_real_ark_cloud(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("VOLCENGINE_PROVISION_ACCOUNTS_JSON", raising=False)
+    execute = ArkCloud.execute
+
+    async def mock_only(worker, job):
+        if not isinstance(worker.transport, httpx.MockTransport):
+            raise AssertionError("Ark IAM tests require a mock transport")
+        await execute(worker, job)
+
+    monkeypatch.setattr(ArkCloud, "execute", mock_only)
 
 
 @pytest.fixture(autouse=True)

@@ -37,6 +37,7 @@ import { isAdminSection, operatorNavGroups, superAdminNavGroups, type AdminSecti
 import { AdminApiError, isPasswordChangeRequired, isSessionError, refreshAdminCsrf, requestAdminApi, type AdminApi, type AdminUser } from "./admin-api";
 import ApiCallLogsPanel, { type LogScope } from "./api-call-logs-panel";
 import BillingPanel from "./billing-panel";
+import ArkKeysPanel from "./ark-keys-panel";
 import ModelPriceTable from "./model-price-table";
 import ModelRelayPanel from "./model-relay-panel";
 import ModelRateLimitsPanel from "./model-rate-limits-panel";
@@ -129,7 +130,7 @@ type QuotaUsage = {
   cleanupObjects: CleanupObject[];
 };
 
-type Tab = "overview" | "onboarding" | "enterprises" | "key-requests" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
+type Tab = "overview" | "onboarding" | "enterprises" | "ark-keys" | "key-requests" | "key-risks" | "projects" | "keys" | "logs" | "models" | "rate-limits" | "prices" | "billing" | "quotas" | "integration" | AdminSection;
 type AuthStatus = "checking" | "anonymous" | "password_change_required" | "totp_required" | "totp_setup_required" | "recovery_codes" | "authenticated";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -573,7 +574,7 @@ export default function ConsolePage() {
       onMenuOpenChange={setMenuOpen}
       onSelect={(id) => { if (sections.some((section) => section.id === id)) navigateTab(id as Tab); }}
       onDismissError={() => setError("")}
-      onRefresh={currentUser?.role !== "super_admin" && !["onboarding", "enterprises", "key-requests"].includes(tab) ? () => void loadAll() : undefined}
+      onRefresh={currentUser?.role !== "super_admin" && !["onboarding", "enterprises", "key-requests", "ark-keys"].includes(tab) ? () => void loadAll() : undefined}
       onChangePassword={() => { setAuthMessage(""); setShowPasswordForm(true); }}
       onLogout={() => void logout()}
     >
@@ -582,6 +583,8 @@ export default function ConsolePage() {
           adminApi={adminApi} supervisor={currentUser.role === "super_admin"} onChanged={loadAll} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && tab === "enterprises" &&
           <EnterprisePanel adminApi={adminApi} />}
+        {authStatus === "authenticated" && currentUser?.role === "admin" && tab === "ark-keys" &&
+          <ArkKeysPanel adminApi={adminApi} onCompanies={() => navigateTab("enterprises")} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && tab === "key-requests" &&
           <KeyRequestPanel adminApi={adminApi} onPending={requestCount.update} onPrepare={() => navigateTab("onboarding")} />}
         {authStatus === "authenticated" && currentUser?.role === "admin" && <KeyRiskCenter

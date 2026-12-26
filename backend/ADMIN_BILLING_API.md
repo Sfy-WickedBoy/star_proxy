@@ -603,3 +603,31 @@ paid（已支付）
 金额为六位小数的元字符串，缺失为 null。原价差额 `delta` 等于火山原价 `original` 减去按真实用量与当月适用的本地火山参考价计算的 `reference`。按渠道日汇总后四舍五入至微元。火山折后 `discounted`、应付 `payable` 和客户计价 `sales` 各自列示。仅全部本地记录都已计价时展示对应净额，未包含手工或跨月调整。
 
 `equal` 和 `different` 分别表示原价一致和有差异。其余状态分别为 `awaiting` 待出账、`incomplete` 用量或参考价不全、`upstream_only` 仅火山有记录、`unmapped` 渠道未映射、`empty` 双方无记录。未匹配的上游分账单独计数，无法据此判断所有费用已核清。
+
+## 12. 官 Key 与客户查账
+
+普通管理员使用同源 Session。所有写入携带 CSRF 头与 JSON `currentPassword`，重新验证当前管理员并写审计。发给客户的官 Key 在方舟官网生成，以下接口不接受推理密钥。`keyId` 为星辰台账记录号，`resourceId` 为官网资源 ID。
+
+| 方法和路径 | 字段与结果 |
+| --- | --- |
+| `GET /api/internal/ark-keys?month=YYYY-MM` | 默认本月。返回 `latest`、`configuration`、已配置的归属账号 `accounts`、可关联企业 `companies`、进行中和当月失败的按日任务 `jobs`、台账 `keys` 和三列合计 `totals`。`keyId` 选取单把时返回 `calendar` 与 `details`，不再返回企业清单。`export=true` 导出整月数据。 |
+| `POST /api/internal/ark-keys` | 传数字字符串 `ownerId`、`resourceId`、`cloudProject`、客户可见的 `label`、`enterpriseId`、`enterpriseRevision` 和自然日 `start`，可选 `projectName`。日期从 2026-05-01 到今天。成功返回 201 和 `id`、`shared=false`。数据库仅保存资源 ID 摘要与脱敏提示。同一主账号下资源 ID 唯一，同一企业显示名唯一。 |
+| `POST /api/internal/ark-keys/sync` | `start`、`end` 均含当天。连续 1 至 31 天，最晚 T+2，最早不超过 24 个月。按所有已配置的归属账号补拉，同时刷新渠道对账。`days` 是请求天数，已有排队或执行中的日期不会重复入队。 |
+| `POST /api/internal/ark-keys/{keyId}/change` | `revision` 加 `operation`。`share` 要求 `confirmAmounts=true` 及当前 `enterpriseRevision`，一次授权原价、折后、应付及用量。`hide` 立即撤回网站查账。`rename` 接受 `label`。`close` 要求 `end`，归属结束日含当天，不得覆盖历史明细。归档保留既有授权，不会在官网停用 Key。成功返回新 `revision`。 |
+| `POST /api/internal/ark-keys/{keyId}/review` | `revision`、`month`、`snapshot` 与 `expected`。只核对已同步完整的到期范围，提交火山控制台独立核实的应付金额，单位为元，最多六位小数。`delta` 为同步应付减去核对值。月份延展、明细修订、日期失败后需复核。成功返回新版本。 |
+
+若首次登记填错，只有 `canDiscard=true` 时才能向 `change` 提交 `operation=discard` 和初始 `revision`，成功返回 `discarded=true` 并保留审计。提交时再次检查未改动、未授权、所有账期从未收到分账且无核对记录。不满足时返回 `409 ark_key_not_discardable`。零元行同样受保护。不能用它删除火山资源或转移历史。管理员 CSV 另带企业、主账号 ID 及资源提示，企业版不含这些字段。
+
+建立仅查账企业时，`POST /api/internal/enterprises` 或 `PUT /api/internal/enterprises/{id}` 使用 `billsOnly=true` 与 `projects=[]`，保留原有密码、版本等要求。修改授权是全量替换，切勿误清已授权项目。关联本地项目要求当前企业有整项目授权，渠道映射指向同一项目。独立查账仅限企业负责人。企业名称、负责人邮箱变化、停用或关联项目失去整项目授权时自动收回相关披露，不随恢复自动开放。客户查询与导出契约见[工作台 API](docs/client-api/toc-workspace.md#火山官-key-分账)。
+
+`409 ark_key_conflict`、`ark_key_exists`、`ark_key_name_taken`、`ark_key_channel_conflict`、`ark_key_project_denied`、`ark_key_end_invalid` 或 `ark_bill_changed` 表示版本、唯一性、归属或快照不满足要求。应刷新核实，禁止自动重放。`422 ark_key_consent` 表示未明确确认完整的披露范围或已授权。`422 ark_sync_range_invalid` 表示范围超限。其他日期、配置错误沿用第 11 节。
+
+## 13. 火山云端开户
+
+本组接口仅允许超级管理员。使用同源 Session 和写入 CSRF。账号授权与业务计费相互独立，不生成平台项目、客户登录口令、API Key、管理员或费用。
+
+- `GET /api/internal/ark-cloud` 返回 `configuration`、主账号及其可用模板 `accounts` 和任务 `jobs`。模板仅含名称、项目策略、模型映射与是否允许缺失模型开通，账号密钥不在响应内。
+- `POST /api/internal/ark-cloud/preview` 接受 `targets` 数组，每批 1 至 20 项。每项含 `ownerId`、`template`、`project` 和 `username`。同一主账号的项目和用户名不能冲突。预览仅本地校验，返回 `plan`、`batchId` 和 `expiresIn`。每个会话只保留最新预览，10 分钟过期。
+- `POST /api/internal/ark-cloud/submit` 提交 `batchId`。`POST /api/internal/ark-cloud/manage` 提交 `action` 与 `jobs`，每项含 `id` 和 `revision`。两者均需 `confirmCloudChanges=true`、`currentPassword` 和 `totpCode`。HTTP 202 表示入队，需回查结果。重复批次只返回原计数和 `duplicate=true`。同一批管理操作要么全部入队，要么全部拒绝，云端执行结果逐项记录。
+- `cancel` 仅允许尚未开始写入、处于预检的排队或失败开户任务。`inspect` 只读核实。`retry` 仅继续明确失败的操作。`suspend` 仅撤回指定项目自定义策略。`resume` 恢复该项目授权前检查已有用户和模型。退出会话、系统重启或备份恢复不会自动撤销火山已完成的操作。
+- `queued`、`running`、`active`、`suspended`、`failed`、`review`、`cancelled` 分别表示排队、执行、已核验开通、已收回项目权限、未完成、需先核实、已取消。`step` 是当前步骤，`error` 只返回固定错误码。`409 cloud_conflict` 时请刷新或重新预览。`cloud_duplicate`、`cloud_catalog`、`cloud_configuration` 表示已有资源、型号不可用或服务端配置缺失。详见[运维处理](DEPLOYMENT.md#火山批量开户)。

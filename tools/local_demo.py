@@ -20,6 +20,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from demo_ark import DemoArk
 from demo_storage import demo_storage, sandbox_key
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -184,6 +185,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         def settings_customise_sources(cls, settings_cls, init_settings, **kwargs):
             return (init_settings,)
 
+    ark = DemoArk() if not persistent else None
     settings = IsolatedSettings(
         _env_file=None, database_path=directory / "demo.db", admin_backup_enabled=False, system_monitor_enabled=False,
         admin_cookie_secure=https_proxy, toc_cookie_secure=https_proxy, admin_ip_allowlist=HOST,
@@ -195,6 +197,7 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
         toc_email_smtp_host="local.invalid", toc_email_from="local@example.test",
         volcengine_access_key=secrets.token_hex(16), volcengine_secret_key=secrets.token_urlsafe(32),
         volcengine_project_encryption_key=None if persistent else Fernet.generate_key().decode(),
+        **(ark.config() if ark else {}),
     )
     database = Database(settings.database_path, toc_shared_project_name=settings.toc_shared_project_name)
     if resume:
@@ -226,6 +229,9 @@ def application(directory, origin, console_port, notify, *, https_proxy=False, p
     async def lifespan(server):
         async with original(server):
             state = server.state
+            if ark:
+                state.ark_cloud.transport = httpx.MockTransport(ark.respond)
+                state.ark_bills.transport = httpx.MockTransport(ark.respond)
             state.toc_email_sender.delivery = mail
             state.toc_phone.sender.transport = httpx.MockTransport(sms)
             await demo_asset_users(state.volcengine, temporary=not persistent)
@@ -324,6 +330,7 @@ def main():
             if args.keep_data:
                 print("按 Ctrl+C 停止。模拟数据将保存在", temp)
             else:
+                print("火山开户与分账均为模拟。查账样例为主账号 40004004、项目 demo_film、资源 demo-direct，归属起日选前天。")
                 print("按 Ctrl+C 关闭并清除临时演示库。")
             print("游客首页", origin + "/workspace/", "\n管理控制台", origin + "/")
             if (LAB / "loopback-only").is_file():
