@@ -519,7 +519,10 @@ class KeyRiskMonitor:
                 await asyncio.sleep(3)
                 continue
             try:
-                await asyncio.wait_for(self._event.wait(), timeout=min(10, max(0, next_scan-time.monotonic())))
+                # Wait in this task. On Python 3.11 wait_for can consume the
+                # lifespan cancellation when a final log wakes its child task.
+                async with asyncio.timeout(min(10, max(0, next_scan-time.monotonic()))):
+                    await self._event.wait()
                 await asyncio.sleep(0.15)
             except TimeoutError:
                 pass
