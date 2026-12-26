@@ -1,0 +1,29 @@
+.mcpPage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1120px; overflow-wrap: anywhere; }
+.mcpGrid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.mcpBox { display: grid; align-content: start; gap: 18px; min-width: 0; padding: var(--inset); border: var(--line); border-radius: var(--radius); }
+.mcpBox h2 { font-size: 1.2rem; }
+.mcpBox p, .mcpBox small, .mcpHelp li, .mcpIdentity span { color: #475467; font-size: .91rem; line-height: 1.7; }
+.mcpBox :is(.copyControl, .button) { justify-self: start; }
+.mcpBox code { display: block; background: #f4f6fa; padding: 12px; font-size: .875rem; border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
+.mcpBox a, .mcpHelp > svg { color: var(--blue); }
+.mcpSelect { display: grid; gap: 8px; font-weight: 600; min-width: 0; }
+.mcpSelect select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; padding: 10px; border: var(--control); border-radius: 8px; background: white; color: inherit; }
+.mcpHelp { background: #fafbfe; }
+.mcpHelp ol { display: grid; gap: 14px; padding-left: 22px; margin: 0; }
+.mcpHelp li::marker { font-weight: 650; color: var(--blue); }
+.mcpScopes label { display: flex; gap: 12px; padding: 14px 0; border-top: var(--line); align-items: flex-start; cursor: pointer; }
+.mcpScopes input { flex: none; width: 17px; height: 17px; margin: 4px 0 0; accent-color: var(--blue); }
+.mcpScopes small { display: block; margin-top: 3px; }
+.mcpActions, .mcpRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mcpActions { justify-content: flex-end; }
+.mcpRow { border-top: var(--line); padding-top: 16px; justify-content: space-between; }
+.mcpRow b { display: inline-block; margin-bottom: 5px; }
+.mcpIdentity { display: grid; gap: 6px; min-width: 0; }
+.mcpIdentity strong { color: #124dc2; font-size: 1.15rem; }
+.mcpBox p.mcpWarning, .mcpIdentity p { color: #884610; background: #fff7e6; padding: 12px; border-radius: 8px; }
+.mcpSecret { max-width: 680px; box-shadow: var(--shadow); }
+@media (max-width: 820px) {
+  .mcpGrid { grid-template-columns: minmax(0, 1fr); }
+  .mcpPage, .mcpGrid { gap: 16px; }
+  .mcpRow, .mcpActions { align-items: flex-start; justify-content: flex-start; }
+}

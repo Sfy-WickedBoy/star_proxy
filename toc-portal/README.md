@@ -4,6 +4,12 @@
 
 [公开首页](../docs/screenshots/workspace-home.jpg) · [模型广场](../docs/screenshots/workspace-models.jpg) · [模型对比](../docs/screenshots/model-comparison.jpg) · [快速接入](../docs/screenshots/workspace-quickstart.jpg) · [API Keys](../docs/screenshots/workspace-keys.jpg) · [额度与用量](../docs/screenshots/workspace-usage.jpg)
 
+## 连接豆包
+
+`/workspace/app/?view=mcp` 提供专用 Key 创建、OAuth 同意和撤销。个人用户与企业负责人按 Key 授权，项目子用户无法转授权。使用新的独立 Key 可避免首次出口绑定影响其他应用。生成授权允许使用余额或授信，默认只勾选目录权限。请核对实际回调域名，连接器显示名来自客户端。
+
+页面沿用工作台会话与 CSRF，专用 Key 只在创建成功时展示一次。账单下载片段仅在内存中读取，确认后通过 POST 换取 CSV。接入前须部署[后端与网关](../deploy/volcengine/README.md#远程-mcp-发布)。开发用 HTTP 环境会关闭真实连接，可运行 `npm run test:unit -- src/mcp-page.test.tsx` 检查交互。
+
 ## 企业接入指南
 
 从「接入文档」或企业工作台的「快速接入」点击「企业接入指南」，在新标签页打开 [企业接入与操作手册](https://api.richbest.cn/workspace/guide/)。可直接分享 [创建子用户](https://api.richbest.cn/workspace/guide/#members) 和 [子用户首次注册](https://api.richbest.cn/workspace/guide/#member-login) 等章节地址。页面支持目录搜索、放大截图、复制示例和打印为 PDF。

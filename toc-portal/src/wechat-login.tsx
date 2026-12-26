@@ -1,42 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { CustomerApiError, customerApi, setCustomerCsrfToken } from "./api";
-import type { CustomerSession } from "./auth-page";
+import { customerApi } from "./api";
 import wechat from "./assets/wechat.svg";
 import { friendlyError } from "./portal-utils";
 import { rememberWechatView } from "./studio-navigation";
-
-const endpoint = "/api/customer/auth/wechat";
-
-export function wechatDestination(url: string) {
-  const target = new URL(url);
-  if (target.origin !== "https://auth.aikelaidev.cn" || target.pathname !== "/oauth/authorize"
-    || target.username || target.password || target.hash) throw new Error("微信授权地址无效");
-  return target.href;
-}
-
-export async function completeWechat(): Promise<{ session: CustomerSession; bindingError?: string }> {
-  const params = new URLSearchParams(window.location.search);
-  const clientState = params.get("client_state") ?? "";
-  const ticket = params.get("ticket") ?? "";
-  const binding = /^b[0-9a-f]{48}$/.test(clientState);
-  rememberWechatView("");
-  window.history.replaceState(null, "", binding ? "/workspace/app/?view=security" : "/workspace/app/");
-  const invalid = !ticket || !/^[bl][0-9a-f]{48}$/.test(clientState) || params.has("error")
-    || params.getAll("ticket").length !== 1 || params.getAll("client_state").length !== 1;
-  if (invalid && !binding) throw new Error("微信授权已取消或链接无效，请重新发起。");
-  const init = { method: "POST", body: JSON.stringify({ ticket, clientState }) };
-  if (!binding) return { session: await customerApi<CustomerSession>(endpoint + "/complete", init) };
-  const session = await customerApi<CustomerSession>("/api/customer/auth/session");
-  if (invalid) return { session, bindingError: "微信绑定已取消或链接无效，请重新发起。" };
-  setCustomerCsrfToken(session.csrfToken);
-  try {
-    await customerApi(endpoint + "/bind/complete", init);
-    return { session: { ...session, account: { ...session.account, wechatBound: true } } };
-  } catch (error) {
-    if (error instanceof CustomerApiError && error.status === 401) throw error;
-    return { session, bindingError: friendlyError(error, "微信绑定未完成，请重新发起。") };
-  }
-}
+import { wechatDestination, wechatEndpoint } from "./wechat-session";
 
 export function WechatLogin({ register = false, bind = false, disabled = false }: {
   register?: boolean; bind?: boolean; disabled?: boolean;
@@ -50,11 +17,11 @@ export function WechatLogin({ register = false, bind = false, disabled = false }
     setBusy(true);
     setError("");
     try {
-      const result = await customerApi<{ url: string }>(endpoint + (bind ? "/bind/start" : "/start"), {
+      const result = await customerApi<{ url: string }>(wechatEndpoint + (bind ? "/bind/start" : "/start"), {
         method: "POST", body: bind ? JSON.stringify({ currentPassword: password }) : undefined,
       });
       const destination = wechatDestination(result.url);
-      if (!bind) rememberWechatView(window.location.search);
+      if (!bind) rememberWechatView(window.location.search, window.location.hash);
       window.location.assign(destination);
     } catch (caught) {
       setError(friendlyError(caught, "暂时无法连接微信登录服务，请重新尝试。"));

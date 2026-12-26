@@ -464,6 +464,67 @@ CREATE TABLE IF NOT EXISTS enterprise_key_grants (
         REFERENCES enterprise_projects(enterprise_id,project_name) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_enterprise_grants_project ON enterprise_key_grants(enterprise_id,project_name);
+-- A connection delegates a particular generation of a Key. It never owns
+-- inference, quota or billing rows. Deleting the Key removes its delegation.
+CREATE TABLE IF NOT EXISTS mcp_clients (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL,
+    scopes TEXT NOT NULL, allow_refresh INTEGER NOT NULL, created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_client_registration ON mcp_clients(created);
+CREATE TABLE IF NOT EXISTS mcp_consents (
+    id TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, client_id TEXT NOT NULL REFERENCES mcp_clients(id),
+    redirect TEXT NOT NULL, challenge TEXT NOT NULL, resource TEXT NOT NULL,
+    scopes TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_pending_expiry ON mcp_consents(expires);
+CREATE TABLE IF NOT EXISTS mcp_connections (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES toc_accounts(id) ON DELETE CASCADE,
+    key_id TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    generation INTEGER NOT NULL, project TEXT NOT NULL, customer_ref TEXT,
+    enterprise_id TEXT, enterprise_revision INTEGER,
+    scopes TEXT NOT NULL, resource TEXT NOT NULL,
+    created INTEGER NOT NULL, expires INTEGER NOT NULL, revoked INTEGER,
+    secret_hash TEXT UNIQUE, client_id TEXT REFERENCES mcp_clients(id),
+    code_hash TEXT UNIQUE, redirect TEXT, challenge TEXT, code_used INTEGER,
+    CHECK ((secret_hash IS NOT NULL) != (client_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS mcp_owner ON mcp_connections(account_id, created);
+CREATE INDEX IF NOT EXISTS mcp_key ON mcp_connections(key_id);
+CREATE TRIGGER IF NOT EXISTS mcp_disable_key AFTER UPDATE OF status ON api_keys
+WHEN NEW.status!='active'
+BEGIN
+    UPDATE mcp_connections SET revoked=unixepoch() WHERE key_id=NEW.id AND revoked IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS mcp_disable_account AFTER UPDATE OF status ON toc_accounts
+WHEN NEW.status!='active'
+BEGIN
+    UPDATE mcp_connections SET revoked=unixepoch() WHERE account_id=NEW.id AND revoked IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS mcp_remove_grant AFTER DELETE ON enterprise_key_grants
+BEGIN
+    UPDATE mcp_connections SET revoked=unixepoch()
+        WHERE key_id=OLD.key_id AND enterprise_id=OLD.enterprise_id AND revoked IS NULL;
+END;
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    access_hash TEXT PRIMARY KEY, refresh_hash TEXT UNIQUE,
+    connection_id TEXT NOT NULL REFERENCES mcp_connections(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL, rotated INTEGER
+);
+CREATE INDEX IF NOT EXISTS mcp_family ON mcp_tokens(connection_id);
+CREATE TABLE IF NOT EXISTS mcp_exports (
+    token_hash TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES mcp_connections(id) ON DELETE CASCADE,
+    month TEXT NOT NULL, expires INTEGER NOT NULL, downloaded INTEGER
+);
+CREATE INDEX IF NOT EXISTS mcp_export_expiry ON mcp_exports(expires);
+CREATE INDEX IF NOT EXISTS mcp_export_owner ON mcp_exports(connection_id);
+CREATE TABLE IF NOT EXISTS mcp_quotes (
+    id TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES mcp_connections(id) ON DELETE CASCADE,
+    operation TEXT NOT NULL, payload_hash TEXT NOT NULL, price_hash TEXT NOT NULL,
+    expires INTEGER NOT NULL, submitted INTEGER
+);
+CREATE INDEX IF NOT EXISTS mcp_quote_expiry ON mcp_quotes(expires);
+CREATE INDEX IF NOT EXISTS mcp_quote_owner ON mcp_quotes(connection_id);
 -- Application sign-ins are scoped even when the mailbox has other permissions.
 CREATE TABLE IF NOT EXISTS toc_application_sessions (
     session_id TEXT PRIMARY KEY REFERENCES toc_sessions(id) ON DELETE CASCADE

@@ -77,6 +77,27 @@ describe("LocalMiniDrama WeChat callback gateway", () => {
   });
 });
 
+describe("remote MCP and OAuth", () => {
+  it("keeps credentials on the intended route and disables retries and caching", () => {
+    const start = nginxTemplate.indexOf("location = /mcp {");
+    const end = nginxTemplate.indexOf("# Public Baidu", start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const routes = nginxTemplate.slice(start, end);
+    for (const directive of [
+      'proxy_set_header Cookie "";', "proxy_next_upstream off;", "proxy_buffering off;",
+      "proxy_pass http://api:8000;", 'add_header Cache-Control "no-store" always;',
+      "proxy_set_header X-Real-IP $remote_addr;", "limit_req_status 429;",
+    ]) expect(routes.split(directive)).toHaveLength(3);
+    expect(routes).toContain("client_max_body_size 256k;");
+    expect(routes).toContain("oauth/(?:register|authorize|token|revoke)");
+    expect(routes).toContain("protected-resource(?:/mcp)?");
+    expect(routes).not.toMatch(/proxy_set_header Authorization|access_log|proxy_pass_request_headers off/);
+    const privatePages = readFileSync(resolve(root, "deploy/volcengine/toc-workspace-nginx.conf"), "utf8");
+    expect(privatePages).toContain("frame-ancestors 'none'");
+  });
+});
+
 describe("short-lived model media proxy gateway", () => {
   it("streams media without persisting capability tokens in access logs", () => {
     const start = nginxTemplate.indexOf("location ^~ /v1/media/ {");

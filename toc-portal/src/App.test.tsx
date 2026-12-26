@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { AuthPanel } from "./auth-page";
-import { wechatDestination } from "./wechat-login";
+import { wechatDestination } from "./wechat-session";
 import { clearCustomerSessionState } from "./api";
 import type { CustomerApiKey, TocModel } from "./api";
 import type { UsageStatistics } from "./usage-charts";
@@ -153,6 +153,38 @@ afterEach(() => {
 });
 
 describe("ToC 工作台", () => {
+  it("从 MCP 授权链接登录后仍显示原申请，登录动作本身不授予权限", async () => {
+    const user = userEvent.setup();
+    const id = "ab".repeat(16);
+    const path = "/workspace/app/?view=mcp&request=" + id;
+    window.history.replaceState({}, "", path);
+    configureApi({ sessionStatus: 401 });
+    const normal = apiHandler;
+    apiHandler = async (url, init) => {
+      if (url.endsWith("/mcp/connections")) return jsonResponse({
+        keys: [{ id: "personal", name: "联调", bill: true }], connections: [], oauth: true,
+      });
+      if (url.endsWith("/mcp/consents/" + id)) return jsonResponse({
+        client: "示例应用", redirect: "https://client.example.test/return", scopes: ["catalog"],
+      });
+      return normal(url, init);
+    };
+    render(<App />);
+    await screen.findByRole("heading", { name: "登录工作台" });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/mcp/"))).toBe(false);
+    await pasteInto(user, await screen.findByLabelText("邮箱地址"), account.email);
+    await pasteInto(user, screen.getByLabelText("密码"), crypto.randomUUID());
+    await user.click(screen.getByRole("button", { name: "登录工作台" }));
+    expect(await screen.findByText("client.example.test")).toBeVisible();
+    expect(window.location.pathname + window.location.search).toBe(path);
+    expect(screen.getByRole("heading", { name: "确认应用授权" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "同意并返回应用" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "拒绝" })).toBeEnabled();
+    const requests = fetchMock.mock.calls.filter(([url]) => String(url).includes("/mcp/"));
+    expect(requests).toHaveLength(2);
+    expect(requests.every(([, init]) => init?.method === "GET")).toBe(true);
+  });
+
   it("仅账户模式的详情使用公开价并保留工作台返回路径", async () => {
     const user = userEvent.setup();
     configureApi({ accountOnly: true });

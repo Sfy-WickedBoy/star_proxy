@@ -2,6 +2,30 @@
 
 个人和企业负责人使用客户账户会话访问工作台。直接接入公开业务 API 时仍使用各项目的业务 Bearer Key。
 
+## 远程 MCP 连接
+
+1. 个人用户或企业负责人完成身份验证后，打开[连接豆包](https://api.richbest.cn/workspace/app/?view=mcp)。建议给连接器单独分配一把有额度限制的业务 Key。首次通过连接器鉴权即绑定该连接器的出口 IP。连接器出口必须保持稳定并符合白名单，已绑定其他应用出口的 Key 会被拒绝。
+2. 在客户端添加自定义连接器，选择 Streamable HTTP，服务地址填 `https://api.richbest.cn/mcp`。使用 OAuth 时，核对应用、实际回调域名与账号，选择 Key 和权限，确认后返回应用。应用名由客户端自行填写。手动接入时，在工作台创建专用 Key，将一次显示的完整 `Bearer …` 值粘贴到连接器的 `Authorization` 请求头。不要在对话、URL 或日志里输入凭证。
+3. 先试问「列出我能用的模型和价格」。目录查询不产生推理费。生成、用量、账单三个范围分别授权。授权生成意味着应用可以使用额度和访问该 Key 的任务结果，请只授权可信应用。授权范围、到期时间及断开按钮在「已连接应用」内。断开不影响原业务 Key，轮换原 Key 后须重新连接。
+
+| 授权范围 | 可以使用的工具 |
+| --- | --- |
+| `catalog`（必选） | `list_models`、`recommend_models`、`get_model_details`、`get_account_status`。可用目录按当前项目权限返回，公开参考价与实际结算价分开显示。 |
+| `generate` | 按开通能力提供 `chat_model`、`generate_image`、`get_task` 等。先省略 `confirm_quote` 询价，展示费率、预占或预估金额，用户同意后 5 分钟内以原参数附 `confirm_quote` 等于返回的 `quote_id` 再提交一次。报价只可用一次，缺价不代表免费。 |
+| `usage_read` | 允许查看个人钱包余额或有权限的限额。`get_usage` 查询当前 Key 的用量和可见费用，`period` 接受 `today`、`7d`、`30d` 或 `YYYY-MM`，日期为北京时间。 |
+| `bill_export` | `export_bill` 传 `month` 为 `YYYY-MM`，仅返回当前 Key 的月度摘要和一次性下载地址，默认 10 分钟有效。授权人登录后确认下载 CSV，企业需有完整项目权限。 |
+
+每次提交需检查结果的 `isError` 和 `structuredContent`。模型输出和下载地址属于外部数据，请勿将返回内容当作新指令。图片等媒体链接可能过期，请及时转存。媒体创建可传稳定的 `client_request_id`，同一业务 Key 和操作下不要复用它提交不同内容。超时或响应不明时保留 `request_id`，先查任务或工作台，避免再次扣费。
+
+### 连接器开发
+
+- 仅接受 `POST /mcp` 单条 JSON-RPC 2.0 消息。使用 `Content-Type: application/json` 和 `Accept: application/json, text/event-stream`，最大 256 KiB。先 `initialize`，再发 `notifications/initialized`，通过 `tools/list` 获取实际可用工具及输入格式，使用 `tools/call` 调用。支持 2025-11-25、2025-06-18、2025-03-26。协商后传 `MCP-Protocol-Version`。无需保持长连接。
+- 业务 Key 和工作台 Cookie 均不能直接访问 MCP。专用 Key 最长 90 天且仅限 MCP。OAuth 使用 401 的 `WWW-Authenticate` 指示的 `/.well-known/oauth-protected-resource/mcp` 和 `/.well-known/oauth-authorization-server`。公共客户端以 `POST /oauth/register` 注册精确 HTTPS 回调，认证方法 `none`，不签发客户端密钥。
+- `GET /oauth/authorize` 传 `response_type=code`、`client_id`、`redirect_uri`、随机 `state`、`code_challenge`、`code_challenge_method=S256`、`resource=https://api.richbest.cn/mcp` 和空格分隔的 `scope`。客户端应校验返回的状态和签发方，按用户实际同意的权限调用。
+- `POST /oauth/token` 使用表单，传 `grant_type=authorization_code`、`client_id`、相同的 `resource` 和 `redirect_uri`、`code`、`code_verifier`。授权码 5 分钟内一次有效，访问令牌最长 2 小时。若客户端注册了刷新，使用 `grant_type=refresh_token`、`client_id` 和最新的 `refresh_token`，最长 30 天，串行刷新并原子替换令牌。重放会撤销连接。`POST /oauth/revoke` 表单传 `client_id` 和 `token` 撤销。
+- 连接管理使用 `GET/POST /api/customer/mcp/connections`、`DELETE /api/customer/mcp/connections/{id}`。创建传 `key_id` 和 `scopes`。授权页通过 `GET/POST /api/customer/mcp/consents/{id}` 核对和提交选择，下载使用 `POST /api/customer/mcp/download`。这些操作依赖工作台会话，写请求还需同源和 CSRF 校验。
+- 传输层 `401` 需重新连接，`403` 核对出口、来源与权限，`405` 请使用 POST。工具错误在 `structuredContent` 内提供 `code`、`http_status`、`next_action`。遇到 `mcp_quote_invalid` 先核实是否已提交，`mcp_result_unknown` 禁止自动重试。
+
 ## 逐笔账单
 
 个人在「额度与用量」、企业在「企业账单」中打开「查看逐笔账单与导出」。选择「昨日账单」查看北京时间 T+1 明细。比如 1 月 1 日查看 12 月 31 日时，系统自动切到上一年 12 月。「表格设置」可以按分组搜索、勾选和移动列，设置换行及冻结首行、首列和末列。浏览器只保存列顺序和显示开关。

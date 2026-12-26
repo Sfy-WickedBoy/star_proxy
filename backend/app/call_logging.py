@@ -105,8 +105,9 @@ class ApiCallLoggingMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
+        mcp = path == "/mcp"
         studio = path.startswith(("/api/customer/studio/api/", "/api/customer/studio/v1/"))
-        if (scope["type"] != "http" or not path.startswith(("/api/", "/v1/"))
+        if (scope["type"] != "http" or not (mcp or path.startswith(("/api/", "/v1/")))
                 or (not studio and path.startswith(("/api/internal", "/api/customer", "/api/public", "/v1/media/")))):
             await self.app(scope, receive, send)
             return
@@ -171,7 +172,7 @@ class ApiCallLoggingMiddleware:
             try:
                 state = scope.get("state") or {}
                 key = state.get("api_key_identity")
-                if not key and not studio:
+                if not key and not studio and not mcp:
                     key = _known_key_from_authorization(
                         services.database, headers["authorization"],
                         rejected=status_code == 401 and state.get("call_error_code") == "invalid_api_key",
@@ -236,10 +237,20 @@ class ApiCallLoggingMiddleware:
         # Dynamic URL segments, unknown paths and error strings may contain secrets.
         route = scope.get("route")
         template = getattr(route, "path", None) or "[unmatched]"
+        if scope["path"] == "/mcp":
+            request["clientChannel"] = "mcp"
+            if state.get("mcp_tool"):
+                request["tool"] = state["mcp_tool"]
+            if state.get("mcp_status"):
+                status = state["mcp_status"]
+            if state.get("mcp_route"):
+                template = state["mcp_route"]
         if state.get("authorized_studio_key"):
             template = template.removeprefix("/api/customer/studio")
             request["studioAccountId"] = state["toc_principal"].account_id
         method = scope.get("method")
+        if state.get("mcp_method"):
+            method = state["mcp_method"]
         if method not in ("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"):
             method = "OTHER"
         client = scope.get("client")

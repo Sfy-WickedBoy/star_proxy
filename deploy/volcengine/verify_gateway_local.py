@@ -175,8 +175,22 @@ def verify(nginx, origin):
             finally:
                 conn.close()
 
-        redirect, _ = request("/?source=fixture", status=308)
-        check(redirect["Location"].endswith("/workspace/?source=fixture"), "workspace redirect")
+        _, homepage = request("/?source=fixture")
+        check(homepage == request("/workspace/")[1], "homepage alias")
+        mcp_headers = {"Authorization": "Bearer loopback-header-only", "Cookie": "test=loopback-cookie-only",
+                       "MCP-Protocol-Version": "2025-11-25", "Content-Type": "application/json"}
+        for path in ("/mcp", "/oauth/register", "/oauth/token", "/oauth/revoke", "/oauth/authorize?state=fixture",
+                     "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"):
+            count = len(calls)
+            method = "GET" if path.startswith(("/.well-known/", "/oauth/authorize")) else "POST"
+            headers, reply = request(path, method, mcp_headers, b"{}")
+            check(reply == b"fixture-response" and len(calls) == count + 1, "single MCP delivery")
+            check(calls[-1][0] == path and not calls[-1][1].get("Cookie"), "MCP path and cookie isolation")
+            check("no-store" in headers["Cache-Control"], "MCP caching")
+            if path == "/mcp":
+                check(calls[-1][1]["Authorization"] == mcp_headers["Authorization"], "MCP auth")
+                check(calls[-1][1]["MCP-Protocol-Version"] == "2025-11-25", "MCP protocol version")
+                check(calls[-1][2] == hashlib.sha256(b"{}").digest(), "MCP body")
         for path in ["/admin", "/health", "/api/auth/me", "/api/internal/auth/me", "/api/customer/auth/methods",
                      "/api/public/models", "/v1/models"]:
             headers, body = request(path, headers={"X-Real-IP": "192.0.2.5"})
@@ -215,7 +229,7 @@ def verify(nginx, origin):
         request("/v1/loopback-path-only?api_key=loopback-query-only",
                 headers={"Authorization": "Bearer loopback-header-only"})
         request("/video/", status=404, compat=True)
-        public = ["/workspace/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]
+        public = ["/", "/workspace/docs/", "/workspace/models/", "/workspace/studio/"]
         for path in public:
             headers, html = request(path)
             check(b"<h1>" in html and b"noindex" not in html and (origin + path).encode() in html, "SEO " + path)
@@ -249,6 +263,7 @@ def verify(nginx, origin):
             headers, html = request(path)
             check(b"noindex" in html and "noindex" in headers["X-Robots-Tag"], "private indexing")
             check("no-store" in headers["Cache-Control"] and headers["Referrer-Policy"] == "no-referrer", "private headers")
+            check(headers["X-Frame-Options"] == "DENY", "prevent consent clickjacking")
         check((origin + "/sitemap.xml").encode() in request("/robots.txt")[1], "robots.txt")
         sitemap = ElementTree.fromstring(request("/sitemap.xml")[1])
         check(sorted(el.text for el in sitemap.findall(".//{*}loc")) == sorted(origin + path for path in public), "sitemap")
@@ -274,7 +289,7 @@ def verify(nginx, origin):
         check(b"service=relay" in logs and CALLBACK.encode() in logs, "separate access logs")
         check(all(marker not in logs for marker in [
             b"loopback-path-only", b"loopback-header-only", b"loopback-query-only", b"local-test-", b"local-fixture",
-            b"loopback-key-id", b"loopback-job-id"
+            b"loopback-key-id", b"loopback-job-id", b"loopback-cookie-only", b"state=fixture"
         ]), "sensitive logs")
     print("本机 HTTPS 网关、公开与私有页面、站点地图、API、模拟支付回调均已通过")
 

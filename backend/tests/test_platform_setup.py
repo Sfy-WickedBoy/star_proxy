@@ -13,7 +13,7 @@ from app.database import Database
 from app.errors import ApiError
 from app.provider_relay import CredentialVault
 from app.risk_countries import country_index
-from scripts.platform_setup import main, prepare
+from scripts.platform_setup import check_mcp, main, prepare
 from conftest import build_settings
 
 
@@ -39,6 +39,22 @@ def test_preflight_is_read_only_and_prepares_an_offline_snapshot(tmp_path, capsy
     assert main(options) == 0
     assert main([*options, "--require-workspace"]) == 1
     assert db.resolve_project_name("keep_me") == "keep_me"
+
+
+def test_preflight_mcp_previous_partial_and_current(tmp_path):
+    settings = build_settings(tmp_path / "mcp.db", toc_public_base_url="https://api.example.test")
+    with closing(sqlite3.connect(":memory:")) as db:
+        assert not check_mcp(db, settings)["schemaReady"]
+    report = prepare(settings, True)
+    assert report["mcp"] == {"schemaReady": True, "enabled": True, "oauthEnabled": True, "exportTtlSeconds": 600}
+    with Database(settings.database_path).connect() as db:
+        db.execute("DROP TRIGGER mcp_disable_key")
+    with pytest.raises(ValueError, match="MCP"):
+        prepare(settings, False)
+    settings.mcp_oauth_enabled = False
+    assert prepare(settings, True)["mcp"]["oauthEnabled"] is False
+    settings.toc_public_base_url = "http://127.0.0.1"
+    assert prepare(settings, False)["mcp"]["enabled"] is False
 
 
 def test_preflight_requires_request_guards_and_rebuilds_missing_indexes(tmp_path):

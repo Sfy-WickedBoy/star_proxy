@@ -18,6 +18,7 @@ from .errors import ApiError, install_error_handlers
 from .key_risk import KeyRiskMonitor
 from .key_risk_delivery import delivery_loop
 from .maintenance import MaintenanceGate, MaintenanceMiddleware
+from .mcp import access, oauth, transport, finance
 from .network_policy import allowed, resolve_client
 from .model_rate_limit import ModelRateService
 from .security import ModelQuotaLifetimeMiddleware
@@ -322,7 +323,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
             )
         response = await call_next(request)
-        if internal or path.startswith(("/api/customer/", "/api/v3/")) or path in {"/api/auth/me", "/v1/models", "/v1/pricing"}:
+        if path.startswith(("/oauth/", "/.well-known/oauth-", "/api/customer/mcp")) or path == "/mcp":
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Robots-Tag"] = "noindex"
+        elif internal or path.startswith(("/api/customer/", "/api/v3/")) or path in {"/api/auth/me", "/v1/models", "/v1/pricing"}:
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Robots-Tag"] = "noindex"
         return response
@@ -335,6 +341,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(customer_models.router)
     app.include_router(customer_models.public_router)
     app.include_router(customer_wallet.router)
+    app.include_router(access.router)
+    app.include_router(finance.router)
+    app.include_router(oauth.router)
+    app.include_router(transport.router)
     app.include_router(studio.router)
     app.include_router(enterprises.router)
     app.include_router(key_requests.router)

@@ -369,6 +369,8 @@ class BackupManager:
             )
             # Restoring an older snapshot must not resurrect a consumed code or a logged-out session.
             connection.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE revoked_at IS NULL")
+            connection.execute("UPDATE mcp_connections SET revoked=unixepoch() WHERE revoked IS NULL")
+            connection.execute("DELETE FROM mcp_consents")
             connection.execute("UPDATE toc_email_tokens SET consumed_at=CURRENT_TIMESTAMP WHERE consumed_at IS NULL")
             connection.execute("DELETE FROM toc_username_recovery")
             connection.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE code_digest IS NOT NULL")

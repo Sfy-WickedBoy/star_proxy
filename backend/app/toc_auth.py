@@ -614,6 +614,8 @@ class TocAuthService:
         )
         db.execute("UPDATE toc_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL",
                    (account_id,))
+        db.execute("UPDATE mcp_connections SET revoked=unixepoch() WHERE account_id=? AND revoked IS NULL",
+                   (account_id,))
         db.execute("DELETE FROM toc_auth_login_limits WHERE identifier_hash=?", (_digest(f"login:{login}"),))
         db.execute("UPDATE toc_sms_challenges SET code_digest=NULL WHERE account_id=?", (account_id,))
         self.database.record_customer_event(db, account_id, "password.reset", source_ip)
