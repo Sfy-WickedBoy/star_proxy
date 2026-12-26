@@ -237,6 +237,8 @@ npm run dev
 
 远程服务复用 API 的授权、限额、计费及幂等逻辑，保留本机连接方式。详见[接入说明](backend/docs/client-api/toc-workspace.md#远程-mcp-连接)、[范围及验收方案](docs/DOUBAO_WORK_MCP_PLAN.md)和[部署开关](backend/DEPLOYMENT.md#远程-mcp)。本次不涉及商店提审或支付。
 
+[Windows 本地连接器和模拟服务](tools/doubao-mcp/README.md)只监听本机。运行 `uv run --no-env-file tools/doubao-mcp/doubao_catalog.py` 启动连接器，使用独立业务 Key。运行 `uv run --no-env-file tools/doubao-mcp/doubao_mcp_demo.py --self-test` 可免凭证验证演示流程。两个脚本都不随生产服务启动。
+
 ### 5. 启动独立客户工具
 
 ```powershell
