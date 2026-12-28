@@ -233,6 +233,8 @@ npm run dev
 
 #### 连接豆包工作
 
+支持 MCP Apps 的客户端可使用「星辰创作」和「用量账单」交互界面。创作可引用当前 Key 的历史图片任务。上传和查看已上传图片还需单独授权 `reference_upload`，依赖现有 HTTPS 对象存储。豆包定制工作台的侧栏配置位于 [tools/doubao-workbench](tools/doubao-workbench)，通过 OAuth 接入。仅添加自定义连接器时，客户端可能只显示工具对话。详见[工作台接入和本地验证](docs/DOUBAO_WORK_MCP_PLAN.md#交互工作台)。
+
 在[连接豆包](https://api.richbest.cn/workspace/app/?view=mcp)选择一把独立业务 Key，通过 OAuth 授权或复制一次性展示的专用凭证。客户端接入地址为 `https://api.richbest.cn/mcp`，传输方式为 Streamable HTTP。默认只读目录，生成、用量和账单分别选择。首次鉴权将绑定连接器的出口 IP，多个出口需要不同的 Key。
 
 勾选「生成与任务」后可在豆包直接使用 `generate` 选型、询价和提交，沿用该业务 Key 的模型授权、限额、计费及幂等逻辑。已有专用 Key 可在「已连接应用」单独开启或关闭生成，OAuth 需由客户端重新授权。`get_account_status` 会说明没有可用模型的原因。专用生成工具列出当前 Key 可选的完整模型 ID。若遇到 `mcp_model_unavailable`，请核对 `available_models` 并重新选型询价。详见[接入说明](backend/docs/client-api/toc-workspace.md#远程-mcp-连接)、[范围及验收方案](docs/DOUBAO_WORK_MCP_PLAN.md)和[部署开关](backend/DEPLOYMENT.md#远程-mcp)。本次不涉及商店提审或支付。

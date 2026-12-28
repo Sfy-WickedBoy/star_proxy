@@ -1,0 +1,1171 @@
+(() => {
+  "use strict";
+  const el = (id) => document.getElementById(id);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text != null) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+  function button(label, handler) {
+    const b = node("button", label);
+    b.onclick = handler;
+    return b;
+  }
+  function options(select, values, preferred) {
+    select.replaceChildren(
+      ...values.map((v) => (Array.isArray(v) ? new Option(v[1], v[0]) : new Option(v, v))),
+    );
+    if ([...select.options].some((o) => o.value === String(preferred))) select.value = preferred;
+  }
+  function table(target, headers, rows) {
+    if (!rows.length) return target.append(node("p", "暂无记录"));
+    const wrapper = node("div", null, "scroll");
+    const t = node("table");
+    const header = t.createTHead().insertRow();
+    for (const title of headers) header.append(node("th", title));
+    const body = t.createTBody();
+    for (const row of rows) {
+      const tr = body.insertRow();
+      row.forEach((value, index) => {
+        const cell = tr.insertCell();
+        cell.dataset.label = headers[index];
+        cell.append(value ?? "—");
+      });
+    }
+    wrapper.append(t);
+    target.append(wrapper);
+  }
+  const amount = (v) => (v == null ? "待核对" : "¥" + String(v).replace(/(\.\d{2}.*?)0+$/, "$1"));
+  const states = {
+    queued: "排队中",
+    running: "生成中",
+    succeeded: "已完成",
+    failed: "失败",
+    canceled: "已取消",
+    cancelled: "已取消",
+  };
+  const billStates = { estimated: "预估", confirmed: "已确认", partial: "部分费用待核对" };
+  const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const requestMap = new Map();
+  let serial = 0,
+    hostOrigin,
+    capabilities,
+    busy = false;
+  let account,
+    models = [],
+    kind,
+    pending,
+    taskOffset = 0,
+    initialReport,
+    initialInput,
+    reportTouched = false;
+  const drafts = { video: "", image: "", text: "" };
+
+  // The sandbox never receives a bearer token. Accept only the immediate host, then pin its origin.
+  function send(fields) {
+    window.parent.postMessage(
+      { jsonrpc: "2.0", ...fields },
+      hostOrigin && hostOrigin !== "null" ? hostOrigin : "*",
+    );
+  }
+  function request(method, params, timeout = 30000) {
+    return new Promise((resolve, reject) => {
+      const id = ++serial;
+      const timer = setTimeout(() => {
+        requestMap.delete(id);
+        reject(new Error("宿主未及时响应，请检查连接。"));
+      }, timeout);
+      requestMap.set(id, { resolve, reject, timer, method });
+      send({ id, method, params });
+    });
+  }
+  function theme(context) {
+    if (["light", "dark"].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme;
+  }
+  window.addEventListener("message", (event) => {
+    const m = event.data;
+    if (
+      event.source !== window.parent ||
+      event.source === window ||
+      (hostOrigin !== undefined && event.origin !== hostOrigin) ||
+      m?.jsonrpc !== "2.0"
+    )
+      return;
+    if (m.method === "ping") return send({ id: m.id, result: {} });
+    if (!m.method) {
+      const call = requestMap.get(m.id);
+      if (!call) return;
+      clearTimeout(call.timer);
+      requestMap.delete(m.id);
+      if (m.error) {
+        const denied = String(m.error.message).includes("api_key_ip_denied");
+        call.reject(
+          new Error(
+            denied ? "出口 IP 受限，请核对绑定 IP 和白名单。" : "宿主拒绝或未完成操作，请核对授权和连接。",
+          ),
+        );
+      } else {
+        if (call.method === "ui/initialize") hostOrigin = event.origin;
+        call.resolve(m.result);
+      }
+      return;
+    }
+    if (m.method === "ui/notifications/host-context-changed") theme(m.params);
+    if (m.method === "ui/resource-teardown") {
+      discardQuote();
+      resetRefs();
+      el("workspace").hidden = true;
+      return send({ id: m.id, result: {} });
+    }
+    if (document.body.dataset.start !== "billing" || reportTouched) return;
+    if (m.method === "ui/notifications/tool-input") initialInput = m.params?.arguments;
+    if (m.method === "ui/notifications/tool-result" && m.params?.structuredContent?.start_date) {
+      initialReport = m.params.structuredContent;
+      if (account && !busy && has("get_usage")) applyInitialReport();
+    }
+  });
+  async function connect() {
+    const init = await request(
+      "ui/initialize",
+      {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "star-studio", version: "1.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+      },
+      5000,
+    );
+    if (!init?.hostCapabilities) throw new Error("客户端未提供 MCP Apps 支持。");
+    capabilities = init.hostCapabilities;
+    theme(init.hostContext);
+    send({ method: "ui/notifications/initialized" });
+    if (window.ResizeObserver) {
+      new ResizeObserver(() =>
+        send({
+          method: "ui/notifications/size-changed",
+          params: { height: Math.ceil(document.body.getBoundingClientRect().height) },
+        }),
+      ).observe(document.body);
+    }
+  }
+  async function tool(name, args = {}, timeout) {
+    if (!capabilities?.serverTools)
+      throw new Error("当前宿主不支持面板调用工具，请使用支持 MCP Apps 的客户端。");
+    const reply = await request("tools/call", { name, arguments: args }, timeout);
+    const data = reply?.structuredContent;
+    if (reply?.isError || !data) {
+      const error = new Error(
+        (data?.message || "工具未返回有效数据，请检查连接和权限。") +
+          (data?.request_id ? " 请求编号 " + data.request_id : ""),
+      );
+      error.task = data?.task_id;
+      throw error;
+    }
+    return data;
+  }
+  function notice(text, error = false) {
+    el("notice").textContent = text;
+    el("notice").className = error ? "error" : "";
+  }
+  async function run(label, work) {
+    if (busy) return;
+    busy = true;
+    el("workspace").disabled = el("reload").disabled = true;
+    notice(label);
+    try {
+      await work();
+      notice("");
+    } catch (err) {
+      notice(err.message, true);
+    } finally {
+      busy = false;
+      el("workspace").disabled = el("reload").disabled = false;
+    }
+  }
+  const has = (name) => account?.tools.includes(name);
+  function switchPage(page) {
+    discardQuote();
+    for (const tab of all("[data-page]")) {
+      const active = tab.dataset.page === page;
+      tab.setAttribute("aria-pressed", String(active));
+      el(tab.dataset.page).hidden = !active;
+    }
+  }
+  async function load() {
+    discardQuote();
+    resetRefs();
+    account = null;
+    models = [];
+    el("account").textContent = "";
+    el("workspace").hidden = true;
+    resetReport();
+    for (const id of ["generated", "taskRows", "taskResult", "download"]) el(id).replaceChildren();
+    if (!capabilities) await connect();
+    account = await tool("get_account_status");
+    el("account").textContent =
+      (account.account_type === "personal" ? "个人" : "企业") +
+      " · 连接 " +
+      account.connection_suffix +
+      (account.balance_available_yuan != null ? " · 余额 " + amount(account.balance_available_yuan) : "");
+    el("workspace").hidden = false;
+    const start = document.body.dataset.start;
+    switchPage(start);
+    el("editor").hidden = true;
+    el("reason").textContent = "";
+    updateBillingControls();
+    if (account.generation.authorized) {
+      let offset = 0;
+      while (Number.isSafeInteger(offset)) {
+        const batch = await tool("list_models", {
+          scope: "available",
+          include_official_reference: false,
+          offset,
+          limit: 30,
+        });
+        models.push(...batch.items.filter((m) => m.available && m.generation_tool && has(m.generation_tool)));
+        if (batch.next_offset == null || batch.next_offset <= offset) break;
+        offset = batch.next_offset;
+      }
+    }
+    const first = ["video", "image", "text"].find((k) => models.some((m) => m.modality === k));
+    selectKind(first || "text");
+    updateFilter({}, el("filter").value);
+    updateBillingControls();
+    if (start === "billing") {
+      if (initialReport && has("get_usage")) applyInitialReport();
+      else if (has("get_usage")) await query();
+    }
+  }
+  function discardQuote() {
+    pending = null;
+    el("confirmBox").hidden = true;
+    el("quote").hidden = false;
+    el("quoteInfo").replaceChildren();
+  }
+  function selectKind(value) {
+    discardQuote();
+    resetRefs();
+    if (kind) drafts[kind] = el("prompt").value;
+    kind = value;
+    el("prompt").value = drafts[kind];
+    el("generated").replaceChildren();
+    for (const b of all("[data-kind]")) b.setAttribute("aria-pressed", String(b.dataset.kind === value));
+    const choices = models.filter((m) => m.modality === kind);
+    el("editor").hidden = !choices.length;
+    el("reason").textContent = choices.length
+      ? ""
+      : !account.generation.authorized
+        ? account.generation.next_action
+        : account.generation.unavailable[kind] || "暂无可选模型，请刷新连接。";
+    if (!choices.length) return;
+    options(
+      el("model"),
+      choices.map((m) => [
+        m.id,
+        m.display_name && m.display_name !== m.id ? m.display_name + " · " + m.id : m.id,
+      ]),
+    );
+    configure();
+  }
+  function selectField(key, title, values, preferred) {
+    const label = node("label", title);
+    const select = node("select");
+    select.name = key;
+    options(select, values, preferred);
+    label.append(select);
+    el("fields").append(label);
+  }
+
+  const formats = {
+    "image/png": "PNG",
+    "image/jpeg": "JPG",
+    "image/webp": "WebP",
+    "video/mp4": "MP4",
+    "video/quicktime": "MOV",
+    "audio/mpeg": "MP3",
+    "audio/wav": "WAV",
+  };
+  const types = { image: "图片", video: "视频", audio: "音频" };
+  const refName = (type) => "reference_" + type + "_urls";
+  const refInput = (type) => el("urls").querySelector('[name="' + refName(type) + '"]');
+  const bytes = (n) => (n < 1048576 ? Math.ceil(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");
+  const refs = [];
+  function dropRef(item) {
+    if (item.preview) URL.revokeObjectURL(item.preview);
+    refs.splice(refs.indexOf(item), 1);
+  }
+  function resetRefs() {
+    for (const item of [...refs]) dropRef(item);
+    for (const id of ["library", "picked", "urls"]) el(id).replaceChildren();
+    el("file").value = "";
+    el("history").hidden = el("transfer").hidden = el("urls").hidden = true;
+    for (const id of ["past", "links"]) el(id).setAttribute("aria-expanded", "false");
+  }
+  function configureRefs() {
+    const allowed = Object.keys(formats).filter((m) => refInput(m.split("/")[0]));
+    el("refs").hidden = !allowed.length;
+    el("refTitle").textContent = el("urls").querySelector('[aria-required="true"]')
+      ? "参考素材 · 需添加图片"
+      : "参考素材";
+    el("pick").hidden = !has("upload_reference");
+    el("file").accept = allowed.join(",");
+    el("formats").textContent =
+      allowed.map((m) => formats[m]).join(" / ") +
+      " · 单个最多 24 MB" +
+      (refInput("audio") ? "，音频 15 MB" : "");
+    el("uploadNote").textContent = has("upload_reference")
+      ? ""
+      : "本地上传需重新授权「生成与任务」及「参考素材上传」。";
+    el("art").hidden = !(has("list_tasks") && has("get_task"));
+    el("stored").hidden = !has("list_reference_uploads");
+    el("past").hidden = !refInput("image") || (el("art").hidden && el("stored").hidden);
+  }
+  function validateRefs(items = refs) {
+    const caps = current().capabilities;
+    const limits = {
+      image:
+        kind === "image"
+          ? Math.min(
+              caps.maxInputImages ?? 1,
+              (caps.maxTotalImages ?? 45) - Number(el("fields").querySelector("[name=n]").value),
+            )
+          : (caps.maxImages ?? 30),
+      video: caps.maxVideos ?? 10,
+      audio: caps.maxAudios ?? 10,
+    };
+    let total = 0;
+    for (const type of Object.keys(types)) {
+      const input = refInput(type);
+      const count =
+        items.filter((x) => x.type === type).length + (input?.value.split(/\s+/).filter(Boolean).length || 0);
+      const max = input ? Math.min(type === "image" ? 30 : 10, limits[type]) : 0;
+      if (count > max) throw new Error("当前设置最多可引用 " + max + " 个" + types[type] + "。");
+      total += count;
+    }
+    if (kind === "video" && total + 1 > (caps.maxContent ?? 51)) throw new Error("参考素材总数超过模型上限。");
+  }
+  function drawRefs() {
+    discardQuote();
+    const pending = refs.filter((x) => x.file);
+    el("transfer").hidden = !pending.length;
+    el("storageNote").textContent =
+      pending.length + " 个待上传 · 将通过客户端上传至公开链接存储，占用额度。移除引用不会删除文件。";
+    el("picked").replaceChildren(
+      ...refs.map((item) => {
+        const row = node("div", null, "asset row");
+        if (item.preview) {
+          const img = node("img");
+          img.alt = "本地预览";
+          img.src = item.preview;
+          img.onerror = () => img.replaceWith(node("span", types[item.type], "badge"));
+          row.append(img);
+        } else row.append(node("span", types[item.type], "badge"));
+        const title = node("div", item.label);
+        title.append(
+          node("small", (item.size ? bytes(item.size) + " · " : "") + (item.file ? "待上传" : "已引用")),
+        );
+        row.append(title);
+        if (item.url) row.append(openLink("查看", item.url));
+        const remove = button("移除", () => {
+          dropRef(item);
+          drawRefs();
+        });
+        remove.setAttribute("aria-label", "移除 " + item.label);
+        row.append(remove);
+        return row;
+      }),
+    );
+  }
+  function addFiles(files) {
+    if (busy || !files.length) return;
+    try {
+      if (!has("upload_reference")) throw new Error("请先授权参考素材上传。");
+      const fresh = Array.from(files, (file) => {
+        const mime =
+          { "audio/x-wav": "audio/wav", "audio/mp3": "audio/mpeg", "image/jpg": "image/jpeg" }[file.type] ||
+          file.type;
+        const type = mime.split("/")[0];
+        if (!formats[mime] || !refInput(type)) throw new Error("当前模型不支持所选文件格式。");
+        const limit = Math.min(
+          (type === "audio" ? 15 : 24) * 1048576,
+          type === "image" ? current().capabilities.maxInputImageBytes || Infinity : Infinity,
+        );
+        if (!file.size || file.size > limit) throw new Error("文件为空或超过限制（" + bytes(limit) + "）。");
+        return { type, mime, file, label: file.name, size: file.size };
+      });
+      validateRefs([...refs, ...fresh]);
+      for (const item of fresh) {
+        if (item.type === "image" && URL.createObjectURL) item.preview = URL.createObjectURL(item.file);
+        refs.push(item);
+      }
+      drawRefs();
+      notice("");
+    } catch (e) {
+      notice(e.message, true);
+    }
+  }
+  function readChunk(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = reader.onabort = () => reject(new Error("读取失败，请重新选择本地文件。"));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function uploadFiles() {
+    validateRefs();
+    for (const item of refs.filter((x) => x.file)) {
+      const { transfer, chunk_bytes: step } = await tool("upload_reference", {
+        content_type: item.mime,
+        size: item.size,
+      });
+      if (!transfer || !Number.isInteger(step) || step < 1 || step > 147456) throw new Error("上传会话无效。");
+      let last = false;
+      try {
+        for (let offset = 0; offset < item.size; offset += step) {
+          const end = Math.min(offset + step, item.size);
+          const data = await readChunk(item.file.slice(offset, end));
+          last = end === item.size;
+          el("storageNote").textContent = item.label + " · " + Math.floor((100 * offset) / item.size) + "%";
+          const result = await tool("upload_reference", { transfer, offset, data }, 120000);
+          if (last) {
+            if (!safeLink(result.url) || result.asset_type?.toLowerCase() !== item.type)
+              throw new Error("未收到有效的素材链接。");
+            item.url = result.url;
+            delete item.file;
+          } else if (result.offset !== end) throw new Error("上传进度异常。");
+        }
+      } catch (error) {
+        if (!last) await tool("upload_reference", { transfer, abort: true }, 5000).catch(() => {});
+        throw new Error(error.message + (last ? " 请先核对上传记录，避免重复上传。" : ""));
+      } finally {
+        drawRefs();
+      }
+    }
+  }
+  function imageOption(url, label) {
+    const row = node("div", null, "row asset");
+    const add = button("引用", () => {
+      try {
+        if (refs.some((x) => x.url === url)) throw new Error("已引用这张图片。");
+        const item = { type: "image", label, url };
+        validateRefs([...refs, item]);
+        refs.push(item);
+        drawRefs();
+        notice("");
+        togglePanel("history", "past", false);
+      } catch (e) {
+        notice(e.message, true);
+      }
+    });
+    row.append(node("div", label), openLink("查看", url), add);
+    return row;
+  }
+  function library(stored, offset = 0) {
+    return run("正在读取历史图片…", async () => {
+      const box = el("library");
+      box.replaceChildren();
+      el("art").setAttribute("aria-pressed", String(!stored));
+      el("stored").setAttribute("aria-pressed", String(stored));
+      const batch = stored
+        ? await tool("list_reference_uploads", { offset })
+        : await tool("list_tasks", { completed_images: true, limit: 8, offset });
+      if (!batch.items.length) box.append(node("p", "暂无可引用的图片。"));
+      for (const r of batch.items) {
+        if (stored) {
+          if (safeLink(r.url))
+            box.append(imageOption(r.url, r.created + " · " + bytes(r.size) + " · " + r.suffix));
+          continue;
+        }
+        const row = node("div", null, "row asset");
+        const label = r.model + " · " + r.task_id.slice(-6);
+        const title = node("div", label);
+        title.append(
+          node(
+            "small",
+            new Date(r.created_at * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }),
+          ),
+        );
+        row.append(
+          title,
+          button("选择图片", () =>
+            run("正在读取作品…", async () => {
+              const result = await tool("get_task", { task_id: r.task_id }, 60000);
+              const images =
+                result.operation === "image" && result.status === "succeeded"
+                  ? (result.result_urls || []).filter(safeLink)
+                  : [];
+              row.replaceChildren(node("div", label));
+              for (const [i, url] of images.entries()) row.append(imageOption(url, label + " · 图 " + (i + 1)));
+              if (!images.length) row.append(node("small", "暂无可用图片，链接可能已过期。"));
+            }),
+          ),
+        );
+        box.append(row);
+      }
+      const pager = node("div", null, "row right");
+      if (offset)
+        pager.append(button("上一页", () => library(stored, Math.max(0, offset - (stored ? 12 : 8)))));
+      if (batch.next_offset != null) pager.append(button("下一页", () => library(stored, batch.next_offset)));
+      box.append(pager);
+    });
+  }
+  function togglePanel(id, control, visible) {
+    el(id).hidden = !visible;
+    el(control).setAttribute("aria-expanded", String(visible));
+  }
+  el("past").onclick = () => {
+    togglePanel("history", "past", el("history").hidden);
+    if (!el("history").hidden) library(el("art").hidden);
+  };
+  el("art").onclick = () => library(false);
+  el("stored").onclick = () => library(true);
+  el("links").onclick = () => togglePanel("urls", "links", el("urls").hidden);
+  el("pick").onclick = () => el("file").click();
+  el("file").onchange = (e) => {
+    addFiles(e.target.files);
+    e.target.value = "";
+  };
+  el("upload").onclick = () => run("正在上传参考素材…", uploadFiles);
+  for (const eventName of ["dragover", "drop"])
+    window.addEventListener(eventName, (event) => {
+      if (!Array.from(event.dataTransfer?.types || []).includes("Files") && !event.dataTransfer?.files?.length)
+        return;
+      event.preventDefault();
+      if (el("create").hidden || el("editor").hidden || el("workspace").hidden || el("refs").hidden || busy)
+        return;
+      el("pick").classList.toggle("over", eventName === "dragover");
+      if (eventName === "drop") addFiles(event.dataTransfer.files);
+    });
+  window.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) el("pick").classList.remove("over");
+  });
+  function reference(key, title, required = false) {
+    const label = node("label", title + (required ? "（必填）" : ""));
+    const area = node("textarea");
+    area.name = key;
+    area.setAttribute("aria-required", String(required));
+    area.rows = 2;
+    area.placeholder = "公开 HTTPS 地址，每行一个";
+    label.append(area);
+    el("urls").append(label);
+  }
+  const current = () => models.find((m) => m.id === el("model").value && m.modality === kind);
+  function configure() {
+    discardQuote();
+    el("fields").replaceChildren();
+    resetRefs();
+    const model = current();
+    const c = model.capabilities,
+      limits = model.request_limits || {};
+    el("prompt").maxLength = Math.min(32000, c.maxPromptCharacters || 32000);
+    const range = (lo, hi, unit) =>
+      Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, lo + i + " " + unit]);
+    if (kind === "video") {
+      const times = range(
+        Math.max(1, c.durationMin || 1, limits.minDurationSeconds || 1),
+        Math.min(60, c.durationMax || 60, limits.maxDurationSeconds || 60),
+        "秒",
+      );
+      if (c.smartDuration) times.push(["auto", "自动"]);
+      selectField("duration", "时长", times, 5);
+      selectField(
+        "resolution",
+        "分辨率",
+        (c.resolutions || []).filter(
+          (x) =>
+            ["480p", "720p", "1080p", "4k"].includes(x) &&
+            (!limits.supportedResolutions || limits.supportedResolutions.includes(x)),
+        ),
+        "720p",
+      );
+      selectField(
+        "ratio",
+        "画面比例",
+        ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"].filter(
+          (x) => !c.ratios?.length || c.ratios.includes(x),
+        ),
+      );
+      if (c.generateAudio)
+        selectField("generate_audio", "声音", [
+          ["", "默认"],
+          ["true", "有声"],
+          ["false", "静音"],
+        ]);
+      if (c.image) reference("reference_image_urls", "参考图", c.imageRequired);
+      if (c.video) reference("reference_video_urls", "参考视频");
+      if (c.audio) reference("reference_audio_urls", "参考音频");
+    } else if (kind === "image") {
+      const sizes = c.sizes?.length ? c.sizes : ["1024x1024", "1536x1024", "1024x1536"];
+      selectField("size", "尺寸", [["", "模型默认"], ...sizes]);
+      selectField("n", "数量", range(1, Math.min(c.maxN || 1, limits.maxImagesPerRequest || 15, 15), "张"));
+      if (c.imageInput) reference("reference_image_urls", "参考图", c.imageInputRequired);
+    } else if (c.translation) {
+      selectField("target_language", "目标语言", [
+        ["zh", "中文"],
+        ["en", "英语"],
+        ["ja", "日语"],
+        ["ko", "韩语"],
+        ["fr", "法语"],
+        ["es", "西班牙语"],
+      ]);
+    } else {
+      const max = Math.min(c.maxOutputTokens || 8192, limits.maxOutputTokens || 8192, 8192);
+      selectField(
+        "max_tokens",
+        "输出上限（Token）",
+        [...[512, 1024, 2048, 4096].filter((n) => n < max), max],
+        2048,
+      );
+    }
+    configureRefs();
+    el("hint").textContent = "先询价，确认后提交。";
+  }
+  function parameters() {
+    const prompt = el("prompt").value.trim();
+    if (!prompt || prompt.length > el("prompt").maxLength) throw new Error("请填写创作描述并核对长度。");
+    const args = { model: current().id };
+    if (kind === "text") args.messages = [{ role: "user", content: prompt }];
+    else args.prompt = prompt;
+    for (const field of all("#fields select")) {
+      if (!field.options.length) throw new Error("该型号没有兼容参数，请切换模型。");
+      const v = field.value;
+      if (v)
+        args[field.name] =
+          field.name === "generate_audio"
+            ? v === "true"
+            : /^\d+$/.test(v) && field.name !== "size"
+              ? Number(v)
+              : v;
+    }
+    if (refs.some((x) => x.file)) throw new Error("请先上传并引用文件，或移除待上传文件。");
+    validateRefs();
+    for (const input of all("#urls textarea")) {
+      const urls = [
+        ...refs.filter((x) => refName(x.type) === input.name).map((x) => x.url),
+        ...input.value.split(/\s+/).filter(Boolean),
+      ];
+      if (input.getAttribute("aria-required") === "true" && !urls.length)
+        throw new Error("该模型需要参考素材。");
+      if (urls.some((url) => !safeLink(url))) throw new Error("请输入有效的公开 HTTPS 素材地址。");
+      if (urls.length) args[input.name] = urls;
+    }
+    if (
+      args.reference_audio_urls &&
+      !args.reference_image_urls &&
+      !args.reference_video_urls &&
+      !current().capabilities.audioOnly
+    )
+      throw new Error("当前模型使用参考音频时，还需添加图片或视频。");
+    return args;
+  }
+  const metric = {
+    image: "张",
+    video_second: "视频秒",
+    input_token: "输入 Token",
+    output_token: "输出 Token",
+    input_tokens: "输入 Token",
+    output_tokens: "输出 Token",
+    cached_input_token: "缓存 Token",
+    token: "Token",
+  };
+  async function quote() {
+    discardQuote();
+    const args = parameters(),
+      name = current().generation_tool;
+    const started = Date.now();
+    const q = await tool(name, args);
+    if (q.status !== "awaiting_confirmation" || q.model !== args.model || !q.quote_id || !(q.expires_in > 0))
+      throw new Error("报价不完整，请刷新连接。");
+    const expire = started + q.expires_in * 1000;
+    const target = el("quoteInfo");
+    target.append(
+      node(
+        "p",
+        q.model +
+          " · 预估 " +
+          (q.estimated_cost_yuan == null ? "按实际用量计费" : amount(q.estimated_cost_yuan)),
+      ),
+    );
+    if (q.reservation_yuan != null) target.append(node("p", "钱包预占 " + amount(q.reservation_yuan)));
+    if (q.prices?.length)
+      table(
+        target,
+        ["计价项", "单位", "单价"],
+        q.prices.map((p) => [
+          (metric[p.metric] || p.metric) + (p.dimension ? " · " + p.dimension : ""),
+          p.unit_size,
+          amount(p.effective_price_yuan),
+        ]),
+      );
+    else if (q.estimated_cost_yuan == null) target.append(node("p", "暂无可展示的费率，缺价不代表免费。"));
+    target.append(
+      node("small", "有效至 " + new Date(expire).toLocaleTimeString("zh-CN") + " · 最终金额以账单为准"),
+    );
+    pending = { name, args, id: q.quote_id, expire };
+    el("quote").hidden = true;
+    el("confirmBox").hidden = false;
+  }
+  async function submit() {
+    const q = pending;
+    discardQuote();
+    if (!q || Date.now() >= q.expire || JSON.stringify(parameters()) !== JSON.stringify(q.args))
+      throw new Error("报价已过期或参数已修改，请重新询价。");
+    el("generated").replaceChildren();
+    try {
+      const result = await tool(q.name, { ...q.args, confirm_quote: q.id }, 300000);
+      showResult(el("generated"), result);
+    } catch (e) {
+      if (e.task) showResult(el("generated"), { task_id: e.task, status: "待核对" });
+      throw new Error(e.message + " 请先核对任务和用量，勿重复提交。");
+    }
+  }
+  function safeLink(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }
+  function openLink(title, url) {
+    if (!safeLink(url)) return node("small", "链接不可用");
+    if (!capabilities.openLinks) return node("small", "宿主无法打开链接，请在星辰工作台查看。");
+    return button(title, () =>
+      run("正在打开…", async () => {
+        const reply = await request("ui/open-link", { url });
+        if (reply?.isError) throw new Error("宿主未打开链接，请在星辰工作台查看。");
+      }),
+    );
+  }
+  function showResult(target, result) {
+    const panel = node("div", null, "panel");
+    target.replaceChildren(panel);
+    const active = ["running", "queued"].includes(result.status);
+    const progress = active && result.progress_percent != null ? " · " + result.progress_percent + "%" : "";
+    panel.append(
+      node("strong", (result.model || "任务") + " · " + (states[result.status] || result.status) + progress),
+    );
+    if (result.content) panel.append(node("pre", result.content + (result.truncated ? "（内容已截断）" : "")));
+    const cost = result.cost_yuan ?? result.billed_yuan;
+    if (cost != null) panel.append(node("p", "本次费用 " + amount(cost)));
+    const links = result.result_urls || result.images?.map((i) => i.url) || [];
+    if (links.length) {
+      panel.append(node("p", "供应商链接可能过期，请及时保存。"));
+      const actions = node("div", null, "row");
+      links.forEach((url, i) => actions.append(openLink("打开作品 " + (i + 1), url)));
+      panel.append(actions);
+    }
+    if (!links.length && !result.content && result.status === "succeeded")
+      panel.append(node("p", "暂无可用链接，请核对原任务。"));
+    if (result.task_id && (active || result.status === "待核对")) {
+      const controls = node("div", null, "row right");
+      controls.append(button("查看进度", () => inspect(target, result.task_id)));
+      if (result.task_id.startsWith("vid_") && has("cancel_task") && active) {
+        controls.append(
+          button("取消任务", () => {
+            controls.replaceChildren(
+              node("span", "确定取消这个视频任务？"),
+              button("保留", () => showResult(target, result)),
+              button("确认取消", () =>
+                run("正在取消…", async () => {
+                  controls.replaceChildren();
+                  const reply = await tool("cancel_task", { task_id: result.task_id, confirm: true });
+                  showResult(target, { ...reply, model: result.model });
+                  if (target === el("taskResult")) await tasks(taskOffset, false);
+                }),
+              ),
+            );
+          }),
+        );
+      }
+      panel.append(controls);
+    }
+  }
+  function inspect(target, id) {
+    return run("正在更新任务…", async () => {
+      target.replaceChildren();
+      const result = await tool("get_task", { task_id: id }, 60000);
+      showResult(target, result);
+      if (target === el("taskResult")) await tasks(taskOffset, false);
+    });
+  }
+  async function tasks(offset, clear = true) {
+    const box = el("taskRows");
+    box.replaceChildren();
+    if (clear) el("taskResult").replaceChildren();
+    el("prev").hidden = el("next").hidden = true;
+    if (!has("list_tasks"))
+      return box.append(
+        node(
+          "p",
+          account.generation.authorized ? "当前没有可查看的图片或视频任务。" : account.generation.next_action,
+        ),
+      );
+    const result = await tool("list_tasks", { offset, limit: 8 });
+    taskOffset = offset;
+    table(
+      box,
+      ["模型 / 时间", "状态", "操作"],
+      result.items.map((r) => {
+        const title = node("div", r.model);
+        title.append(
+          node(
+            "small",
+            new Date(r.created_at * 1000).toLocaleString("zh-CN", {
+              timeZone: "Asia/Shanghai",
+              hour12: false,
+            }) +
+              " · " +
+              r.task_id.slice(-6),
+          ),
+        );
+        return [
+          title,
+          states[r.status] || r.status,
+          button("查看", () => inspect(el("taskResult"), r.task_id)),
+        ];
+      }),
+    );
+    el("prev").hidden = !offset;
+    el("next").hidden = result.next_offset == null;
+  }
+  const quantity = (r) =>
+    [
+      [r.tokens ?? r.totalTokens, " Token"],
+      [r.images ?? r.generatedImages, " 张"],
+      [r.videoSeconds, " 秒"],
+      [r.audioSeconds, " 音频秒"],
+      [r.characters ?? r.inputCharacters, " 字"],
+    ]
+      .filter(([value]) => value != null)
+      .map(([v, u]) => number(v) + u)
+      .join(" · ") || "—";
+
+  const number = (v) => (v == null ? "—" : v.toLocaleString("zh-CN", { maximumFractionDigits: 6 }));
+  function resetReport(message = "") {
+    el("summary").replaceChildren();
+    el("billRows").replaceChildren();
+    el("billHelp").textContent = message;
+    el("breakdown").hidden = true;
+  }
+  function card(title, value, caption, style = "") {
+    const card = node("div");
+    card.append(node("small", title), node("strong", value, style), node("small", caption));
+    return card;
+  }
+  function showReport(data) {
+    resetReport();
+    el("breakdown").hidden = false;
+    const summary = el("summary");
+    const date = node("div", null, "row range");
+    date.append(
+      node(
+        "small",
+        data.start_date === data.end_date ? data.start_date : data.start_date + " 至 " + data.end_date,
+      ),
+      node(
+        "span",
+        billStates[data.billing_status] || "待核对",
+        "badge " +
+          (data.billing_status === "partial" ? "pending" : data.billing_status === "confirmed" ? "good" : ""),
+      ),
+    );
+    const stats = node("div", null, "billSummary");
+    const rate = data.request_count
+      ? ((data.succeeded * 100) / data.request_count).toFixed(1).replace(/\.0$/, "") + "%"
+      : "—";
+    stats.append(
+      card(
+        data.billing_status === "estimated" ? "预估费用" : "账单金额",
+        amount(data.total_cost_yuan),
+        "人民币 · CNY",
+        "money",
+      ),
+      card("调用次数", number(data.request_count), "成功 " + number(data.succeeded) + " 次"),
+      card("成功率", rate, "成功 / 调用"),
+      card("失败次数", number(data.failed), "待核对 " + number(data.unknown) + " 次"),
+    );
+    summary.append(date, stats);
+    const detail = data.group_by === "detail";
+    if (detail) showDetails(data);
+    else showGroups(data);
+    const truncated = data.records_truncated || data.truncated || data.billing.some((b) => b.truncated);
+    const hint = [
+      truncated ? "仅展示部分记录，完整明细请按月导出。" : "",
+      detail && account.account_type === "enterprise" ? "企业费用请按模型或按日查看。" : "",
+      "调用时间与账期可能不同。— 表示未返回或不可见，缺失费用不代表免费。",
+      has("export_bill")
+        ? el("period").value === "month"
+          ? "导出包含整月全部模型，需本人登录确认。"
+          : "切换到「整月」可导出 CSV。"
+        : "",
+    ];
+    el("billHelp").textContent = hint.join("");
+  }
+  function billTable(headers, rows) {
+    const box = el("billRows");
+    if (!rows.length) return box.append(node("div", "该时段暂无可见记录，试试其他日期或模型。", "empty"));
+    let offset = 0;
+    function render() {
+      box.replaceChildren();
+      table(box, headers, rows.slice(offset, offset + 8));
+      const footer = node("div", null, "row billHeading");
+      footer.append(node("small", "共 " + rows.length + " 条"));
+      if (rows.length > 8) {
+        const actions = node("div", null, "row");
+        const prev = button("上一页", () => {
+          offset -= 8;
+          render();
+        });
+        const next = button("下一页", () => {
+          offset += 8;
+          render();
+        });
+        prev.disabled = offset === 0;
+        next.disabled = offset + 8 >= rows.length;
+        actions.append(prev, node("small", offset / 8 + 1 + " / " + Math.ceil(rows.length / 8)), next);
+        footer.append(actions);
+      }
+      box.append(footer);
+    }
+    render();
+  }
+  function showDetails(data) {
+    const records = data.records || [];
+    const paid = account.account_type === "personal" || records.some((r) => r.billedYuan != null);
+    billTable(
+      ["模型 / 调用时间", "状态", "用量", ...(paid ? ["已扣费用"] : [])],
+      records.map((r) => {
+        const title = node("div", r.model);
+        title.append(node("small", r.createdAt));
+        if (r.requestId || r.taskId) {
+          const info = node("details");
+          info.append(node("summary", "查看编号"));
+          if (r.requestId) info.append(node("small", "请求 " + r.requestId));
+          if (r.taskId) info.append(node("small", "任务 " + r.taskId));
+          title.append(info);
+        }
+        const status = node(
+          "span",
+          states[r.status] || "待核对",
+          "badge " + (r.status === "succeeded" ? "good" : "pending"),
+        );
+        return [
+          title,
+          status,
+          quantity(r.usage),
+          ...(paid ? [r.billedYuan == null ? "—" : amount(r.billedYuan)] : []),
+        ];
+      }),
+    );
+  }
+  // Statement groups may span months. Keep micro-yuan exact and never total missing prices.
+  function groupAmount(groups, incomplete) {
+    if (!groups.length) return "—";
+    if (incomplete || groups.some((g) => g.pending || g.amountYuan == null))
+      return node("span", "待核对", "pending");
+    let sum = 0n;
+    for (const g of groups) {
+      const match = /^(-?)(\d+)(?:\.(\d{1,6}))?$/.exec(g.amountYuan);
+      if (!match) return "待核对";
+      sum += BigInt(match[1] + match[2] + (match[3] || "").padEnd(6, "0"));
+    }
+    const raw = (sum < 0n ? -sum : sum).toString().padStart(7, "0");
+    return amount((sum < 0n ? "-" : "") + raw.slice(0, -6) + "." + raw.slice(-6));
+  }
+  function showGroups(data) {
+    const daily = data.group_by === "day";
+    const rows = new Map();
+    function entry(key) {
+      if (!rows.has(key)) rows.set(key, { key, groups: [] });
+      return rows.get(key);
+    }
+    if (daily) {
+      for (const [index, bucket] of (data.series || []).entries()) {
+        const key = new Date(Date.parse(data.start_date) + index * data.interval_hours * 3600000)
+          .toISOString()
+          .slice(0, 10);
+        if (!bucket.requests) continue;
+        const row = entry(key);
+        row.usage ??= {};
+        for (const [field, value] of Object.entries(bucket))
+          if (typeof value === "number") row.usage[field] = (row.usage[field] ?? 0) + value;
+      }
+    } else for (const model of data.models || []) entry(model.model).usage = model;
+    for (const bill of data.billing) {
+      for (const group of bill.groups || []) entry(daily ? group.day : group.model).groups.push(group);
+      if (data.group_by === "key")
+        entry(bill.month).groups.push({
+          amountYuan: bill.totalYuan,
+          pending: bill.pending,
+          records: bill.count,
+        });
+    }
+    const list = [...rows.values()];
+    const max = Math.max(1, ...list.map((r) => r.usage?.requests || 0));
+    list.sort((a, b) =>
+      daily ? b.key.localeCompare(a.key) : (b.usage?.requests || 0) - (a.usage?.requests || 0),
+    );
+    const incomplete =
+      data.billing.some((b) => b.truncated) ||
+      (data.billing_status === "partial" &&
+        (!data.billing.some((b) => b.pending) || data.start_date.slice(0, 7) !== data.end_date.slice(0, 7)));
+    if (data.group_by === "key")
+      return billTable(
+        ["账期", "计费记录", "金额"],
+        list.map((r) => [r.key, r.groups[0].records, groupAmount(r.groups, incomplete)]),
+      );
+    billTable(
+      [daily ? "日期" : "模型", "成功 / 调用", "实际用量", "计费记录", "金额"],
+      list.map(({ key, usage, groups }) => {
+        const count = node("div", usage ? number(usage.calls) + " / " + number(usage.requests) : "—");
+        if (usage?.requests) {
+          const track = node("div", null, "track");
+          const bar = node("div");
+          bar.style.width = (100 * usage.requests) / max + "%";
+          track.append(bar);
+          count.append(track);
+        }
+        const title = node("div", key);
+        if (!daily) {
+          const model = models.find((m) => m.id === key);
+          if (model?.display_name && model.display_name !== key) {
+            title.textContent = model.display_name;
+            title.append(node("small", key));
+          }
+        }
+        return [
+          title,
+          count,
+          usage ? quantity(usage) : "—",
+          groups.length ? number(groups.reduce((sum, g) => sum + g.records, 0)) : "—",
+          groupAmount(groups, incomplete),
+        ];
+      }),
+    );
+  }
+  for (const panel of all("[data-select]")) {
+    const field = el(panel.dataset.select);
+    for (const option of field.options) {
+      const choice = button(option.text, () => {
+        if (field.value === option.value) return;
+        field.value = option.value;
+        field.dispatchEvent(new Event("change"));
+      });
+      choice.value = option.value;
+      panel.append(choice);
+    }
+  }
+  function updateBillingControls() {
+    const allowed = has("get_usage");
+    const monthly = el("period").value === "month";
+    el("monthBox").hidden = !monthly;
+    el("exportBox").hidden = !(monthly && has("export_bill"));
+    el("download").replaceChildren();
+    for (const panel of all("[data-select]"))
+      for (const choice of panel.children) {
+        choice.setAttribute("aria-pressed", String(choice.value === el(panel.dataset.select).value));
+        choice.disabled = !allowed;
+      }
+    el("query").disabled = el("month").disabled = !allowed;
+    el("group").disabled = el("filter").disabled = !allowed;
+    if (!allowed) resetReport("当前连接未授权查询用量，请在星辰工作台核对授权。");
+  }
+  function updateFilter(data, selected) {
+    const names = new Set([
+      ...models.map((m) => m.id),
+      ...(data.models || []).map((m) => m.model),
+      ...(data.records || []).map((m) => m.model),
+      ...[...el("filter").options].map((o) => o.value),
+      selected,
+    ]);
+    options(el("filter"), [["", "全部模型"], ...[...names].filter(Boolean).sort()], selected);
+  }
+  function applyInitialReport() {
+    const params = initialInput || {};
+    const period = params.period || "7d";
+    const monthly = /^\d{4}-\d{2}$/.test(period);
+    el("period").value = monthly ? "month" : period;
+    if (monthly) el("month").value = period;
+    el("group").value = initialReport.group_by === "key" ? "" : initialReport.group_by;
+    updateFilter(initialReport, params.model);
+    updateBillingControls();
+    showReport(initialReport);
+  }
+  function month() {
+    const m = el("month").value;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m) || m > day.slice(0, 7)) throw new Error("请选择有效账期。");
+    return m;
+  }
+  async function query() {
+    const period = el("period").value;
+    const model = el("filter").value;
+    resetReport();
+    const result = await tool("get_usage", {
+      period: period === "month" ? month() : period,
+      group_by: el("group").value || "key",
+      limit: 100,
+      ...(model ? { model } : {}),
+    });
+    if (!reportTouched && initialReport) return applyInitialReport();
+    updateFilter(result, model);
+    showReport(result);
+  }
+  async function exportBill() {
+    el("download").replaceChildren();
+    const result = await tool("export_bill", { month: month() });
+    const link = result.download;
+    if (!safeLink(link.url) || new URL(link.url).origin !== new URL(account.workspace_url).origin)
+      throw new Error("账单下载地址无效。");
+    el("download").append(
+      openLink("登录并下载 " + link.file_name, link.url),
+      node("p", "仅可使用一次，有效至 " + new Date(link.expires_at).toLocaleString("zh-CN")),
+    );
+  }
+
+  el("month").value = el("month").max = day.slice(0, 7);
+  for (const tab of all("[data-page]"))
+    tab.onclick = () =>
+      run("正在加载…", async () => {
+        const page = tab.dataset.page;
+        switchPage(page);
+        if (page === "tasks") await tasks(0);
+        if (page === "billing" && has("get_usage")) {
+          reportTouched = true;
+          await query();
+        }
+      });
+  for (const b of all("[data-kind]"))
+    b.onclick = () => {
+      if (kind !== b.dataset.kind) selectKind(b.dataset.kind);
+    };
+  el("model").onchange = configure;
+  el("editor").oninput = discardQuote;
+  el("editor").onchange = discardQuote;
+  el("edit").onclick = discardQuote;
+  el("quote").onclick = () => run("正在核对价格…", quote);
+  el("submit").onclick = () => run("已提交，请等待结果，勿重复生成。", submit);
+  el("prev").onclick = () => run("正在加载任务…", () => tasks(Math.max(0, taskOffset - 8)));
+  el("next").onclick = () => run("正在加载任务…", () => tasks(taskOffset + 8));
+  el("refreshTasks").onclick = () => run("正在更新任务…", () => tasks(0));
+  for (const field of all("#billing select, #billing input"))
+    field.onchange = () => {
+      reportTouched = true;
+      updateBillingControls();
+      if (has("get_usage")) run("正在查询用量…", query);
+    };
+  el("query").onclick = () => {
+    reportTouched = true;
+    run("正在查询用量…", query);
+  };
+  el("export").onclick = () => run("正在准备账单…", exportBill);
+  el("reload").onclick = () => {
+    initialReport = initialInput = null;
+    reportTouched = true;
+    options(el("filter"), [["", "全部模型"]]);
+    run("正在刷新权限…", load);
+  };
+  run("正在连接星辰…", load);
+})();

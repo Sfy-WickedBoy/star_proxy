@@ -86,8 +86,15 @@ it("defaults to the catalog, constrains billing and shows a new credential only 
   selectKey("enterprise");
   expect(screen.getByText(/已绑定出口 IP/)).toHaveTextContent("白名单");
   expect(screen.getByRole("checkbox", { name: /月度账单/ })).toBeDisabled();
+  const upload = screen.getByRole("checkbox", { name: /参考素材上传/ });
+  expect(upload).toBeDisabled();
+  expect(upload).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: /生成与任务/ }));
+  expect(upload).toBeEnabled();
+  fireEvent.click(upload);
+  expect(upload).toBeChecked();
   selectKey();
+  expect(upload).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /生成与任务/ })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /模型与价格/ })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: /用量与额度/ }));

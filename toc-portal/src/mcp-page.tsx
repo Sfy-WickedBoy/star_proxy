@@ -11,6 +11,7 @@ const root = "/api/customer/mcp";
 const permissions = {
   catalog: ["模型与价格", "查看可用模型、费率和基础状态。"],
   generate: ["生成与任务", "在豆包直接调用已开通的模型，使用此 Key 的额度并可能扣费。也可查看任务结果和取消任务。"],
+  reference_upload: ["参考素材上传", "需先勾选生成。允许上传到公开链接存储并查看该 Key 已上传的图片，占用上传与存储额度。"],
   usage_read: ["用量与额度", "读取该 Key 的调用明细、可见费用和个人钱包余额或企业限额。"],
   bill_export: ["月度账单", "查看该 Key 的月度账单摘要，下载 CSV 仍须本人登录。"],
 };
@@ -108,7 +109,8 @@ export function McpPage({ account, member }: { account: string; member?: boolean
   const keys = list.data?.keys ?? [];
   const selected = keys.find(k => k.id === keyId);
   const allowed = consent.data?.scopes ?? Object.keys(permissions) as Scope[];
-  const selection = { key_id: keyId, scopes: chosen.filter(p => allowed.includes(p) && (p !== "bill_export" || selected?.bill)) };
+  const selection = { key_id: keyId, scopes: chosen.filter(p => allowed.includes(p) &&
+    (p !== "bill_export" || selected?.bill) && (p !== "reference_upload" || chosen.includes("generate"))) };
 
   async function action(kind: "approve" | "deny" | "create" | "edit") {
     if (busy) return;
@@ -199,12 +201,14 @@ export function McpPage({ account, member }: { account: string; member?: boolean
                 "首次连接将绑定连接器的出口 IP，建议单独申请 Key，避免影响其他应用。"}
                 {selected.restricted && " 当前 Key 还设置了 IP 白名单。"}</p>}
               <div className="mcpScopes">{allowed.map(scope => {
-                const blocked = scope === "bill_export" && !selected?.bill;
+                const blocked = (scope === "bill_export" && !selected?.bill) ||
+                  (scope === "reference_upload" && !selection.scopes.includes("generate"));
                 return <label key={scope}>
                   <input type="checkbox" disabled={scope === "catalog" || blocked || !selected || busy}
                     checked={selection.scopes.includes(scope)}
-                    onChange={e => setChosen(e.target.checked ? [...chosen, scope] : chosen.filter(s => s !== scope))} />
-                  <span><b>{permissions[scope][0]}</b><small>{blocked && selected ? "企业账单需要完整项目授权。" : permissions[scope][1]}</small></span>
+                    onChange={e => setChosen(e.target.checked ? [...chosen, scope] :
+                      chosen.filter(s => s !== scope && !(scope === "generate" && s === "reference_upload")))} />
+                  <span><b>{permissions[scope][0]}</b><small>{scope === "bill_export" && blocked && selected ? "企业账单需要完整项目授权。" : permissions[scope][1]}</small></span>
                 </label>;
               })}</div>
               {selected && allowed.includes("generate") && <GenerationPreview item={selected} />}</>}
@@ -259,7 +263,7 @@ export function McpPage({ account, member }: { account: string; member?: boolean
               {editing && <div className="mcpConfirm">
                 <p>{editing === "disconnect" ? "立即撤销这条连接？" : editing === "enable" ?
                   "持有此专用 Key 的应用将能调用模型、消耗额度、查看任务结果和取消任务。请确认只将凭证交给了可信应用。" :
-                  "关闭后，未提交的报价会失效，这条连接也无法再查看或取消任务。已经提交的任务会继续执行。"}</p>
+                  "关闭后会撤销参考素材上传权限，未提交的报价会失效，这条连接也无法再查看或取消任务。已经提交的任务会继续执行。"}</p>
                 <div className="mcpActions">
                   <button className="button" disabled={busy} onClick={() => setEdit(null)}>取消</button>
                   <button className={editing === "enable" ? "button primary" : "quietDanger"} disabled={busy}

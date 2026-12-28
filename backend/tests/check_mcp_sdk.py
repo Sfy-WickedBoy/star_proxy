@@ -93,13 +93,18 @@ async def check_client():
                     assert handshake.serverInfo.name == "star-proxy" and session_id() is None
                     await session.send_ping()
                     if mode == "manual":
-                        assert len((await session.list_tools()).tools) == 4
+                        assert len((await session.list_tools()).tools) == 5
                         async with httpx.AsyncClient(transport=Loopback(), trust_env=False, cookies=cfg["cookies"]) as web:
                             path = origin + "/api/customer/mcp/connections/" + cfg["connection"] + "/generation"
                             changed = await web.put(path, headers={"Origin": origin, "X-CSRF-Token": cfg["cookies"]["toc_csrf"]},
                                                     json={"enabled": True})
                             assert changed.status_code == 200
                     tools = await session.list_tools()
+                    entry = next(t for t in tools.tools if t.name == "open_studio")
+                    uri = entry.meta["ui"]["resourceUri"]
+                    assert uri in {str(r.uri) for r in (await session.list_resources()).resources}
+                    resource = (await session.read_resource(uri)).contents[0]
+                    assert resource.mimeType == "text/html;profile=mcp-app" and "ui/initialize" in resource.text
                     assert {"generate", "chat_model"} <= {t.name for t in tools.tools}
                     chat = next(t for t in tools.tools if t.name == "chat_model")
                     assert chat.inputSchema["properties"]["model"]["enum"] == ["glm-5.2"]

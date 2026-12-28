@@ -8,6 +8,23 @@
 2. 在客户端添加自定义连接器，选择 Streamable HTTP，服务地址填 `https://api.richbest.cn/mcp`。使用 OAuth 时，核对应用、实际回调域名与账号，选择 Key 和权限，确认后返回应用。应用名由客户端自行填写。手动接入时，在工作台创建专用 Key，将一次显示的完整 `Bearer …` 值粘贴到连接器的 `Authorization` 请求头。不要在对话、URL 或日志里输入凭证。
 3. 要在对话中创作，选择「生成与任务」。生成、用量、账单分别授权。默认只读目录，查询目录不产生推理费。授权生成意味着持有连接凭证的应用可以使用额度、查看该 Key 的任务结果和取消任务，请只授权可信应用。断开不影响原业务 Key，轮换原 Key 后须重新连接。
 
+### 点选创作与账单
+
+支持 MCP Apps 的客户端可从「星辰创作」打开创作、任务中心和用量账单。豆包定制工作台提供侧栏入口，普通自定义连接器是否展示取决于客户端。只有文本时仍可使用下述工具。
+
+- 「创作」按当前授权列出可用型号。选择参数、填写描述，点「查看报价」，核对费率和预占后再确认。修改参数需重新询价，提交结果未知时先查记录。
+- 「参考素材」随型号开放。点选文件或将文件拖入创作页，核对后点「上传并引用」。支持 JPG、PNG、WebP 以及兼容型号的 MP4、MOV、MP3、WAV，单文件上限 24 MiB，音频 15 MiB，还受模型与项目限制。文件通过客户端传输，存入可公开访问的对象存储，占用上传和存储额度。请勿上传敏感内容。移除引用仅从本次创作移除。未登记的临时文件满 48 小时后可能清理。
+- 「历史图片」可选择同一业务 Key 生成的已完成图片任务，点击「选择图片」后查看或引用。生成结果链接可能过期，不自动转存。开启「参考素材上传」还可选该 Key 的历史上传图片。旧连接不会自动获得上传权限，需重新授权或新建专用连接。客户端不支持文件选择或拖放时，可粘贴公开 HTTPS 地址。
+- 「任务中心」只列当前 Key 可见的图片和视频。点「查看」查询进度和结果，取消视频须再次确认。结果链接可能过期，请及时保存。
+- 「用量账单」按北京时间查询今日、近 7 天、近 30 天或整月，可按模型筛选，切换模型汇总、按日与调用明细。计费记录与调用次数可能不同。用量与导出分别授权，按月 CSV 包含该 Key 整月全部模型，需授权人登录确认下载。缺失金额不表示免费。
+
+客户端通过 `tools/list` 读取 `open_studio` 和有权限时的 `get_usage` 的 `_meta.ui.resourceUri`，以 `resources/list` 和 `resources/read` 发现、加载界面。工具调用仍须鉴权。`open_studio` 接受空对象，返回连接能力。`list_tasks` 需要生成及任务权限，接受 `offset`（默认 0）和 `limit`（默认 10，最大 50），返回 `items` 和 `next_offset`，不向供应商查询。传 `completed_images: true` 仅列成功图片任务，结果链接按需用 `get_task` 获取。
+
+面板专用工具须同时授权 `generate` 和 `reference_upload`。仅授权可信客户端，客户端持有授权后有权执行这些操作。
+
+- `upload_reference` 首次传 `content_type` 和字节数 `size`。按返回的 `chunk_bytes` 分块，依序传 `transfer`、字节偏移 `offset` 和 Base64 编码的 `data`。中间响应提供下一偏移，末块完成校验和上传后返回 `url`、`asset_type`、`size`。会话有效期 5 分钟，可传 `transfer` 和 `abort: true` 中止。每块受请求限额约束。遇到 `mcp_upload_offset`、`mcp_upload_expired` 或末块结果未知时，先核对记录，勿自动重传。
+- `list_reference_uploads` 传 `offset`，默认 0，每页最多 12 张。返回 `items` 和 `next_offset`。每项含 `url`、`size`、北京时间 `created` 和记录尾号 `suffix`。
+
 ### 直接用当前连接生成
 
 试问「请用星辰的图片模型生成一张日出海报，先告诉我可用型号和价格，等我确认再提交」。连接器复用业务 Key 的模型、额度和计费规则。无需向豆包提供原始业务 Key，也无需另接模型 API。
@@ -26,6 +43,7 @@
 | --- | --- |
 | `catalog`（必选） | `list_models`、`recommend_models`、`get_model_details`、`get_account_status`。可用目录按当前项目权限返回，公开参考价与实际结算价分开显示。 |
 | `generate` | 统一入口 `generate` 和按能力开放的 `chat_model`、`generate_image`、`get_task` 等。首次省略 `confirm_quote`。报价只可用一次，缺价不代表免费。 |
+| `reference_upload` | 需同时勾选「生成与任务」。允许面板上传文件、读取该 Key 的历史上传图片。关闭生成时一并撤销，重新开启生成不会恢复这项权限。 |
 | `usage_read` | 允许查看个人钱包余额或有权限的限额。`get_usage` 查询当前 Key 的用量和可见费用，`period` 接受 `today`、`7d`、`30d` 或 `YYYY-MM`，日期为北京时间。 |
 | `bill_export` | `export_bill` 传 `month` 为 `YYYY-MM`，仅返回当前 Key 的月度摘要和一次性下载地址，默认 10 分钟有效。授权人登录后确认下载 CSV，企业需有完整项目权限。 |
 
@@ -38,7 +56,7 @@
 - `GET /oauth/authorize` 传 `response_type=code`、`client_id`、`redirect_uri`、随机 `state`、`code_challenge`、`code_challenge_method=S256`、`resource=https://api.richbest.cn/mcp` 和空格分隔的 `scope`。客户端应校验返回的状态和签发方，按用户实际同意的权限调用。
 - `POST /oauth/token` 使用表单，传 `grant_type=authorization_code`、`client_id`、相同的 `resource` 和 `redirect_uri`、`code`、`code_verifier`。授权码 5 分钟内一次有效，访问令牌最长 2 小时。若客户端注册了刷新，使用 `grant_type=refresh_token`、`client_id` 和最新的 `refresh_token`，最长 30 天，串行刷新并原子替换令牌。重放会撤销连接。`POST /oauth/revoke` 表单传 `client_id` 和 `token` 撤销。
 - 连接管理使用 `GET/POST /api/customer/mcp/connections`、`DELETE /api/customer/mcp/connections/{id}`。创建传 `key_id` 和 `scopes`。授权页通过 `GET/POST /api/customer/mcp/consents/{id}` 核对和提交选择，下载使用 `POST /api/customer/mcp/download`。这些操作依赖工作台会话，写请求还需同源和 CSRF 校验。
-- 工作台使用 `GET /api/customer/mcp/keys/{key_id}/generation` 预览授权人的 Key，不绑定浏览器 IP。`PUT /api/customer/mcp/connections/{id}/generation` 仅接受 `{"enabled":true}` 或 `{"enabled":false}`，只调整该账号有效专用 Key 的生成范围，需同源、工作台会话与 CSRF。OAuth 返回 `mcp_oauth_reauthorize`。
+- 工作台使用 `GET /api/customer/mcp/keys/{key_id}/generation` 预览授权人的 Key，不绑定浏览器 IP。`PUT /api/customer/mcp/connections/{id}/generation` 仅接受 `{"enabled":true}` 或 `{"enabled":false}`，调整该账号有效专用 Key 的生成范围，关闭时同步撤销参考素材上传权限，需同源、工作台会话与 CSRF。OAuth 返回 `mcp_oauth_reauthorize`。
 - `mcp_scope_denied` 表示缺少授权，`mcp_no_available_model` 表示该类型当前没有可用模型，`mcp_video_approval_required` 表示需要有效的企业视频授权。
 - `mcp_model_unavailable` 表示当前工具有可用型号，但指定的 ID 不匹配。本次请求未提交。错误中提供模型类型 `kind`、该类型可选 ID 列表 `available_models`（最多 12 个）及总数 `total`。可按类型调用 `list_models` 分页查看，待用户选定后重新询价。不要自动换型、复用原报价或查询不存在的任务。
 - 传输层 `401` 需重新连接，`403` 核对出口、来源与权限，`405` 请使用 POST。工具错误在 `structuredContent` 内提供 `code`、`http_status`、`next_action`。遇到 `mcp_quote_invalid` 先核实是否已提交，`mcp_result_unknown` 禁止自动重试。

@@ -11,13 +11,14 @@ from pydantic import Field, ValidationError
 
 from ..errors import ApiError
 from ..platform_errors import public_model_error
-from . import catalog, finance, generation
+from . import catalog, finance, generation, references, views
 from .access import authenticate, origin, throttle
 from .oauth import body, reject_constant, unique
 
 router = APIRouter(include_in_schema=False)
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 INSTRUCTIONS = (
+    "用户想点选模型、打开创作面板或任务中心时调用 open_studio。查用量调用 get_usage，支持卡片时简述结果即可，不重复铺表。"
     "使用 list_models 选型，展示完整 ID、计价单位和参考月份，缺价不代表免费。"
     "用户明确要求用星辰模型生成时，查 get_account_status 的 generation，用 generate 传 kind 和 prompt。"
     "没有权限时说明 next_action。多型号请用户选择。先省略 confirm_quote 询价，展示价格并等待用户明确确认。"
@@ -42,6 +43,10 @@ class Bill(catalog.Args):
 
 
 TOOLS = {
+    "upload_reference": (references.Upload, "仅供创作面板在用户确认后分块上传参考文件。"),
+    "list_reference_uploads": (references.History, "仅供面板选择当前 Key 已上传的图片。"),
+    "open_studio": (catalog.Args, "打开星辰创作面板，点选模型和参数、查看任务及用量。不提交生成。"),
+    "list_tasks": (generation.TaskList, "按时间倒序列出当前 Key 可查看的图片和视频任务，不查询上游。"),
     "generate": (generation.Generate, "用当前连接的业务 Key 生成文本、图片或获批视频。传 kind 和 prompt 即可选型询价，"
                  "无需另配 API。先展示型号与费用，用户明确同意后在原参数中加入 model 和 confirm_quote 提交一次。"),
     "get_account_status": (catalog.Args, "检查生成授权、各类型可用模型数、缺少工具的原因及开通路径。余额和配额需要用量权限。"),
@@ -60,7 +65,9 @@ TOOLS = {
 PAID_TOOLS = {"generate", "generate_video", "generate_image", "chat_model"}
 DEFINITIONS = [
     {"name": name, "description": description, "inputSchema": schema.model_json_schema(),
-     "annotations": {"readOnlyHint": name not in PAID_TOOLS | {"cancel_task", "export_bill"},
+     **(views.tool_metadata(name) if name in views.PAGES else {}),
+     **({"_meta": {"ui": {"visibility": ["app"]}}} if name in {"upload_reference", "list_reference_uploads"} else {}),
+     "annotations": {"readOnlyHint": name not in PAID_TOOLS | {"cancel_task", "export_bill", "upload_reference"},
                      "destructiveHint": name == "cancel_task"}}
     for name, (schema, description) in TOOLS.items()
 ]
@@ -113,6 +120,11 @@ def tool_error(request, error):
         action = "单次预占超过个人钱包 10 元上限，请减少用量或联系管理员。"
     if code.startswith("mcp_") and status < 500:
         action = error.message
+    if request.state.mcp_tool == "upload_reference" and code in {
+        "invalid_media_content", "media_type_mismatch", "invalid_image_dimensions", "invalid_image_ratio",
+        "file_too_large", "invalid_file_extension", "invalid_media_duration",
+    }:
+        action = error.message
     data = {"code": code, "http_status": status, "message": action, "next_action": action,
             "retryable": status == 429 and request.state.mcp_tool not in PAID_TOOLS,
             "request_id": request.state.request_id}
@@ -142,6 +154,14 @@ def discover(request, conn, alias=None):
 
 async def dispatch(request, conn, name, params):
     args = TOOLS[name][0].model_validate(params)
+    if name in {"upload_reference", "list_reference_uploads"}:
+        if not {"generate", "reference_upload"} <= conn.scopes:
+            raise ApiError("请重新授权「生成与任务」和「参考素材上传」。", 403, "mcp_scope_denied")
+        async with request.app.state.quota.request_slot(
+                conn.key.project_name, conn.key.id, write=name == "upload_reference"):
+            if name == "upload_reference":
+                return await references.upload(request, conn, args)
+            return await asyncio.to_thread(references.history, request, conn, args)
     if name in PAID_TOOLS:
         if "generate" not in conn.scopes:
             raise ApiError("未授权「生成与任务」。请在工作台为专用 Key 开启生成，OAuth 应用需重新授权。",
@@ -167,7 +187,9 @@ async def dispatch(request, conn, name, params):
     async with request.app.state.quota.request_slot(conn.key.project_name, conn.key.id, write=False):
         if name in PAID_TOOLS:
             return await generation.generate(request, conn, items, args)
-        if name == "get_account_status":
+        if name == "list_tasks":
+            return await asyncio.to_thread(generation.list_tasks, request, conn, args)
+        if name in {"get_account_status", "open_studio"}:
             return await asyncio.to_thread(finance.status, request, conn, items, names)
         if name == "get_usage":
             return await asyncio.to_thread(finance.usage, request, conn, args)
@@ -195,11 +217,26 @@ async def handle(request, conn, message):
         if not isinstance(version, str) or not isinstance(params.get("clientInfo"), dict):
             return fail(-32602, "Invalid initialization parameters", ident)
         data = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "star-proxy", "title": "星辰模型开放平台", "version": "1.1.1"},
+                "capabilities": {"tools": {"listChanged": False}, "resources": {"listChanged": False},
+                                 "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": [views.MIME]}}},
+                "serverInfo": {"name": "star-proxy", "title": "星辰模型开放平台", "version": "1.2.0"},
                 "instructions": INSTRUCTIONS}
     elif method == "ping":
         data = {}
+    elif method in ("resources/list", "resources/templates/list", "resources/read"):
+        async with request.app.state.quota.request_slot(conn.key.project_name, conn.key.id, write=False):
+            if method == "resources/read":
+                uri = params.get("uri")
+                if not isinstance(uri, str):
+                    return fail(-32602, "Missing resource URI", ident)
+                contents = list(views.resources(conn, uri))
+                if not contents:
+                    return fail(-32002, "Resource not found", ident)
+                data = {"contents": contents}
+            elif method == "resources/list":
+                data = {"resources": list(views.resources(conn))}
+            else:
+                data = {"resourceTemplates": []}
     elif method == "tools/list":
         async with request.app.state.quota.request_slot(conn.key.project_name, conn.key.id, write=False):
             items, names = await asyncio.to_thread(discover, request, conn)
@@ -217,6 +254,18 @@ async def handle(request, conn, message):
                 value[field] = receipt["amount_yuan"] if receipt else None
                 value["billing_status"] = receipt["state"] if receipt else None
             data = result(dict(value, request_id=request.state.request_id))
+            if name == "open_studio":
+                data["content"][0]["text"] = (
+                    f"星辰创作 · 当前连接可见 {value['model_count']} 个模型。"
+                    + ("请在面板选择模型并先查看报价。若客户端未显示面板，可按类型查询模型。"
+                       if value["generation"]["ready"] else value["generation"]["next_action"]))
+            elif name == "get_usage":
+                state = {"estimated": "预估", "confirmed": "已确认", "partial": "待核对"}[value["billing_status"]]
+                cost = value["total_cost_yuan"]
+                data["content"][0]["text"] = (
+                    f"{value['start_date']} 至 {value['end_date']} · 当前 Key 共 {value['request_count']} 次请求，"
+                    f"成功 {value['succeeded']} 次，失败 {value['failed']} 次。"
+                    + (f"{state}费用 {cost} 元。" if cost is not None else "费用待核对或不可见，缺价不代表免费。"))
         except ValidationError:
             data = tool_error(request, ApiError("请核对必填字段、类型和范围", 422, "mcp_invalid_arguments"))
         except ApiError as exc:

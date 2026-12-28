@@ -223,11 +223,13 @@ def test_mcp_async_image_no_cross_key_query(tmp_path, monkeypatch):
         created = submit(c, h, "generate_image", args)
         task = created["task_id"]
         assert created["status"] == "queued"
+        assert call(c, h, "list_tasks", completed_images=True)["items"] == []
         assert call(c, other, "get_task", fail=True, task_id=task)["http_status"] == 404
         assert call(c, h, "get_task", task_id=task)["status"] == "running"
         assert call(c, h, "get_task", fail=True, task_id=task, wait_seconds=26)["http_status"] == 422
         final = call(c, h, "get_task", task_id=task, wait_seconds=1)
         assert final["status"] == "succeeded" and final["result_urls"] == ["https://aigc-image.cos.myqcloud.com/result.png"]
+        assert call(c, h, "list_tasks", completed_images=True)["items"][0]["task_id"] == task
         assert calls == ["POST", "GET", "GET"]
 
 
@@ -272,6 +274,10 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
         assert call(c, h, "recommend_models", kind="video", resolution="720p", duration_seconds=5)["items"]
         task = submit(c, h, "generate", dict(kind="video", prompt="rain", client_request_id="first"))["task_id"]
         assert submit(c, h, "generate_video", args)["task_id"] == task
+        listed = call(c, h, "list_tasks", limit=1)
+        assert listed["items"][0]["task_id"] == task and listed["next_offset"] is None
+        assert set(listed["items"][0]) == {"task_id", "model", "operation", "created_at", "progress_percent", "status"}
+        assert call(c, other, "list_tasks")["items"] == []
         assert call(c, other, "get_task", task_id=task, fail=True)["http_status"] == 404
         assert call(c, h, "get_task", task_id=task)["status"] == "running"
         assert call(c, h, "cancel_task", task_id=task, fail=True)["http_status"] == 422
@@ -283,6 +289,7 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
         with c.app.state.database.connect() as db:
             db.execute("UPDATE enterprise_video_requests SET status='revoked'")
         assert "generate_video" not in tools(c, h) and "get_task" not in tools(c, h)
+        assert task not in str(call(c, h, "list_tasks", fail=True))
         assert call(c, h, "generate", fail=True, kind="video", **args)["code"] == "mcp_video_approval_required"
 
 
