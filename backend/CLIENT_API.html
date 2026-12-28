@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、视频、向量、音频与素材接口参考">
-<meta name="source-hash" content="0fcfe217a0c227c78764e817e23e9afe5b6a045fe44c31eaf2f0c71bad0d1bae"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="b388273dcc5631dac15e3c83887867c43b793a869bde125e612b4208c6f63cb1"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -706,7 +706,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>参数与能力</strong>　同一模型在不同渠道支持的参数可能不同。统一使用星辰平台业务 Key 调用，实际能力取决于本次请求选中的兼容渠道。</li>
 <li><strong>渠道选择</strong>　管理员可为项目模型配置多个渠道及权重。平台从能力兼容、健康可用的渠道中按相对权重随机选择。</li>
 <li><strong>故障切换</strong>　仅在连接失败且确认上游尚未受理时，平台才在同一请求内尝试其他渠道。若结果未知或上游可能已受理，平台不会重试。</li>
-<li><strong>销售价格</strong>　管理员按模型和账期统一配置单价。切换渠道不改变单价，项目折扣另行计算。</li>
+<li><strong>企业月结价格</strong>　优先采用当期平台售价。未设置售价时，按匹配的上游原价计算，再应用项目折扣。<code>/v1/pricing</code> 的 <code>price_source</code> 标明价格来源。缺价时仍保留调用和真实用量，暂不计入应付金额。</li>
 </ul>
 <h2 id="start--素材接口">素材接口</h2>
 <p>用星辰平台业务 Key 调用<a href="#assets">火山素材</a>的 11 项操作，目录位于「字节跳动 → 素材接口」。先上传，再登记，等状态变为 <code>Active</code> 后再用于任务。请勿跨供应商混用资源 ID。</p>
@@ -972,7 +972,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><strong>忘记密码</strong>　用户名账号使用注册时保存的<a href="#toc-workspace--用户名密码找回">一次性恢复码</a>，已有账号可在「账号安全」验证当前密码后生成。邮箱账号使用重置邮件。重置成功后须重新登录工作台。</li>
 <li><strong>请求统计</strong>　个人和企业的<a href="#toc-workspace--用量统计">请求明细与统计</a>包含已确认失败的模型请求。同一任务的幂等重放和轮询不增加请求数。只有成功请求的上游实报用量计入用量合计。</li>
 <li><strong>开通申请</strong>　个人可申请 Key 和试用额度。企业首把 Key 用负责人邮箱申请，增发时选择授权项目。通过 <code>/api/customer/key-requests</code> 提交或查询，获批后最迟 24 小时内由本人重验身份并一次领取。仅账户模式（<code>accountOnly: true</code>）可预申请，直接创建仍返回 <code>503 toc_workbench_unavailable</code>。审批模式（<code>account.keyApprovalRequired=true</code>）下直接创建返回 <code>403 key_approval_required</code>。详见<a href="#toc-workspace--开通申请与领取">申请与领取</a>。</li>
-<li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。参考价仅供比较，不参与结算。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
+<li><strong>公开目录</strong>　工作台位于同源 <code>/workspace/</code>。模型广场 <code>/workspace/models/</code> 和接入文档 <code>/workspace/docs/</code> 无需登录。<code>GET /api/public/models</code> 提供模型规格和公开标价，缺少售价时可返回带月份的官方参考价。个人钱包不按参考价预占或扣款。实际可用模型和项目价格以 <code>/v1/models</code> 和 <code>/v1/pricing</code> 为准。</li>
 <li><strong>登录与绑定</strong>　在 <code>/workspace/app/</code> 使用站点已启用的用户名和密码、邮箱和密码、中国大陆手机验证码或微信快捷登录。未绑定的手机号或微信首次登录会创建独立账户。已有用户名或邮箱账户请先登录，再到「账号安全」绑定手机号或微信，以保留原账户、余额和密钥。</li>
 <li><strong>管理 Key</strong>　每把 Key 可设置 IPv4、IPv6 或 CIDR 白名单及到期时间，管理员和用户的限制同时生效。轮换后旧密钥立即失效，新的完整密钥只显示一次。请在「账号安全」核对登录和密钥操作。</li>
 <li><strong>共享余额</strong>　一个账户可创建多把业务 Key，共享平台专用火山项目及账户余额。免费额度由管理员手动发放，暂不开放在线充值。ToC 项目不能关联 ToB Key 或启用 B2B 月结。</li>
@@ -2355,6 +2355,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
       &quot;currency&quot;: &quot;CNY&quot;,
       &quot;tax_inclusive&quot;: false,
       &quot;configured&quot;: true,
+      &quot;price_source&quot;: &quot;sales&quot;,
       &quot;prices&quot;: [
         {
           &quot;metric&quot;: &quot;input_tokens&quot;,
@@ -2444,6 +2445,11 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <td>是否已有可用价格；为 <code>false</code> 时 <code>prices</code> 为空且不代表免费</td>
 </tr>
 <tr>
+<td><code>price_source</code></td>
+<td>string/null</td>
+<td><code>sales</code> 表示平台售价，<code>official</code> 表示上游原价，没有适用价格时为 <code>null</code></td>
+</tr>
+<tr>
 <td><code>prices[].metric</code></td>
 <td>string</td>
 <td>生效价目的平台计量指标，例如输入/输出 Token、图片张数、视频/音频秒数或字符数</td>
@@ -2496,7 +2502,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 </tr>
 </tbody></table></div>
 <h2 id="models--平台计量与价目生效">平台计量与价目生效</h2>
-<p><code>list_price_yuan</code> 是平台为模型设置的人民币销售单价，<code>effective_price_yuan</code> 为应用项目折扣后的单价；官方公示价及汇率只供管理员参考。下表列出可能的计价维度，最终以实际销售价目为准。</p>
+<p><code>list_price_yuan</code> 是折扣前的人民币单价，<code>effective_price_yuan</code> 是应用项目折扣后的单价。企业月结优先采用平台配置的当期售价，包括明确的零元。模型没有生效售价时，使用当期适用的上游原价。外币刊例价按价目生效时的汇率快照折算。下表列出可能的计价维度。</p>
 <div class="table-wrap" tabindex="0"><table>
 <thead>
 <tr>
@@ -2546,9 +2552,9 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <p>当价目使用 <code>video_second</code> 时，平台读取视频并测量输出时长。无法测量时保留成功结果，时长进入待核算，不用请求时长或 Token 数替代。以下示例仅展示秒数。</p>
 <div class="code-block"><div class="code-head"><span>json</span><button type="button" class="copy-code" aria-label="复制代码">复制代码</button></div><pre tabindex="0"><code>{&quot;model&quot;: &quot;dreamina-seedance-2.0-mini&quot;, &quot;usage&quot;: {&quot;output_video_seconds&quot;: 4.125}}</code></pre></div>
 <p><code>output_video_seconds</code> 对应 <code>/v1/pricing</code> 中 <code>video_second</code> 的视频输出时长价目。若单价按秒配置，则 4.125 秒的原价金额为 <code>4.125 × list_price_yuan</code>。视频输入时长（如适用）使用独立的输入维度计价。若当期价目按 <code>output_tokens</code> 计量，请核对上游实报的 <code>completion_tokens</code> 或 <code>output_tokens</code>，不要用输入或总 Token 代替。历史已确认账单不会重算。</p>
-<p>客户销售价由平台按模型和账期独立设置，不沿用渠道成本、缓存 Token 口径或供应商价格。项目价格系数（<code>discount_bps</code>）对全部模型统一生效，<code>/v1/pricing</code> 与月度账单使用同一份生效价目。</p>
+<p>项目价格系数（<code>discount_bps</code>）对全部模型统一生效，<code>/v1/pricing</code> 与企业月度账单使用同一份生效价目。实际计算先按真实用量和单价得到折前金额，再应用一次项目折扣。已设置部分售价的模型按该套规则结算，不混用其他价目。平台独立计量和个人钱包仍需对应的明确售价。</p>
 <p>具体人民币单价以 <code>/v1/pricing</code> 为准。项目的 <code>billing_enabled</code> 表示是否已启用月结，返回用量本身不表示已经扣费。</p>
-<p>缺失销售价格或缺失的真实细分用量进入待核算，不默认免费。客户价格接口返回人民币销售单价；渠道变化不会自动改变模型单价。</p>
+<p>找不到匹配单价时，系统保留调用记录和已知用量，金额待核算。缺失的真实细分用量不能按零补齐，也不能用总 Token 代替。渠道变化不会自动改变模型单价。</p>
 <p><code>billing_enabled=false</code> 只表示项目未启用本系统账单归集，不代表供应商调用免费。该公开接口不提供账单、调整项或支付状态。</p>
 </article>
 <article class="docs-page" id="toc-workspace" data-kind="reference" data-label="个人与企业工作台"><h1 id="toc-workspace--个人与企业工作台客户-api">个人与企业工作台客户 API</h1>
@@ -2878,7 +2884,7 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li><code>specifications</code> 可选，提供模型自身的公开规格，如 <code>inputTypes</code>、<code>resolutions</code>、<code>durationMin</code>、<code>durationMax</code>、<code>formats</code>、<code>maxInputImages</code> 或向量维度 <code>dimensions</code>。仅返回目录中已知的字段，个人调用还受 <code>requestLimits</code> 限制。</li>
 <li><code>prices</code> 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、<code>listPriceYuan</code> 和 <code>effectivePriceYuan</code>。价格是人民币税前十进制字符串，按 <code>unitSize</code> 个 <code>unit</code> 计价。例如 <code>input_tokens</code> 且 <code>unitSize=1000000</code> 表示每百万输入 Token。<code>dimension</code> 用于区分模型的计价维度，例如视频分辨率。显式配置的 <code>0.000000</code> 与缺少价目不同。</li>
 <li><code>catalogSalesPrices</code> 可选。当 <code>prices</code> 为空但已有可展示的销售价时返回，与 <code>prices</code> 的单项结构相同。仅供查阅，可能只有部分计价项。</li>
-<li><code>referencePrices</code> 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、人民币十进制字符串 <code>unitPriceYuan</code> 和参考价月份 <code>sourceMonth</code>。外币价格按当时汇率折算。参考价不套用项目折扣，不补齐部分售价，也不进入 <code>/v1/pricing</code>、钱包预占或结算。两种展示字段都不会开放调用权限。</li>
+<li><code>referencePrices</code> 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 <code>metric</code>、<code>dimension</code>、<code>unitSize</code>、<code>unit</code>、人民币十进制字符串 <code>unitPriceYuan</code> 和参考价月份 <code>sourceMonth</code>。外币价格按当时汇率折算。个人工作台参考价不套用项目折扣，不补齐部分售价，也不进入个人 Key 的 <code>/v1/pricing</code>、钱包预占或结算。两种展示字段都不会开放调用权限。企业 Key 的月结价格规则见<a href="#models--查询模型价格">查询模型价格</a>。</li>
 <li><code>requestLimits</code>：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）；视频请求体最多 64 KiB、时长不超过 10 秒且不超过模型自身上限、分辨率不超过 720p。视频 <code>supportedResolutions</code> 列出同时受模型支持且已配置售价的具体档位；请求只能使用其中一项。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。</li>
 <li><code>month</code>：价目适用的当前自然月。目录不返回渠道、供应商凭证、上游模型 ID、Base URL、权重或内部路由信息。</li>
 </ul>

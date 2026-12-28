@@ -137,7 +137,9 @@ def pricing(
     model: str | None = Query(default=None, min_length=1, max_length=128),
 ) -> dict:
     available = request.app.state.provider_relay.available_models(principal.project_name)
-    return request.app.state.billing.public_rates(principal.project_name, available, model)
+    return request.app.state.billing.public_rates(
+        principal.project_name, available, model, personal_wallet=principal.toc_account_id is not None
+    )
 
 
 def _single_turn(payload: dict[str, Any], operation: str) -> bool:

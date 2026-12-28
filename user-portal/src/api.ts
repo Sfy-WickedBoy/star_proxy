@@ -555,6 +555,7 @@ export type ProjectPrice = {
   dimension: string;
   unitSize: number;
   effectiveYuan: string;
+  officialYuan?: string;
 };
 
 export type ProjectPriceBook = {
@@ -579,6 +580,8 @@ export async function listRelayPricing(apiKey: ToolAccess, signal: AbortSignal):
         dimension: firstString(price, ["dimension"]),
         unitSize: price.unit_size,
         effectiveYuan: price.effective_price_yuan,
+        officialYuan: item.price_source === "official" && typeof price.list_price_yuan === "string"
+          && /^\d+(?:\.\d+)?$/.test(price.list_price_yuan) ? price.list_price_yuan : undefined,
       }];
     });
     if (rules.length && rules.length === item.prices.length) prices.set(item.id, rules);

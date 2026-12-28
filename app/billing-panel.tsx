@@ -19,7 +19,7 @@ import {
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AdminApi } from "./admin-api";
-import BillingCalls from "./billing-calls";
+import BillingCalls, { supplierUsage, type ReportedUsage } from "./billing-calls";
 import EnterpriseCreditPanel from "./enterprise-credit";
 import PlatformRateDrafts from "./platform-rate-drafts";
 import TocWalletAdmin from "./toc-wallet-admin";
@@ -77,6 +77,7 @@ type StatementLine = {
   quantity: string;
   unitSize: number;
   unitPriceYuan: string;
+  priceSource?: "official" | "sales" | "mixed" | null;
   listAmountYuan: string;
   netAmountYuan: string;
 };
@@ -95,7 +96,11 @@ type Statement = StatementSummary & {
     pending_reason: string;
     count: number;
   }>;
-  pendingItems?: Array<{ id: string; source_type: string; source_id: string; model_alias: string; occurred_at: string; pending_reason: string; requiredRules: Array<{ metric: string; dimension: string; unitSize: number }> }>;
+  pendingItems?: Array<Partial<ReportedUsage> & {
+    id: string; source_type: string; source_id: string; model_alias: string; occurred_at: string;
+    taskId?: string | null; requestId?: string | null; pending_reason: string;
+    requiredRules: Array<{ metric: string; dimension: string; unitSize: number }>;
+  }>;
 };
 
 const metricNames: Record<string, string> = {
@@ -107,6 +112,7 @@ const metricNames: Record<string, string> = {
   characters: "输入字符",
   audio_second: "音频时长",
 };
+const priceSources = { official: "上游原价", sales: "平台售价", mixed: "混合来源" };
 const pendingReasons: Record<string, string> = {
   usage_unknown: "真实用量未返回", cached_usage_unknown: "缓存用量未返回",
   video_input_unknown: "视频输入类型未知", resolution_unknown: "分辨率未知",
@@ -114,6 +120,7 @@ const pendingReasons: Record<string, string> = {
   usage_dimension_unknown: "用量维度未知", usage_invalid: "用量数据不一致",
   usage_unsupported: "当前计量组合需人工核对", sales_price_conflict: "销售价待确认",
   provider_outcome_unknown: "上游结果待确认",
+  sales_price_missing: "缺少单价",
 };
 
 function monthNow() {
@@ -783,7 +790,11 @@ export default function BillingPanel({
               </div>
             )}
             {(detail.pendingItems ?? []).map((item) => <div className="billingPending" key={item.id}>
-              <div><b>{item.model_alias}  /  {pendingReasons[item.pending_reason] || (item.pending_reason.startsWith("rate_missing") ? "销售价格未配置" : "用量待核算")}</b><small>来源 {item.source_type} / {item.source_id}  /  {item.occurred_at}</small></div>
+              <div>
+                <b>{item.model_alias}  /  {pendingReasons[item.pending_reason] || (item.pending_reason.startsWith("rate_missing") ? "缺少匹配单价" : "用量待核算")}</b>
+                <br /><small>{supplierUsage(item) || "暂无已知用量"}</small><br />
+                <small>来源 {item.source_type} / {item.taskId || item.requestId || item.source_id}  /  {item.occurred_at}</small>
+              </div>
               {detail.status === "draft" && item.requiredRules.length > 0 && ["usage_unknown", "cached_usage_unknown", "video_input_unknown", "resolution_unknown", "image_size_unknown", "embedding_input_unknown", "usage_dimension_unknown", "usage_invalid", "usage_unsupported"].includes(item.pending_reason) && <button type="button" className="secondary" onClick={() => { setPendingError(""); setPendingEdit({itemId:item.id, quantities:{}, evidence:""}); }}>补录用量</button>}
               {pendingEdit?.itemId === item.id && <div>
                 <p>按销售价规则填写实际用量；不适用的维度留空，每种指标至少填写一项。</p>
@@ -810,7 +821,11 @@ export default function BillingPanel({
                     {line.resolution ? `  /  ${line.resolution}` : ""}
                   </span>
                   <span data-label="数量">{Number(line.quantity).toLocaleString("zh-CN")}</span>
-                  <span data-label="单价">{money(line.unitPriceYuan)}</span>
+                  <span data-label="单价">{money(line.unitPriceYuan)}
+                    <br /><small>{line.priceSource && priceSources[line.priceSource] + " · "}
+                      {line.unitSize === 1_000_000 && line.metric.endsWith("_tokens")
+                        ? "每百万 Token" : "每 " + line.unitSize.toLocaleString("zh-CN") + " 单位"}</small>
+                  </span>
                   <b data-label="折后金额">{money(line.netAmountYuan)}</b>
                 </div>
               ))}

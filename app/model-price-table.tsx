@@ -40,6 +40,8 @@ export type ModelRate = {
   configured: boolean;
   sourceMonths: string[];
   rules: PriceRule[];
+  effectiveRules?: PriceRule[];
+  priceSource?: "official" | "sales" | null;
 };
 
 const providerLabels: Record<string, string> = {
@@ -132,12 +134,13 @@ function ModelIcon({ rate }: { rate: ModelRate }) {
 }
 
 export function ModelPriceRules({ rate }: { rate: ModelRate }) {
-  return rate.rules.length ? (
+  const rules = rate.effectiveRules ?? rate.rules;
+  return rules.length ? (
     <div className="modelPriceRules">
-      {rate.rules.map((rule) => (
+      {rules.map((rule) => (
         <div className="modelPriceRule" key={`${rule.metric}:${rule.dimension}`}>
           <div><b>{metricLabel(rate, rule)}</b><small>{dimensionLabel(rule.dimension)}</small></div>
-          <div><strong>¥{Number(rule.unitPriceYuan).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</strong><small>{unitLabel(rule)}</small></div>
+          <div><strong>¥{Number(rule.unitPriceYuan).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</strong><small>{rate.priceSource === "official" && "上游原价 · "}{unitLabel(rule)}</small></div>
         </div>
       ))}
     </div>
@@ -171,7 +174,13 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
       adminApi("/api/internal/model/catalog"),
     ]).then(([data, catalog]) => {
       if (cancelled) return;
-      setRates((data.rates ?? []) as ModelRate[]);
+      setRates(((data.rates ?? []) as ModelRate[]).map((rate) => {
+        if (rate.priceSource !== "official" || !rate.effectiveRules?.length) return rate;
+        return {
+          ...rate, configured: true,
+          sourceMonths: [...new Set(rate.effectiveRules.flatMap((rule) => rule.sourceMonth ? [rule.sourceMonth] : []))],
+        };
+      }));
       setManufacturers(manufacturerIndex((catalog.models ?? []) as CatalogManufacturer[]));
     }).catch((caught) => {
       if (!cancelled) setError(caught instanceof Error ? caught.message : "模型价格加载失败");
@@ -209,7 +218,7 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
   }
 
   const configuredCount = useMemo(() => rates.filter((rate) => rate.configured).length, [rates]);
-  const ruleCount = useMemo(() => rates.reduce((total, rate) => total + rate.rules.length, 0), [rates]);
+  const ruleCount = useMemo(() => rates.reduce((total, rate) => total + (rate.effectiveRules ?? rate.rules).length, 0), [rates]);
   const filteredRates = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase("zh-CN");
     return rates.filter((rate) => {
@@ -228,7 +237,7 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
       <section className="panel modelPriceHero">
         <div className="modelPriceHeroCopy">
           <span><BookOpenCheck size={24} /></span>
-          <div><h2>模型价格表</h2><p>完整展示超级管理员配置的人民币税前价格；管理员仅可查看，不能在此修改。</p></div>
+          <div><h2>模型价格表</h2><p>展示折扣前的人民币税前单价。未设置售价时，月结使用当期适用的上游原价。</p></div>
         </div>
         <div className="modelPriceControls">
           <label><CalendarDays size={15} /><span>查询账期</span><input aria-label="模型价格账期" type="month" value={month} onChange={(event) => loadPrices(event.target.value)} /></label>
@@ -243,7 +252,7 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
       </section>
 
       <section ref={catalogRef} className="panel modelPriceCatalog">
-        <div className="panelHead"><div><h3>全部模型价格</h3><p>按近 7 天成功调用次数从高到低排列，次数相同时已定价模型优先。</p></div><span className="readOnlyBadge">只读</span></div>
+        <div className="panelHead"><div><h3>全部模型价格</h3><p>按近 7 天成功调用次数从高到低排列，次数相同时优先显示已设置平台售价的模型。</p></div><span className="readOnlyBadge">只读</span></div>
         <ModelCatalogFilters
           className="modelPriceFilters"
           compactSelects
@@ -275,7 +284,7 @@ export default function ModelPriceTable({ adminApi }: { adminApi: AdminApi }) {
             <article className={`modelPriceRow ${rate.configured ? "configured" : "pending"}`} key={rate.model}>
               <div className="modelPriceIdentity">
                 <span className="modelPriceIcon"><ModelIcon rate={rate} /></span>
-                <div><b>{rate.model}</b><small>{manufacturerLabels[manufacturers[rate.model] || "unknown"]}  /  {providerLabels[rate.provider] ?? rate.provider}  /  {modalityLabels[rate.modality] ?? rate.modality}</small><em>{rate.sourceMonths.length ? `价格版本 ${rate.sourceMonths.join("、")}` : "等待超级管理员配置"}</em></div>
+                <div><b>{rate.model}</b><small>{manufacturerLabels[manufacturers[rate.model] || "unknown"]}  /  {providerLabels[rate.provider] ?? rate.provider}  /  {modalityLabels[rate.modality] ?? rate.modality}</small><em>{rate.priceSource === "official" && "上游原价 · "}{rate.sourceMonths.length ? `价格版本 ${rate.sourceMonths.join("、")}` : "等待超级管理员配置"}</em></div>
               </div>
               <ModelPriceRules rate={rate} />
             </article>

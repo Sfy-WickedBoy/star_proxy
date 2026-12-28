@@ -34,6 +34,8 @@ type GlobalRate = {
   provider: string;
   modality: "text" | "image" | "video" | "embedding" | "audio";
   configured: boolean;
+  priceSource?: "official" | "sales" | null;
+  effectiveRules?: RateRule[];
   rules: RateRule[];
   editableRules: RateRule[];
   migrationConflict?: { status: "pending"; candidates: Array<{ source: string; rules: RateRule[] }> } | null;
@@ -232,7 +234,7 @@ export default function GlobalModelRatesPanel({ adminApi }: { adminApi: AdminApi
           <button className="secondary" type="button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""} />刷新</button>
         </div>
       </div>
-      <div className="globalRatesSummary"><b>{configuredCount}/{rates.length}</b><span>个模型已配置客户售价</span><em>同一模型所有渠道使用同一售价；未填写的价格不会按 ¥0 结算</em></div>
+      <div className="globalRatesSummary"><b>{configuredCount}/{rates.length}</b><span>个模型已配置客户售价</span><em>未设售价时按上游原价再打项目折扣。保存售价后仅使用已填写的档位，缺价的调用保留用量待核算。</em></div>
       <ModelCatalogFilters
         className="globalRateFilters"
         items={rates.map((rate) => ({ ...rate, provider: manufacturers[rate.model] || "unknown" }))}
@@ -251,8 +253,8 @@ export default function GlobalModelRatesPanel({ adminApi }: { adminApi: AdminApi
           onChange: setStatusFilter,
           options: [
             { value: "all", label: "全部", count: rates.length },
-            { value: "configured", label: "已定价", count: configuredCount },
-            { value: "pending", label: "待定价", count: rates.length - configuredCount },
+            { value: "configured", label: "已设售价", count: configuredCount },
+            { value: "pending", label: "未设售价", count: rates.length - configuredCount },
           ],
         }}
       />
@@ -263,7 +265,9 @@ export default function GlobalModelRatesPanel({ adminApi }: { adminApi: AdminApi
           <article className="globalRateRow" key={rate.model}>
             <div className="globalRateIdentity">
               <span><RateIcon rate={rate} /></span>
-              <div><b>{rate.displayName}</b><code>{rate.model}</code><small>{manufacturerLabels[manufacturers[rate.model] || "unknown"]}  /  {providers[rate.provider] ?? rate.provider}</small></div>
+              <div><b>{rate.displayName}</b><code>{rate.model}</code><small>{manufacturerLabels[manufacturers[rate.model] || "unknown"]}  /  {providers[rate.provider] ?? rate.provider}</small>
+                {rate.priceSource === "official" && <small>月结按上游原价计费</small>}
+              </div>
             </div>
             <div className="globalRateRules">
               {rate.migrationConflict && <div className="globalRateConflict" role="status">
@@ -273,7 +277,11 @@ export default function GlobalModelRatesPanel({ adminApi }: { adminApi: AdminApi
               {(drafts[rate.model] ?? []).map((rule, index) => (
                 <label key={`${rule.metric}:${rule.dimension}`}>
                   <span>{metricLabel(rate, rule)}<small>{dimensionLabel(rule.dimension)} {unitLabel(rule)}</small></span>
-                  <span className="globalRateInput"><i>¥</i><input aria-label={`${rate.model} ${rule.metric} ${rule.dimension}`} type="number" min="0" step="0.000001" value={rule.unitPriceYuan ?? ""} onChange={(event) => updatePrice(rate.model, index, event.target.value)} /></span>
+                  <span className="globalRateInput"><i>¥</i><input aria-label={`${rate.model} ${rule.metric} ${rule.dimension}`} type="number" min="0" step="0.000001"
+                    placeholder={rate.priceSource === "official" ? rate.effectiveRules?.find((item) =>
+                      item.metric === rule.metric && item.dimension === rule.dimension && item.unitSize === rule.unitSize
+                    )?.unitPriceYuan ?? undefined : undefined}
+                    value={rule.unitPriceYuan ?? ""} onChange={(event) => updatePrice(rate.model, index, event.target.value)} /></span>
                 </label>
               ))}
               {(drafts[rate.model] ?? []).length === 0 && <div className="globalRateEmpty">尚未配置计价规则</div>}

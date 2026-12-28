@@ -442,6 +442,10 @@ def test_image_video_and_legacy_video_usage_are_rated_but_failed_tasks_are_exclu
     assert statement["subtotalYuan"] == "5.500000"
     assert statement["totalYuan"] == "4.950000"
     assert statement["pendingCount"] == 2
+    legacy_pending = {item["taskId"]: item for item in detail["pendingItems"]}
+    # Legacy total_tokens defaulted to zero even when only output was reported.
+    assert legacy_pending["legacy-no-resolution"]["knownTokens"] == 3_000_000
+    assert legacy_pending["legacy-bad-duration"]["knownTokens"] is None
     assert {line["metric"] for line in detail["lines"]} == {"image", "output_tokens"}
     with sqlite3.connect(tmp_path / "billing.db") as connection:
         assert connection.execute("SELECT COUNT(*) FROM billing_usage_items").fetchone()[0] == 5
