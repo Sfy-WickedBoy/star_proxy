@@ -70,7 +70,7 @@ async def check_client():
             path = origin + "/api/customer/mcp/consents/" + params["request"][0]
             assert (await browser.get(path)).json()["client"] == "SDK test"
             answer = await browser.post(path, headers={"Origin": origin, "X-CSRF-Token": cfg["cookies"]["toc_csrf"]},
-                                        json={"selection": {"key_id": cfg["key"], "scopes": ["catalog"]}})
+                                        json={"selection": {"key_id": cfg["key"], "scopes": ["catalog", "generate"]}})
             assert answer.status_code == 200
             callback.update(parse_qs(urlsplit(answer.json()["redirect"]).query))
 
@@ -81,7 +81,7 @@ async def check_client():
     storage = Memory()
     auth = OAuthClientProvider(
         endpoint, OAuthClientMetadata(redirect_uris=["https://client.example.test/sdk-callback"],
-                                      token_endpoint_auth_method="none", client_name="SDK test"),
+                                      token_endpoint_auth_method="none", client_name="SDK test", scope="catalog generate"),
         storage, redirect_handler=approve, callback_handler=receive,
     )
     for mode in ("manual", "oauth"):
@@ -92,12 +92,27 @@ async def check_client():
                     handshake = await session.initialize()
                     assert handshake.serverInfo.name == "star-proxy" and session_id() is None
                     await session.send_ping()
-                    assert len((await session.list_tools()).tools) == 4
+                    if mode == "manual":
+                        assert len((await session.list_tools()).tools) == 4
+                        async with httpx.AsyncClient(transport=Loopback(), trust_env=False, cookies=cfg["cookies"]) as web:
+                            path = origin + "/api/customer/mcp/connections/" + cfg["connection"] + "/generation"
+                            changed = await web.put(path, headers={"Origin": origin, "X-CSRF-Token": cfg["cookies"]["toc_csrf"]},
+                                                    json={"enabled": True})
+                            assert changed.status_code == 200
+                    tools = await session.list_tools()
+                    assert {"generate", "chat_model"} <= {t.name for t in tools.tools}
                     models = await session.call_tool("list_models", {"summary_only": True})
-                    assert not models.isError and models.structuredContent["summary"]["total"] == 0
+                    assert not models.isError and models.structuredContent["summary"]["total"] == 1
+                    args = {"kind": "text", "prompt": "loopback acceptance"}
+                    preview = await session.call_tool("generate", args)
+                    assert not preview.isError and preview.structuredContent["status"] == "awaiting_confirmation"
+                    confirmed = dict(args, model=preview.structuredContent["model"],
+                                     confirm_quote=preview.structuredContent["quote_id"])
+                    result = await session.call_tool("generate", confirmed)
+                    assert not result.isError and result.structuredContent["content"] == "ok"
                     denied = await session.call_tool("get_usage", {})
                     assert denied.isError and denied.structuredContent["http_status"] == 403
-    assert storage.tokens.refresh_token and storage.tokens.scope == "catalog"
+    assert storage.tokens.refresh_token and set(storage.tokens.scope.split()) == {"catalog", "generate"}
 
 
 if __name__ == "__main__":
@@ -114,9 +129,11 @@ if __name__ == "__main__":
         print(type(exc).__name__, file=sys.stderr)
         sys.exit(1)
 else:
+    import httpx
     import uvicorn
-    from test_mcp import client, issue, owner
+    from test_mcp import CONNECTIONS, client, issue, owner
     from test_billing import PASSWORD
+    from test_toc_model_requests import _successful_chat
 
     def run_sdk(cfg):
         subprocess.run(["uv", "run", "--no-project", "--no-env-file", "--with", "mcp==1.30.0",
@@ -125,6 +142,12 @@ else:
 
     def test_sdk_and_admin_sessions(owner, monkeypatch):
         c = owner
+        relay = c.app.state.provider_relay
+        channel = relay.create_channel(project_name="drama_prod", name="sdk", provider="volcengine_ark",
+                                       config={}, secret="mock-ark-channel-abcdefgh", actor_id="test-super-admin")
+        relay.set_model_channel_group("drama_prod", "glm-5.2", [{"channelId": channel["id"], "weight": 1}],
+                                      True, 0, "test-admin")
+        relay.transport = httpx.MockTransport(_successful_chat)
         config = uvicorn.Config(c.app, access_log=False, log_config=None, proxy_headers=False, lifespan="off")
         server = uvicorn.Server(config)
         with socket.socket() as sock:
@@ -139,6 +162,7 @@ else:
                     time.sleep(0.05)
                 cfg = {"port": port, "issuer": c.app.state.settings.toc_public_base_url, "key": c.film,
                        "headers": issue(c, scopes=["catalog"]),
+                       "connection": c.get(CONNECTIONS).json()["connections"][0]["id"],
                        "cookies": {k: c.cookies[k] for k in ("toc_session", "toc_csrf")}}
                 root = Path(__file__).resolve().parents[2]
                 subprocess.run([sys.executable, "-B", str(root / "deploy/volcengine/verify_admin_auth.py"),
@@ -159,6 +183,8 @@ else:
                         if any(marker in log for marker in (b"state=", b"request=", b"vap_live_", b"mcpa_",
                                                             b"mcpc_", b"mcpr_", b"toc_session", b"toc_csrf")):
                             raise AssertionError("Unexpected credential or query in gateway log")
+                with c.app.state.database.connect() as db:
+                    assert db.execute("SELECT COUNT(*) FROM inference_usage WHERE api_key_id=?", (c.film,)).fetchone()[0] == 2
             finally:
                 server.should_exit = True
                 thread.join(15)

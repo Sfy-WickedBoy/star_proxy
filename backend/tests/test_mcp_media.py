@@ -9,9 +9,10 @@ from app.mcp.generation import Chat, chat_payload, estimate
 from app.errors import ApiError
 from conftest import create_key
 from test_enterprises import grant, invite
-from test_mcp import call, issue, tools
+from test_mcp import CONNECTIONS, ROOT, call, csrf, issue, login, rpc, tools
 from test_provider_relay import provision, relay_client
 from test_toc_api_keys import seed_customer_session
+from test_toc_model_requests import _configure_toc_text, _successful_chat
 
 
 @contextmanager
@@ -31,6 +32,84 @@ def submit(c, h, name, args, fail=False):
     quote = call(c, h, name, **args)
     assert quote["status"] == "awaiting_confirmation"
     return call(c, h, name, confirm_quote=quote["quote_id"], fail=fail, **args)
+
+
+def test_generate_prompt_uses_same_key_wallet_and_revocable_quotes(tmp_path):
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        return _successful_chat(request)
+
+    with relay_client(tmp_path, toc_shared_project_name="toc_shared",
+                      toc_public_base_url="https://api.example.test", toc_cookie_secure=False) as c:
+        key, _, other, _ = _configure_toc_text(c)
+        login(c)
+        c.app.state.provider_relay.transport = httpx.MockTransport(handler)
+        h = issue(c, key, ["catalog", "usage_read"])
+        entry = c.get(CONNECTIONS).json()["connections"][0]
+        url = CONNECTIONS + "/" + entry["id"] + "/generation"
+        alt = issue(c, other)
+        assert "generate" not in tools(c, h)
+        listing = call(c, h, "list_models", kind="text")
+        assert listing["items"][0]["generation_tool"] is None and "get_account_status" in listing["next_action"]
+        assert c.put(url, headers=csrf(c), json={"enabled": True}).status_code == 200
+        info = call(c, h, "get_account_status")["generation"]
+        assert info["ready"] and info["model_counts"]["text"] == 1
+        assert call(c, h, "list_models", kind="text")["items"][0]["generation_tool"] == "chat_model"
+        assert "approval_url" not in info
+        published = rpc(c, h, "tools/list").json()["result"]["tools"]
+        tool = next(t for t in published if t["name"] == "generate")
+        assert not tool["annotations"]["readOnlyHint"]
+        assert set(tool["inputSchema"]["required"]) == {"kind", "prompt"}
+        args = {"kind": "text", "prompt": "test prompt"}
+        for extra in ({"project": "other"}, {"api_key": "fixture"}, {"size": "2K"}, {"client_request_id": "x"}):
+            assert call(c, h, "generate", fail=True, **args, **extra)["http_status"] == 422
+        assert call(c, h, "generate", fail=True, **args, model="hidden")["code"] == "mcp_model_unavailable"
+        quote = call(c, h, "generate", **args)
+        assert quote["model"] == "glm-5.2" and quote["status"] == "awaiting_confirmation" and not calls
+        confirm = dict(args, model=quote["model"], confirm_quote=quote["quote_id"])
+        assert call(c, alt, "generate", fail=True, **confirm)["http_status"] == 409
+        assert c.put(url, headers=csrf(c), json={"enabled": False}).status_code == 200
+        assert "generate" not in tools(c, h) and "chat_model" not in tools(c, h)
+        assert call(c, h, "generate", fail=True, **confirm)["http_status"] == 403
+        assert c.put(url, headers=csrf(c), json={"enabled": True}).status_code == 200
+        assert call(c, h, "generate", fail=True, **confirm)["http_status"] == 409 and not calls
+        confirm["confirm_quote"] = call(c, h, "generate", **args)["quote_id"]
+        assert call(c, h, "generate", fail=True, **confirm, max_tokens=55)["http_status"] == 409
+        result = call(c, h, "generate", **confirm)
+        assert result["content"] == "ok" and result["cost_yuan"] == "0.000600"
+        assert call(c, h, "generate", fail=True, **confirm)["http_status"] == 409
+        assert calls == ["POST"]
+        with c.app.state.database.connect() as db:
+            assert db.execute("SELECT api_key_id FROM inference_usage").fetchone()[0] == key
+            assert not db.execute("SELECT 1 FROM request_logs WHERE request_params_json LIKE '%test prompt%'").fetchone()
+
+
+def test_generate_no_implicit_choice_or_silent_fallback(tmp_path, monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        return httpx.Response(200, json={"created": 1, "data": [{"url": "https://cdn.example.test/image.png"}]})
+
+    with enterprise(tmp_path, "gpt-image-2", "modeltop", handler) as (c, h, _):
+        relay = c.app.state.provider_relay
+        models = relay.available_models("drama_prod")
+        monkeypatch.setattr(relay, "available_models", lambda project: models)
+        models.append(dict(models[0], id="second-image"))
+        args = {"kind": "image", "prompt": "test", "client_request_id": "poster"}
+        options = call(c, h, "generate", **args)
+        assert options["status"] == "choose_model" and options["total"] == 2 and "quote_id" not in options
+        assert call(c, h, "generate", fail=True, **args, confirm_quote="a"*32)["http_status"] == 409
+        assert call(c, h, "generate", fail=True, **args, model="not-present")["http_status"] == 403
+        assert call(c, h, "generate", fail=True, **args, reference_image_urls=["http://localhost/a"])["http_status"] == 422
+        assert not calls
+        args["model"] = "gpt-image-2"
+        result = submit(c, h, "generate", args)
+        assert result["images"][0]["url"].endswith("image.png")
+        assert submit(c, h, "generate_image", {k: v for k, v in args.items() if k != "kind"})["images"] == result["images"]
+        assert calls == ["POST"]
 
 
 def test_mcp_sync_images_idempotent_and_quota(tmp_path):
@@ -106,6 +185,13 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
     alias = "doubao-seedance-2.5"
     with enterprise(tmp_path, alias, "volcengine_ark", handler) as (c, h, other):
         args = {"model": alias, "prompt": "rain", "client_request_id": "first"}
+        key = c.get(CONNECTIONS).json()["keys"][0]["id"]
+        preview = ROOT + "/keys/" + key + "/generation"
+        assert c.get(preview).json()["video_approval_required"]
+        assert "generate" in tools(c, h)
+        denied = call(c, h, "generate", fail=True, kind="video", prompt="rain")
+        assert denied["code"] == "mcp_video_approval_required" and denied["workspace_url"].endswith("?view=security")
+        assert alias not in str(denied) and not calls
         assert "generate_video" not in tools(c, h)
         assert call(c, h, "generate_video", fail=True, **args)["http_status"] == 403
         with c.app.state.database.connect() as db:
@@ -115,10 +201,12 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
               SELECT 'mock',id,'drama_prod',name,'mock','mock','mock','mock','owner','mock','approved','grant',
                   unixepoch()+3600 FROM enterprise_workspaces""")
         assert "generate_video" in tools(c, h)
+        assert c.get(preview).json()["model_counts"]["video"] == 1
+        assert call(c, h, "get_account_status")["generation"]["ready"]
         assert call(c, h, "generate_video", fail=True, duration=1, **args)["http_status"] == 422
         assert call(c, h, "generate_video", fail=True, last_frame_url="https://test.example/a", **args)["http_status"] == 422
         assert call(c, h, "recommend_models", kind="video", resolution="720p", duration_seconds=5)["items"]
-        task = submit(c, h, "generate_video", args)["task_id"]
+        task = submit(c, h, "generate", dict(kind="video", prompt="rain", client_request_id="first"))["task_id"]
         assert submit(c, h, "generate_video", args)["task_id"] == task
         assert call(c, other, "get_task", task_id=task, fail=True)["http_status"] == 404
         assert call(c, h, "get_task", task_id=task)["status"] == "running"
@@ -131,6 +219,7 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
         with c.app.state.database.connect() as db:
             db.execute("UPDATE enterprise_video_requests SET status='revoked'")
         assert "generate_video" not in tools(c, h) and "get_task" not in tools(c, h)
+        assert call(c, h, "generate", fail=True, kind="video", **args)["code"] == "mcp_video_approval_required"
 
 
 def test_mcp_translation_and_reference_comparison():

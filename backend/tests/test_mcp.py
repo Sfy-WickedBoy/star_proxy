@@ -227,6 +227,56 @@ def test_mcp_oauth_input_validation(owner):
     authorize(c, q, denied=True)
 
 
+def test_mcp_preview_and_edit_manual_grant_without_reconfiguring(owner):
+    c = owner
+    h = issue(c, scopes=["catalog", "usage_read"])
+    entry = c.get(CONNECTIONS).json()["connections"][0]
+    url = CONNECTIONS + "/" + entry["id"] + "/generation"
+    preview = ROOT + "/keys/{}/generation"
+    assert c.get(preview.format(c.ads)).status_code == 403
+    data = c.get(preview.format(c.film))
+    assert data.status_code == 200 and data.json()["model_counts"] == {"text": 0, "image": 0, "video": 0}
+    assert "no-store" in data.headers["cache-control"]
+    with c.app.state.database.connect() as db:
+        assert db.execute("SELECT bound_ip FROM api_keys WHERE id=?", (c.film,)).fetchone()[0] is None
+    before = call(c, h, "get_account_status")
+    assert before["connection_suffix"] == entry["id"][-6:]
+    assert set(before["tools"]) == tools(c, h) and len(before["tools"]) == 5
+    assert not before["generation"]["authorized"] and "开启生成" in before["generation"]["next_action"]
+    params = {"kind": "text", "prompt": "mock"}
+    denied = call(c, h, "generate", fail=True, **params)
+    assert denied["code"] == "mcp_scope_denied" and denied["workspace_url"].endswith("?view=mcp")
+    assert c.put(url, json={"enabled": True}).status_code == 403
+    for invalid in ({"enabled": "true"}, {"enabled": 1}, {"enabled": True, "key_id": c.ads}, {}):
+        assert c.put(url, json=invalid, headers=csrf(c)).status_code == 422
+    assert c.put(CONNECTIONS + "/unknown/generation", headers=csrf(c), json={"enabled": True}).status_code == 403
+    for _ in range(2):
+        assert c.put(url, json={"enabled": True}, headers=csrf(c)).json() == {"enabled": True}
+    after = call(c, h, "get_account_status")
+    assert after["generation"]["authorized"] and not after["generation"]["ready"]
+    assert set(after["tools"]) == set(before["tools"]) | {"generate"}
+    assert call(c, h, "generate", fail=True, **params)["code"] == "mcp_no_available_model"
+    assert c.get(CONNECTIONS).json()["connections"][0]["expires"] == entry["expires"]
+    with c.app.state.database.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM toc_security_events WHERE action='mcp.generation_on'").fetchone()[0] == 1
+    assert c.delete(url.removesuffix("/generation"), headers=csrf(c)).status_code == 200
+    assert c.put(url, json={"enabled": True}, headers=csrf(c)).status_code == 403
+
+
+def test_mcp_oauth_cannot_gain_generation_through_manual_controls(owner):
+    c = owner
+    q, verifier = register_client(c)
+    code = authorize(c, q)
+    form = {"grant_type": "authorization_code", "client_id": q["client_id"], "redirect_uri": q["redirect_uri"],
+            "resource": q["resource"], "code": code, "code_verifier": verifier}
+    h = {"Authorization": "Bearer " + c.post("/oauth/token", data=form).json()["access_token"]}
+    entry = c.get(CONNECTIONS).json()["connections"][0]
+    url = CONNECTIONS + "/" + entry["id"] + "/generation"
+    assert c.put(url, headers=csrf(c), json={"enabled": True}).status_code == 403
+    assert "OAuth" in call(c, h, "get_account_status")["generation"]["next_action"]
+    assert "generate" not in tools(c, h)
+
+
 @pytest.mark.parametrize("end", ["code", "refresh", "revoked", "disabled"])
 def test_mcp_pkce_refresh_and_replay(owner, end):
     c = owner

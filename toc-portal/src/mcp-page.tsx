@@ -10,7 +10,7 @@ import "./mcp-page.css";
 const root = "/api/customer/mcp";
 const permissions = {
   catalog: ["模型与价格", "查看可用模型、费率和基础状态。"],
-  generate: ["生成与任务", "允许付费调用、查看所选 Key 的任务结果及取消任务。"],
+  generate: ["生成与任务", "在豆包直接调用已开通的模型，使用此 Key 的额度并可能扣费。也可查看任务结果和取消任务。"],
   usage_read: ["用量与额度", "读取该 Key 的调用明细、可见费用和个人钱包余额或企业限额。"],
   bill_export: ["月度账单", "查看该 Key 的月度账单摘要，下载 CSV 仍须本人登录。"],
 };
@@ -19,9 +19,39 @@ type KeyChoice = { id: string; name: string; project: string | null; bound: bool
 type Connection = { id: string; keyId: string; client: string | null; scopes: Scope[]; active: boolean; expires: number; redirect: string | null };
 type List = { keys: KeyChoice[]; connections: Connection[]; endpoint: string; oauth: boolean };
 type Consent = { client: string; redirect: string; scopes: Scope[] };
+type Generation = {
+  model_counts: { text: number; image: number; video: number };
+  unavailable: Partial<Record<"text" | "image" | "video", string>>;
+  video_approval_required: boolean;
+};
+type Edit = { id: string; action: "disconnect" | "enable" | "disable" };
+const sample = "请用星辰的图片模型生成一张日出海报，先告诉我可用型号和价格，等我确认再提交。";
 
 function keyLabel(key: KeyChoice) {
   return (key.project || "个人") + " · " + key.name + " · " + key.id.slice(-6);
+}
+
+function GenerationPreview({ item }: { item: KeyChoice }) {
+  const { data, error, loading, reload } = useCustomerData<Generation>(root + "/keys/" + encodeURIComponent(item.id) + "/generation");
+  if (loading) return <p role="status">正在核对可用模型…</p>;
+  if (error || !data?.model_counts) return <div className="inlineError" role="alert">
+    {error || "暂时无法核对可用模型。"}<button className="textButton" onClick={reload}>重新检查</button>
+  </div>;
+  const counts = data.model_counts;
+  const labels = { text: "文本", image: "图片", video: "视频" };
+  const kinds: (keyof typeof labels)[] = item.project ? ["text", "image", "video"] : ["text", "image"];
+  const missing = kinds.filter(kind => !counts[kind] && (kind !== "video" || !data.video_approval_required));
+  return <div className="mcpPreview" aria-label="业务 Key 的生成能力" role="group">
+    <div><b>当前 Key 可用模型</b><button className="textButton" onClick={reload}>刷新</button></div>
+    <ul>{kinds.map(kind => <li key={kind} data-empty={!counts[kind]}>
+      <span>{labels[kind]}</span><strong>{counts[kind]}</strong>
+    </li>)}</ul>
+    {kinds.every(kind => !counts[kind]) && <p className="mcpWarning">暂无可用模型。开通后可继续使用同一条连接。</p>}
+    {missing.length > 0 && <p>如需{missing.map(kind => labels[kind]).join("、")}模型，
+      {item.project ? "请联系管理员在「项目模型」中检查模型和渠道。" : "请在工作台核对可用模型或联系平台。"}</p>}
+    {item.project && data.video_approval_required && <p>视频需企业授权。请到「账号安全」选择对应项目，申请权限升级或查看进度。
+      <a href="/workspace/app/?view=security">查看项目权限</a></p>}
+  </div>;
 }
 
 function Download({ ticket }: { ticket: string }) {
@@ -65,7 +95,8 @@ export function McpPage({ account, member }: { account: string; member?: boolean
   const [chosen, setChosen] = useState<Scope[]>(["catalog"]);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
-  const [disconnect, setDisconnect] = useState("");
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(() => new URLSearchParams(location.search).get("resume") === "bill"
     ? "已登录。请重新打开连接器提供的原账单链接，确认下载。若已过期，请重新申请。" : "");
@@ -79,7 +110,7 @@ export function McpPage({ account, member }: { account: string; member?: boolean
   const allowed = consent.data?.scopes ?? Object.keys(permissions) as Scope[];
   const selection = { key_id: keyId, scopes: chosen.filter(p => allowed.includes(p) && (p !== "bill_export" || selected?.bill)) };
 
-  async function action(kind: "approve" | "deny" | "create" | "disconnect") {
+  async function action(kind: "approve" | "deny" | "create" | "edit") {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -88,10 +119,19 @@ export function McpPage({ account, member }: { account: string; member?: boolean
     controller.current = current;
     const signal = current.signal;
     try {
-      if (kind === "disconnect") {
-        await customerApi(root + "/connections/" + encodeURIComponent(disconnect), { method: "DELETE", signal });
-        setDisconnect("");
-        setNotice("连接已断开，原业务 Key 仍可使用。");
+      if (kind === "edit" && edit) {
+        const url = root + "/connections/" + encodeURIComponent(edit.id);
+        if (edit.action === "disconnect") {
+          await customerApi(url, { method: "DELETE", signal });
+          setNotice("连接已断开，原业务 Key 仍可使用。");
+        } else {
+          const enabled = edit.action === "enable";
+          await customerApi(url + "/generation", { method: "PUT", signal, body: JSON.stringify({ enabled }) });
+          setNotice(enabled ? "生成权限已开启。请在豆包刷新工具列表或重新连接，原 Authorization 保持不变。" :
+            "生成权限已关闭。原连接的查询权限不变。");
+        }
+        setEdit(null);
+        setPreview("");
         list.reload();
       } else if (kind === "create") {
         const issued = await customerApi<{ secret: string }>(root + "/connections", {
@@ -166,7 +206,8 @@ export function McpPage({ account, member }: { account: string; member?: boolean
                     onChange={e => setChosen(e.target.checked ? [...chosen, scope] : chosen.filter(s => s !== scope))} />
                   <span><b>{permissions[scope][0]}</b><small>{blocked && selected ? "企业账单需要完整项目授权。" : permissions[scope][1]}</small></span>
                 </label>;
-              })}</div></>}
+              })}</div>
+              {selected && allowed.includes("generate") && <GenerationPreview item={selected} />}</>}
             <div className="mcpActions">
               {pending && <button className="button" disabled={busy} onClick={() => void action("deny")}>拒绝</button>}
               <button className="button primary" disabled={!selected || busy} onClick={() => void action(pending ? "approve" : "create")}>
@@ -178,28 +219,54 @@ export function McpPage({ account, member }: { account: string; member?: boolean
               <p>应用将按你选择的范围直接访问星辰。生成权限允许该应用使用你的额度并产生费用。</p>
               <p>授权最长 30 天，可在「连接豆包」随时断开。应用不会收到原始业务 Key。</p></> :
             <><LinkRegular size={26} /><h2>在豆包工作中配置</h2>
-              <ol><li>新增自定义连接器，选择 Streamable HTTP，粘贴服务地址。</li>
+              <ol><li>想直接创作，选择业务 Key 并勾选「生成与任务」。仅查询模型和价格可保持默认选择。</li>
+                <li>新增自定义连接器，服务器名称填 star-proxy，传输类型选 HTTP，粘贴下方服务地址。</li>
                 <li>{list.data.oauth && "使用 OAuth 时按提示登录授权。"}手动配置时，创建专用 Key，将完整值填入 Authorization 请求头。</li>
-                <li>连接后试问「列出我可用的模型和价格」。查询目录不产生推理费用。</li></ol>
+                <li>连接后试问「检查星辰连接，告诉我可以用哪些模型」。无需再配置模型接口。</li></ol>
               <code>{list.data.endpoint}</code><CopyButton value={list.data.endpoint} label="复制服务地址" />
+              <h3>试试生成</h3>
+              <p>{sample}</p><CopyButton value={sample} label="复制示例" />
               <p>专用 Key 最长有效 90 天。两种接入都沿用所选 Key 的额度、来源和模型限制。</p></>}
           </aside>
         </div>}
         {!pending && !secret && <section className="mcpBox">
           <h2>已连接应用</h2>
           {!list.data.connections.length && <p>暂无连接。创建后可在这里查看权限和断开连接。</p>}
+          {!!list.data.connections.length && <p>可让豆包调用 get_account_status，用返回的连接尾号找到对应记录。</p>}
           {list.data.connections.map(item => {
             const key = keys.find(k => k.id === item.keyId);
+            const enabled = item.scopes.includes("generate");
+            const active = item.active && key;
+            const editing = edit?.id === item.id ? edit.action : null;
             return <article className="mcpRow" key={item.id}>
               <div><b>{item.client || "专用 Key"} · {item.id.slice(-6)}</b>
                 {item.redirect && <p>{new URL(item.redirect).host}</p>}
                 <p>{key ? keyLabel(key) : "原 Key 不可用"} · {item.scopes.map(s => permissions[s][0]).join("、")}</p>
                 <p>{item.active ? "到期时间 " + timeLabel(new Date(item.expires * 1000).toISOString()) : "已失效"}</p>
+                {active && item.client && !enabled && <p>请从 OAuth 应用重新授权并选择「生成与任务」。</p>}
               </div>
-              {disconnect === item.id ? <div className="mcpActions"><span>立即撤销这条连接？</span>
-                <button className="button" disabled={busy} onClick={() => setDisconnect("")}>取消</button>
-                <button className="quietDanger" disabled={busy} onClick={() => void action("disconnect")}>确认断开</button>
-              </div> : <button className="quietDanger" disabled={busy} onClick={() => setDisconnect(item.id)}>断开连接</button>}
+              <div className="mcpActions">
+                {active && editing !== "enable" && <button className="textButton" disabled={busy} aria-expanded={preview === item.id}
+                  onClick={() => setPreview(preview === item.id ? "" : item.id)}>
+                  {preview === item.id ? "收起模型" : "查看可用模型"}</button>}
+                {active && !item.client && !editing && <button className="button" disabled={busy}
+                  onClick={() => setEdit({ id: item.id, action: enabled ? "disable" : "enable" })}>
+                  {enabled ? "关闭生成" : "开启生成"}</button>}
+                {!editing && <button className="quietDanger" disabled={busy}
+                  onClick={() => setEdit({ id: item.id, action: "disconnect" })}>断开连接</button>}
+              </div>
+              {key && item.active && (preview === item.id || editing === "enable") && <GenerationPreview item={key} />}
+              {editing && <div className="mcpConfirm">
+                <p>{editing === "disconnect" ? "立即撤销这条连接？" : editing === "enable" ?
+                  "持有此专用 Key 的应用将能调用模型、消耗额度、查看任务结果和取消任务。请确认只将凭证交给了可信应用。" :
+                  "关闭后，未提交的报价会失效，这条连接也无法再查看或取消任务。已经提交的任务会继续执行。"}</p>
+                <div className="mcpActions">
+                  <button className="button" disabled={busy} onClick={() => setEdit(null)}>取消</button>
+                  <button className={editing === "enable" ? "button primary" : "quietDanger"} disabled={busy}
+                    onClick={() => void action("edit")}>
+                    {editing === "disconnect" ? "确认断开" : editing === "enable" ? "确认开启生成" : "确认关闭生成"}</button>
+                </div>
+              </div>}
             </article>;
           })}
         </section>}

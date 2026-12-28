@@ -19,25 +19,31 @@ from ..toc_wallet import prepare_toc_request
 from ..video_access import require_access
 from .access import authenticate, digest, origin
 from .finance import checked
-from .catalog import Args, prices
+from .catalog import Args, generation_info, generation_tool, prices
 
 Prompt = Annotated[str, Field(min_length=1, max_length=32000)]
 Url = Annotated[str, Field(min_length=9, max_length=4096)]
 TaskId = Annotated[str, Field(pattern=r"^(?:img|vid)_[a-f0-9]{32}$")]
+ModelId = Annotated[str, Field(min_length=1, max_length=128)]
+QuoteId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$",
+                               description="首次省略。展示费率并取得用户明确同意后，原参数附上 quote_id。")]
+MediaRequestId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,96}$")]
+Duration = Annotated[int, Field(ge=1, le=60)] | Literal["auto"]
+Resolution = Literal["480p", "720p", "1080p", "4k"]
+Ratio = Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"]
 NOTE = "结果链接可能过期，请及时下载或转存。"
 VIDEO = "/api/v3/contents/generations/tasks"
 
 
 class Paid(Args):
-    model: str = Field(min_length=1, max_length=128)
-    confirm_quote: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$",
-                                       description="首次省略。展示费率并取得用户明确同意后，原参数附上 quote_id。")
+    model: ModelId
+    confirm_quote: QuoteId | None = None
 
 
 class Media(Paid):
     prompt: Prompt
     reference_image_urls: list[Url] = Field(default_factory=list, max_length=30)
-    client_request_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,96}$")
+    client_request_id: MediaRequestId | None = None
 
 
 class Image(Media):
@@ -50,9 +56,9 @@ class Video(Media):
     last_frame_url: Url | None = None
     reference_video_urls: list[Url] = Field(default_factory=list, max_length=10)
     reference_audio_urls: list[Url] = Field(default_factory=list, max_length=10)
-    duration: Annotated[int, Field(ge=1, le=60)] | Literal["auto"] = 5
-    resolution: Literal["480p", "720p", "1080p", "4k"] = "720p"
-    ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"] = "16:9"
+    duration: Duration = 5
+    resolution: Resolution = "720p"
+    ratio: Ratio = "16:9"
     generate_audio: bool | None = None
     seed: int | None = Field(default=None, ge=-1, le=4294967295)
 
@@ -68,6 +74,23 @@ class Chat(Paid):
     temperature: float | None = Field(default=None, ge=0, le=2)
     reasoning_effort: Literal["low", "medium", "high"] | None = None
     target_language: str | None = Field(default=None, pattern=r"^[A-Za-z-]{2,16}$")
+
+
+class Generate(Args):
+    """A short prompt for the existing paid handlers. Each also validates its own fields."""
+    kind: Literal["text", "image", "video"]
+    prompt: Prompt
+    model: ModelId | None = Field(default=None, description="完整模型 ID。省略时只在唯一匹配的情况下询价。")
+    max_tokens: int | None = Field(default=None, ge=1, le=8192, description="仅文本")
+    target_language: str | None = Field(default=None, pattern=r"^[A-Za-z-]{2,16}$", description="仅翻译模型")
+    size: str | None = Field(default=None, max_length=32, description="仅图片")
+    n: int | None = Field(default=None, ge=1, le=15, description="仅图片，默认 1 张")
+    reference_image_urls: list[Url] | None = Field(default=None, max_length=30, description="图片或视频参考图")
+    duration: Duration | None = Field(default=None, description="仅视频，默认 5 秒")
+    resolution: Resolution | None = Field(default=None, description="仅视频")
+    ratio: Ratio | None = Field(default=None, description="仅视频")
+    client_request_id: MediaRequestId | None = Field(default=None, description="仅图片或视频的幂等标识")
+    confirm_quote: QuoteId | None = None
 
 
 class GetTask(Args):
@@ -138,7 +161,6 @@ def image_payload(args, caps):
     if refs:
         require(caps.get("imageInput") and len(refs) <= caps.get("maxInputImages", 1)
                 and len(refs) + args.n <= caps.get("maxTotalImages", 45))
-        validate_urls(refs)
     data = {"prompt": args.prompt, "n": args.n, "response_format": "url"}
     if refs:
         data["image"] = refs
@@ -153,14 +175,12 @@ def video_payload(args, caps):
     images, videos, audio = args.reference_image_urls, args.reference_video_urls, args.reference_audio_urls
     require(args.prompt.strip() and (not last or first) and not (first and (images or videos or audio)))
     parts = [{"type": "text", "text": args.prompt}]
-    urls = []
     for kind, role, links in (
         ("image_url", "first_frame", [first] if first else []),
         ("image_url", "last_frame", [last] if last else []),
         ("image_url", "reference_image", images), ("video_url", "reference_video", videos),
         ("audio_url", "reference_audio", audio),
     ):
-        urls.extend(links)
         parts.extend({"type": kind, "role": role, kind: {"url": url}} for url in links)
     kinds = [p["type"].removesuffix("_url") for p in parts]
     require(all(caps.get(k) for k in kinds) and len(parts) <= caps.get("maxContent", 51)
@@ -174,9 +194,50 @@ def video_payload(args, caps):
     duration = -1 if args.duration == "auto" else args.duration
     require((duration == -1 and caps.get("smartDuration"))
             or caps.get("durationMin", 1) <= duration <= caps.get("durationMax", 60))
-    validate_urls(urls)
     return "video", {"content": parts, "duration": duration, "resolution": args.resolution, "ratio": args.ratio,
                      **args.model_dump(include={"generate_audio", "seed"}, exclude_none=True)}
+
+
+BUILDERS = {Chat: ("text", chat_payload), Image: ("image", image_payload), Video: ("video", video_payload)}
+
+
+def select_model(request, conn, items, args):
+    """Resolve only authorized, compatible models. Never silently replace a requested model."""
+    cls = {"text": Chat, "image": Image, "video": Video}[args.kind]
+    values = args.model_dump(exclude_none=True, exclude={"kind", "model"})
+    if cls is Chat:
+        values["messages"] = [{"role": "user", "content": values.pop("prompt")}]
+    # Reject cross-modality fields before suggesting a model or creating a quote.
+    candidate = cls.model_validate(dict(values, model=args.model or "auto"))
+    usable = [m for m in items if m["modality"] == args.kind and generation_tool(m)]
+    if not usable:
+        info = generation_info(request, conn.key, items)
+        code = ("mcp_video_approval_required" if args.kind == "video" and info["video_approval_required"]
+                else "mcp_no_available_model")
+        raise ApiError(info["unavailable"][args.kind], 403, code)
+    if args.model:
+        if not any(m["id"] == args.model for m in usable):
+            raise ApiError("指定型号不可用，请用 list_models 查询当前 Key 的可用型号。", 403, "mcp_model_unavailable")
+        return candidate
+    compatible = []
+    for item in usable:
+        try:
+            BUILDERS[cls][1](candidate.model_copy(update={"model": item["id"]}), item["capabilities"])
+        except ApiError as error:
+            if error.code != "mcp_capability_mismatch":
+                raise
+            continue
+        compatible.append(item)
+    if len(compatible) == 1:
+        return candidate.model_copy(update={"model": compatible[0]["id"]})
+    if args.confirm_quote:
+        raise ApiError("无法唯一确定原报价模型，请核对原报价和完整型号。", 409, "mcp_quote_invalid")
+    if not compatible:
+        raise ApiError("没有模型匹配当前参数，请用 recommend_models 核对规格和所需素材。", 422,
+                       "mcp_capability_mismatch")
+    return {"status": "choose_model", "kind": args.kind, "total": len(compatible),
+            "models": [{"id": m["id"], "display_name": m.get("display_name")} for m in compatible[:12]],
+            "next_action": "尚未提交。请用户从候选型号中选择，带完整 model 再询价。可用 list_models 分页查询价格。"}
 
 
 def encoded(value):
@@ -196,10 +257,17 @@ def prepare(request, conn, items, args):
     item = next((m for m in items if m["id"] == args.model), None)
     if not item:
         raise ApiError("当前项目未开通该模型", 403, "model_not_enabled")
-    kind, builder = {Chat: ("text", chat_payload), Image: ("image", image_payload),
-                     Video: ("video", video_payload)}[type(args)]
+    kind, builder = BUILDERS[type(args)]
     require(item["modality"] == kind)
     operation, data = builder(args, item["capabilities"])
+    # Model selection is local. Resolve only the chosen request's references, once per phase.
+    if isinstance(args, Media):
+        urls = list(args.reference_image_urls)
+        if isinstance(args, Video):
+            urls.extend(url for url in (args.first_frame_url, args.last_frame_url) if url)
+            urls.extend(args.reference_video_urls)
+            urls.extend(args.reference_audio_urls)
+        validate_urls(urls)
     data.update(model=args.model, safety_identifier="mcp_" + digest("mcp:user:" + conn.account)[:40])
     book = prices(request, conn, [item])
     rules = book["data"][0]["prices"]
@@ -230,7 +298,7 @@ def prepare(request, conn, items, args):
                     "month": book["month"], "expires_in": 300,
                     "estimated_cost_yuan": estimate(rules, data), "reservation_yuan": reservation,
                     "note": "未提交。价格未含税，缺价或总价未知仍可能扣费，按实际使用结算。",
-                    "next_action": "展示费用并等待用户明确同意，5 分钟内附 confirm_quote 和原参数提交。"}
+                    "next_action": "展示型号与费用并等待用户明确同意，5 分钟内附完整 model、confirm_quote 和原参数提交。"}
         changed = db.execute("""UPDATE mcp_quotes SET submitted=unixepoch()
                     WHERE id=? AND connection_id=? AND operation=? AND payload_hash=? AND price_hash=?
                     AND submitted IS NULL AND expires>unixepoch()""",
@@ -291,6 +359,10 @@ def task_result(request, data, operation):
 
 
 async def generate(request, conn, items, args):
+    if isinstance(args, Generate):
+        args = await asyncio.to_thread(select_model, request, conn, items, args)
+        if isinstance(args, dict):
+            return args
     prepared = await asyncio.to_thread(prepare, request, conn, items, args)
     if isinstance(prepared, dict):
         return prepared
@@ -355,8 +427,11 @@ async def task(request, conn, args):
             row = state.provider_relay.get_local_task(principal, ident)
             if row["status"] not in ("queued", "running"):
                 break
-        if (await asyncio.to_thread(authenticate, request)).id != conn.id:
+        current = await asyncio.to_thread(authenticate, request)
+        if current.id != conn.id:
             raise ApiError("连接已失效", 401, "mcp_token_invalid")
+        if "generate" not in current.scopes:
+            raise ApiError("当前连接已关闭生成与任务权限。", 403, "mcp_scope_denied")
     if video:
         req = business_request(request, VIDEO + "/{task_id}", "GET")
         data = await ark_compat.get_video_task(ident, req, principal)

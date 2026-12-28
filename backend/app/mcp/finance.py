@@ -14,6 +14,7 @@ from ..customer_usage import EnterpriseProject, PersonalAccount, read_usage
 from ..errors import ApiError
 from ..quota import KEY_METRICS, PROJECT_METRICS, SHANGHAI, _quota_row
 from .access import Connection, audit, can_bill, digest, live, origin, throttle, token
+from .catalog import generation_info
 
 router = APIRouter(prefix="/api/customer/mcp", include_in_schema=False)
 
@@ -64,10 +65,25 @@ def receipt(request, conn, task_id):
     return None
 
 
-def status(request: Request, conn: Connection, models):
+def status(request: Request, conn: Connection, models, names):
     key = conn.key
+    generation = generation_info(request, key, models)
+    authorized = "generate" in conn.scopes
+    ready = authorized and any(generation["model_counts"].values())
+    if not authorized:
+        action = ("请从应用重新发起 OAuth 授权，选择「生成与任务」。" if conn.oauth else
+                  "请在工作台「连接豆包」找到对应的专用 Key，点击「开启生成」。")
+    elif not ready:
+        action = "已授权生成，但当前 Key 没有可用的生成模型。请按 unavailable 中的提示开通所需能力。"
+    else:
+        action = "用 generate 传 kind 和 prompt 选型询价，展示费用并等待用户确认。"
+    generation.update(authorized=authorized, ready=ready, next_action=action,
+                      workspace_url=origin(request) + "/workspace/app/?view=mcp")
+    if generation["video_approval_required"]:
+        generation["approval_url"] = origin(request) + "/workspace/app/?view=security"
     result = {"account_type": "enterprise" if conn.enterprise else "personal", "currency": "CNY",
               "enabled_modalities": sorted({m["modality"] for m in models}), "model_count": len(models),
+              "generation": generation, "tools": sorted(names), "connection_suffix": conn.id[-6:],
               "scopes": sorted(conn.scopes),
               "balance_available_yuan": None, "reserved_yuan": None, "warnings": [],
               "workspace_url": origin(request) + "/workspace/app/?view=usage",
