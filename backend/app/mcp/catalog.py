@@ -83,7 +83,7 @@ def generation_info(request, key, items):
 
 
 def permissions(request, conn, items):
-    names = {"list_models", "recommend_models", "get_model_details", "get_account_status"}
+    names = {"list_models", "recommend_models", "get_model_details", "get_account_status", "open_studio"}
     if "usage_read" in conn.scopes:
         names.add("get_usage")
     if "bill_export" in conn.scopes:
@@ -92,6 +92,8 @@ def permissions(request, conn, items):
         # Keep the entry point discoverable even when an administrator enables
         # the first model after a client has cached its initial tools/list.
         names.add("generate")
+        if "reference_upload" in conn.scopes:
+            names.update(("upload_reference", "list_reference_uploads"))
         for m in items:
             tool = generation_tool(m)
             if tool:
@@ -110,6 +112,8 @@ def permissions(request, conn, items):
                 names.add("get_task")
             if "video" in tasks and key_allowed(request, conn.key):
                 names.update(("get_task", "cancel_task"))
+    if "get_task" in names:
+        names.add("list_tasks")
     return names
 
 

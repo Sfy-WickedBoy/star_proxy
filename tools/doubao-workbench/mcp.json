@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "star": { "type": "streamable-http", "url": "https://api.richbest.cn/mcp" }
+  }
+}

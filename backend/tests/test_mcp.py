@@ -54,6 +54,84 @@ def owner(client):
     return client
 
 
+def test_studio_resources_are_authenticated_static_and_scoped(owner):
+    c = owner
+    h = issue(c, scopes=["catalog"])
+    rich = issue(c, scopes=["catalog", "usage_read"])
+    mime = "text/html;profile=mcp-app"
+    caps = rpc(c, h, "initialize", clientInfo={}, protocolVersion="2025-11-25").json()["result"]["capabilities"]
+    assert caps["extensions"]["io.modelcontextprotocol/ui"]["mimeTypes"] == [mime]
+    assert caps["resources"]["listChanged"] is False
+    assert rpc(c, {}, "resources/list").status_code == 401
+    assert rpc(c, rich, "resources/templates/list").json()["result"]["resourceTemplates"] == []
+    entries = {t["name"]: t["_meta"] for t in rpc(c, rich, "tools/list").json()["result"]["tools"] if "_meta" in t}
+    assert set(entries) == {"open_studio", "get_usage"}
+    assert {"type": "global"} in entries["open_studio"]["doubao/ui"]["entrypoints"]
+    assert call(c, h, "open_studio")["generation"]["authorized"] is False
+    assert call(c, h, "list_tasks", fail=True)["http_status"] == 403
+    assert len(rpc(c, h, "resources/list").json()["result"]["resources"]) == 1
+    assert len(rpc(c, rich, "resources/list").json()["result"]["resources"]) == 2
+    assert rpc(c, h, "resources/read").json()["error"]["code"] == -32602
+    for uri in ("ui://star/../access.py", entries["get_usage"]["ui"]["resourceUri"]):
+        assert rpc(c, h, "resources/read", uri=uri).json()["error"]["code"] == -32002
+    for name, meta in entries.items():
+        uri = meta["ui"]["resourceUri"]
+        res = rpc(c, rich, "resources/read", uri=uri).json()["result"]["contents"][0]
+        assert res["uri"] == uri and res["mimeType"] == mime
+        assert "fullscreen" in res["_meta"]["doubao/ui"]["availableDisplayModes"]
+        assert res["_meta"]["ui"]["csp"] == {"connectDomains": [], "resourceDomains": []}
+        html = res["text"]
+        start = "create" if name == "open_studio" else "billing"
+        assert f'data-start="{start}"' in html and "ui/initialize" in html
+        assert not any(x in html for x in ("{{script}}", "fetch(", "innerHTML", "localStorage", "vap_live_", c.film))
+
+
+def test_reference_files_scopes_isolation_integrity_and_replay(owner, monkeypatch):
+    from app.mcp import references
+    from conftest import PNG
+    from test_storage_deep import SuccessfulTosClient
+
+    c = owner
+    tos = SuccessfulTosClient()
+    tos.uploads = []
+    monkeypatch.setattr(c.app.state.storage, "_client", lambda: tos)
+    assert c.post(CONNECTIONS, headers=csrf(c), json={
+        "key_id": c.film, "scopes": ["catalog", "reference_upload"]}).status_code == 403
+    old = issue(c, scopes=["catalog", "generate"])
+    name = "upload_reference"
+    init = {"content_type": "image/png", "size": len(PNG)}
+    assert name not in tools(c, old)
+    assert call(c, old, name, fail=True, **init)["http_status"] == 403
+    first, second = issue(c), issue(c)
+    defs = rpc(c, first, "tools/list").json()["result"]["tools"]
+    assert next(d for d in defs if d["name"] == name)["_meta"]["ui"]["visibility"] == ["app"]
+    monkeypatch.setattr(references, "CHUNK", len(PNG) - 12)
+    start = call(c, first, name, **init)
+    tid, size = start["transfer"], start["chunk_bytes"]
+    header = {"transfer": tid, "data": base64.b64encode(PNG[:size]).decode()}
+    assert call(c, second, name, fail=True, **header)["http_status"] == 409
+    assert call(c, first, name, fail=True, transfer=tid, data="!")["http_status"] == 422
+    assert call(c, first, name, **header)["offset"] == size
+    assert call(c, first, name, fail=True, **header)["http_status"] == 409
+    tail = {"transfer": tid, "offset": size, "data": base64.b64encode(PNG[size:]).decode()}
+    result = call(c, first, name, **tail)
+    assert result["url"].startswith("https://") and result["asset_type"] == "Image"
+    assert call(c, first, name, fail=True, **tail)["http_status"] == 409
+    assert len(tos.uploads) == 1 and tos.uploads[0][2] == PNG
+    assert call(c, first, "list_reference_uploads")["items"][0]["url"] == result["url"]
+    assert call(c, old, "list_reference_uploads", fail=True)["http_status"] == 403
+    with c.app.state.database.connect() as db:
+        db.execute("UPDATE asset_records SET api_key_id=? WHERE source_url=?", (c.ads, result["url"]))
+        assert not db.execute("SELECT 1 FROM request_logs WHERE instr(request_params_json,?)", (header["data"],)).fetchone()
+    assert not call(c, first, "list_reference_uploads")["items"]
+    bad = call(c, first, name, content_type="image/jpeg", size=3)["transfer"]
+    assert call(c, first, name, fail=True, transfer=bad, data="YWJj")["http_status"] == 400
+    assert len(tos.uploads) == 1
+    cancelled = call(c, first, name, **init)["transfer"]
+    assert call(c, first, name, transfer=cancelled, abort=True)["aborted"]
+    assert not c.app.state.mcp_transfers
+
+
 def test_mcp_workspace_csrf_and_business_key_isolation(owner):
     c = owner
     db = c.app.state.database
@@ -89,7 +167,7 @@ def test_mcp_workspace_csrf_and_business_key_isolation(owner):
     assert rpc(c, h, "ping").json()["result"] == {}
     assert rpc(c, h, "missing").json()["error"]["code"] == -32601
     assert rpc(c, h, "tools/call", name="missing").json()["error"]["code"] == -32602
-    assert tools(c, h) == {"list_models", "recommend_models", "get_model_details", "get_account_status"}
+    assert tools(c, h) == {"list_models", "recommend_models", "get_model_details", "get_account_status", "open_studio"}
     assert call(c, h, "get_usage", fail=True)["http_status"] == 403
     assert call(c, h, "get_account_status")["balance_available_yuan"] is None
     assert call(c, h, "list_models", summary_only=True)["summary"]["total"] == 0
@@ -241,7 +319,7 @@ def test_mcp_preview_and_edit_manual_grant_without_reconfiguring(owner):
         assert db.execute("SELECT bound_ip FROM api_keys WHERE id=?", (c.film,)).fetchone()[0] is None
     before = call(c, h, "get_account_status")
     assert before["connection_suffix"] == entry["id"][-6:]
-    assert set(before["tools"]) == tools(c, h) and len(before["tools"]) == 5
+    assert set(before["tools"]) == tools(c, h) and len(before["tools"]) == 6
     assert not before["generation"]["authorized"] and "开启生成" in before["generation"]["next_action"]
     params = {"kind": "text", "prompt": "mock"}
     denied = call(c, h, "generate", fail=True, **params)

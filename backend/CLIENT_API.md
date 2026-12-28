@@ -9,7 +9,7 @@
 [按模型查阅](#按模型查阅) · [接口总览](#接口总览) · [错误与安全重试](docs/client-api/errors.md)
 
 - **直连客户查账**　使用火山官网签发的 Key 时，请登录企业工作台，打开「企业账单 → [火山官 Key 分账](docs/client-api/toc-workspace.md#火山官-key-分账)」。获得查账授权后可以按月核对原价、折后和应付金额。不需要向星辰提交该 Key。
-- 使用豆包工作或支持 Streamable HTTP 的客户端，可通过[远程 MCP 连接](docs/client-api/toc-workspace.md#远程-mcp-连接)按需授权。勾选「生成与任务」后，`generate` 可直接使用所选业务 Key 已开通的模型，无需再配置模型接口。尚未选型时可省略 `model`。使用专用工具时，请从工具参数的可选值中选择完整模型 ID。连接器自动生成脱敏用户标识。
+- 使用豆包工作或支持 Streamable HTTP 的客户端，可通过[远程 MCP 连接](docs/client-api/toc-workspace.md#远程-mcp-连接)按需授权。支持 MCP Apps 的客户端可[点选创作与账单](docs/client-api/toc-workspace.md#点选创作与账单)。需要通过面板上传或选择历史上传图片时，加选「参考素材上传」。勾选「生成与任务」后，`generate` 可直接使用所选业务 Key 已开通的模型，无需再配置模型接口。尚未选型时可省略 `model`。使用专用工具时，请从工具参数的可选值中选择完整模型 ID。连接器自动生成脱敏用户标识。
 - 国内方舟新增 `doubao-seedream-5.5` 和 `doubao-seedream-5.0-flash`，支持[参考图编辑与图层拆分](docs/client-api/images.md#图层拆分)。
 
 ## 快速开始

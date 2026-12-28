@@ -15,8 +15,8 @@ from ..security import ApiPrincipal, authenticate_identity
 from . import catalog
 
 router = APIRouter(prefix="/api/customer/mcp", include_in_schema=False)
-Scope = Literal["catalog", "generate", "usage_read", "bill_export"]
-SCOPES = ("catalog", "generate", "usage_read", "bill_export")
+Scope = Literal["catalog", "generate", "usage_read", "bill_export", "reference_upload"]
+SCOPES = ("catalog", "generate", "usage_read", "bill_export", "reference_upload")
 DAY = 86400
 
 
@@ -68,7 +68,7 @@ class Connection:
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key_id: str = Field(min_length=1, max_length=100)
-    scopes: list[Scope] = Field(default_factory=lambda: ["catalog"], min_length=1, max_length=4)
+    scopes: list[Scope] = Field(default_factory=lambda: ["catalog"], min_length=1, max_length=len(SCOPES))
 
 
 class GenerationAccess(BaseModel):
@@ -140,6 +140,7 @@ def grant_connection(request, db, selection, *, consent=None):
     rows = options(request, db, user.account_id, selection.key_id)
     scopes = set(selection.scopes)
     if (not rows or "catalog" not in scopes or len(scopes) != len(selection.scopes)
+            or ("reference_upload" in scopes and "generate" not in scopes)
             or (consent and not scopes <= set(consent["scopes"].split()))
             or ("bill_export" in scopes and not can_bill(db, rows[0]))):
         raise ApiError("当前账号不能授予这项权限", 403, "mcp_scope_denied")
@@ -225,6 +226,7 @@ def update_generation(request: Request, connection_id: str, change: GenerationAc
                 scopes.add("generate")
             else:
                 scopes.remove("generate")
+                scopes.discard("reference_upload")
                 db.execute("DELETE FROM mcp_quotes WHERE connection_id=? AND submitted IS NULL", (connection_id,))
             db.execute("UPDATE mcp_connections SET scopes=? WHERE id=?", (" ".join(sorted(scopes)), connection_id))
             audit(request, db, account, "generation_on" if change.enabled else "generation_off", grant["key_id"])

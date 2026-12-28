@@ -1,0 +1,17 @@
+{
+  "name": "star-creative-studio",
+  "version": "1.0.0",
+  "description": "打开星辰创作，选择已授权的文本、图片或视频模型，先询价再确认生成。查询图片和视频任务，查看当前连接的用量或导出月度账单。",
+  "extensions": {
+    "com.doubao": {
+      "displayName": { "zh": "星辰工作台" },
+      "displayDescription": { "zh": "选择模型与参数，确认报价，查看作品和用量账单。" },
+      "mcpServers": {
+        "star": {
+          "displayName": { "zh": "星辰模型服务" },
+          "displayDescription": { "zh": "按连接授权提供创作、任务与用量查询。" }
+        }
+      }
+    }
+  }
+}

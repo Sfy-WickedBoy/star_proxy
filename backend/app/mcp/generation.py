@@ -16,7 +16,7 @@ from ..errors import ApiError
 from ..routers import ark_compat, openai_compat, vega_images
 from ..security import acquire_model_quota
 from ..toc_wallet import prepare_toc_request
-from ..video_access import require_access
+from ..video_access import allowed as video_allowed, require_access
 from .access import authenticate, digest, origin
 from .finance import checked
 from .catalog import Args, generation_info, generation_tool, prices
@@ -96,6 +96,30 @@ class Generate(Args):
 class GetTask(Args):
     task_id: TaskId
     wait_seconds: int = Field(default=0, ge=0, le=25)
+
+
+class TaskList(Args):
+    completed_images: bool = False
+    offset: int = Field(default=0, ge=0, le=1_000_000)
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+def list_tasks(request, conn, args):
+    """Read local summaries only. URLs still require the regular get_task path."""
+    with request.app.state.database.connect() as db:
+        db.execute("BEGIN")
+        checked(request, db, conn.id, "generate", conn.account)
+        video = video_allowed(db, conn.key.project_name, request.app.state.settings.toc_shared_project_name,
+                              key=conn.key.id)
+        rows = db.execute("""
+            SELECT id AS task_id, operation, model_alias AS model, status, created_at, progress AS progress_percent
+            FROM inference_tasks WHERE api_key_id=? AND project_name=?
+              AND (NOT ? OR (operation='image' AND status='succeeded'))
+              AND ((operation='image' AND id GLOB 'img_*') OR (? AND operation='video' AND id GLOB 'vid_*'))
+            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+        """, (conn.key.id, conn.key.project_name, args.completed_images, video, args.limit + 1, args.offset)).fetchall()
+    return {"items": [dict(row) for row in rows[:args.limit]],
+            "next_offset": args.offset + args.limit if len(rows) > args.limit else None}
 
 
 class Cancel(Args):
