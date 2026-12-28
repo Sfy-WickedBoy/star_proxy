@@ -13,7 +13,27 @@
     <svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#2563eb"/><path d="M14 5Q15 14 24 15Q15 16 14 25Q13 16 4 15Q13 14 14 5M23 3L24 7L28 8L24 9L23 13L22 9L18 8L22 7Z" fill="white"/></svg>
     <strong>星辰工作台</strong><small id="account"></small>
     <button id="reload">刷新连接</button>
+    <button id="expand" hidden>展开工作台</button>
+    <button id="assistant" aria-controls="drawer" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 11a9 9 0 0 1-9 9H3l2-4a9 9 0 1 1 16-5Z"/><path d="M8 10h8M8 14h5"/></svg>
+      豆包工作助手
+    </button>
   </header>
+  <aside id="drawer" hidden aria-label="豆包工作助手">
+    <div class="row spread"><strong>豆包工作助手</strong><button id="collapse" aria-label="收起助手">收起</button></div>
+    <div id="assistantBody">
+      <small id="assistantGuide"></small>
+      <div id="topics" hidden>
+        <button>帮我把创意整理成分镜</button>
+        <button>怎样选择参考图？</button>
+        <button>帮我看懂用量账单</button>
+      </div>
+    </div>
+    <div id="askBox" hidden>
+      <textarea id="question" rows="4" maxlength="4000" aria-label="给豆包的消息" placeholder="继续提问…"></textarea>
+      <div class="row spread"><small id="answerStatus" role="status">只发送这里的文字</small><button class="primary" id="ask">发送到豆包</button></div>
+    </div>
+  </aside>
   <div id="notice" role="status" aria-live="polite">正在连接豆包…</div>
   <fieldset id="workspace" disabled hidden>
     <nav aria-label="工作台">

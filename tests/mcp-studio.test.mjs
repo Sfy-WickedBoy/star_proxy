@@ -3,8 +3,20 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import { studioHTML, mockTools, preview } from "../tools/doubao-mcp/preview-studio.mjs";
+import { homeHTML, homePreview, workbenchFiles } from "../tools/doubao-mcp/build-workbench.mjs";
 
-function setup(t, { page = "create", handle = mockTools(), tools = true } = {}) {
+function setup(
+  t,
+  {
+    page = "create",
+    handle = mockTools(),
+    tools = true,
+    caps,
+    context = {},
+    mode = "fullscreen",
+    chat = "submitted",
+  } = {},
+) {
   const { window: host } = new JSDOM("<iframe></iframe>", {
     runScripts: "dangerously",
     url: "https://host.example.test/",
@@ -25,16 +37,24 @@ function setup(t, { page = "create", handle = mockTools(), tools = true } = {}) 
     const { method, id, params } = msg;
     if (method === "ui/initialize") {
       assert.equal(params.protocolVersion, "2026-01-26");
+      if (page === "home") assert.deepEqual([...params.appCapabilities.availableDisplayModes], ["fullscreen"]);
       return send({
         id,
         result: {
-          hostCapabilities: tools ? { serverTools: {}, openLinks: {} } : {},
-          hostContext: { theme: "dark" },
+          hostCapabilities: caps ?? (tools ? { serverTools: {}, openLinks: {} } : {}),
+          hostContext: { theme: "dark", ...context },
         },
       });
     }
     assert.equal(origin, host.origin);
-    if (method === "tools/call") {
+    if (method === "ui/request-display-mode" || method === "ui/message") {
+      calls.push({ method, params });
+      return send({
+        id,
+        result: method === "ui/message" ? { _meta: { "doubao/message": { status: chat } } } : { mode },
+      });
+    }
+    if (method === "tools/call" || method === "doubao/callServerTool") {
       calls.push(params);
       const data = handle(params.name, params.arguments);
       if (data === null) return send({ id, error: { message: "refused" } });
@@ -46,7 +66,7 @@ function setup(t, { page = "create", handle = mockTools(), tools = true } = {}) 
     }
   };
   doc.open();
-  doc.write(studioHTML(page));
+  doc.write(page === "home" ? homeHTML() : studioHTML(page));
   doc.close();
   const q = (selector) => doc.querySelector(selector);
   async function wait() {
@@ -65,6 +85,91 @@ function setup(t, { page = "create", handle = mockTools(), tools = true } = {}) 
   }
   return { calls, q, wait, click, set, send };
 }
+
+test("takeover package references a real full-page home and keeps all mock data outside the bundle", () => {
+  const files = workbenchFiles();
+  const folder = "com.doubao/workbench/";
+  const home = JSON.parse(files[folder + "manifest.json"]).reconfig.home;
+  assert.equal(home.mode, "takeover");
+  assert.equal(home.conversationOpenMode, "right-workspace");
+  assert.equal(home.entrypoint.target.type, "html");
+  assert.equal(files[folder + home.entrypoint.target.html.path], homeHTML());
+  assert(!/mockTools|demoChat|example\.invalid|vap_live_|fetch\(/.test(JSON.stringify(files)));
+  assert.equal(JSON.parse(files["mcp.json"]).mcpServers.star.type, "streamable-http");
+  const preview = new JSDOM(homePreview());
+  assert.match(preview.window.document.querySelector("iframe").srcdoc, /示例对话/);
+  preview.window.close();
+});
+
+test("fullscreen request preserves the chosen content, including when the host refuses expansion", async (t) => {
+  for (const mode of ["inline", "fullscreen"]) {
+    const { calls, q, wait, click, set, send } = setup(t, {
+      mode,
+      context: { displayMode: "inline", availableDisplayModes: ["fullscreen", "inline"] },
+    });
+    await wait();
+    set("#prompt", "原始内容");
+    await click("#expand");
+    assert.equal(calls.at(-1).method, "ui/request-display-mode");
+    assert.equal(calls.at(-1).params.mode, "fullscreen");
+    assert.equal(q("body").classList.contains("wide"), mode === "fullscreen");
+    assert.equal(q("#expand").hidden, mode === "fullscreen");
+    assert.equal(q("#prompt").value, "原始内容");
+    send({ method: "ui/notifications/host-context-changed", params: { displayMode: "inline" } });
+    assert(!q("#expand").hidden);
+  }
+});
+
+const workbenchCaps = {
+  message: { text: {} },
+  experimental: { "doubao/workbench": { serverRouting: true }, "doubao/message": { version: 1 } },
+};
+test("workspace routes to star and sends only explicit text to the active session once", async (t) => {
+  const { calls, q, wait, click, set } = setup(t, { page: "home", caps: workbenchCaps });
+  await wait();
+  assert(q("body").classList.contains("wide"));
+  assert.equal(calls.length, 2);
+  assert(calls.every((c) => c.server === "star"));
+  set("#prompt", "私有创作草稿");
+  await click("#assistant");
+  set("#question", "继续上一个问题");
+  await click("#collapse");
+  await click("#assistant");
+  assert.equal(q("#question").value, "继续上一个问题");
+  assert.equal(calls.length, 2);
+  q("#ask").click();
+  await click("#ask");
+  assert.equal(calls.length, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), {
+    method: "ui/message",
+    params: {
+      role: "user",
+      content: [{ type: "text", text: "继续上一个问题" }],
+      _meta: { "doubao/message": { target: "active", send: true } },
+    },
+  });
+  assert(q("#drawer").hidden);
+  assert.equal(q("#prompt").value, "私有创作草稿");
+  await click('[data-page="billing"]');
+  assert.equal(calls.at(-1).server, "star");
+  assert.match(q("#summary").textContent, /5\.31/);
+});
+
+test("missing messaging capabilities and cancelled messages never auto-send", async (t) => {
+  const standalone = setup(t, { page: "home" });
+  await standalone.wait();
+  await standalone.click("#assistant");
+  assert(standalone.q("#askBox").hidden);
+  assert.match(standalone.q("#assistantGuide").textContent, /输入框/);
+  const { q, wait, click, set, calls } = setup(t, { page: "home", caps: workbenchCaps, chat: "cancelled" });
+  await wait();
+  await click("#assistant");
+  set("#question", "不应重试");
+  await click("#ask");
+  assert.equal(q("#question").value, "不应重试");
+  assert.match(q("#answerStatus").textContent, /取消/);
+  assert.equal(calls.length, 3);
+});
 
 test("workbench entry points and offline preview use the real static app", () => {
   const read = (name) =>

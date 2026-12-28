@@ -81,9 +81,92 @@
       send({ id, method, params });
     });
   }
-  function theme(context) {
-    if (["light", "dark"].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme;
+  const home = document.body.hasAttribute("data-home");
+  let hostContext = {},
+    chatBusy = false;
+  function drawer(open) {
+    el("drawer").hidden = !open;
+    el("assistant").setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("withAssistant", open);
+    if (open) (el("askBox").hidden ? el("collapse") : el("question")).focus();
+    else el("assistant").focus();
   }
+  el("assistant").onclick = () => drawer(el("drawer").hidden);
+  el("collapse").onclick = () => drawer(false);
+  el("drawer").onkeydown = (e) => {
+    if (e.key === "Escape") drawer(false);
+  };
+  for (const topic of all("#topics button"))
+    topic.onclick = () => {
+      el("question").value = topic.textContent;
+      el("question").focus();
+    };
+  function updateHost(context) {
+    hostContext = { ...hostContext, ...context };
+    const full = home || hostContext.displayMode === "fullscreen";
+    document.body.classList.toggle("wide", full);
+    el("expand").hidden = full || !hostContext.availableDisplayModes?.includes("fullscreen");
+    if (["light", "dark"].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme;
+    const chat = capabilities?.message;
+    const canSend =
+      chat && (chat.text != null || !Object.keys(chat).length) && capabilities.experimental?.["doubao/message"];
+    const bound = hostContext["doubao/context"]?.session?.conversationRef;
+    el("assistant").hidden = !(home || canSend);
+    el("topics").hidden = el("askBox").hidden = !canSend;
+    el("assistantGuide").textContent = canSend
+      ? bound
+        ? "继续当前豆包会话。回复和历史消息在豆包中查看。"
+        : "向豆包提问，回复由客户端展示。若要继续旧对话，请先在豆包中打开它。"
+      : "请使用工作台下方的豆包输入框发起或继续对话。当前客户端未开放面板发消息的权限。";
+  }
+  el("expand").onclick = async () => {
+    el("expand").disabled = true;
+    try {
+      const response = await request("ui/request-display-mode", { mode: "fullscreen" }, 7000);
+      if (response?.mode !== "fullscreen") throw new Error();
+      updateHost({ displayMode: response.mode });
+    } catch {
+      notice("客户端未能展开，请从豆包的星辰工作台首页打开。", true);
+    } finally {
+      el("expand").disabled = false;
+    }
+  };
+  el("ask").onclick = async () => {
+    const text = el("question").value.trim();
+    if (!text || chatBusy || el("askBox").hidden || el("drawer").hidden) return;
+    chatBusy = true;
+    const status = el("answerStatus");
+    el("ask").disabled = el("question").disabled = true;
+    for (const topic of all("#topics button")) topic.disabled = true;
+    status.textContent = "正在发送…";
+    const start = Date.now();
+    try {
+      const result = await request("ui/message", {
+        role: "user",
+        content: [{ type: "text", text }],
+        _meta: { "doubao/message": { target: "active", send: true } },
+      });
+      const state = result?._meta?.["doubao/message"]?.status;
+      if (state === "cancelled") status.textContent = "已取消，文字已保留。";
+      else if (state === "drafted" || state === "submitted") {
+        el("question").value = "";
+        status.textContent =
+          state === "drafted" ? "已写入豆包草稿，请在豆包中确认发送。" : "已提交，请在豆包中查看回复。";
+        if (state === "submitted" && !el("drawer").hidden) drawer(false);
+      } else throw new Error();
+    } catch {
+      status.textContent = "未确认是否发送，请先查看豆包对话。";
+    } finally {
+      setTimeout(
+        () => {
+          chatBusy = false;
+          el("ask").disabled = el("question").disabled = false;
+          for (const topic of all("#topics button")) topic.disabled = false;
+        },
+        Math.max(0, 2000 - (Date.now() - start)),
+      );
+    }
+  };
   window.addEventListener("message", (event) => {
     const m = event.data;
     if (
@@ -112,10 +195,12 @@
       }
       return;
     }
-    if (m.method === "ui/notifications/host-context-changed") theme(m.params);
+    if (m.method === "ui/notifications/host-context-changed") updateHost(m.params);
     if (m.method === "ui/resource-teardown") {
       discardQuote();
       resetRefs();
+      el("question").value = "";
+      el("drawer").hidden = true;
       el("workspace").hidden = true;
       return send({ id: m.id, result: {} });
     }
@@ -131,28 +216,34 @@
       "ui/initialize",
       {
         protocolVersion: "2026-01-26",
-        appInfo: { name: "star-studio", version: "1.0.0" },
-        appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+        appInfo: { name: "star-studio", version: "1.1.0" },
+        appCapabilities: { availableDisplayModes: home ? ["fullscreen"] : ["inline", "fullscreen"] },
       },
       5000,
     );
     if (!init?.hostCapabilities) throw new Error("客户端未提供 MCP Apps 支持。");
     capabilities = init.hostCapabilities;
-    theme(init.hostContext);
+    updateHost(init.hostContext);
     send({ method: "ui/notifications/initialized" });
     if (window.ResizeObserver) {
-      new ResizeObserver(() =>
-        send({
-          method: "ui/notifications/size-changed",
-          params: { height: Math.ceil(document.body.getBoundingClientRect().height) },
-        }),
+      new ResizeObserver(
+        () =>
+          !home &&
+          hostContext.displayMode !== "fullscreen" &&
+          send({
+            method: "ui/notifications/size-changed",
+            params: { height: Math.ceil(document.body.getBoundingClientRect().height) },
+          }),
       ).observe(document.body);
     }
   }
   async function tool(name, args = {}, timeout) {
-    if (!capabilities?.serverTools)
+    const routed = home && capabilities?.experimental?.["doubao/workbench"]?.serverRouting === true;
+    if (!routed && !capabilities?.serverTools)
       throw new Error("当前宿主不支持面板调用工具，请使用支持 MCP Apps 的客户端。");
-    const reply = await request("tools/call", { name, arguments: args }, timeout);
+    const reply = routed
+      ? await request("doubao/callServerTool", { server: "star", name, arguments: args }, timeout)
+      : await request("tools/call", { name, arguments: args }, timeout);
     const data = reply?.structuredContent;
     if (reply?.isError || !data) {
       const error = new Error(

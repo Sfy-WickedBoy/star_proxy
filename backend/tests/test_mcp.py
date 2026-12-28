@@ -75,10 +75,15 @@ def test_studio_resources_are_authenticated_static_and_scoped(owner):
     for uri in ("ui://star/../access.py", entries["get_usage"]["ui"]["resourceUri"]):
         assert rpc(c, h, "resources/read", uri=uri).json()["error"]["code"] == -32002
     for name, meta in entries.items():
+        assert meta["doubao/ui"]["preferredModelDisplayMode"] == "fullscreen"
+        assert meta["doubao/presentation"]["chatInput"]["hide"] is False
         uri = meta["ui"]["resourceUri"]
         res = rpc(c, rich, "resources/read", uri=uri).json()["result"]["contents"][0]
         assert res["uri"] == uri and res["mimeType"] == mime
         assert "fullscreen" in res["_meta"]["doubao/ui"]["availableDisplayModes"]
+        assert "inline" in res["_meta"]["doubao/ui"]["availableDisplayModes"]
+        assert res["_meta"]["doubao/ui"]["preferredDisplayMode"] == "fullscreen"
+        assert res["_meta"]["doubao/ui"]["inlineExpansion"] == "fullscreen"
         assert res["_meta"]["ui"]["csp"] == {"connectDomains": [], "resourceDomains": []}
         html = res["text"]
         start = "create" if name == "open_studio" else "billing"
