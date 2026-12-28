@@ -377,7 +377,7 @@ class TocModelCatalog:
         catalog = _public_catalog(self.provider_relay.catalog())
         if aliases is not None:
             catalog = [model for model in catalog if model["id"] in aliases]
-        price_book = self.billing.public_rates(project_name, catalog, include_references=True)
+        price_book = self.billing.public_rates(project_name, catalog, include_references=True, personal_wallet=True)
         rates_by_model = {
             str(rate.get("id")): rate
             for rate in price_book.get("data", [])

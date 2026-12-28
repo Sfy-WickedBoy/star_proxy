@@ -29,13 +29,20 @@ function condition(value: string) {
     .replace(/^image$/, "图片输入");
 }
 
+function amount(value: string) {
+  return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+}
+
 function Rate({ rule }: { rule: ProjectPrice }) {
   const [label, unit] = metrics[rule.metric] ?? [rule.metric, "单位"];
-  const amount = rule.effectiveYuan.includes(".") ? rule.effectiveYuan.replace(/0+$/, "").replace(/\.$/, "") : rule.effectiveYuan;
   const size = rule.unitSize === 1_000_000 ? "100 万" : rule.unitSize.toLocaleString("zh-CN");
   return <div>
     <dt>{label}{rule.dimension && ` · ${condition(rule.dimension)}`}</dt>
-    <dd><b>¥{amount}</b> / {size} {unit}</dd>
+    <dd>
+      {rule.officialYuan != null && (rule.officialYuan === rule.effectiveYuan
+        ? "上游原价 " : <><small>上游原价 ¥{amount(rule.officialYuan)}</small><br />折后 </>)}
+      <b>¥{amount(rule.effectiveYuan)}</b> / {size} {unit}
+    </dd>
   </div>;
 }
 

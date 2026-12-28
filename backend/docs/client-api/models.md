@@ -257,6 +257,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
       "currency": "CNY",
       "tax_inclusive": false,
       "configured": true,
+      "price_source": "sales",
       "prices": [
         {
           "metric": "input_tokens",
@@ -297,6 +298,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 | `display_name` | string | 用于界面展示的模型名称 |
 | `modality` | string | `text`、`image`、`embedding` 或 `audio` |
 | `configured` | boolean | 是否已有可用价格；为 `false` 时 `prices` 为空且不代表免费 |
+| `price_source` | string/null | `sales` 表示平台售价，`official` 表示上游原价，没有适用价格时为 `null` |
 | `prices[].metric` | string | 生效价目的平台计量指标，例如输入/输出 Token、图片张数、视频/音频秒数或字符数 |
 | `prices[].dimension` | string/null | 上下文档位、图片规格、分辨率和是否包含视频输入等计价维度 |
 | `prices[].unit_size` | integer | 对应单价所覆盖的计量单位数量，例如 `1000000` 表示每百万 Token |
@@ -316,7 +318,7 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 
 ## 平台计量与价目生效
 
-`list_price_yuan` 是平台为模型设置的人民币销售单价，`effective_price_yuan` 为应用项目折扣后的单价；官方公示价及汇率只供管理员参考。下表列出可能的计价维度，最终以实际销售价目为准。
+`list_price_yuan` 是折扣前的人民币单价，`effective_price_yuan` 是应用项目折扣后的单价。企业月结优先采用平台配置的当期售价，包括明确的零元。模型没有生效售价时，使用当期适用的上游原价。外币刊例价按价目生效时的汇率快照折算。下表列出可能的计价维度。
 
 | 模型 | `metric` | `unit_size` | `dimension` | 含义 |
 |---|---|---|---|---|
@@ -325,10 +327,10 @@ curl "$BASE_URL/v1/pricing?model=glm-5.2" \
 | 向量模型 | `input_tokens` | `1000000` | 空值 | 按固定版本 tokenizer 统计输入文本 |
 | 语音模型 | `characters` 或 `audio_second` | `10000` 字符或 `1` 秒 | `input`、`output` | TTS 按请求文本字符数；识别和音频生成按实际媒体时长 |
 
-客户销售价由平台按模型和账期独立设置，不沿用渠道成本、缓存 Token 口径或供应商价格。项目价格系数（`discount_bps`）对全部模型统一生效，`/v1/pricing` 与月度账单使用同一份生效价目。
+项目价格系数（`discount_bps`）对全部模型统一生效，`/v1/pricing` 与企业月度账单使用同一份生效价目。实际计算先按真实用量和单价得到折前金额，再应用一次项目折扣。已设置部分售价的模型按该套规则结算，不混用其他价目。平台独立计量和个人钱包仍需对应的明确售价。
 
 具体人民币单价以 `/v1/pricing` 为准。项目的 `billing_enabled` 表示是否已启用月结，返回用量本身不表示已经扣费。
 
-缺失销售价格或缺失的真实细分用量进入待核算，不默认免费。客户价格接口返回人民币销售单价；渠道变化不会自动改变模型单价。
+找不到匹配单价时，系统保留调用记录和已知用量，金额待核算。缺失的真实细分用量不能按零补齐，也不能用总 Token 代替。渠道变化不会自动改变模型单价。
 
 `billing_enabled=false` 只表示项目未启用本系统账单归集，不代表供应商调用免费。该公开接口不提供账单、调整项或支付状态。

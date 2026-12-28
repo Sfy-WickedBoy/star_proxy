@@ -1598,6 +1598,7 @@ CREATE TABLE IF NOT EXISTS billing_usage_components (
     unit_size INTEGER NOT NULL,
     rate_id TEXT,
     sales_rate_id TEXT,
+    reference_rate_id TEXT REFERENCES billing_reference_rates(legacy_rate_id) ON DELETE RESTRICT,
     unit_price_micros INTEGER,
     list_amount_micros INTEGER,
     net_amount_micros INTEGER,
@@ -1627,6 +1628,7 @@ CREATE TABLE IF NOT EXISTS billing_statement_lines (
     quantity TEXT NOT NULL,
     unit_size INTEGER NOT NULL,
     unit_price_micros INTEGER NOT NULL,
+    price_source TEXT,
     list_amount_micros INTEGER NOT NULL,
     net_amount_micros INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2427,6 +2429,11 @@ class Database:
             component_columns = {row["name"] for row in connection.execute("PRAGMA table_info(billing_usage_components)")}
             if component_columns and "sales_rate_id" not in component_columns:
                 connection.execute("ALTER TABLE billing_usage_components ADD COLUMN sales_rate_id TEXT REFERENCES billing_sales_rates(id) ON DELETE RESTRICT")
+            if "reference_rate_id" not in component_columns:
+                connection.execute("ALTER TABLE billing_usage_components ADD COLUMN reference_rate_id TEXT REFERENCES billing_reference_rates(legacy_rate_id) ON DELETE RESTRICT")
+            line_columns = {row["name"] for row in connection.execute("PRAGMA table_info(billing_statement_lines)")}
+            if "price_source" not in line_columns:
+                connection.execute("ALTER TABLE billing_statement_lines ADD COLUMN price_source TEXT")
             billing_adjustment_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(billing_adjustments)").fetchall()
             }

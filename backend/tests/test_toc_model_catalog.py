@@ -56,8 +56,8 @@ class FakeBilling:
         self.projects: list[str] = []
         self.available: list[list[dict[str, Any]]] = []
 
-    def public_rates(self, project_name: str, available: list[dict[str, Any]], *, include_references=False) -> dict[str, Any]:
-        assert include_references
+    def public_rates(self, project_name: str, available: list[dict[str, Any]], *, include_references=False, personal_wallet=False) -> dict[str, Any]:
+        assert include_references and personal_wallet
         self.projects.append(project_name)
         self.available.append(available)
         return {
@@ -127,7 +127,7 @@ def test_model_catalog_shows_global_models_without_project_channels_or_prices() 
     assert billing.available == [[relay.models[0]]]
 
 
-def test_catalog_references_do_not_enable_billing_or_change_project_pricing(tmp_path, client_factory, monkeypatch):
+def test_project_default_prices_do_not_enable_personal_wallet_billing(tmp_path, client_factory, monkeypatch):
     monkeypatch.setattr("app.billing.current_month", lambda: "2026-12")
     with client_factory(tmp_path / "reference.db") as client:
         state = client.app.state
@@ -147,7 +147,10 @@ def test_catalog_references_do_not_enable_billing_or_change_project_pricing(tmp_
             prepare_toc_request(coze, "chat", {"messages": [{}]}, request_bytes=20)
         assert error.value.code == "toc_model_not_billable"
         project_price = state.billing.public_rates("shared", [{"id": alias}])["data"][0]
-        assert project_price["prices"] == [] and not project_price["configured"]
+        assert project_price["configured"] and project_price["price_source"] == "official"
+        assert {p["metric"]: p["list_price_yuan"] for p in project_price["prices"]} == {
+            "input_tokens": "3.000000", "output_tokens": "15.000000", "cached_input_tokens": "0.150000",
+        }
         assert not any("reference" in key for key in project_price)
 
         # Partial and explicitly free sales prices both outrank the reference card.

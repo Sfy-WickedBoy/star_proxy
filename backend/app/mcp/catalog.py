@@ -114,7 +114,9 @@ def permissions(request, conn, items):
 
 
 def prices(request, conn, items, references=False):
-    book = request.app.state.billing.public_rates(conn.key.project_name, items, include_references=references)
+    book = request.app.state.billing.public_rates(
+        conn.key.project_name, items, include_references=references, personal_wallet=conn.key.toc_account_id is not None
+    )
     for entry in book["data"]:
         for rule in entry["prices"]:
             if rule["dimension"]:
@@ -210,6 +212,8 @@ def listing(request, conn, items, args):
         rules = [{k: r[k] for k in ("metric", "dimension", "unit_size", "effective_price_yuan")}
                  for r in rate.get("prices", [])]
         row["pricing"] = rules or None
+        if rate.get("price_source"):
+            row["price_source"] = rate["price_source"]
         if not row["available"]:
             row["public_prices"] = entry.get("prices") or entry.get("catalogSalesPrices")
         if args.include_official_reference:

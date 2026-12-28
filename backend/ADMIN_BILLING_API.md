@@ -6,7 +6,9 @@
 
 本文档面向内部管理控制台及受信任的运维工具，描述项目计费、模型价目、月度账单和[企业授信](#10-企业授信)。这里的接口使用管理员会话，不能使用 `vap_live_*` 业务 API Key 调用。客户查询已开通模型价格应使用公开的 `GET /v1/pricing`。
 
-模型销售价按模型、计量维度和账期统一维护，与接入渠道无关。`referenceRates` 和 `officialSource` 是渠道刊例参考；`migrationConflict` 为待确认的旧价候选，冲突确认前相关用量待核算。销售价修改需密码再认证及审计，历史确认账单不变。真实用量缺失时普通管理员可在草稿账单中补录已核实的数量和依据，接口及权限见 [项目模型渠道组](ADMIN_MODEL_CHANNELS.md)。平台计量切换前的旧记录继续按旧规则结算；切换账期及之后的成功请求改用平台本地计量，详情见下文“平台计量切换与新价目”。
+模型销售价按模型、计量维度和账期统一维护，与接入渠道无关。企业月结优先采用生效的人工售价，包括零元。没有人工售价时，采用该模型目录主供应商在计价月份已生效的最新官方刊例价，按真实用量算出折前金额，再按项目折扣结算一次。系统不写入人工售价，不叠加采购折扣。已保存部分售价的模型只使用该套规则，不混入另一套计量维度。旧价冲突、找不到适用的单价或缺少必要的真实用量时，保留调用并标为待核算。
+
+销售价修改需密码再认证及审计。真实用量缺失时普通管理员可在草稿账单中补录已核实的数量和依据，接口及权限见 [项目模型渠道组](ADMIN_MODEL_CHANNELS.md)。平台计量切换后的请求仍须使用对应的平台价目，不套用上游 Token 价格。个人钱包不使用月结默认价。
 
 ## 1. 权限与鉴权
 
@@ -153,7 +155,7 @@ curl -b admin-cookies.txt \
 
 `sourceMonths` 表示本月实际沿用的价格版本月份；未在本月改价时，可能来自更早月份。
 
-`rules` 是实际结算采用的规则，`editableRules` 是控制台可编辑模板。`dimension` 可表示文本上下文档位、图片像素档位、Embedding 输入类型，或视频的 `720p:no_video` / `720p:video` 等组合维度。
+`configured` 和 `rules` 仅表示手动配置的售价，`editableRules` 是控制台可编辑模板。`effectiveRules` 是月结实际采用的规则，`priceSource` 为 `sales`（人工售价）、`official`（上游原价）或 `null`（暂无适用规则）。`dimension` 可表示文本上下文档位、图片像素档位、Embedding 输入类型，或视频的 `720p:no_video` / `720p:video` 等组合维度。
 
 `officialSource` 在模型来自内置官方价目时返回来源文档与价目版本；海外模型额外返回折算信息，例如：
 
@@ -161,15 +163,15 @@ curl -b admin-cookies.txt \
 "officialSource": {"version": "2026-10-14", "url": "https://docs.byteplus.com/en/docs/ModelArk/model-pricing", "currency": "USD", "fxRateToCny": "6.705025"}
 ```
 
-`currency` 为 `USD` 表示官方按美元公示；`referenceRates` 中的参考金额按 `fxRateToCny` 折算成人民币展示，不随市场汇率自动变化，也不会自动成为客户销售价。销售价由超级管理员在“模型价格”页面单独设置。`officialSource` 为空表示该模型没有内置官方参考价。
+`currency` 为 `USD` 表示官方按美元公示。`referenceRates` 中的金额按 `fxRateToCny` 折算成人民币，不随市场汇率自动变化。月结只采用匹配模型及计量口径的单一版本。历史云点播站点价不适用于 TokenHub。超级管理员可在“全局模型价目”设置售价。
 
 普通管理员控制台不会在“项目模型”启停列表中混排价格，而是通过独立的“模型价格”页面读取本接口。该页面：
 
-- 完整展示 `rules` 中的每条价格，不合并为最低价到最高价区间；
+- 完整展示 `effectiveRules` 中的每条价格，标明上游原价；
 - 支持按账期、厂商、模型类型、定价状态以及模型名称筛选；
 - 将文本模型的 `output_tokens` 显示为“输出 Token”，将视频模型的同一指标显示为“视频 Token”；
 - 不展示保存按钮、超级管理员密码输入或其他写操作；
-- `configured=false` 时显示“待定价”，不能解释为免费。
+- `effectiveRules` 为空时显示“待定价”，不能解释为免费。
 
 ### 3.2 设置任意模型的全局价目
 
@@ -294,7 +296,9 @@ curl -b admin-cookies.txt -X PUT \
 GET /api/internal/billing/preview?projectName={projectName}&month=YYYY-MM
 ```
 
-打开预估时会先执行一次幂等用量归集和重新计算。
+打开预估时会先执行一次幂等用量归集和重新计算。升级后，原先缺少售价且能匹配上游原价的草稿调用会随归集重新计价，无需重新提交模型任务。
+
+`GET /api/internal/billing/calls?projectName={projectName}&month=YYYY-MM` 直接读取调用和任务，未启用月结、未归集或价格缺失时也返回记录和已知用量。已计价项带有 `priceSource`、`listAmountYuan`、`discountBps` 和 `netAmountYuan`，待核算项金额为 `null`，另有 `pendingReason`。同一前缀的 `usage-trend` 按日（`days`）和模型（`models`）汇总整月成功调用，与 `usage.csv` 一样包含待核算用量，不受调用列表分页影响。
 
 ```json
 {
@@ -396,7 +400,7 @@ GET /api/internal/billing/statements/{statementId}
 }
 ```
 
-`pending` 按模型和原因汇总待计价用量。只要 `pendingCount` 大于 0，账单就不能确认。
+`lines` 仅汇总已计价用量，`priceSource` 标明价格来源（合并不同来源的同价项为 `mixed`，无来源快照的历史行可为 `null`）。`pending` 按模型和原因汇总待核算用量。`pendingItems` 逐笔返回任务或请求 ID、已知 Token、视频秒数、图片张数、音频秒数及字符数，未返回的指标为 `null`。只要 `pendingCount` 大于 0，账单就不能确认。
 
 ### 6.2 重新归集和计算草稿
 
@@ -498,7 +502,7 @@ curl -b admin-cookies.txt \
   -o billing.csv
 ```
 
-CSV 为 UTF-8 BOM，包含账单概要、模型明细、调整项和金额合计，可直接使用 Excel 打开。
+CSV 为 UTF-8 BOM，包含账单概要、模型明细、价格来源、调整项和金额合计。草稿另列待核算调用及已知用量，不计入合计。
 
 ## 7. 账单状态与自动处理
 

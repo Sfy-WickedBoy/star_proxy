@@ -859,9 +859,9 @@ describe("内部控制台", () => {
     expect(within(section!).getByText("gpt-image-2")).toBeInTheDocument();
     expect(within(section!).queryByText("glm-5.2")).not.toBeInTheDocument();
 
-    await user.click(within(section!).getByRole("button", { name: /已定价/ }));
+    await user.click(within(section!).getByRole("button", { name: /已设售价/ }));
     expect(within(section!).getByText("没有符合当前筛选条件的模型。")).toBeInTheDocument();
-    await user.click(within(section!).getByRole("button", { name: /待定价/ }));
+    await user.click(within(section!).getByRole("button", { name: /未设售价/ }));
     expect(within(section!).getByText("gpt-image-2")).toBeInTheDocument();
 
     const allButtons = within(section!).getAllByRole("button", { name: /全部/ });

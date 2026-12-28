@@ -261,7 +261,7 @@ ToC 用户可在 `/workspace/` 注册并登录工作台。工作台账户会话�
 - `specifications` 可选，提供模型自身的公开规格，如 `inputTypes`、`resolutions`、`durationMin`、`durationMax`、`formats`、`maxInputImages` 或向量维度 `dimensions`。仅返回目录中已知的字段，个人调用还受 `requestLimits` 限制。
 - `prices` 是个人额度可计量的销售价规则，无法安全预占时返回空数组。每项包含 `metric`、`dimension`、`unitSize`、`unit`、`listPriceYuan` 和 `effectivePriceYuan`。价格是人民币税前十进制字符串，按 `unitSize` 个 `unit` 计价。例如 `input_tokens` 且 `unitSize=1000000` 表示每百万输入 Token。`dimension` 用于区分模型的计价维度，例如图片规格。显式配置的 `0.000000` 与缺少价目不同。
 - `catalogSalesPrices` 可选。当 `prices` 为空但已有可展示的销售价时返回，与 `prices` 的单项结构相同。仅供查阅，可能只有部分计价项。
-- `referencePrices` 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 `metric`、`dimension`、`unitSize`、`unit`、人民币十进制字符串 `unitPriceYuan` 和参考价月份 `sourceMonth`。外币价格按当时汇率折算。参考价不套用项目折扣，不补齐部分售价，也不进入 `/v1/pricing`、钱包预占或结算。两种展示字段都不会开放调用权限。
+- `referencePrices` 可选。没有销售价时，展示最近一期可用的官方参考价。每项包含 `metric`、`dimension`、`unitSize`、`unit`、人民币十进制字符串 `unitPriceYuan` 和参考价月份 `sourceMonth`。外币价格按当时汇率折算。个人工作台参考价不套用项目折扣，不补齐部分售价，也不进入个人 Key 的 `/v1/pricing`、钱包预占或结算。两种展示字段都不会开放调用权限。企业 Key 的月结价格规则见[查询模型价格](models.md#查询模型价格)。
 - `requestLimits`：存在完整、安全的计价与预占规则时返回后端实际强制的单次上限和最高预占额；未配置安全价目时不返回此字段。文本请求体最多 64 KiB、最多 32 条消息或输入项、输出最多 8192 Token；图片请求最多 64 KiB，生成图与参考图合计最多 4 张，输出不超过标准 2K（2,610,000 像素）。每次请求最高预占金额为人民币 10 元。模型自身能力更低时，以目录显示的限制为准。
 - `month`：价目适用的当前自然月。目录不返回渠道、供应商凭证、上游模型 ID、Base URL、权重或内部路由信息。
 

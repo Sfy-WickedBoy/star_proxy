@@ -455,7 +455,14 @@ def test_byteplus_token_billing_has_independent_prices_and_pending_unknown_usage
             relay._record_usage(request_id=suffix, task_id=task["id"], principal=principal, route=route, status="succeeded", usage={"completion_tokens": 1000000})
         asyncio.run(billing.reconcile())
         with client.app.state.database.connect() as connection:
-            assert connection.execute("SELECT COUNT(*) FROM billing_usage_items WHERE status='pending'").fetchone()[0] == 2
+            rows = connection.execute(
+                "SELECT resolution,list_amount_micros,net_amount_micros FROM billing_usage_components "
+                "WHERE reference_rate_id IS NOT NULL AND sales_rate_id IS NULL ORDER BY resolution"
+            ).fetchall()
+            assert [tuple(row) for row in rows] == [
+                ("720p:no_video", 71743768, 57395014),
+                ("720p:video", 42912160, 34329728),
+            ]
         billing.set_rate(MODELS[0][0], month, {"rules": [
             {"metric": "output_tokens", "dimension": "720p:no_video", "unitSize": 1000000, "unitPriceYuan": "10.00"},
             {"metric": "output_tokens", "dimension": "720p:video", "unitSize": 1000000, "unitPriceYuan": "6.00"},
