@@ -23,6 +23,8 @@ const events: Record<string, string> = {
   "mcp.create": "创建 MCP 专用 Key",
   "mcp.authorize": "授权 MCP 客户端",
   "mcp.disconnect": "断开 MCP 连接",
+  "mcp.generation_on": "开启 MCP 生成与任务权限",
+  "mcp.generation_off": "关闭 MCP 生成与任务权限",
   "mcp.deny": "拒绝 MCP 授权",
   "mcp.revoke": "客户端撤销 MCP 授权",
   "mcp.code_reuse": "授权码重复使用，已断开连接",

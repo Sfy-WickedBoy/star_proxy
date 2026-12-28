@@ -22,6 +22,17 @@
 .mcpIdentity strong { color: #124dc2; font-size: 1.15rem; }
 .mcpBox p.mcpWarning, .mcpIdentity p { color: #884610; background: #fff7e6; padding: 12px; border-radius: 8px; }
 .mcpSecret { max-width: 680px; box-shadow: var(--shadow); }
+.mcpHelp h3 { margin: 0; font-size: 1rem; }
+.mcpPreview, .mcpConfirm { display: grid; flex-basis: 100%; min-width: 0; gap: 10px; padding: 16px; border-radius: 10px; background: #f5f8ff; }
+.mcpPreview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mcpPreview ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mcpPreview li { display: flex; flex: 1 0 auto; gap: 8px; justify-content: space-between; align-items: center; color: #1749ad; background: white; padding: 9px 12px; border-radius: 8px; font-size: .9rem; }
+.mcpPreview li[data-empty="true"] { color: #5b6474; }
+.mcpPreview strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.mcpPreview a { white-space: nowrap; }
+.mcpConfirm { background: #fff7e6; }
+.mcpConfirm p { color: #804009; }
+.mcpRow > :is(.inlineError, [role="status"]) { flex-basis: 100%; }
 @media (max-width: 820px) {
   .mcpGrid { grid-template-columns: minmax(0, 1fr); }
   .mcpPage, .mcpGrid { gap: 16px; }

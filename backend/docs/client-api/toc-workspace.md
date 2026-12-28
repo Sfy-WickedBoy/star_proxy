@@ -6,12 +6,24 @@
 
 1. 个人用户或企业负责人完成身份验证后，打开[连接豆包](https://api.richbest.cn/workspace/app/?view=mcp)。建议给连接器单独分配一把有额度限制的业务 Key。首次通过连接器鉴权即绑定该连接器的出口 IP。连接器出口必须保持稳定并符合白名单，已绑定其他应用出口的 Key 会被拒绝。
 2. 在客户端添加自定义连接器，选择 Streamable HTTP，服务地址填 `https://api.richbest.cn/mcp`。使用 OAuth 时，核对应用、实际回调域名与账号，选择 Key 和权限，确认后返回应用。应用名由客户端自行填写。手动接入时，在工作台创建专用 Key，将一次显示的完整 `Bearer …` 值粘贴到连接器的 `Authorization` 请求头。不要在对话、URL 或日志里输入凭证。
-3. 先试问「列出我能用的模型和价格」。目录查询不产生推理费。生成、用量、账单三个范围分别授权。授权生成意味着应用可以使用额度和访问该 Key 的任务结果，请只授权可信应用。授权范围、到期时间及断开按钮在「已连接应用」内。断开不影响原业务 Key，轮换原 Key 后须重新连接。
+3. 要在对话中创作，选择「生成与任务」。生成、用量、账单分别授权。默认只读目录，查询目录不产生推理费。授权生成意味着持有连接凭证的应用可以使用额度、查看该 Key 的任务结果和取消任务，请只授权可信应用。断开不影响原业务 Key，轮换原 Key 后须重新连接。
+
+### 直接用当前连接生成
+
+试问「请用星辰的图片模型生成一张日出海报，先告诉我可用型号和价格，等我确认再提交」。连接器复用业务 Key 的模型、额度和计费规则。无需向豆包提供原始业务 Key，也无需另接模型 API。
+
+1. 调用 `get_account_status` 核对连接尾号 `connection_suffix` 和当前工具 `tools`。`generation.authorized` 表示是否允许生成，`generation.model_counts` 按类型列出可用模型数，`generation.ready` 表示已授权且至少有一种生成能力。`list_models` 的 `generation_tool` 标明该型号可用的专用工具，空值表示当前连接无法用它生成。余额、限速和参数仍按实际请求检查。
+2. 调用 `generate`，示例参数为 `{"kind":"image","prompt":"日出海报"}`。文本使用 `kind=text`。可指定完整 `model`，省略时若仅有一个符合要求的型号则返回报价，多个候选时返回 `choose_model`，选定后带完整型号重新询价。询价阶段不会提交推理。
+3. 收到 `awaiting_confirmation` 后展示型号、费率和可见的预计费用。用户明确同意后，5 分钟内在原参数中加入报价的 `model` 和 `confirm_quote`（值为 `quote_id`），只提交一次。有 `task_id` 时用 `get_task` 查进度和结果，不要重复创建。
+
+**只看到查询工具时**，在「连接豆包 → 已连接应用」按尾号找到连接。专用 Key 可以点击「开启生成」确认授权，保留原 Authorization。关闭生成会使未提交报价失效，不会取消已经提交的任务。OAuth 应用需从客户端重新发起授权。权限变化后刷新客户端工具列表或重新连接。
+
+**已授权但没有模型时**，点击「查看可用模型」，或阅读 `generation.unavailable` 对应类型的提示。企业请管理员检查「项目模型」中的模型与渠道。专项权限由企业负责人在「账号安全」选择对应项目，查看「权限升级」和审核进度。开通后可沿用原连接。
 
 | 授权范围 | 可以使用的工具 |
 | --- | --- |
 | `catalog`（必选） | `list_models`、`recommend_models`、`get_model_details`、`get_account_status`。可用目录按当前项目权限返回，公开参考价与实际结算价分开显示。 |
-| `generate` | 按开通能力提供 `chat_model`、`generate_image`、`get_task` 等。先省略 `confirm_quote` 询价，展示费率、预占或预估金额，用户同意后 5 分钟内以原参数附 `confirm_quote` 等于返回的 `quote_id` 再提交一次。报价只可用一次，缺价不代表免费。 |
+| `generate` | 统一入口 `generate` 和按能力开放的 `chat_model`、`generate_image`、`get_task` 等。首次省略 `confirm_quote`。报价只可用一次，缺价不代表免费。 |
 | `usage_read` | 允许查看个人钱包余额或有权限的限额。`get_usage` 查询当前 Key 的用量和可见费用，`period` 接受 `today`、`7d`、`30d` 或 `YYYY-MM`，日期为北京时间。 |
 | `bill_export` | `export_bill` 传 `month` 为 `YYYY-MM`，仅返回当前 Key 的月度摘要和一次性下载地址，默认 10 分钟有效。授权人登录后确认下载 CSV，企业需有完整项目权限。 |
 
@@ -24,6 +36,8 @@
 - `GET /oauth/authorize` 传 `response_type=code`、`client_id`、`redirect_uri`、随机 `state`、`code_challenge`、`code_challenge_method=S256`、`resource=https://api.richbest.cn/mcp` 和空格分隔的 `scope`。客户端应校验返回的状态和签发方，按用户实际同意的权限调用。
 - `POST /oauth/token` 使用表单，传 `grant_type=authorization_code`、`client_id`、相同的 `resource` 和 `redirect_uri`、`code`、`code_verifier`。授权码 5 分钟内一次有效，访问令牌最长 2 小时。若客户端注册了刷新，使用 `grant_type=refresh_token`、`client_id` 和最新的 `refresh_token`，最长 30 天，串行刷新并原子替换令牌。重放会撤销连接。`POST /oauth/revoke` 表单传 `client_id` 和 `token` 撤销。
 - 连接管理使用 `GET/POST /api/customer/mcp/connections`、`DELETE /api/customer/mcp/connections/{id}`。创建传 `key_id` 和 `scopes`。授权页通过 `GET/POST /api/customer/mcp/consents/{id}` 核对和提交选择，下载使用 `POST /api/customer/mcp/download`。这些操作依赖工作台会话，写请求还需同源和 CSRF 校验。
+- 工作台使用 `GET /api/customer/mcp/keys/{key_id}/generation` 预览授权人的 Key，不绑定浏览器 IP。`PUT /api/customer/mcp/connections/{id}/generation` 仅接受 `{"enabled":true}` 或 `{"enabled":false}`，只调整该账号有效专用 Key 的生成范围，需同源、工作台会话与 CSRF。OAuth 返回 `mcp_oauth_reauthorize`。
+- `mcp_scope_denied` 表示缺少授权，`mcp_no_available_model` 表示该类型当前没有可用模型，`mcp_model_unavailable` 表示指定型号不可用。按提示核对权限或型号，不自动更换模型。
 - 传输层 `401` 需重新连接，`403` 核对出口、来源与权限，`405` 请使用 POST。工具错误在 `structuredContent` 内提供 `code`、`http_status`、`next_action`。遇到 `mcp_quote_invalid` 先核实是否已提交，`mcp_result_unknown` 禁止自动重试。
 
 ## 逐笔账单

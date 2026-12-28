@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .. import enterprise
 from ..errors import ApiError
 from ..security import ApiPrincipal, authenticate_identity
+from . import catalog
 
 router = APIRouter(prefix="/api/customer/mcp", include_in_schema=False)
 Scope = Literal["catalog", "generate", "usage_read", "bill_export"]
@@ -61,12 +62,18 @@ class Connection:
     enterprise: str | None
     scopes: frozenset[str]
     key: ApiPrincipal
+    oauth: bool = False
 
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key_id: str = Field(min_length=1, max_length=100)
     scopes: list[Scope] = Field(default_factory=lambda: ["catalog"], min_length=1, max_length=4)
+
+
+class GenerationAccess(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool
 
 
 def options(request, db, account: str, key: str | None = None):
@@ -186,6 +193,44 @@ def create(request: Request, selection: Selection):
     return {"id": ident, "secret": raw}
 
 
+@router.get("/keys/{key_id}/generation")
+def preview_generation(request: Request, key_id: str):
+    """Workspace-only capability preview. Never authenticate or bind the browser as the API client."""
+    origin(request)
+    with request.app.state.database.connect() as db:
+        rows = options(request, db, request.state.toc_principal.account_id, key_id)
+    if not rows:
+        raise ApiError("当前业务 Key 不可用", 403, "mcp_scope_denied")
+    row = rows[0]
+    key = ApiPrincipal(id=row["id"], project_name=row["projectName"], toc_account_id=row["toc_account_id"])
+    return catalog.generation_info(request, key, catalog.available_for_key(request, key))
+
+
+@router.put("/connections/{connection_id}/generation")
+def update_generation(request: Request, connection_id: str, change: GenerationAccess):
+    origin(request)
+    account = request.state.toc_principal.account_id
+    throttle(request, "generation_access", 60)
+    with request.app.state.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        grant = db.execute("SELECT * FROM mcp_connections WHERE id=? AND account_id=?",
+                           (connection_id, account)).fetchone()
+        if not live(request, db, grant):
+            raise ApiError("连接不可用，请刷新后核对。", 403, "mcp_scope_denied")
+        if grant["client_id"] is not None:
+            raise ApiError("请从 OAuth 应用重新发起授权。", 403, "mcp_oauth_reauthorize")
+        scopes = set(grant["scopes"].split())
+        if change.enabled != ("generate" in scopes):
+            if change.enabled:
+                scopes.add("generate")
+            else:
+                scopes.remove("generate")
+                db.execute("DELETE FROM mcp_quotes WHERE connection_id=? AND submitted IS NULL", (connection_id,))
+            db.execute("UPDATE mcp_connections SET scopes=? WHERE id=?", (" ".join(sorted(scopes)), connection_id))
+            audit(request, db, account, "generation_on" if change.enabled else "generation_off", grant["key_id"])
+    return {"enabled": change.enabled}
+
+
 @router.delete("/connections/{connection_id}")
 def disconnect(request: Request, connection_id: str):
     account = request.state.toc_principal.account_id
@@ -220,4 +265,5 @@ def authenticate(request: Request) -> Connection:
         if "bill_export" in scopes and not can_bill(db, row):
             scopes.remove("bill_export")
     principal = authenticate_identity(request, row)
-    return Connection(grant["id"], grant["account_id"], grant["enterprise_id"], frozenset(scopes), principal)
+    return Connection(grant["id"], grant["account_id"], grant["enterprise_id"], frozenset(scopes),
+                      principal, grant["client_id"] is not None)

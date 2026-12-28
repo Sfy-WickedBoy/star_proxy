@@ -18,6 +18,10 @@ const listing = {
   connections: [],
 };
 const request = "a".repeat(32);
+const generation = {
+  model_counts: { text: 0, image: 0, video: 0 }, video_approval_required: true,
+  unavailable: { text: "请联系管理员开通文本模型。", video: "请企业负责人申请视频授权。" },
+};
 const api = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
 function selectKey(value = "personal") {
@@ -73,7 +77,8 @@ it("restores the consent route when the login callback succeeds and clears the n
 
 it("defaults to the catalog, constrains billing and shows a new credential only once", async () => {
   const secret = crypto.randomUUID();
-  api.mockImplementation(async (_, r) => Response.json(r.method === "POST" ? { secret } : listing));
+  api.mockImplementation(async (url, r) => Response.json(url.endsWith("/generation") ? generation :
+    r.method === "POST" ? { secret } : listing));
   render(<McpPage account="A" />);
   expect(screen.getByRole("status")).toHaveTextContent("核对连接权限");
   const create = await screen.findByRole("button", { name: "创建专用 Key" });
@@ -98,6 +103,7 @@ it("defaults to the catalog, constrains billing and shows a new credential only 
 it.each([false, true])("consent displays the actual domain and limits scopes, deny=%s", async (deny) => {
   history.replaceState(null, "", app + "&request=" + request);
   api.mockImplementation(async (url, r) => Response.json(url.endsWith("connections") ? listing :
+    url.endsWith("/generation") ? generation :
     r.method === "POST" ? { redirect: "https://unregistered.test/callback" } : consent));
   render(<McpPage account="A" />);
   await screen.findByText("client.example.test");
@@ -115,11 +121,83 @@ it("confirms revocation separately and reloads the listing", async () => {
     { id: "unique", keyId: "personal", client: "客户端", redirect, scopes: ["catalog"], active: true, expires: 2000000000 },
   ] }));
   render(<McpPage account="A" />);
+  expect(await screen.findByText(/请从 OAuth 应用重新授权/)).toBeVisible();
+  expect(screen.queryByText("开启生成")).not.toBeInTheDocument();
   fireEvent.click(await screen.findByText("断开连接"));
   expect(api).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText("确认断开"));
   await screen.findByText(/暂无连接/);
   checkWrite("/connections/unique", "DELETE");
+});
+
+it("previews only the selected Key, gives an actionable empty state and recovers on refresh", async () => {
+  let version = 0;
+  api.mockImplementation(async (url) => {
+    if (url.endsWith("/keys/enterprise/generation")) {
+      version++;
+      if (version === 1) return Response.json({ error: { message: "稍后重试" } }, { status: 503 });
+      if (version === 2) return Response.json(generation);
+      return Response.json({ model_counts: { text: 4, image: 2, video: 1 }, unavailable: {}, video_approval_required: false });
+    }
+    return Response.json(listing);
+  });
+  render(<McpPage account="A" />);
+  await screen.findByRole("combobox");
+  expect(api).toHaveBeenCalledTimes(1);
+  selectKey("enterprise");
+  fireEvent.click(await screen.findByText("重新检查"));
+  expect(await screen.findByText(/暂无可用模型/)).toBeVisible();
+  expect(screen.getByText(/如需文本、图片模型/)).toHaveTextContent("项目模型");
+  expect(screen.getByRole("link", { name: "查看项目权限" })).toHaveAttribute("href", "/workspace/app/?view=security");
+  fireEvent.click(screen.getByText("刷新"));
+  expect(await screen.findByText("4")).toBeVisible();
+  expect(screen.queryByText("查看项目权限")).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /生成与任务/ })).not.toBeChecked();
+  expect(api.mock.calls.every(([, r]) => r.method === "GET")).toBe(true);
+});
+
+it("enables and disables generation on the same credential only after explicit confirmation", async () => {
+  const connection = { id: "old", keyId: "enterprise", scopes: ["catalog", "usage_read"], active: true, expires: 2000000000 };
+  const route = "/connections/old/generation";
+  api.mockImplementation(async (url, r) => {
+    if (url.endsWith("/keys/enterprise/generation")) return Response.json(generation);
+    if (url === root + route && r.method === "PUT") {
+      const enabled = JSON.parse(String(r.body)).enabled;
+      connection.scopes = enabled ? ["catalog", "usage_read", "generate"] : ["catalog", "usage_read"];
+      return Response.json({ enabled });
+    }
+    return Response.json({ ...listing, connections: [connection] });
+  });
+  render(<McpPage account="A" />);
+  fireEvent.click(await screen.findByText("开启生成"));
+  expect(await screen.findByText(/持有此专用 Key 的应用/)).toBeVisible();
+  fireEvent.click(screen.getByText("取消"));
+  expect(api.mock.calls.every(([, r]) => r.method === "GET")).toBe(true);
+  fireEvent.click(screen.getByText("开启生成"));
+  fireEvent.click(screen.getByText("确认开启生成"));
+  expect(await screen.findByText(/原 Authorization 保持不变/)).toBeVisible();
+  expect(checkWrite(route, "PUT")).toEqual({ enabled: true });
+  fireEvent.click(screen.getByText("查看可用模型"));
+  expect(await screen.findByText(/暂无可用模型/)).toBeVisible();
+  fireEvent.click(screen.getByText("关闭生成"));
+  expect(screen.getByText(/报价会失效/)).toBeVisible();
+  fireEvent.click(screen.getByText("确认关闭生成"));
+  expect(await screen.findByText(/生成权限已关闭/)).toBeVisible();
+  expect(screen.getByText("开启生成")).toBeVisible();
+  const writes = api.mock.calls.filter(([, r]) => r.method !== "GET");
+  expect(writes.map(([url, r]) => [url, r.method, JSON.parse(String(r.body))])).toEqual([
+    [root + route, "PUT", { enabled: true }], [root + route, "PUT", { enabled: false }],
+  ]);
+});
+
+it("does not offer permission changes for an inactive credential", async () => {
+  api.mockResolvedValueOnce(Response.json({ ...listing, connections: [
+    { id: "expired", keyId: "enterprise", scopes: ["catalog"], active: false, expires: 2000000000 },
+  ] }));
+  render(<McpPage account="A" />);
+  expect(await screen.findByText("已失效")).toBeVisible();
+  expect(screen.queryByText("开启生成")).not.toBeInTheDocument();
+  expect(screen.queryByText("查看可用模型")).not.toBeInTheDocument();
 });
 
 it("blocks member delegation and handles empty keys, retry and session expiration", async () => {

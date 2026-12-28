@@ -37,17 +37,49 @@ class Details(Args):
     model: str = Field(min_length=1, max_length=128)
 
 
-def available(request, conn, alias=None):
-    items = models(request, conn.key)["data"]
+def available_for_key(request, key, alias=None):
+    items = models(request, key)["data"]
     if alias is not None:
         items = [m for m in items if m["id"] == alias]
-    if conn.key.toc_account_id:
+    if key.toc_account_id:
         # The wallet only authorizes models with a safe reservation profile.
-        book = request.app.state.toc_model_catalog.list_models(conn.key.project_name, aliases={m["id"] for m in items})
+        book = request.app.state.toc_model_catalog.list_models(key.project_name, aliases={m["id"] for m in items})
         personal = {r["id"]: r for r in book["data"]
                     if r.get("prices") and r.get("requestLimits")}
         items = [dict(m, request_limits=personal[m["id"]]["requestLimits"]) for m in items if m["id"] in personal]
     return items
+
+
+def generation_tool(item):
+    caps = item["capabilities"]
+    if item["modality"] == "text" and (caps.get("chat") or caps.get("responses")):
+        return "chat_model"
+    if item["modality"] == "image" and caps.get("generations"):
+        return "generate_image"
+    if item["modality"] == "video":
+        return "generate_video"
+    return None
+
+
+def generation_info(request, key, items):
+    """Report only public capabilities visible to this Key, never hidden routes or model IDs."""
+    labels = {"text": "文本", "image": "图片", "video": "视频"}
+    counts = dict.fromkeys(labels, 0)
+    for item in items:
+        if generation_tool(item):
+            counts[item["modality"]] += 1
+    missing = {}
+    for kind, count in counts.items():
+        if not count:
+            missing[kind] = (f"当前 Key 暂无可用的{labels[kind]}模型。"
+                             + ("请在工作台核对可用模型或联系平台。" if key.toc_account_id else
+                                "请联系管理员在「项目模型」核对模型和渠道。"))
+    approval_required = not key.toc_account_id and not counts["video"] and not key_allowed(request, key)
+    if key.toc_account_id:
+        missing["video"] = "仅已获批的企业项目可使用视频能力。"
+    elif approval_required:
+        missing["video"] = "当前 Key 没有有效的视频授权。请企业负责人到工作台「账号安全」选择对应项目，查看「权限升级」或审核进度。"
+    return {"model_counts": counts, "unavailable": missing, "video_approval_required": approval_required}
 
 
 def permissions(request, conn, items):
@@ -57,16 +89,17 @@ def permissions(request, conn, items):
     if "bill_export" in conn.scopes:
         names.add("export_bill")
     if "generate" in conn.scopes:
+        # Keep the entry point discoverable even when an administrator enables
+        # the first model after a client has cached its initial tools/list.
+        names.add("generate")
         for m in items:
-            caps = m["capabilities"]
-            if m["modality"] == "text" and (caps.get("chat") or caps.get("responses")):
-                names.add("chat_model")
-            elif m["modality"] == "image" and caps.get("generations"):
-                names.update(("generate_image", "get_task"))
-            elif m["modality"] == "video":
-                names.update(("generate_video", "get_task"))
-                if caps.get("cancelSupported", True):
-                    names.add("cancel_task")
+            tool = generation_tool(m)
+            if tool:
+                names.add(tool)
+            if tool in ("generate_image", "generate_video"):
+                names.add("get_task")
+            if tool == "generate_video" and m["capabilities"].get("cancelSupported", True):
+                names.add("cancel_task")
         # Disabling new submissions must not strand historical tasks.
         if "cancel_task" not in names:
             with request.app.state.database.connect() as db:
@@ -145,6 +178,8 @@ def listing(request, conn, items, args):
         if exact and exact != alias:
             continue
         row = public_row(enabled.get(alias, entry), alias in enabled)
+        row["generation_tool"] = (generation_tool(enabled[alias])
+                                  if alias in enabled and "generate" in conn.scopes else None)
         if args.kind != "all" and args.kind != row["modality"]:
             continue
         if args.q.strip().casefold() not in (alias + " " + row["display_name"]).casefold() or not matches(row, args):
@@ -160,6 +195,8 @@ def listing(request, conn, items, args):
     result = {"scope": args.scope, "summary": {"total": total, "available": sum(r["available"] for r in rows),
                                                "by_modality": counts}, "items": [], "next_offset": None,
               "note": "参考价以标注月份为准。缺价不等于免费，实际结算以调用时计价规则为准。视频仅限获批企业项目。"}
+    if args.scope == "available" and (not rows or not any(r["generation_tool"] for r in rows)):
+        result["next_action"] = "当前筛选没有可直接生成的模型。请调用 get_account_status 核对生成权限与各类型可用模型数。"
     if args.summary_only:
         return result
     stop = args.offset + args.limit
