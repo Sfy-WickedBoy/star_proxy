@@ -10,11 +10,19 @@
 
 参考素材上传由用户单独授权。模拟验收覆盖本地选文件、拖入、确认上传、分块校验、中途失败、历史任务与已上传图片归属。宿主可能限制文件选择、拖放、预览和单次工具请求大小，发布前需在目标客户端核验。上传经过宿主并占用存储额度，结果链接可能过期。生产连接禁止记录工具参数中的文件正文。
 
+### 大屏首页与右侧会话
+
+标准 MCP 入口向豆包声明优先全屏，保留内嵌回退。客户端宣告可展开时，卡片提供「展开工作台」，以宿主实际返回的显示模式为准。全屏入口保留豆包输入框。
+
+要让 Star Proxy 占据工作台首页，运行 `node tools/doubao-mcp/build-workbench.mjs <新的仓库外包目录> <仓库外预览文件.html>`。将输出目录内的 `plugin.json`、`mcp.json` 和 `com.doubao/` 放在包根目录，包含 `web/home.html`。包内页面来自同一套创作面板源码，修改界面后需重新打包。预览文件只供离线查看，带有模拟对话，禁止打入插件。
+
+大屏版使用 `home.mode=takeover` 和 `conversationOpenMode=right-workspace`。从工作台首页发起对话后，豆包负责展示右侧会话，不支持的宿主可退回悬浮窗。右上角助手只在用户点击发送后将单独输入的文字提交到宿主当前绑定的会话。无消息扩展时使用豆包输入框。助手不读取聊天记录，也不会自动附加提示词、素材或账单。旧会话能否在右侧继续取决于宿主绑定。该模式不创建操作系统级的新窗口。
+
 ### 本地验证
 
 1. 根目录安装 npm 依赖后执行 `node --test tests/mcp-studio.test.mjs`，检查工具参数、报价失效、确认、取消、权限和月度导出。运行 `node tools/doubao-mcp/preview-studio.mjs <新的仓库外HTML路径>` 可生成离线预览，使用同一套界面源文件与纯模拟宿主。演示不发送请求或生成真实文件。
 2. 在 backend 按部署文档运行 MCP 回归和 SDK 验收。检查工具元数据、资源 MIME、已授权连接、越权读取、任务归属和撤销。页面直接内联静态样式与脚本，资源只接受两个固定 URI，不包含账户数据。仅通过宿主调用工具和打开 HTTPS 链接，凭证不下发给界面。
-3. 豆包工作台包的根目录是 `tools/doubao-workbench/`。只包含 `plugin.json`、`mcp.json`、`com.doubao/workbench/manifest.json`。本地验证可在包的临时副本中将服务地址改为隔离测试环境。按[豆包工作台配置](https://open.doubao.com/document/plugin-docs-center/build/custom-workplace/develop-custom-workplace)与[MCP Apps 规范](https://open.doubao.com/document/plugin-docs-center/03-mcp-apps/integration-and-development-spec)使用开发者工具检查侧栏和会话卡片。工程绑定信息、本地令牌、密钥均不入包。
+3. 原版对话首页配置保存在 `tools/doubao-workbench/`。大屏工作台用上面的输出目录。本地验证可在包的临时副本中将服务地址改为隔离测试环境。按[豆包工作台配置](https://open.doubao.com/document/plugin-docs-center/build/custom-workplace/develop-custom-workplace)与[MCP Apps 规范](https://open.doubao.com/document/plugin-docs-center/03-mcp-apps/integration-and-development-spec)使用开发者工具检查首页、侧栏和会话卡片。工程绑定信息、本地令牌、密钥均不入包。
 4. 真实接入需服务端发布后单独授权安装工作台包。宿主负责 OAuth 发现和 DCR，项目与 Key 由本人选择。核对实际回调、网络出口与 Key 限制。首次验证可绑定出口，避免用已有业务流量的 Key 做验收。未授权用量时不提供账单资源，导出另需账单权限并由授权人登录确认。权限变更后刷新连接。
 5. 打开创作页只读连接状态及可用模型。点「查看报价」获取费率，点「确认生成并计费」才会带原参数与报价编号发起一次调用。结果未知不得重试。任务中心先读取本地分页列表，仅在用户点击时查询单个任务。仅支持通过宿主打开结果链接，链接可能过期。模拟上游验收后再按授权范围决定是否做真实付费验证。
 

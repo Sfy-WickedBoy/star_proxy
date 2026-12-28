@@ -14,8 +14,8 @@ def tool_metadata(name):
     return {"title": title, "_meta": {
         "ui": {"resourceUri": uri, "visibility": ["model", "app"]},
         "doubao/ui": {"entrypoints": [{"type": "global"}, {"type": "thread"}],
-                      "preferredModelDisplayMode": "inline"},
-        "doubao/presentation": {"chatInput": {"hide": True}},
+                      "preferredModelDisplayMode": "fullscreen"},
+        "doubao/presentation": {"chatInput": {"hide": False}},
     }}
 
 
@@ -33,7 +33,8 @@ def resources(conn, uri=None):
         if name == "get_usage" and "usage_read" not in conn.scopes:
             continue
         meta = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}, "prefersBorder": True},
-                "doubao/ui": {"availableDisplayModes": ["inline", "fullscreen"]}}
+                "doubao/ui": {"availableDisplayModes": ["inline", "fullscreen"],
+                              "preferredDisplayMode": "fullscreen", "inlineExpansion": "fullscreen"}}
         if uri is None:
             yield {"uri": address, "name": title, "mimeType": MIME, "_meta": meta}
         elif uri == address:
