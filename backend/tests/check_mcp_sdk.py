@@ -101,6 +101,12 @@ async def check_client():
                             assert changed.status_code == 200
                     tools = await session.list_tools()
                     assert {"generate", "chat_model"} <= {t.name for t in tools.tools}
+                    chat = next(t for t in tools.tools if t.name == "chat_model")
+                    assert chat.inputSchema["properties"]["model"]["enum"] == ["glm-5.2"]
+                    mismatch = await session.call_tool("chat_model", {"model": "unavailable",
+                                                        "messages": [{"role": "user", "content": "hello"}]})
+                    assert mismatch.isError and mismatch.structuredContent["code"] == "mcp_model_unavailable"
+                    assert mismatch.structuredContent["available_models"] == ["glm-5.2"]
                     models = await session.call_tool("list_models", {"summary_only": True})
                     assert not models.isError and models.structuredContent["summary"]["total"] == 1
                     args = {"kind": "text", "prompt": "loopback acceptance"}
