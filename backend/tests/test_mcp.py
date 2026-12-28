@@ -256,6 +256,8 @@ def test_mcp_preview_and_edit_manual_grant_without_reconfiguring(owner):
     assert after["generation"]["authorized"] and not after["generation"]["ready"]
     assert set(after["tools"]) == set(before["tools"]) | {"generate"}
     assert call(c, h, "generate", fail=True, **params)["code"] == "mcp_no_available_model"
+    unavailable = call(c, h, "generate_image", fail=True, model="missing", prompt="mock")
+    assert unavailable["code"] == "mcp_no_available_model" and "available_models" not in unavailable
     assert c.get(CONNECTIONS).json()["connections"][0]["expires"] == entry["expires"]
     with c.app.state.database.connect() as db:
         assert db.execute("SELECT COUNT(*) FROM toc_security_events WHERE action='mcp.generation_on'").fetchone()[0] == 1
