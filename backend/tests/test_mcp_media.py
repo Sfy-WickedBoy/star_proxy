@@ -110,6 +110,68 @@ def test_generate_no_implicit_choice_or_silent_fallback(tmp_path, monkeypatch):
         assert result["images"][0]["url"].endswith("image.png")
         assert submit(c, h, "generate_image", {k: v for k, v in args.items() if k != "kind"})["images"] == result["images"]
         assert calls == ["POST"]
+        models.extend(dict(models[0], id=f"extra-image-{i:02d}") for i in range(12))
+        models.append({"id": "text-only", "modality": "text", "capabilities": {"chat": True}})
+        mismatch = call(c, h, "generate_image", fail=True, model="text-only", prompt="test")
+        assert mismatch["code"] == "mcp_model_unavailable" and mismatch["kind"] == "image"
+        assert len(mismatch["available_models"]) == 12 and mismatch["total"] == 14
+        assert "text-only" not in str(mismatch) and calls == ["POST"]
+
+
+def test_image_tool_distinguishes_model_selection_from_scope(tmp_path):
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        return httpx.Response(200, json={"data": [{"url": "https://cdn.example.test/sunrise.png",
+                                                   "size": "1024x1024"}], "usage": {"generated_images": 1}})
+
+    aliases = ["doubao-seedream-4.0", "doubao-seedream-5.0-flash", "doubao-seedream-5.0-pro", "doubao-seedream-5.5"]
+    with enterprise(tmp_path, aliases[0], "volcengine_ark", handler) as (c, h, _):
+        relay = c.app.state.provider_relay
+        key = c.get(CONNECTIONS).json()["keys"][0]["id"]
+        read_only = issue(c, key, ["catalog"])
+        project = "drama_prod"
+        bound = next(m for m in relay.project_models(project) if m["model"] == aliases[0])
+        group = [{"channelId": bound["channels"][0]["channelId"], "weight": 1}]
+
+        def image_ids():
+            schemas = rpc(c, h, "tools/list").json()["result"]["tools"]
+            image = next(t for t in schemas if t["name"] == "generate_image")
+            return image["inputSchema"]["properties"]["model"]["enum"]
+
+        args = {"model": "Seedream 5.0", "prompt": "sunrise"}
+        first = call(c, h, "generate_image", fail=True, **args)
+        assert first["code"] == "mcp_model_unavailable"
+        assert first["available_models"] == image_ids() == aliases[:1]
+        for alias in aliases[1:]:
+            relay.set_model_channel_group(project, alias, group, True, 0, "business-admin")
+        assert image_ids() == aliases
+        assert "generate_image" not in tools(c, read_only)
+        denied = call(c, read_only, "generate_image", fail=True, **args)
+        assert denied["code"] == "mcp_scope_denied" and "available_models" not in denied
+        for name, extra in [("generate_image", {}), ("generate", {"kind": "image"})]:
+            mismatch = call(c, h, name, fail=True, **args, **extra)
+            assert mismatch["code"] == "mcp_model_unavailable" and not mismatch["retryable"]
+            assert mismatch["kind"] == "image" and mismatch["available_models"] == aliases
+            assert mismatch["total"] == 4 and "task_id" not in mismatch and "quote_id" not in mismatch
+            assert args["model"] not in str(mismatch) and args["prompt"] not in str(mismatch)
+        selected = call(c, h, "generate", kind="image", prompt=args["prompt"])
+        assert selected["status"] == "choose_model" and selected["total"] == 4
+        assert not calls
+        with c.app.state.database.connect() as db:
+            assert not db.execute("SELECT 1 FROM mcp_quotes").fetchone()
+        args["model"] = aliases[1]
+        quote = call(c, h, "generate_image", **args)
+        assert quote["status"] == "awaiting_confirmation" and not calls
+        confirm = dict(args, confirm_quote=quote["quote_id"])
+        relay.set_model_channel_group(project, aliases[1], group, False, 1, "business-admin")
+        assert image_ids() == [aliases[0], *aliases[2:]]
+        changed = call(c, h, "generate_image", fail=True, **confirm)
+        assert changed["code"] == "mcp_model_unavailable" and aliases[1] not in str(changed)
+        assert not calls
+        result = submit(c, h, "generate_image", dict(args, model=aliases[0]))
+        assert result["status"] == "succeeded" and calls == ["POST"]
 
 
 def test_mcp_sync_images_idempotent_and_quota(tmp_path):
@@ -193,7 +255,9 @@ def test_mcp_video_approval_revocation_and_cancel(tmp_path):
         assert denied["code"] == "mcp_video_approval_required" and denied["workspace_url"].endswith("?view=security")
         assert alias not in str(denied) and not calls
         assert "generate_video" not in tools(c, h)
-        assert call(c, h, "generate_video", fail=True, **args)["http_status"] == 403
+        denied = call(c, h, "generate_video", fail=True, **args)
+        assert denied["code"] == "mcp_video_approval_required" and denied["http_status"] == 403
+        assert "available_models" not in denied and alias not in str(denied)
         with c.app.state.database.connect() as db:
             db.execute("""INSERT INTO enterprise_video_requests
               (id,enterprise_id,project_name,company,registration,contact,phone,purpose,applicant,commitment,

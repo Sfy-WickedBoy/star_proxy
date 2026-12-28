@@ -13,7 +13,7 @@ from app.database import Database
 from app.mcp.finance import receipt
 from app.mcp.access import Connection
 from app.errors import ApiError
-from app.mcp.transport import tool_error
+from app.mcp.transport import DEFINITIONS, tool_definitions, tool_error
 from test_mcp import (CONNECTIONS, ROOT, authorize, bills, call, client, csrf, issue,
                       login, owner, register_client, rpc)
 from test_customer_bills import MONTH
@@ -160,6 +160,27 @@ def test_mcp_quote_price_change_expiration_and_race(tmp_path):
         with ThreadPoolExecutor(2) as pool:
             assert sorted(pool.map(pay, range(2))) == [200, 409]
         assert calls == ["POST"]
+
+
+def test_mcp_model_choices_are_per_connection_and_per_tool():
+    def schemas(image_id):
+        models = [
+            {"id": image_id, "modality": "image", "capabilities": {"generations": True}},
+            {"id": "no-generation", "modality": "image", "capabilities": {}},
+            {"id": "text-model", "modality": "text", "capabilities": {"responses": True}},
+            {"id": "approved-video", "modality": "video", "capabilities": {}},
+        ]
+        names = {"generate", "generate_image", "chat_model", "generate_video"}
+        return {t["name"]: t["inputSchema"]["properties"]["model"] for t in tool_definitions(models, names)}
+
+    first = schemas("image-a")
+    second = schemas("image-b")
+    assert first["generate_image"]["enum"] == ["image-a"]
+    assert second["generate_image"]["enum"] == ["image-b"]
+    assert first["chat_model"]["enum"] == ["text-model"]
+    assert first["generate_video"]["enum"] == ["approved-video"]
+    assert "enum" not in first["generate"]
+    assert all("enum" not in t["inputSchema"]["properties"].get("model", {}) for t in DEFINITIONS)
 
 
 def test_mcp_errors_are_public_and_do_not_recommend_unsafe_retries():

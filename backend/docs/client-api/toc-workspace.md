@@ -16,6 +16,8 @@
 2. 调用 `generate`，示例参数为 `{"kind":"image","prompt":"日出海报"}`。文本使用 `kind=text`。可指定完整 `model`，省略时若仅有一个符合要求的型号则返回报价，多个候选时返回 `choose_model`，选定后带完整型号重新询价。询价阶段不会提交推理。
 3. 收到 `awaiting_confirmation` 后展示型号、费率和可见的预计费用。用户明确同意后，5 分钟内在原参数中加入报价的 `model` 和 `confirm_quote`（值为 `quote_id`），只提交一次。有 `task_id` 时用 `get_task` 查进度和结果，不要重复创建。
 
+**选择型号时**，`generate_image`、`chat_model` 和 `generate_video` 通过 `tools/list` 的 `inputSchema.properties.model.enum` 提供当前连接可用的完整模型 ID。不要传展示名称、简称或序号。型号变动后刷新工具列表，服务端会在询价和提交时重新校验。没有选定型号时使用 `generate`，省略 `model` 即可。仅在服务端返回真实 `task_id` 后查询任务。
+
 **只看到查询工具时**，在「连接豆包 → 已连接应用」按尾号找到连接。专用 Key 可以点击「开启生成」确认授权，保留原 Authorization。关闭生成会使未提交报价失效，不会取消已经提交的任务。OAuth 应用需从客户端重新发起授权。权限变化后刷新客户端工具列表或重新连接。
 
 **已授权但没有模型时**，点击「查看可用模型」，或阅读 `generation.unavailable` 对应类型的提示。企业请管理员检查「项目模型」中的模型与渠道。专项权限由企业负责人在「账号安全」选择对应项目，查看「权限升级」和审核进度。开通后可沿用原连接。
@@ -37,7 +39,8 @@
 - `POST /oauth/token` 使用表单，传 `grant_type=authorization_code`、`client_id`、相同的 `resource` 和 `redirect_uri`、`code`、`code_verifier`。授权码 5 分钟内一次有效，访问令牌最长 2 小时。若客户端注册了刷新，使用 `grant_type=refresh_token`、`client_id` 和最新的 `refresh_token`，最长 30 天，串行刷新并原子替换令牌。重放会撤销连接。`POST /oauth/revoke` 表单传 `client_id` 和 `token` 撤销。
 - 连接管理使用 `GET/POST /api/customer/mcp/connections`、`DELETE /api/customer/mcp/connections/{id}`。创建传 `key_id` 和 `scopes`。授权页通过 `GET/POST /api/customer/mcp/consents/{id}` 核对和提交选择，下载使用 `POST /api/customer/mcp/download`。这些操作依赖工作台会话，写请求还需同源和 CSRF 校验。
 - 工作台使用 `GET /api/customer/mcp/keys/{key_id}/generation` 预览授权人的 Key，不绑定浏览器 IP。`PUT /api/customer/mcp/connections/{id}/generation` 仅接受 `{"enabled":true}` 或 `{"enabled":false}`，只调整该账号有效专用 Key 的生成范围，需同源、工作台会话与 CSRF。OAuth 返回 `mcp_oauth_reauthorize`。
-- `mcp_scope_denied` 表示缺少授权，`mcp_no_available_model` 表示该类型当前没有可用模型，`mcp_model_unavailable` 表示指定型号不可用。按提示核对权限或型号，不自动更换模型。
+- `mcp_scope_denied` 表示缺少授权，`mcp_no_available_model` 表示该类型当前没有可用模型，`mcp_video_approval_required` 表示需要有效的企业视频授权。
+- `mcp_model_unavailable` 表示当前工具有可用型号，但指定的 ID 不匹配。本次请求未提交。错误中提供模型类型 `kind`、该类型可选 ID 列表 `available_models`（最多 12 个）及总数 `total`。可按类型调用 `list_models` 分页查看，待用户选定后重新询价。不要自动换型、复用原报价或查询不存在的任务。
 - 传输层 `401` 需重新连接，`403` 核对出口、来源与权限，`405` 请使用 POST。工具错误在 `structuredContent` 内提供 `code`、`http_status`、`next_action`。遇到 `mcp_quote_invalid` 先核实是否已提交，`mcp_result_unknown` 禁止自动重试。
 
 ## 逐笔账单

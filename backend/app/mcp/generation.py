@@ -201,6 +201,16 @@ def video_payload(args, caps):
 BUILDERS = {Chat: ("text", chat_payload), Image: ("image", image_payload), Video: ("video", video_payload)}
 
 
+def usable_models(request, conn, items, kind):
+    usable = [m for m in items if m["modality"] == kind and generation_tool(m)]
+    if not usable:
+        info = generation_info(request, conn.key, items)
+        code = ("mcp_video_approval_required" if kind == "video" and info["video_approval_required"]
+                else "mcp_no_available_model")
+        raise ApiError(info["unavailable"][kind], 403, code)
+    return usable
+
+
 def select_model(request, conn, items, args):
     """Resolve only authorized, compatible models. Never silently replace a requested model."""
     cls = {"text": Chat, "image": Image, "video": Video}[args.kind]
@@ -209,18 +219,11 @@ def select_model(request, conn, items, args):
         values["messages"] = [{"role": "user", "content": values.pop("prompt")}]
     # Reject cross-modality fields before suggesting a model or creating a quote.
     candidate = cls.model_validate(dict(values, model=args.model or "auto"))
-    usable = [m for m in items if m["modality"] == args.kind and generation_tool(m)]
-    if not usable:
-        info = generation_info(request, conn.key, items)
-        code = ("mcp_video_approval_required" if args.kind == "video" and info["video_approval_required"]
-                else "mcp_no_available_model")
-        raise ApiError(info["unavailable"][args.kind], 403, code)
     if args.model:
-        if not any(m["id"] == args.model for m in usable):
-            raise ApiError("指定型号不可用，请用 list_models 查询当前 Key 的可用型号。", 403, "mcp_model_unavailable")
+        # Explicit models use the same check as the dedicated tools in prepare().
         return candidate
     compatible = []
-    for item in usable:
+    for item in usable_models(request, conn, items, args.kind):
         try:
             BUILDERS[cls][1](candidate.model_copy(update={"model": item["id"]}), item["capabilities"])
         except ApiError as error:
@@ -254,11 +257,15 @@ def estimate(rules, payload):
 
 
 def prepare(request, conn, items, args):
-    item = next((m for m in items if m["id"] == args.model), None)
-    if not item:
-        raise ApiError("当前项目未开通该模型", 403, "model_not_enabled")
     kind, builder = BUILDERS[type(args)]
-    require(item["modality"] == kind)
+    usable = usable_models(request, conn, items, kind)
+    item = next((m for m in usable if m["id"] == args.model), None)
+    if not item:
+        raise ApiError("指定型号与当前工具的可用型号不匹配，本次未提交。请从 available_models 选择完整 ID，"
+                       "或用 list_models 查询全部型号。请用户确认型号后重新询价，不要自动换型或查询任务。",
+                       403, "mcp_model_unavailable",
+                       details={"kind": kind, "available_models": sorted(m["id"] for m in usable)[:12],
+                                "total": len(usable)})
     operation, data = builder(args, item["capabilities"])
     # Model selection is local. Resolve only the chosen request's references, once per phase.
     if isinstance(args, Media):
