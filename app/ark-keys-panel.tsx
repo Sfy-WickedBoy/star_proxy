@@ -205,7 +205,7 @@ export default function ArkKeysPanel({ adminApi, onCompanies }: { adminApi: Admi
           <span className="arkSub">北京时间 · T+2 起查至 {data.latest} · 持续复核到 T+5</span></div>
         <a href="https://ark.volcengine.com/region:cn-beijing/apikey" target="_blank" rel="noreferrer" className="arkLink">方舟 API Key 管理 <ExternalLink size={14} /></a>
       </div>
-      {data.configuration !== "ready" && <p className="arkAlert">火山分账{data.configuration === "disabled" ? "尚未配置" : "配置有误"}。可先登记资源，请运维设置只读账单账号 VOLCENGINE_BILL_ACCOUNTS_JSON。</p>}
+      {data.configuration !== "ready" && <p className="arkAlert">火山分账{data.configuration === "disabled" ? "尚未配置" : "配置有误"}。可先登记资源，请超级管理员在「平台运维 → 火山分账配置」设置只读账单账号。</p>}
       {!companies && <p className="arkNote">登记前请先启用企业客户。直连客户可选「仅开通官 Key 独立查账」。
         <button className="arkLink" onClick={onCompanies}>前往企业客户 →</button></p>}
       {!!active && <p role="status" className="arkNote">正在补拉 {active} 天的分账，数据将自动刷新。</p>}

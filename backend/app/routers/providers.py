@@ -2,6 +2,7 @@ import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Body, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
@@ -13,6 +14,7 @@ from ..errors import ApiError
 from ..project_credentials import ProjectCredentials
 from ..schemas import (
     AdminArkEndpointsUpdate,
+    ArkBillAction,
     AdminProviderChannelCreate,
     AdminProviderChannelCapacityUpdate,
     AdminProviderChannelRename,
@@ -59,6 +61,7 @@ def _audit(
     *,
     before: dict | None = None,
     after: dict | None = None,
+    outcome: str = "success",
     connection: sqlite3.Connection | None = None,
 ) -> None:
     request.app.state.database.write_admin_audit(
@@ -71,6 +74,7 @@ def _audit(
         target_id=target_id,
         before=before,
         after=after,
+        outcome=outcome,
         connection=connection,
     )
 
@@ -86,6 +90,44 @@ def _verify_sensitive(
     auth.require_super_admin(principal)
     auth.verify_reauthentication(principal, current_password, _ip(request), _ua(request), action)
     auth.verify_sensitive_totp(principal, totp_code, _ip(request), _ua(request), action)
+
+
+@router.get("/volcengine/bill-accounts")
+def bill_accounts(request: Request, principal: AdminDependency) -> dict:
+    request.app.state.admin_auth.require_super_admin(principal)
+    with request.app.state.database.connect() as db:
+        db.execute("BEGIN")
+        return request.app.state.ark_bills.config.load(db).public(db)
+
+
+@router.post("/volcengine/bill-accounts")
+async def manage_bill_account(payload: ArkBillAction, request: Request, principal: AdminDependency) -> dict:
+    action = "ark.bill." + payload.action
+    await run_in_threadpool(_verify_sensitive, request, principal, payload.current_password.get_secret_value(),
+                            payload.totp_code.get_secret_value(), action)
+    service = request.app.state.ark_bills
+    target = "…" + payload.owner_id[-4:]
+    if payload.action == "test":
+        with service.database.connect() as db:
+            source = service.config.prepare(db, payload)
+        try:
+            found = await service.probe(source)
+        except ApiError as error:
+            _audit(request, principal, action, "ark_bill_account", target, after={"result": error.code}, outcome="failure")
+            raise
+        _audit(request, principal, action, "ark_bill_account", target, after={"result": "success"})
+        return {"hasData": found}
+    with service.database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        result = service.config.prepare(db, payload)
+        account = next((a for a in result["accounts"] if a["ownerId"] == payload.owner_id), None)
+        _audit(request, principal, action, "ark_bill_account", target, connection=db, after={
+            "enabled": bool(account and account["enabled"]),
+            "channelCount": len(account["mappings"]) if account else 0,
+            "credentialsChanged": payload.ak is not None,
+        })
+    service.notify()
+    return result
 
 
 @router.get("/volcengine/credentials")

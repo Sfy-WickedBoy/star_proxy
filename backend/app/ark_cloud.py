@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import httpx
 
-from .ark_bills import _unique
+from .ark_bill_config import _unique
 from .ark_cloud_api import ArkControl, CloudIssue
 from .ark_key_bills import SECRET_LIKE
 from .errors import ApiError

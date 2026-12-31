@@ -132,6 +132,25 @@ class AdminProviderChannelRename(ApiModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class ArkBillMapping(ApiModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    channel_id: str = Field(min_length=1, max_length=160)
+    resource_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class ArkBillAction(ApiModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    action: Literal["create", "update", "enable", "disable", "delete", "test"]
+    revision: str = Field(min_length=1, max_length=64)
+    owner_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    ak: SecretStr | None = Field(default=None, min_length=1, max_length=256)
+    sk: SecretStr | None = Field(default=None, min_length=1, max_length=256)
+    mappings: list[ArkBillMapping] | None = Field(default=None, max_length=500)
+    enabled: StrictBool | None = None
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+    totp_code: SecretStr = Field(min_length=6, max_length=6)
+
+
 class AdminArkEndpointsUpdate(ApiModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     project_name: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)

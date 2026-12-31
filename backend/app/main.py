@@ -156,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         backup_maintenance = asyncio.create_task(app.state.backup.maintenance_loop())
         system_monitor_maintenance = asyncio.create_task(app.state.system_monitor.maintenance_loop())
         billing_maintenance = asyncio.create_task(app.state.billing.maintenance_loop())
-        app.state.ark_bills = ArkBills(database, resolved, app.state.maintenance_gate)
+        app.state.ark_bills = ArkBills(database, resolved, app.state.maintenance_gate, vault=app.state.provider_relay.vault)
         ark_sync = asyncio.create_task(app.state.ark_bills.run())
         cloud_work = asyncio.create_task(app.state.ark_cloud.run())
         video_maintenance = asyncio.create_task(

@@ -68,6 +68,7 @@ export const adminSections = [
   { id: "admin-volc", label: "火山项目凭证", title: "火山项目凭证管理", description: "核验项目所属的火山用户，管理素材访问权限和凭证版本。" },
   { id: "admin-ark-cloud", label: "火山批量开户", title: "火山子账号与项目管理", description: "按主账号批量建立资源项目、IAM 子用户与项目权限，核验方舟模型开通状态。" },
   { id: "admin-channels", label: "供应商渠道", title: "供应商渠道管理", description: "管理客户项目的上游凭证与路由渠道。" },
+  { id: "admin-ark-bills", label: "火山分账配置", title: "火山方舟分账配置", description: "管理国内方舟的只读账单账号，将 API Key 资源 ID 关联到供应商渠道。" },
   { id: "admin-rates", label: "全局模型价目", title: "全局模型价格管理", description: "维护全局模型价格及其生效月份。" },
   { id: "admin-monitor", label: "磁盘与邮件", title: "磁盘监控与邮件通知", description: "查看后台采集状态并配置容量告警。" },
   { id: "admin-backups", label: "备份与恢复", title: "数据备份与恢复", description: "校验备份文件并执行受控数据库恢复。" },
@@ -77,7 +78,7 @@ export const adminSections = [
 export const superAdminNavGroups: readonly ConsoleNavGroup[] = [
   { id: "identity", label: "身份与安全", items: adminSections.slice(0, 2) },
   { id: "login", label: "登录与注册", items: adminSections.filter((item) => item.id.startsWith("admin-login-")) },
-  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-ark-cloud", "admin-channels", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
+  { id: "platform", label: "平台运维", items: [onboarding, ...adminSections.filter((item) => ["admin-volc", "admin-ark-cloud", "admin-channels", "admin-ark-bills", "admin-rates", "admin-monitor", "admin-backups"].includes(item.id))] },
   { id: "records", label: "审计记录", items: adminSections.filter((item) => item.id === "admin-audits") },
 ];
 

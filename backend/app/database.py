@@ -1421,6 +1421,11 @@ CREATE TABLE IF NOT EXISTS billing_sales_card_resets (
     PRIMARY KEY(model_alias,effective_month),
     FOREIGN KEY(model_alias) REFERENCES model_catalog(alias) ON DELETE RESTRICT
 );
+CREATE TABLE IF NOT EXISTS ark_bill_config (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    revision TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ark_bill_sync (
     expense_date TEXT PRIMARY KEY,
     state TEXT NOT NULL CHECK(state IN ('queued','running','failed','done')),

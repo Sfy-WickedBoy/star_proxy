@@ -101,8 +101,9 @@ def ledger(request: Request, _: BusinessAdminDependency, month: str | None = Non
             WHERE state IN ('queued','running') OR (state='failed' AND substr(expense_date,1,7)=?)
             ORDER BY expense_date DESC
         """, (month,))]
-        return {**data, "companies": companies, "configuration": worker.configuration, "jobs": jobs,
-                "accounts": [s["owner_id"] for s in worker.sources]}
+        config = worker.config.load(db)
+        return {**data, "companies": companies, "configuration": config.status, "jobs": jobs,
+                "accounts": [s["owner_id"] for s in config.active]}
 
 
 @router.get(CUSTOMER)
@@ -135,7 +136,7 @@ def register(request: Request, payload: Register, admin: BusinessAdminDependency
         if db.execute("SELECT 1 FROM ark_official_keys WHERE owner_id=? AND resource_hash=?",
                       (payload.ownerId, resource)).fetchone():
             raise ApiError("该主账号下的资源已经登记，不可重复绑定", 409, "ark_key_exists")
-        for source in state.ark_bills.sources:
+        for source in state.ark_bills.config.load(db).accounts:
             if source["owner_id"] != payload.ownerId:
                 continue
             if any(bills.conflicting_channels(db, source, {resource: payload.projectName})):
@@ -162,7 +163,7 @@ def sync(request: Request, payload: Sync, admin: BusinessAdminDependency):
         worker.enqueue_range(db, payload.start, payload.end)
         audit_action(request, admin, action, "ark_bill_day", payload.start.isoformat(),
                      after={"end": payload.end.isoformat()}, connection=db)
-    worker.wake.set()
+    worker.notify()
     return {"days": (payload.end - payload.start).days + 1}
 
 

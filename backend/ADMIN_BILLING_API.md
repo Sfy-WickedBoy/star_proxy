@@ -597,7 +597,19 @@ paid（已支付）
 
 ## 11. 方舟分账核对
 
-仅普通管理员使用同源会话访问。按北京时间、国内方舟渠道汇总，独立于客户账单生成、确认与支付。详见[部署说明](DEPLOYMENT.md#方舟分账同步)。
+### 分账账号配置
+
+仅超级管理员通过同源会话访问。配置与下方普通管理员的对账接口分离。详见[部署说明](DEPLOYMENT.md#方舟分账同步)。
+
+- `GET /api/internal/volcengine/bill-accounts` 返回配置版本 `revision`、来源 `origin`（none、environment、console）、`configuration`、国内方舟渠道 `channels` 和 `accounts`。账号仅返回 `ownerId`、`enabled` 和 `mappings`，不回显 AK/SK。
+- `POST /api/internal/volcengine/bill-accounts` 携带 CSRF。每次提交 `revision`、数字字符串 `ownerId`、`action`、`currentPassword`、`totpCode`。版本过期返回 `409 ark_bill_conflict`，刷新核对后再操作。配置修改与审计同事务提交。
+- `create` 和 `update` 需传布尔值 `enabled`、数组 `mappings`（仅查直连官 Key 时为空数组），每项包含 `channelId` 和非空字符串数组 `resourceIds`。新增必填 `ak` 和 `sk`，编辑时同时省略表示保留。账号 ID 不可修改。
+- `enable`、`disable`、`delete` 无需额外参数。修改成功返回最新配置。删除最后一个账号仍保留控制台的空配置。
+- `test` 使用已保存凭证，或同时提供 `ak`、`sk` 测试草稿。仅查询前天最多一行，返回布尔字段 `hasData`。不保存配置、映射或账单，不保证其他日期或资源有数据。网络或上游错误返回脱敏的 502。
+
+### 分账查询与同步
+
+仅普通管理员使用同源会话访问。按北京时间、国内方舟渠道汇总，独立于客户账单生成、确认与支付。
 
 - `GET /api/internal/billing/ark-reconciliation?day=YYYY-MM-DD` 查询已保存的日期，默认前天。返回 `configuration`（disabled、invalid、ready）、`day`、`latest`、`state`（none、queued、running、done、failed）、`error`、`syncedAt`（上次成功的 Unix 秒）、`mappingChanged`、`unmappedLines`（未匹配的上游分账条数）、`rows` 及最近 31 个费用日期的 `history`。同步失败时仍返回上次成功结果。
 - `POST /api/internal/billing/ark-reconciliation?day=YYYY-MM-DD` 携带 CSRF 和 JSON 字段 `currentPassword`，校验当前管理员密码后异步入队，审计动作 `billing.ark.sync`。返回 `state`，同日已排队或运行中不重复入队。仅允许前天及以前、与本月相距至多 24 个月的日期。未配置或配置有误返回 `409 ark_sync_unavailable`，超范围返回 `422 ark_sync_date_invalid`。后台自动同步无需保持登录。
