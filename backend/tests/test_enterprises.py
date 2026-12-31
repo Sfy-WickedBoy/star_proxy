@@ -388,6 +388,60 @@ def test_whole_project_billing_and_downgrade_on_unapproved_key(client):
     assert c.get(OVERVIEW).status_code == 200
 
 
+def retire_with_usage(c, key_id):
+    _insert_relay_usage(c.app, key_id)
+    body = {"keyId": key_id}
+    assert c.put("/api/internal/apikey/disable", headers=ADMIN_HEADERS, json=body).status_code == 200
+    assert c.request("DELETE", "/api/internal/apikey/delete", headers=ADMIN_HEADERS, json=body).status_code == 200
+
+
+def test_deleted_key_is_never_an_enterprise_option_or_a_new_grant(client):
+    c = client
+    url = invite(c, grant(c.ads, name="ads"))
+    retire_with_usage(c, c.film)
+    data = c.get(ADMIN, headers=ADMIN_HEADERS).json()
+    assert [p["name"] for p in data["projects"]] == ["ads"]
+    stale = change(grant(c.film), email="another@example.test")
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=stale).status_code == 409
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(grant(), revision=1)).status_code == 422
+    for invalid in (grant(c.film), {**grant(), "historyCount": 1}):
+        result = c.put(url, headers=ADMIN_HEADERS, json=change(invalid, revision=1))
+        assert result.status_code == 409 and result.json()["error"]["code"] == "enterprise_grant_invalid"
+    assert c.get(ADMIN, headers=ADMIN_HEADERS).json()["enterprises"] == data["enterprises"]
+    replacement, _ = create_key(c, name="replacement")
+    assert c.app.state.database.disable_api_key(replacement)
+    project = next(p for p in c.get(ADMIN, headers=ADMIN_HEADERS).json()["projects"] if p["name"] == "drama_prod")
+    assert [k["id"] for k in project["keys"]] == [replacement]
+    assert project["historyCount"] == 1
+    exclusive = change(grant(replacement, full=True), email="another@example.test")
+    assert c.post(ADMIN, headers=ADMIN_HEADERS, json=exclusive).status_code == 409
+    invite(c, grant(replacement), email="another@example.test")
+
+
+def test_deleted_key_history_stays_with_original_enterprise_until_revoked(client):
+    c = client
+    url = invite(c, grant(c.film, full=True))
+    retire_with_usage(c, c.film)
+    data = c.get(ADMIN, headers=ADMIN_HEADERS)
+    assert c.film not in data.text
+    history = {**grant(full=True), "historyCount": 1}
+    assert data.json()["enterprises"][0]["projects"] == [{**history, "billingAvailable": True}]
+    stale = change(grant(c.film), revision=1)
+    assert c.put(url, headers=ADMIN_HEADERS, json=stale).status_code == 409
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(history, revision=1)).status_code == 200
+    activate(c)
+    detail = c.get(DETAIL, params={"projectName": "drama_prod", "keyId": c.film}).json()
+    assert detail["fullProject"] and detail["usage"][0]["tokens"] == 750000
+    replacement, _ = create_key(c, name="replacement")
+    mixed = {**history, "keyIds": [replacement]}
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(mixed, revision=2)).status_code == 200
+    assert c.get(ADMIN, headers=ADMIN_HEADERS).json()["enterprises"][0]["projects"] == [{**mixed, "billingAvailable": True}]
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(enabled=False, revision=3)).status_code == 200
+    assert c.put(url, headers=ADMIN_HEADERS, json=change(history, revision=4)).status_code == 409
+    with c.app.state.database.connect() as db:
+        assert db.execute("SELECT api_key_id FROM inference_usage").fetchone()[0] == c.film
+
+
 def test_mixed_customer_keys_allow_partial_grants_only(client):
     c = client
     second, _ = create_key(c, name="second")

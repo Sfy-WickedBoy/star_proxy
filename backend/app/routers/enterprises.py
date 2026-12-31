@@ -7,7 +7,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from .. import ark_key_bills, enterprise, video_access
 from ..admin_auth import AdminPrincipal
@@ -31,8 +31,15 @@ CUSTOMER = "/api/customer/enterprise"
 class Grant(BaseModel):
     model_config = ConfigDict(extra="forbid")
     projectName: str = Field(min_length=1, max_length=64, pattern=PROJECT_NAME_PATTERN)
-    keyIds: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(min_length=1, max_length=1000)
+    keyIds: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(max_length=1000)
+    historyCount: int = Field(default=0, ge=0, strict=True)
     fullProject: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def require_scope(self) -> Grant:
+        if not self.keyIds and not self.historyCount:
+            raise ValueError("请至少选择一把 Key 或保留已有历史授权")
+        return self
 
 
 class Member(BaseModel):
@@ -158,17 +165,25 @@ def _list(db: sqlite3.Connection, shared: str) -> dict:
          ORDER BY p.display_name,p.name,k.name,k.id
     """, (shared.strip(),)):
         project, owner = key["project"], key["owner"]
-        option = options.setdefault(project, {"name": project, "displayName": key["display_name"], "keys": []})
-        option["keys"].append({field: key[field] for field in ("id", "name", "keyPrefix", "status", "customerRef", "owner")})
+        option = options.setdefault(project, {"name": project, "displayName": key["display_name"], "keys": [],
+                                              "historyCount": 0})
+        deleted = key["status"] == "deleted"
+        if deleted:
+            option["historyCount"] += 1
+        else:
+            option["keys"].append({field: key[field] for field in ("id", "name", "keyPrefix", "status", "customerRef", "owner")})
         if owner:
             if (owner, project) not in groups:
                 full = bool(key["full_project"])
-                grant = {"projectName": project, "keyIds": [], "fullProject": full,
+                grant = {"projectName": project, "keyIds": [], "historyCount": 0, "fullProject": full,
                          "billingAvailable": full and enterprise.whole_project(db, owner, project)}
                 groups[owner, project] = grant
                 workspaces[owner]["projects"].append(grant)
-            groups[owner, project]["keyIds"].append(key["id"])
-    return {"enterprises": list(workspaces.values()), "projects": list(options.values())}
+            if deleted:
+                groups[owner, project]["historyCount"] += 1
+            else:
+                groups[owner, project]["keyIds"].append(key["id"])
+    return {"enterprises": list(workspaces.values()), "projects": [p for p in options.values() if p["keys"]]}
 
 
 @router.get(ADMIN)
@@ -181,6 +196,14 @@ def list_enterprises(request: Request, _: BusinessAdminDependency) -> dict:
 
 
 def _install(db: sqlite3.Connection, workspace_id: str, grants: list[Grant], shared: str) -> None:
+    # Preserve only this workspace's uninterrupted history. Never take retired IDs from the editor.
+    history: dict[str, list[str]] = {}
+    for row in db.execute("""
+        SELECT g.project_name,g.key_id FROM enterprise_key_grants g
+        JOIN api_keys k ON k.id=g.key_id AND k.project_name=g.project_name
+        WHERE g.enterprise_id=? AND k.toc_account_id IS NULL AND k.status='deleted'
+    """, (workspace_id,)):
+        history.setdefault(row["project_name"], []).append(row["key_id"])
     db.execute("DELETE FROM enterprise_projects WHERE enterprise_id=?", (workspace_id,))
     seen = set()
     for grant in grants:
@@ -191,15 +214,17 @@ def _install(db: sqlite3.Connection, workspace_id: str, grants: list[Grant], sha
         keys = {row["id"]: row for row in db.execute("""
             SELECT k.id,g.enterprise_id FROM api_keys k
             LEFT JOIN enterprise_key_grants g ON g.key_id=k.id
-            WHERE k.project_name=? AND k.toc_account_id IS NULL
+            WHERE k.project_name=? AND k.toc_account_id IS NULL AND k.status!='deleted'
         """, (name,))}
-        if len(set(grant.keyIds)) != len(grant.keyIds) or any(
-                kid not in keys or keys[kid]["enterprise_id"] for kid in grant.keyIds):
-            raise ApiError("Key 已被占用、重复或不属于所选企业项目，请刷新核对", 409, "enterprise_grant_invalid")
+        retained = history.get(name, [])
+        if (grant.historyCount != len(retained)
+                or len(set(grant.keyIds)) != len(grant.keyIds)
+                or any(kid not in keys or keys[kid]["enterprise_id"] for kid in grant.keyIds)):
+            raise ApiError("Key 已注销、被占用、重复或不属于所选企业项目，请刷新核对", 409, "enterprise_grant_invalid")
         db.execute("INSERT INTO enterprise_projects(enterprise_id,project_name,full_project) VALUES (?,?,?)",
                    (workspace_id, name, grant.fullProject))
         db.executemany("INSERT INTO enterprise_key_grants(enterprise_id,project_name,key_id) VALUES (?,?,?)",
-                       [(workspace_id, name, kid) for kid in grant.keyIds])
+                       [(workspace_id, name, kid) for kid in grant.keyIds + retained])
         if grant.fullProject and not enterprise.whole_project(db, workspace_id, name):
             raise ApiError("请确认项目全部 Key 和历史账单都属于该企业，或取消整项目授权", 409, "enterprise_not_exclusive")
 

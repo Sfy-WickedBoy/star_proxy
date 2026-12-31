@@ -47,6 +47,47 @@ it("普通管理员在一份授权里选择多个项目，支持跨客户编号�
   });
 });
 
+it("注销后不再显示旧 Key 或空项目，旧响应也不能把历史记录当成可选 Key", async () => {
+  const retired = { ...key("旧视频服务", "C-01"), status: "deleted" };
+  const user = userEvent.setup();
+  const api = vi.fn().mockResolvedValue({ ...data, projects: [
+    { ...data.projects[0], keys: [retired] },
+    { ...data.projects[1], keys: [key("新服务", "C-01"), { ...retired, id: "old" }] },
+  ] });
+  render(<EnterprisePanel adminApi={api} />);
+  await user.click(await screen.findByText("新增企业"));
+  expect(screen.queryByText("工作室")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /旧视频服务/ })).toBeNull();
+  await user.click(screen.getByRole("checkbox", { name: /新服务/ }));
+  expect(screen.getByText("已选 1 / 1")).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: /未授权给本企业的历史记录/ })).toBeDisabled();
+  await user.type(screen.getByLabelText("搜索项目或 Key"), "旧视频服务");
+  expect(screen.getByText("没有匹配的项目")).toBeVisible();
+});
+
+it("原企业可保留历史对账，增发授权只提交新 Key 的 ID", async () => {
+  const company = { id: "existing", name: "示例", email: "example@example.test", enabled: true,
+    revision: 2, projects: [{ projectName: "studio", keyIds: [], historyCount: 1, fullProject: false }] };
+  const saved = { ...data, enterprises: [company], projects: [{ ...data.projects[0], historyCount: 1 }] };
+  const api = vi.fn().mockResolvedValueOnce(saved).mockResolvedValueOnce({ id: company.id }).mockResolvedValue(saved);
+  const user = userEvent.setup();
+  render(<EnterprisePanel adminApi={api} />);
+  expect(await screen.findByText(/studio · 仅历史记录/)).toBeVisible();
+  await user.click(screen.getByText("编辑授权"));
+  expect(screen.getByText(/保留 1 把已注销 Key 的历史用量/)).toBeVisible();
+  expect(screen.getByText(/已选 1 个项目 · 0 把 Key/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /撤销历史授权/ }));
+  expect(screen.getByText("保存授权")).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /视频服务/ }));
+  expect(screen.getByRole("checkbox", { name: /确认该项目/ })).toBeEnabled();
+  await user.type(screen.getByLabelText("当前管理员密码"), "mock");
+  await user.click(screen.getByText("保存授权"));
+  expect(await screen.findByText(/已保存授权/)).toBeVisible();
+  expect(JSON.parse(api.mock.calls[1][1].body).projects).toEqual([
+    { projectName: "studio", keyIds: ["视频服务"], historyCount: 1, fullProject: false },
+  ]);
+});
+
 it("标明已保存的授权企业并禁止重复授权", async () => {
   const company = { id: "other", name: "星河影视", email: "other@example.test", enabled: true,
     revision: 1, projects: [{ projectName: "shared", keyIds: ["其他"], fullProject: false }] };

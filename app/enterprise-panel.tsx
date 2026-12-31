@@ -10,22 +10,41 @@ import AccessReviews from "./access-reviews";
 
 const endpoint = "/api/internal/enterprises";
 type KeyOption = { id: string; name: string; keyPrefix: string; status: string; customerRef: string | null; owner: string | null };
-type Project = { name: string; displayName: string; keys: KeyOption[] };
-type Grant = { projectName: string; keyIds: string[]; fullProject: boolean; billingAvailable?: boolean };
+type Project = { name: string; displayName: string; keys: KeyOption[]; historyCount?: number };
+type Grant = { projectName: string; keyIds: string[]; fullProject: boolean; billingAvailable?: boolean; historyCount?: number };
 type Company = {
   id: string; name: string; email: string; revision: number; enabled: boolean; projects: Grant[];
   verification?: "verified" | "pending" | "disabled";
 };
 type Data = { enterprises: Company[]; projects: Project[]; emailConfigured: boolean };
 const empty: Company = { id: "", name: "", email: "", revision: 0, enabled: true, projects: [] };
-const statuses: Record<string, string> = { active: "启用", disabled: "停用", deleted: "已注销" };
+const statuses: Record<string, string> = { active: "启用", disabled: "停用" };
+
+// Older responses may include retired Keys in both the options and the saved selection.
+function excludeDeleted(data: Data): Data {
+  const deleted = new Set(data.projects.flatMap((p) => p.keys.filter((k) => k.status === "deleted").map((k) => k.id)));
+  if (!deleted.size) return data;
+  const projects = data.projects.map((project) => {
+    const keys = project.keys.filter((k) => !deleted.has(k.id));
+    return { ...project, keys, historyCount: (project.historyCount ?? 0) + project.keys.length - keys.length };
+  }).filter((p) => p.keys.length);
+  const enterprises = data.enterprises.map((company) => ({
+    ...company, projects: company.projects.map((grant) => {
+      const keyIds = grant.keyIds.filter((id) => !deleted.has(id));
+      return { ...grant, keyIds, historyCount: (grant.historyCount ?? 0) + grant.keyIds.length - keyIds.length };
+    }),
+  }));
+  return { ...data, projects, enterprises };
+}
 
 function ProjectPicker({ project, company, owners, grant, update }: {
   project: Project; company: Company; owners: Map<string, string>; grant?: Grant; update: (next: Grant) => void;
 }) {
   const keys = project.keys;
   const selected = grant?.keyIds ?? [];
-  const complete = selected.length === keys.length && new Set(keys.map((key) => key.customerRef)).size === 1;
+  const historyCount = company.projects.find((item) => item.projectName === project.name)?.historyCount;
+  const historyMatches = (project.historyCount ?? 0) === (historyCount ?? 0);
+  const complete = historyMatches && selected.length === keys.length && new Set(keys.map((key) => key.customerRef)).size === 1;
   return <section className="enterpriseChoice" aria-label={project.displayName}>
     <div className="obRow"><div><b>{project.displayName}</b> <code>{project.name}</code></div>
       <small>已选 {selected.length} / {keys.length}</small></div>
@@ -38,7 +57,7 @@ function ProjectPicker({ project, company, owners, grant, update }: {
           : checked ? "待授权给当前企业" : "未授权";
         return <label key={key.id} data-unavailable={occupied}>
           <input type="checkbox" checked={checked} disabled={occupied}
-            onChange={() => update({ projectName: project.name, fullProject: false,
+            onChange={() => update({ projectName: project.name, fullProject: false, historyCount,
               keyIds: checked ? selected.filter((id) => id !== key.id) : [...selected, key.id] })} />
           <span>{key.name} · {key.customerRef || "未登记客户编号"}
             <small>{key.keyPrefix} · {statuses[key.status]}</small>
@@ -46,10 +65,11 @@ function ProjectPicker({ project, company, owners, grant, update }: {
         </label>;
       })}
     </div>
-    {grant && <label className="enterpriseCheck">
+    {grant && grant.keyIds.length > 0 && <label className="enterpriseCheck">
       <input type="checkbox" checked={grant.fullProject} disabled={!complete}
         onChange={(event) => update({ ...grant, fullProject: event.target.checked })} />
-      {complete ? "确认该项目仅供本企业使用，开放项目额度和整张月度账单" : "可使用已选的有效 Key 并查看其用量和记录。整项目授权需选中同一客户的全部 Key。"}
+      {!historyMatches ? "项目含未授权给本企业的历史记录，无法开放整张月度账单。"
+        : complete ? "确认该项目仅供本企业使用，开放项目额度和整张月度账单" : "可使用已选的有效 Key 并查看其用量和记录。整项目授权需选中同一客户的全部 Key。"}
     </label>}
   </section>;
 }
@@ -58,7 +78,7 @@ function Editor({ data, company, adminApi, close }: {
   data: Data; company: Company; adminApi: AdminApi; close: (message?: string) => void;
 }) {
   const [grants, setGrants] = useState<Grant[]>(() => company.projects.map((p) =>
-    ({ projectName: p.projectName, keyIds: p.keyIds, fullProject: p.fullProject && p.billingAvailable !== false })));
+    ({ projectName: p.projectName, keyIds: p.keyIds, historyCount: p.historyCount, fullProject: p.fullProject && p.billingAvailable !== false })));
   const [enabled, setEnabled] = useState(company.enabled);
   const [billsOnly, setBillsOnly] = useState(Boolean(company.id && company.enabled && !company.projects.length));
   const [email, setEmail] = useState(company.email);
@@ -72,7 +92,7 @@ function Editor({ data, company, adminApi, close }: {
     .some((value) => value.toLowerCase().includes(query)));
   function update(grant: Grant) {
     const rest = grants.filter((item) => item.projectName !== grant.projectName);
-    setGrants(grant.keyIds.length ? [...rest, grant] : rest);
+    setGrants(grant.keyIds.length || grant.historyCount ? [...rest, grant] : rest);
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,7 +137,12 @@ function Editor({ data, company, adminApi, close }: {
         <label className="enterpriseCheck"><input type="checkbox" checked={billsOnly} disabled={grants.length > 0}
           onChange={e => setBillsOnly(e.target.checked)} />仅开通官 Key 独立查账</label>
         {billsOnly ? <p className="obHint">保存后请在「官 Key 与分账」登记资源并单独授权三列金额。此模式无需签发平台 Key。</p> : <>
-        <p className="obHint">可跨客户编号勾选尚未授权的 Key。负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 仅供核对历史用量。新增 Key 需要另行授权。</p>
+        <p className="obHint">可跨客户编号勾选尚未授权的 Key。负责人可在创作空间直接使用勾选的有效 Key，调用会消耗项目额度并可能产生费用。已注销 Key 不能重新分配。新增 Key 需要另行授权。</p>
+        {grants.filter((grant) => grant.historyCount).map((grant) => <div className="obRow" key={grant.projectName}>
+          <small>{grant.projectName} · 保留 {grant.historyCount} 把已注销 Key 的历史用量{grant.fullProject && "和整项目账单权限"}</small>
+          {!grant.keyIds.length && <button type="button" className="secondary"
+            onClick={() => update({ ...grant, historyCount: 0 })}>撤销历史授权（保存后不可恢复）</button>}
+        </div>)}
         <input type="search" aria-label="搜索项目或 Key" placeholder="搜索项目、客户编号、Key 或授权企业" value={search} onChange={(e) => setSearch(e.target.value)} />
         {projects.map((project) => <ProjectPicker key={project.name} project={project} company={company} owners={owners}
           grant={grants.find((g) => g.projectName === project.name)} update={update} />)}
@@ -152,7 +177,7 @@ export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
     const controller = new AbortController();
     void adminApi(endpoint, { signal: controller.signal }).then((result) => {
       if (!Array.isArray(result.enterprises) || !Array.isArray(result.projects)) throw new Error("无法读取企业授权，请刷新重试。");
-      if (!controller.signal.aborted) setData(result as unknown as Data);
+      if (!controller.signal.aborted) setData(excludeDeleted(result as unknown as Data));
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setProblem(error instanceof Error ? error.message : "加载企业客户失败。");
     });
@@ -193,7 +218,7 @@ export default function EnterprisePanel({ adminApi }: { adminApi: AdminApi }) {
           </span></h3><small>{company.email}</small></div>
           <button className="secondary" aria-label={"编辑授权 " + company.name} onClick={() => setEditing(company)}>编辑授权</button></div>
         <div className="obTags">{company.projects.map((grant) => <code key={grant.projectName}>
-          {grant.projectName} · {grant.keyIds.length} 把 Key · {grant.billingAvailable ? "含账单" : "部分授权"}</code>)}
+          {grant.projectName} · {grant.keyIds.length ? `${grant.keyIds.length} 把 Key` : "仅历史记录"} · {grant.billingAvailable ? "含账单" : "部分授权"}</code>)}
           {!company.projects.length && <small>{company.enabled ? "未授权平台 Key · 官 Key 查账需单独授权" : "暂无项目授权"}</small>}</div>
         {company.projects.some((p) => p.fullProject && !p.billingAvailable) &&
           <p className="obWarning">项目归属发生变化，整项目账单已隐藏。请重新核对 Key。</p>}
