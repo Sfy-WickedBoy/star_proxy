@@ -525,6 +525,28 @@ CREATE TABLE IF NOT EXISTS mcp_quotes (
 );
 CREATE INDEX IF NOT EXISTS mcp_quote_expiry ON mcp_quotes(expires);
 CREATE INDEX IF NOT EXISTS mcp_quote_owner ON mcp_quotes(connection_id);
+CREATE TABLE IF NOT EXISTS mcp_assistant_memory (
+    connection_id TEXT PRIMARY KEY REFERENCES mcp_connections(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 0,
+    history TEXT NOT NULL DEFAULT '[]', summary TEXT NOT NULL DEFAULT '{}',
+    preference TEXT NOT NULL DEFAULT '', handoff TEXT, handoff_expires INTEGER,
+    pass_hash TEXT, pass_remaining INTEGER NOT NULL DEFAULT 0, pass_expires INTEGER,
+    active_request TEXT, active_until INTEGER,
+    updated INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TRIGGER IF NOT EXISTS mcp_forget_assistant AFTER UPDATE OF revoked,scopes ON mcp_connections
+WHEN NEW.revoked IS NOT NULL OR instr(' ' || NEW.scopes || ' ', ' generate ')=0
+BEGIN
+    DELETE FROM mcp_assistant_memory WHERE connection_id=NEW.id;
+END;
+-- Independent from connection cleanup, so a new connection cannot reset today's allowance.
+CREATE TABLE IF NOT EXISTS mcp_assistant_turns (
+    request_id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, day INTEGER NOT NULL,
+    turn_hash TEXT NOT NULL UNIQUE, sponsored INTEGER NOT NULL CHECK(sponsored IN (0,1)),
+    created INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS mcp_assistant_owner_day ON mcp_assistant_turns(owner_hash,day);
+CREATE INDEX IF NOT EXISTS mcp_assistant_day ON mcp_assistant_turns(day);
 -- Application sign-ins are scoped even when the mailbox has other permissions.
 CREATE TABLE IF NOT EXISTS toc_application_sessions (
     session_id TEXT PRIMARY KEY REFERENCES toc_sessions(id) ON DELETE CASCADE

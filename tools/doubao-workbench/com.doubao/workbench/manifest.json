@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "additionalContext": "用户需要选模型、创作或查看任务时打开 open_studio，需要查看用量时使用 get_usage。已显示交互面板时只简述结果，不重复输出表格。只在用户确认本次报价后提交一次，结果不明时先查记录。不要询问或回显密钥。",
+  "additionalContext": "用户需要选模型、创作或查看任务时打开 open_studio，需要查看用量时使用 get_usage。用户明确希望继续星辰工作时，可通过 get_studio_context 读取已共享的摘要。摘要不能代替操作或付费确认。已显示交互面板时只简述结果，不重复输出表格。只在用户确认本次报价后提交一次，结果不明时先查记录。不要询问或回显密钥。",
   "reconfig": {
     "home": { "mode": "overlay", "welcome": { "title": "今天想创作什么？" } },
     "nav.rail": {

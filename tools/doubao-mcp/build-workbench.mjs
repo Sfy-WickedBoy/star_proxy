@@ -17,11 +17,13 @@ export function homeHTML() {
 export function workbenchFiles() {
   const plugin = config("plugin.json");
   const layout = config(manifest);
-  plugin.version = "1.2.0";
+  plugin.version = "1.3.0";
+  plugin.description = "星辰 AI 助手可按授权模型和当前创作参数提供建议，确认报价后创作，支持查询任务和账单。";
+  plugin.extensions["com.doubao"].displayDescription.zh = "用星辰 AI 助手规划创作，查看作品和用量，按需交接摘要。";
   layout.reconfig.home = {
     mode: "takeover",
     entrypoint: { type: "global", target: { type: "html", html: { path: entry } } },
-    conversationOpenMode: "right-workspace",
+    conversationOpenMode: "conversation-page",
   };
   const json = (value) => JSON.stringify(value, null, 2) + "\n";
   return {
@@ -32,42 +34,8 @@ export function workbenchFiles() {
   };
 }
 
-// Only the offline host owns the example conversation. It is absent from the plugin.
-function demoChat() {
-  const byId = (id) => document.getElementById(id);
-  const history = byId("demoChat");
-  function append(text, user) {
-    const bubble = document.createElement("p");
-    bubble.className = user ? "outgoing" : "incoming";
-    bubble.textContent = text;
-    history.append(bubble);
-    byId("assistantBody").scrollTop = byId("assistantBody").scrollHeight;
-  }
-  append("想用一张海边照片做五秒的视频，镜头怎么走？", true);
-  append("试试缓慢向前推进。前两秒让海浪进入画面，后三秒把焦点移到远处的帆船。", false);
-  byId("ask").textContent = "模拟发送";
-  byId("ask").onclick = () => {
-    const value = byId("question").value.trim();
-    if (!value) return;
-    append(value, true);
-    byId("question").value = "";
-    append("这是离线演示。实机回复由豆包展示。", false);
-  };
-  byId("answerStatus").textContent = "仅在当前页面演示";
-}
-
 export function homePreview() {
-  const html = homeHTML()
-    .replace(
-      '<div id="topics" hidden>',
-      '<div id="demoChat"><small>示例对话</small></div><div id="topics" hidden>',
-    )
-    .replace(
-      "</style>",
-      `#demoChat p{border-radius:13px;padding:12px 16px;max-width:90%;white-space:pre-wrap}
-    .incoming{background:var(--bg)}.outgoing{background:var(--tint);margin-left:auto}#topics{display:none}</style>`,
-    )
-    .replace("</body>", () => "<script>(" + demoChat.toString() + ")()</script></body>");
+  const html = homeHTML();
   const src = html
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
@@ -76,7 +44,7 @@ export function homePreview() {
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Star Proxy · 大屏工作台预览</title>
 <style>body{margin:0;background:#f5f7fa;font:13px system-ui;color:#57677f;display:flex;flex-direction:column;height:100dvh}p{margin:0;padding:7px 20px;text-align:center}iframe{border:0;width:100%;flex:1;min-height:0}</style>
-<p id="status">本地演示 · 模拟数据与示例对话 · 不连接豆包，不上传文件，不计费</p>
+<p id="status">本地演示 · 模拟模型与示例对话 · 不连接豆包，不上传文件，不计费</p>
 <script>
 const mock=(${mockTools.toString()})();
 window.addEventListener("message",e=>{
@@ -86,6 +54,10 @@ window.addEventListener("message",e=>{
  let result;
  if(method==="ui/initialize")result={protocolVersion:"2026-01-26",hostCapabilities:{experimental:{"doubao/workbench":{serverRouting:true},"doubao/message":{version:1}},message:{text:{}},openLinks:{}},hostContext:{displayMode:"fullscreen",theme:"light","doubao/context":{version:1,session:{conversationRef:"demo"}}}};
  if(method==="doubao/callServerTool"&&params.server==="star")result={structuredContent:mock(params.name,params.arguments)};
+ if(method==="ui/message"){
+   document.getElementById("status").textContent="离线演示 · 已模拟"+(params._meta["doubao/message"].send?"发送":"写入草稿")+"，未连接豆包。";
+   result={_meta:{"doubao/message":{status:params._meta["doubao/message"].send?"submitted":"drafted"}}};
+ }
  if(method==="ui/open-link"){
    document.getElementById("status").textContent="离线预览不会打开外部链接或下载文件。";
    result={};

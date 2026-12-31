@@ -86,42 +86,23 @@
     });
   }
   const home = document.body.hasAttribute("data-home");
-  let hostContext = {},
-    chatBusy = false;
-  function drawer(open) {
-    el("drawer").hidden = !open;
-    el("assistant").setAttribute("aria-expanded", String(open));
-    document.body.classList.toggle("withAssistant", open);
-    if (open) (el("askBox").hidden ? el("collapse") : el("question")).focus();
-    else el("assistant").focus();
-  }
-  el("assistant").onclick = () => drawer(el("drawer").hidden);
-  el("collapse").onclick = () => drawer(false);
-  el("drawer").onkeydown = (e) => {
-    if (e.key === "Escape") drawer(false);
-  };
-  for (const topic of all("#topics button"))
-    topic.onclick = () => {
-      el("question").value = topic.textContent;
-      el("question").focus();
-    };
+  let hostContext = {};
+  const assistant = window.createStarAssistant({
+    el, all, button, node, options, tool, request, amount,
+    caps: () => capabilities,
+    hostSession: () => hostContext["doubao/context"]?.session?.conversationRef,
+    workspace: assistantWorkspace,
+    brief: workspaceBrief,
+    apply: applySuggestion,
+    busy: () => busy,
+  });
   function updateHost(context) {
     hostContext = { ...hostContext, ...context };
     const full = home || hostContext.displayMode === "fullscreen";
     document.body.classList.toggle("wide", full);
     el("expand").hidden = full || !hostContext.availableDisplayModes?.includes("fullscreen");
     if (["light", "dark"].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme;
-    const chat = capabilities?.message;
-    const canSend =
-      chat && (chat.text != null || !Object.keys(chat).length) && capabilities.experimental?.["doubao/message"];
-    const bound = hostContext["doubao/context"]?.session?.conversationRef;
-    el("assistant").hidden = !(home || canSend);
-    el("topics").hidden = el("askBox").hidden = !canSend;
-    el("assistantGuide").textContent = canSend
-      ? bound
-        ? "继续当前豆包会话。回复和历史消息在豆包中查看。"
-        : "向豆包提问，回复由客户端展示。若要继续旧对话，请先在豆包中打开它。"
-      : "请使用工作台下方的豆包输入框发起或继续对话。当前客户端未开放面板发消息的权限。";
+    assistant.updateHost();
   }
   el("expand").onclick = async () => {
     el("expand").disabled = true;
@@ -133,42 +114,6 @@
       notice("客户端未能展开，请从豆包的星辰工作台首页打开。", true);
     } finally {
       el("expand").disabled = false;
-    }
-  };
-  el("ask").onclick = async () => {
-    const text = el("question").value.trim();
-    if (!text || chatBusy || el("askBox").hidden || el("drawer").hidden) return;
-    chatBusy = true;
-    const status = el("answerStatus");
-    el("ask").disabled = el("question").disabled = true;
-    for (const topic of all("#topics button")) topic.disabled = true;
-    status.textContent = "正在发送…";
-    const start = Date.now();
-    try {
-      const result = await request("ui/message", {
-        role: "user",
-        content: [{ type: "text", text }],
-        _meta: { "doubao/message": { target: "active", send: true } },
-      });
-      const state = result?._meta?.["doubao/message"]?.status;
-      if (state === "cancelled") status.textContent = "已取消，文字已保留。";
-      else if (state === "drafted" || state === "submitted") {
-        el("question").value = "";
-        status.textContent =
-          state === "drafted" ? "已写入豆包草稿，请在豆包中确认发送。" : "已提交，请在豆包中查看回复。";
-        if (state === "submitted" && !el("drawer").hidden) drawer(false);
-      } else throw new Error();
-    } catch {
-      status.textContent = "未确认是否发送，请先查看豆包对话。";
-    } finally {
-      setTimeout(
-        () => {
-          chatBusy = false;
-          el("ask").disabled = el("question").disabled = false;
-          for (const topic of all("#topics button")) topic.disabled = false;
-        },
-        Math.max(0, 2000 - (Date.now() - start)),
-      );
     }
   };
   window.addEventListener("message", (event) => {
@@ -188,6 +133,10 @@
       requestMap.delete(m.id);
       if (m.error) {
         const denied = String(m.error.message).includes("api_key_ip_denied");
+        if (denied || /mcp_token_invalid|unauthorized|\b401\b/i.test(String(m.error.message))) {
+          forgetWorkspace();
+          notice("连接已失效，请重新授权后刷新。", true);
+        }
         call.reject(
           new Error(
             denied ? "出口 IP 受限，请核对绑定 IP 和白名单。" : "宿主拒绝或未完成操作，请核对授权和连接。",
@@ -201,11 +150,7 @@
     }
     if (m.method === "ui/notifications/host-context-changed") updateHost(m.params);
     if (m.method === "ui/resource-teardown") {
-      discardQuote();
-      resetRefs();
-      el("question").value = "";
-      el("drawer").hidden = true;
-      showWorkspace(false);
+      forgetWorkspace();
       return send({ id: m.id, result: {} });
     }
     if (document.body.dataset.start !== "billing" || reportTouched) return;
@@ -220,7 +165,7 @@
       "ui/initialize",
       {
         protocolVersion: "2026-01-26",
-        appInfo: { name: "star-studio", version: "1.2.0" },
+        appInfo: { name: "star-studio", version: "1.3.0" },
         appCapabilities: { availableDisplayModes: home ? ["fullscreen"] : ["inline", "fullscreen"] },
       },
       5000,
@@ -255,6 +200,11 @@
           (data?.request_id ? " 请求编号 " + data.request_id : ""),
       );
       error.task = data?.task_id;
+      error.code = data?.code;
+      if (data?.http_status === 401 || data?.code === "mcp_scope_denied") {
+        forgetWorkspace();
+        notice("连接或权限已变化，请核对授权后刷新。", true);
+      }
       throw error;
     }
     return data;
@@ -290,7 +240,42 @@
       el(tab.dataset.page).hidden = !active;
     }
   }
+  let latestImages = [], latestTask = null, lastStatus = "";
+  function workspaceBrief() {
+    const view = assistantWorkspace();
+    const labels = { duration: "时长（秒）", ratio: "比例", resolution: "分辨率", size: "尺寸",
+      generate_audio: "有声", n: "张数", max_tokens: "输出上限", target_language: "目标语言" };
+    const specs = Object.entries(view.parameters || {}).map(([k, v]) =>
+      labels[k] + " " + (v === true ? "是" : v === false ? "否" : v));
+    const current = view.model ? ["面板选择", view.model, ...specs].join(" · ") : "";
+    const quoteState = pending ? "当前报价尚未确认。" : "";
+    return [current, lastStatus, quoteState].filter(Boolean).join("\n");
+  }
+  function forgetWorkspace() {
+    assistant.reset();
+    account = null;
+    models = [];
+    latestImages = [];
+    latestTask = null;
+    lastStatus = "";
+    for (const type of Object.keys(drafts)) drafts[type] = "";
+    el("prompt").value = "";
+    el("account").textContent = "";
+    discardQuote();
+    resetRefs();
+    resetReport();
+    resetExample();
+    initialReport = initialInput = null;
+    for (const id of ["generated", "taskRows", "taskResult", "download", "model", "fields"]) el(id).replaceChildren();
+    showWorkspace(false);
+  }
   async function load() {
+    assistant.reset();
+    latestImages = [];
+    latestTask = null;
+    lastStatus = "";
+    for (const type of Object.keys(drafts)) drafts[type] = "";
+    el("prompt").value = "";
     discardQuote();
     resetRefs();
     account = null;
@@ -329,6 +314,7 @@
     }
     const first = ["video", "image", "text"].find((k) => models.some((m) => m.modality === k));
     selectKind(first || "text");
+    assistant.connect(has("studio_assistant"), home && window.innerWidth >= 1080);
     updateFilter({}, el("filter").value);
     updateBillingControls();
     if (start === "billing") {
@@ -493,13 +479,13 @@
   };
   renderGallery();
 
-  function selectField(key, title, values, preferred) {
+  function selectField(container, key, title, values, preferred) {
     const label = node("label", title);
     const select = node("select");
     select.name = key;
     options(select, values, preferred);
     label.append(select);
-    el("fields").append(label);
+    container.append(label);
   }
 
   const formats = {
@@ -545,14 +531,15 @@
     el("stored").hidden = !has("list_reference_uploads");
     el("past").hidden = !refInput("image") || (el("art").hidden && el("stored").hidden);
   }
-  function validateRefs(items = refs) {
-    const caps = current().capabilities;
+  function validateRefs(items = refs, model = current(), n = Number(el("fields").querySelector("[name=n]")?.value)) {
+    const caps = model.capabilities, kind = model.modality;
+    const switching = model !== current();
     const limits = {
       image:
         kind === "image"
           ? Math.min(
               caps.maxInputImages ?? 1,
-              (caps.maxTotalImages ?? 45) - Number(el("fields").querySelector("[name=n]").value),
+              (caps.maxTotalImages ?? 45) - n,
             )
           : (caps.maxImages ?? 30),
       video: caps.maxVideos ?? 10,
@@ -560,10 +547,10 @@
     };
     let total = 0;
     for (const type of Object.keys(types)) {
-      const input = refInput(type);
+      const input = switching ? null : refInput(type);
       const count =
         items.filter((x) => x.type === type).length + (input?.value.split(/\s+/).filter(Boolean).length || 0);
-      const max = input ? Math.min(type === "image" ? 30 : 10, limits[type]) : 0;
+      const max = input || switching ? Math.min(type === "image" ? 30 : 10, limits[type]) : 0;
       if (count > max) throw new Error("当前设置最多可引用 " + max + " 个" + types[type] + "。");
       total += count;
     }
@@ -781,8 +768,7 @@
     el("fields").replaceChildren();
     resetRefs();
     const model = current();
-    const c = model.capabilities,
-      limits = model.request_limits || {};
+    const c = model.capabilities;
     resetExample();
     el("model").title = model.id;
     el("prompt").maxLength = Math.min(32000, c.maxPromptCharacters || 32000);
@@ -797,6 +783,17 @@
       text: c.translation ? "输入需要翻译的原文，再选择目标语言…" : "写下你的想法，告诉我想要的内容、语气和篇幅…",
     }[kind];
     updateCounter();
+    buildFields(model, el("fields"));
+    if (kind === "video") {
+      if (c.image) reference("reference_image_urls", "参考图", c.imageRequired);
+      if (c.video) reference("reference_video_urls", "参考视频");
+      if (c.audio) reference("reference_audio_urls", "参考音频");
+    } else if (kind === "image" && c.imageInput) reference("reference_image_urls", "参考图", c.imageInputRequired);
+    configureRefs();
+    el("hint").textContent = "查看报价不扣费，确认后才会生成";
+  }
+  function buildFields(model, container) {
+    const c = model.capabilities, limits = model.request_limits || {}, kind = model.modality;
     const range = (lo, hi, unit) =>
       Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, lo + i + " " + unit]);
     if (kind === "video") {
@@ -806,8 +803,8 @@
         "秒",
       );
       if (c.smartDuration) times.push(["auto", "自动"]);
-      selectField("duration", "时长", times, 5);
-      selectField(
+      selectField(container, "duration", "时长", times, 5);
+      selectField(container,
         "resolution",
         "分辨率",
         (c.resolutions || []).filter(
@@ -817,7 +814,7 @@
         ),
         "720p",
       );
-      selectField(
+      selectField(container,
         "ratio",
         "画面比例",
         ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"].filter(
@@ -825,21 +822,17 @@
         ),
       );
       if (c.generateAudio)
-        selectField("generate_audio", "声音", [
+        selectField(container, "generate_audio", "声音", [
           ["", "默认"],
           ["true", "有声"],
           ["false", "静音"],
         ]);
-      if (c.image) reference("reference_image_urls", "参考图", c.imageRequired);
-      if (c.video) reference("reference_video_urls", "参考视频");
-      if (c.audio) reference("reference_audio_urls", "参考音频");
     } else if (kind === "image") {
       const sizes = c.sizes?.length ? c.sizes : ["1024x1024", "1536x1024", "1024x1536"];
-      selectField("size", "尺寸", [["", "模型默认"], ...sizes]);
-      selectField("n", "数量", range(1, Math.min(c.maxN || 1, limits.maxImagesPerRequest || 15, 15), "张"));
-      if (c.imageInput) reference("reference_image_urls", "参考图", c.imageInputRequired);
+      selectField(container, "size", "尺寸", [["", "模型默认"], ...sizes]);
+      selectField(container, "n", "数量", range(1, Math.min(c.maxN || 1, limits.maxImagesPerRequest || 15, 15), "张"));
     } else if (c.translation) {
-      selectField("target_language", "目标语言", [
+      selectField(container, "target_language", "目标语言", [
         ["zh", "中文"],
         ["en", "英语"],
         ["ja", "日语"],
@@ -849,16 +842,94 @@
       ]);
     } else {
       const max = Math.min(c.maxOutputTokens || 8192, limits.maxOutputTokens || 8192, 8192);
-      selectField(
+      selectField(container,
         "max_tokens",
         "输出上限（Token）",
         [...[512, 1024, 2048, 4096].filter((n) => n < max), max],
         2048,
       );
     }
-    configureRefs();
-    el("hint").textContent = "查看报价不扣费，确认后才会生成";
   }
+  function assistantWorkspace() {
+    const view = {
+      page: all("[data-page]").find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.page || "create",
+      result_images: latestImages.length,
+      task: latestTask,
+    };
+    if (!current() || el("editor").hidden) return view;
+    view.model = current().id;
+    view.parameters = {};
+    for (const field of all("#fields select")) {
+      if (!field.value) continue;
+      view.parameters[field.name] = field.name === "generate_audio" ? field.value === "true"
+        : ["duration", "n", "max_tokens"].includes(field.name) && field.value !== "auto"
+          ? Number(field.value) : field.value;
+    }
+    view.prompt = el("includeDraft").checked ? [...el("prompt").value].slice(0, 4000).join("") : "";
+    view.references = refs.map((item) => item.type);
+    for (const type of Object.keys(types)) {
+      const count = refInput(type)?.value.split(/\s+/).filter(Boolean).length || 0;
+      for (let i = 0; i < count && view.references.length < 50; i++) view.references.push(type);
+    }
+    return view;
+  }
+
+  async function applySuggestion(edit) {
+    if (busy) throw new Error("工作台正在处理请求，请稍后操作。");
+    if (edit.page === "tasks" || edit.page === "billing") {
+      if (!has(edit.page === "tasks" ? "list_tasks" : "get_usage")) throw new Error("当前连接未授权此功能。");
+      document.querySelector('[data-page="' + edit.page + '"]').click();
+      return;
+    }
+    const target = edit.model ? models.find((m) => m.id === edit.model) : current();
+    if (!target) throw new Error("请先选择一个可用模型。");
+    const switching = target !== current();
+    if (switching && (refs.length || all("#urls textarea").some((x) => x.value.trim())))
+      throw new Error("切换模型会清空现有素材，请先手动核对并移除素材。");
+    if (edit.reference && !latestImages[edit.reference - 1])
+      throw new Error("没有这张作品，请从历史素材中选择。");
+    if (edit.prompt && edit.prompt.length > Math.min(32000, target.capabilities.maxPromptCharacters || 32000))
+      throw new Error("描述超出当前模型的长度限制。");
+    // Build the target's real controls off-screen first. Invalid proposals must not partially edit the draft.
+    const fields = document.createElement("div");
+    buildFields(target, fields);
+    for (const [name, value] of Object.entries(edit.parameters || {})) {
+      const control = [...fields.querySelectorAll("select")].find((s) => s.name === name);
+      if (!control || ![...control.options].some((o) => o.value === String(value)))
+        throw new Error("建议包含不兼容参数，请手动选择。");
+      control.value = String(value);
+    }
+    const url = latestImages[edit.reference - 1];
+    if (url && !(target.modality === "image" ? target.capabilities.imageInput
+                                             : target.modality === "video" && target.capabilities.image))
+      throw new Error("此模型无法引用该图片。");
+    const added = url && !refs.some((x) => x.url === url)
+      ? [{ type: "image", label: "作品 " + edit.reference, url }] : [];
+    const nextN = edit.parameters?.n ?? (!switching && el("fields").querySelector("[name=n]")?.value || 1);
+    validateRefs([...refs, ...added], target, Number(nextN));
+    switchPage("create");
+    if (switching) {
+      if (target.modality !== kind) selectKind(target.modality);
+      el("model").value = target.id;
+      configure();
+    }
+    for (const field of all("#fields select")) {
+      const value = edit.parameters?.[field.name];
+      if (value != null) field.value = String(value);
+    }
+    if (edit.prompt) {
+      el("prompt").value = edit.prompt;
+      resetExample();
+      updateCounter();
+    }
+    if (added.length) {
+      refs.push(...added);
+      drawRefs();
+    }
+    discardQuote();
+    if (edit.quote) await run("正在核对价格…", quote);
+  }
+
   function parameters() {
     const prompt = el("prompt").value.trim();
     if (!prompt || prompt.length > el("prompt").maxLength) throw new Error("请填写创作描述并核对长度。");
@@ -987,6 +1058,10 @@
     const cost = result.cost_yuan ?? result.billed_yuan;
     if (cost != null) panel.append(node("p", "本次费用 " + amount(cost)));
     const links = result.result_urls || result.images?.map((i) => i.url) || [];
+    latestTask = result.task_id || null;
+    lastStatus = "最近查看的结果 · " + (states[result.status] || "待核对") + "。";
+    if (result.operation === "image" || result.images || result.task_id?.startsWith("img_"))
+      latestImages = links.filter(safeLink);
     if (links.length) {
       panel.append(node("p", "供应商链接可能过期，请及时保存。"));
       const actions = node("div", null, "row");

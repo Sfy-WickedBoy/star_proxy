@@ -37,7 +37,7 @@ function setup(
     const { method, id, params } = msg;
     if (method === "ui/initialize") {
       assert.equal(params.protocolVersion, "2026-01-26");
-      assert.equal(params.appInfo.version, "1.2.0");
+      assert.equal(params.appInfo.version, "1.3.0");
       if (page === "home") assert.deepEqual([...params.appCapabilities.availableDisplayModes], ["fullscreen"]);
       return send({
         id,
@@ -71,8 +71,9 @@ function setup(
   doc.close();
   const q = (selector) => doc.querySelector(selector);
   async function wait() {
-    for (let i = 0; i < 30 && q("#reload").disabled; i++) await new Promise((r) => setTimeout(r, 5));
-    assert(!q("#reload").disabled, "stalled");
+    const pending = () => q("#reload").disabled || q("#drawer").getAttribute("aria-busy") === "true";
+    for (let i = 0; i < 30 && pending(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert(!pending(), "stalled");
   }
   async function click(selector) {
     q(selector).click();
@@ -89,11 +90,11 @@ function setup(
 
 test("takeover package references a real full-page home and keeps all mock data outside the bundle", () => {
   const files = workbenchFiles();
-  assert.equal(JSON.parse(files["plugin.json"]).version, "1.2.0");
+  assert.equal(JSON.parse(files["plugin.json"]).version, "1.3.0");
   const folder = "com.doubao/workbench/";
   const home = JSON.parse(files[folder + "manifest.json"]).reconfig.home;
   assert.equal(home.mode, "takeover");
-  assert.equal(home.conversationOpenMode, "right-workspace");
+  assert.equal(home.conversationOpenMode, "conversation-page");
   assert.equal(home.entrypoint.target.type, "html");
   assert.equal(files[folder + home.entrypoint.target.html.path], homeHTML());
   const artwork = homeHTML().match(/data:image\/avif;base64,([a-zA-Z0-9+/=]+)/);
@@ -105,7 +106,7 @@ test("takeover package references a real full-page home and keeps all mock data 
   assert(!/mockTools|demoChat|example\.invalid|vap_live_|fetch\(/.test(JSON.stringify(files)));
   assert.equal(JSON.parse(files["mcp.json"]).mcpServers.star.type, "streamable-http");
   const preview = new JSDOM(homePreview());
-  assert.match(preview.window.document.querySelector("iframe").srcdoc, /示例对话/);
+  assert.match(preview.window.document.querySelector("iframe").srcdoc, /星辰 AI 助手/);
   preview.window.close();
 });
 
@@ -218,51 +219,217 @@ const workbenchCaps = {
   message: { text: {} },
   experimental: { "doubao/workbench": { serverRouting: true }, "doubao/message": { version: 1 } },
 };
-test("workspace routes to star and sends only explicit text to the active session once", async (t) => {
-  const { calls, q, wait, click, set } = setup(t, { page: "home", caps: workbenchCaps });
+test("private assistant routes only through star, applies validated changes and drafts only on explicit handoff", async (t) => {
+  const { calls, q, wait, click, set } = setup(t, { page: "home", caps: workbenchCaps, chat: "drafted" });
   await wait();
   assert(q("body").classList.contains("wide"));
   assert.equal(calls.length, 2);
-  assert(calls.every((c) => c.server === "star"));
   set("#prompt", "私有创作草稿");
   await click("#assistant");
-  set("#question", "继续上一个问题");
+  set("#question", "改成8秒，核对报价");
   await click("#collapse");
   await click("#assistant");
-  assert.equal(q("#question").value, "继续上一个问题");
-  assert.equal(calls.length, 2);
+  assert.equal(q("#question").value, "改成8秒，核对报价");
   q("#ask").click();
   await click("#ask");
-  assert.equal(calls.length, 3);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), {
+  const asks = calls.filter((c) => c.name === "studio_assistant" && c.arguments.action === "ask");
+  assert.equal(asks.length, 1);
+  assert(calls.every((c) => c.server === "star"));
+  assert.equal(asks[0].arguments.workspace.prompt, "私有创作草稿");
+  assert.match(q("#messages").textContent, /星辰|晨光/);
+  assert.equal(q("#prompt").value, "私有创作草稿");
+  await click("#suggestion button");
+  assert.equal(q("#fields [name=duration]").value, "8");
+  assert.match(q("#prompt").value, /侧逆光/);
+  assert(!q("#confirmBox").hidden);
+  assert(!calls.some((c) => c.arguments?.confirm_quote));
+  await click("#handoff");
+  set("#handoffText", "仅分享确认过的内容");
+  await click("#draftHost");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), {
     method: "ui/message",
     params: {
-      role: "user",
-      content: [{ type: "text", text: "继续上一个问题" }],
-      _meta: { "doubao/message": { target: "active", send: true } },
+      role: "user", content: [{ type: "text", text: "仅分享确认过的内容" }],
+      _meta: { "doubao/message": { target: "active", send: false } },
     },
   });
-  assert(q("#drawer").hidden);
-  assert.equal(q("#prompt").value, "私有创作草稿");
+  assert.match(q("#answerStatus").textContent, /草稿/);
   await click('[data-page="billing"]');
   assert.equal(calls.at(-1).server, "star");
   assert.match(q("#summary").textContent, /5\.31/);
 });
 
-test("missing messaging capabilities and cancelled messages never auto-send", async (t) => {
-  const standalone = setup(t, { page: "home" });
-  await standalone.wait();
-  await standalone.click("#assistant");
-  assert(standalone.q("#askBox").hidden);
-  assert.match(standalone.q("#assistantGuide").textContent, /输入框/);
+test("assistant works without native messaging. Draft changes prevent stale edits and no credential or media is attached", async (t) => {
+  const { calls, q, wait, click, set, send } = setup(t, { page: "home" });
+  await wait();
+  await click("#assistant");
+  assert(!q("#askBox").hidden);
+  set("#prompt", "私密内容");
+  set('#urls [name="reference_image_urls"]', "https://private.example.test/secret");
+  await click("#includeDraft");
+  set("#question", "改成8秒");
+  await click("#ask");
+  assert(!JSON.stringify(calls.at(-1)).includes("私密内容"));
+  assert(!JSON.stringify(calls.at(-1)).includes("secret"));
+  assert.deepEqual([...calls.at(-1).arguments.workspace.references], ["image"]);
+  set("#prompt", "新的想法");
+  await click("#suggestion button");
+  assert.match(q("#answerStatus").textContent, /变化/);
+  assert.equal(q("#prompt").value, "新的想法");
+  await click("#handoff");
+  assert(q("#sendHost").hidden && q("#draftHost").hidden);
+  await click("#shareBrief");
+  assert.equal(calls.at(-1).arguments.action, "share");
+  assert(!calls.some((c) => c.method === "ui/message"));
+  send({ id: 422, method: "ui/resource-teardown" });
+  assert.equal(q("#messages").textContent, "");
+  assert(q("#drawer").hidden);
+});
+
+test("paid chat requires confirmation, never reuses a changed quote, and host cancellation preserves the summary", async (t) => {
   const { q, wait, click, set, calls } = setup(t, { page: "home", caps: workbenchCaps, chat: "cancelled" });
   await wait();
   await click("#assistant");
-  set("#question", "不应重试");
+  await click("#advanced");
+  set("#question", "给我灵感");
   await click("#ask");
-  assert.equal(q("#question").value, "不应重试");
+  assert(!q("#aiQuote").hidden);
+  assert(!calls.at(-1).arguments.confirm_quote);
+  set("#question", "重新写一版");
+  assert(q("#aiQuote").hidden);
+  await click("#ask");
+  await click("#aiQuote .primary");
+  assert.equal(calls.at(-1).arguments.confirm_quote, "preview");
+  assert(!calls.some((c) => c.method === "ui/message"));
+  await click("#handoff");
+  await click("#sendHost");
+  assert.equal(calls.at(-1).params._meta["doubao/message"].send, true);
+  assert(q("#handoffText").value);
   assert.match(q("#answerStatus").textContent, /取消/);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.filter((c) => c.method === "ui/message").length, 1);
+});
+
+test("no auto handoff on a changed conversation, and ungranted user cannot open model calls", async (t) => {
+  const { q, wait, click, set, calls, send } = setup(t, { page: "home", caps: workbenchCaps });
+  await wait();
+  await click("#assistant");
+  set("#question", "用量");
+  await click("#ask");
+  await click("#handoff");
+  send({ method: "ui/notifications/host-context-changed",
+    params: { "doubao/context": { session: { conversationRef: "changed" } } } });
+  assert(q("#handoffPanel").hidden);
+  assert(!calls.some((c) => c.method === "ui/message"));
+  const mock = mockTools();
+  const limited = setup(t, {handle: (n, a) => n === "get_account_status"
+    ? { ...mock(n, a), tools: [], generation: { authorized: false, next_action: "请授权" } } : mock(n, a)});
+  await limited.wait();
+  await limited.click("#assistant");
+  assert(limited.q("#askBox").hidden);
+  assert(!limited.calls.some((c) => c.name === "studio_assistant"));
+});
+
+test("a single consent for five assistant turns is stoppable, and clearing chat preserves explicit preferences", async (t) => {
+  const { calls, q, click, wait, set } = setup(t, { page: "home", caps: workbenchCaps });
+  await wait();
+  await click("#assistant");
+  set("#preference", "务必简短");
+  await click("#savePref");
+  await click("#advanced");
+  set("#question", "帮我做素材");
+  await click("#ask");
+  await click("#aiQuote button:nth-of-type(2)");
+  assert(calls.at(-1).arguments.start_pass);
+  assert.match(q("#aiMode").textContent, /余 4 次/);
+  set("#question", "再来一版");
+  await click("#ask");
+  assert(calls.at(-1).arguments.use_pass);
+  assert.equal(calls.at(-1).arguments.confirm_quote, undefined);
+  assert.match(q("#aiMode").textContent, /余 3 次/);
+  await click("#stopPass");
+  assert(!q("#aiMode").textContent.includes("连续付费"));
+  await click("#handoff");
+  await click("#shareBrief");
+  await click("#handoff");
+  assert(!q("#revokeBrief").hidden);
+  await click("#revokeBrief");
+  await click("#clearChat");
+  await click("#clearChat");
+  assert(!q("#messages").textContent);
+  assert.equal(q("#preference").value, "务必简短");
+  await click("#forgetPref");
+  assert(!q("#preference").value);
+  assert(!calls.some((c) => c.method === "ui/message"));
+});
+
+test("invalid parameter suggestions preserve both the draft and quote, and a missing reply never causes a second charge", async (t) => {
+  const mock = mockTools();
+  let dropped = false;
+  const { calls, q, click, wait, set } = setup(t, { handle: (name, args) => {
+    if (name === "studio_assistant" && args.action === "ask") {
+      if (dropped) return null;
+      const data = mock(name, args);
+      data.suggestion.parameters.duration = 999;
+      return data;
+    }
+    return mock(name, args);
+  } });
+  await wait();
+  set("#prompt", "原始草稿");
+  await click("#quote");
+  await click("#assistant");
+  set("#question", "调整时长");
+  await click("#ask");
+  await click("#suggestion button");
+  assert.match(q("#answerStatus").textContent, /不兼容/);
+  assert.equal(q("#prompt").value, "原始草稿");
+  assert(!q("#confirmBox").hidden);
+  dropped = true;
+  set("#question", "再试一版");
+  await click("#ask");
+  await click("#ask");
+  assert(q("#ask").disabled);
+  assert.match(q("#answerStatus").textContent, /勿重复提交/);
+  assert.equal(calls.filter((c) => c.arguments?.action === "ask").length, 2);
+  await click("#refreshChat");
+  assert.equal(calls.at(-1).arguments.action, "read");
+  assert(!q("#ask").disabled);
+  assert.equal(q("#prompt").value, "原始草稿");
+  assert.equal(q("#question").value, "再试一版");
+  set("#question", "查看用量账单");
+  await click("#ask");
+  assert.equal(calls.at(-1).name, "get_usage");
+  assert.match(q("#answerStatus").textContent, /未调用模型/);
+});
+
+test("the assistant cannot retain a protected draft when its grant expires", async (t) => {
+  const mock = mockTools();
+  const { q, click, wait, set } = setup(t, { handle: (name, args) =>
+    args.action === "ask" ? { code: "mcp_token_invalid", http_status: 401 } : mock(name, args) });
+  await wait();
+  await click("#assistant");
+  set("#prompt", "敏感草稿");
+  set("#question", "问题");
+  await click("#ask");
+  assert(q("#drawer").hidden && q("#workspace").hidden);
+  assert(!q("#prompt").value && !q("#question").value && !q("#messages").textContent);
+});
+
+test("writing a handoff excludes private prompts, rejects links and keeps host data out of regular turns", async (t) => {
+  const { q, click, wait, set, calls } = setup(t, { page: "home", caps: workbenchCaps });
+  await wait();
+  await click("#assistant");
+  set("#question", "5秒");
+  await click("#ask");
+  set("#prompt", "尚未与助手讨论的描述");
+  await click("#quote");
+  await click("#handoff");
+  assert(!q("#handoffText").value.includes("尚未与助手"));
+  assert.match(q("#handoffText").value, /报价尚未确认/);
+  set("#handoffText", "https://example.invalid/private");
+  await click("#draftHost");
+  assert(!calls.some((c) => c.method === "ui/message"));
+  assert.match(q("#answerStatus").textContent, /移除/);
 });
 
 test("workbench entry points and offline preview use the real static app", () => {

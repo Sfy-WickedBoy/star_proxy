@@ -76,7 +76,7 @@ def test_studio_resources_are_authenticated_static_and_scoped(owner):
         assert rpc(c, h, "resources/read", uri=uri).json()["error"]["code"] == -32002
     for name, meta in entries.items():
         assert meta["doubao/ui"]["preferredModelDisplayMode"] == "fullscreen"
-        assert meta["doubao/presentation"]["chatInput"]["hide"] is False
+        assert meta["doubao/presentation"]["chatInput"]["hide"] is True
         uri = meta["ui"]["resourceUri"]
         res = rpc(c, rich, "resources/read", uri=uri).json()["result"]["contents"][0]
         assert res["uri"] == uri and res["mimeType"] == mime
@@ -338,7 +338,7 @@ def test_mcp_preview_and_edit_manual_grant_without_reconfiguring(owner):
         assert c.put(url, json={"enabled": True}, headers=csrf(c)).json() == {"enabled": True}
     after = call(c, h, "get_account_status")
     assert after["generation"]["authorized"] and not after["generation"]["ready"]
-    assert set(after["tools"]) == set(before["tools"]) | {"generate"}
+    assert set(after["tools"]) == set(before["tools"]) | {"generate", "studio_assistant", "get_studio_context"}
     assert call(c, h, "generate", fail=True, **params)["code"] == "mcp_no_available_model"
     unavailable = call(c, h, "generate_image", fail=True, model="missing", prompt="mock")
     assert unavailable["code"] == "mcp_no_available_model" and "available_models" not in unavailable
