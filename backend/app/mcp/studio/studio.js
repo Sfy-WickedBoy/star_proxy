@@ -62,6 +62,10 @@
     initialInput,
     reportTouched = false;
   const drafts = { video: "", image: "", text: "" };
+  const navigation = document.querySelector("nav");
+  function showWorkspace(visible) {
+    navigation.hidden = el("workspace").hidden = !visible;
+  }
 
   // The sandbox never receives a bearer token. Accept only the immediate host, then pin its origin.
   function send(fields) {
@@ -201,7 +205,7 @@
       resetRefs();
       el("question").value = "";
       el("drawer").hidden = true;
-      el("workspace").hidden = true;
+      showWorkspace(false);
       return send({ id: m.id, result: {} });
     }
     if (document.body.dataset.start !== "billing" || reportTouched) return;
@@ -216,7 +220,7 @@
       "ui/initialize",
       {
         protocolVersion: "2026-01-26",
-        appInfo: { name: "star-studio", version: "1.1.0" },
+        appInfo: { name: "star-studio", version: "1.2.0" },
         appCapabilities: { availableDisplayModes: home ? ["fullscreen"] : ["inline", "fullscreen"] },
       },
       5000,
@@ -258,11 +262,13 @@
   function notice(text, error = false) {
     el("notice").textContent = text;
     el("notice").className = error ? "error" : "";
+    if (error) el("notice").scrollIntoView?.({ block: "nearest" });
   }
   async function run(label, work) {
     if (busy) return;
     busy = true;
     el("workspace").disabled = el("reload").disabled = true;
+    for (const tab of all("[data-page]")) tab.disabled = true;
     notice(label);
     try {
       await work();
@@ -272,6 +278,7 @@
     } finally {
       busy = false;
       el("workspace").disabled = el("reload").disabled = false;
+      for (const tab of all("[data-page]")) tab.disabled = false;
     }
   }
   const has = (name) => account?.tools.includes(name);
@@ -289,7 +296,7 @@
     account = null;
     models = [];
     el("account").textContent = "";
-    el("workspace").hidden = true;
+    showWorkspace(false);
     resetReport();
     for (const id of ["generated", "taskRows", "taskResult", "download"]) el(id).replaceChildren();
     if (!capabilities) await connect();
@@ -299,10 +306,11 @@
       " · 连接 " +
       account.connection_suffix +
       (account.balance_available_yuan != null ? " · 余额 " + amount(account.balance_available_yuan) : "");
-    el("workspace").hidden = false;
+    showWorkspace(true);
     const start = document.body.dataset.start;
     switchPage(start);
-    el("editor").hidden = true;
+    el("editor").hidden = el("counter").hidden = el("inspiration").hidden = true;
+    resetExample();
     el("reason").textContent = "";
     updateBillingControls();
     if (account.generation.authorized) {
@@ -337,28 +345,154 @@
   function selectKind(value) {
     discardQuote();
     resetRefs();
+    resetExample();
     if (kind) drafts[kind] = el("prompt").value;
     kind = value;
     el("prompt").value = drafts[kind];
     el("generated").replaceChildren();
     for (const b of all("[data-kind]")) b.setAttribute("aria-pressed", String(b.dataset.kind === value));
     const choices = models.filter((m) => m.modality === kind);
-    el("editor").hidden = !choices.length;
+    el("editor").hidden = el("counter").hidden = el("inspiration").hidden = !choices.length;
     el("reason").textContent = choices.length
       ? ""
       : !account.generation.authorized
         ? account.generation.next_action
         : account.generation.unavailable[kind] || "暂无可选模型，请刷新连接。";
     if (!choices.length) return;
-    options(
-      el("model"),
-      choices.map((m) => [
-        m.id,
-        m.display_name && m.display_name !== m.id ? m.display_name + " · " + m.id : m.id,
-      ]),
-    );
+    const normalize = (name) => name.toLowerCase().replace(/[\s_-]+/g, "");
+    const labels = choices.map(({ id, display_name: name }) => {
+      if (!name || name === id) return [id, id];
+      const distinct = choices.every((m) => m.id === id || (m.display_name || m.id) !== name);
+      return [id, distinct && normalize(name) === normalize(id) ? name : name + " · " + id];
+    });
+    options(el("model"), labels);
     configure();
   }
+
+  // Row-major order in the local two-column artwork. Examples never attach media or call a tool.
+  const examples = [
+    {
+      title: "云海鲸歌",
+      image: "一头蓝色座头鲸跃出粉金色的云海，阳光穿过鲸鳍，白鸟掠过。广角仰视，通透的蓝天，梦幻插画。",
+      motion: "镜头从云层中缓缓抬升，跟随鲸尾甩出的光点，最后拉远。",
+      text: "写一篇 300 字的奇幻短篇，讲述一位飞行员在云层上方听见鲸歌的故事。用一句无线电通话收尾。",
+      source: "Above the clouds, the pilot heard a whale singing for the first time.",
+    },
+    {
+      title: "夏日橘汽",
+      image: "冰镇橙味汽水罐斜悬在明黄背景前，水珠凝在罐身，鲜橙切片与薄荷叶围绕四周。高调布光，清透的商业摄影。",
+      motion: "慢镜头环绕罐身，橙片落入水中激起水花，最后定格在冰凉的水珠上。",
+      text: "为一款鲜橙气泡水写 3 条夏日广告语，每条不超过 15 字，分别突出果香、气泡和冰凉口感。",
+      source: "A splash of citrus and a rush of bubbles turn a hot afternoon into summer.",
+    },
+    {
+      title: "霓虹追影",
+      image: "雨后的东京街头，深蓝复古跑车驶过霓虹倒影，远处红色铁塔亮起。低机位后侧视角，青蓝与玫红的电影色调。",
+      motion: "贴地跟拍跑车加速，街灯拖成长长的光轨，镜头逐渐升高俯瞰街区。",
+      text: "为一场雨夜追车戏写 5 个分镜，用景别、画面和声音描述紧张感，最后一个镜头留悬念。",
+      source: "The last car disappeared around the corner, leaving only neon reflections in the rain.",
+    },
+    {
+      title: "耳机小橘",
+      image: "一只毛茸茸的橘猫戴着薄荷绿耳机，闭着眼睛微笑，前爪搭在桌上。柔和的暖色轮廓光，薄荷绿背景，细腻的 3D 动画质感。",
+      motion: "镜头缓慢推近，橘猫轻轻点头，耳朵抖动，尾巴从画面边缘扫过。",
+      text: "以一只戴耳机的橘猫为第一人称，写一段轻松的电台开场白，邀请听众分享今天的小确幸。",
+      source: "With his headphones on and his eyes closed, the little orange cat found his happy place.",
+    },
+    {
+      title: "雪山破晓",
+      image: "清晨的雪脊上，一顶橙色帐篷透出暖光，远方的雪山被日出染成金色。蓝调阴影，层叠云雾，户外风光摄影。",
+      motion: "从帐篷旁低空向前飞行，越过山脊，第一缕日光沿山峰依次亮起。",
+      text: "为一支雪山露营短片写一段 60 字的旁白。从帐篷外的一声风响写到天亮，语言简洁。",
+      source: "At dawn, the mountains turned gold before the valley woke up.",
+    },
+    {
+      title: "水下之舞",
+      image: "身穿白色长裙的舞者在蓝绿色深水中舒展双臂，裙摆如绸缎漂浮。水面洒下光束，气泡闪烁，水下艺术摄影。",
+      motion: "侧面平移跟拍舞者缓缓旋转，白裙在水中展开，气泡向光源升起。",
+      text: "为一场以水下舞蹈为主题的摄影展写一段 100 字的前言，以光、水流和呼吸为线索。",
+      source: "Underwater, every movement of the dancer left a ribbon of light.",
+    },
+    {
+      title: "林间小屋",
+      image: "苔藓与溪流之间藏着一间红瓦小屋，圆窗透着灯光，野花和蘑菇点缀林间。光线穿过树冠，温暖的微缩童话风格。",
+      motion: "贴着溪水向前推进，穿过摇晃的叶片，停在小屋刚亮起的圆窗前。",
+      text: "以森林中一间只在下雨天开门的小屋为场景，写一个给孩子听的睡前故事，结尾温暖。",
+      source: "The little house beside the stream only opened its door on rainy days.",
+    },
+    {
+      title: "星环漫游",
+      image: "银色宇航服的探索者站在紫色岩石上，巨大的珊瑚红行星与光环横跨星空。背影视角，冷暖对比，科幻电影概念设计。",
+      motion: "镜头从宇航靴的脚印向上摇，掠过探索者的肩头，展现整片壮阔的行星光环。",
+      text: "写一封宇航员从行星光环下寄回地球的短信。描述一个前所未见的自然现象，用一件日常小事表达思念。",
+      source: "I stood beneath the rings of a distant planet and thought of home.",
+    },
+  ];
+  let galleryOffset = 0;
+  let originalDraft;
+  function resetExample() {
+    originalDraft = undefined;
+    el("undoExample").hidden = true;
+  }
+  function updateCounter() {
+    const { value, maxLength } = el("prompt");
+    el("counter").textContent = value.length + " / " + maxLength.toLocaleString("zh-CN");
+    el("counter").classList.toggle("pending", value.length > maxLength);
+  }
+  function insertExample(example) {
+    const input = el("prompt");
+    const sample = kind === "video" ? example.image + example.motion
+      : kind === "image" ? example.image
+      : current().capabilities.translation ? example.source : example.text;
+    // Browsing examples replaces only the suggestion, never the user's draft.
+    const draft = originalDraft ?? input.value;
+    const value = draft ? draft + "\n" + sample : sample;
+    if (value.length > input.maxLength) return notice("加入示例后会超出字数上限，请先精简描述。", true);
+    originalDraft = draft;
+    el("undoExample").hidden = false;
+    input.value = value;
+    updateCounter();
+    discardQuote();
+    notice("");
+    input.focus();
+  }
+  function renderGallery() {
+    const cards = examples.slice(galleryOffset, galleryOffset + 4).map((example, index) => {
+      const card = button(example.title, () => insertExample(example));
+      card.setAttribute("aria-label", "填入示例「" + example.title + "」");
+      card.append(node("span", "+"));
+      card.style.setProperty("--row", Math.floor((galleryOffset + index) / 2));
+      return card;
+    });
+    el("gallery").replaceChildren(...cards);
+    el("gallery").scrollLeft = 0;
+  }
+  el("shuffle").onclick = () => {
+    galleryOffset = (galleryOffset + 4) % examples.length;
+    renderGallery();
+  };
+  el("fold").onclick = () => {
+    const folded = !el("gallery").hidden;
+    el("gallery").hidden = el("shuffle").hidden = el("inspireHint").hidden = folded;
+    el("fold").setAttribute("aria-expanded", String(!folded));
+    el("fold").title = folded ? "展开灵感" : "收起灵感";
+    el("fold").setAttribute("aria-label", el("fold").title);
+  };
+  el("undoExample").onclick = () => {
+    if (originalDraft == null) return;
+    el("prompt").value = originalDraft;
+    resetExample();
+    updateCounter();
+    discardQuote();
+    notice("");
+    el("prompt").focus();
+  };
+  el("prompt").oninput = () => {
+    resetExample();
+    updateCounter();
+  };
+  renderGallery();
+
   function selectField(key, title, values, preferred) {
     const label = node("label", title);
     const select = node("select");
@@ -396,9 +530,8 @@
   function configureRefs() {
     const allowed = Object.keys(formats).filter((m) => refInput(m.split("/")[0]));
     el("refs").hidden = !allowed.length;
-    el("refTitle").textContent = el("urls").querySelector('[aria-required="true"]')
-      ? "参考素材 · 需添加图片"
-      : "参考素材";
+    const required = !!el("urls").querySelector('[aria-required="true"]');
+    el("refTitle").textContent = required ? "添加参考图（必填）" : "添加参考素材";
     el("pick").hidden = !has("upload_reference");
     el("file").accept = allowed.join(",");
     el("formats").textContent =
@@ -407,7 +540,7 @@
       (refInput("audio") ? "，音频 15 MB" : "");
     el("uploadNote").textContent = has("upload_reference")
       ? ""
-      : "本地上传需重新授权「生成与任务」及「参考素材上传」。";
+      : (required ? "需提供参考图。" : "") + "本地上传需重新授权「生成与任务」及「参考素材上传」。";
     el("art").hidden = !(has("list_tasks") && has("get_task"));
     el("stored").hidden = !has("list_reference_uploads");
     el("past").hidden = !refInput("image") || (el("art").hidden && el("stored").hidden);
@@ -650,7 +783,20 @@
     const model = current();
     const c = model.capabilities,
       limits = model.request_limits || {};
+    resetExample();
+    el("model").title = model.id;
     el("prompt").maxLength = Math.min(32000, c.maxPromptCharacters || 32000);
+    el("inspireHint").textContent = "点击卡片填入" + {
+      image: "画面描述",
+      video: "镜头描述",
+      text: c.translation ? "翻译原文" : "写作提示",
+    }[kind];
+    el("prompt").placeholder = {
+      image: "描述你想要的画面，可以写下主体、场景、光线和风格…",
+      video: "描述你想拍的画面，比如谁在做什么，镜头如何移动…",
+      text: c.translation ? "输入需要翻译的原文，再选择目标语言…" : "写下你的想法，告诉我想要的内容、语气和篇幅…",
+    }[kind];
+    updateCounter();
     const range = (lo, hi, unit) =>
       Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, lo + i + " " + unit]);
     if (kind === "video") {
@@ -711,7 +857,7 @@
       );
     }
     configureRefs();
-    el("hint").textContent = "先询价，确认后提交。";
+    el("hint").textContent = "查看报价不扣费，确认后才会生成";
   }
   function parameters() {
     const prompt = el("prompt").value.trim();
@@ -771,14 +917,12 @@
       throw new Error("报价不完整，请刷新连接。");
     const expire = started + q.expires_in * 1000;
     const target = el("quoteInfo");
-    target.append(
-      node(
-        "p",
-        q.model +
-          " · 预估 " +
-          (q.estimated_cost_yuan == null ? "按实际用量计费" : amount(q.estimated_cost_yuan)),
-      ),
+    const estimate = node("p", null, "estimate");
+    estimate.append(
+      node("span", q.model),
+      node("b", q.estimated_cost_yuan == null ? "按实际用量计费" : "预估 " + amount(q.estimated_cost_yuan)),
     );
+    target.append(estimate);
     if (q.reservation_yuan != null) target.append(node("p", "钱包预占 " + amount(q.reservation_yuan)));
     if (q.prices?.length)
       table(
@@ -797,6 +941,7 @@
     pending = { name, args, id: q.quote_id, expire };
     el("quote").hidden = true;
     el("confirmBox").hidden = false;
+    el("confirmBox").scrollIntoView?.({ block: "nearest" });
   }
   async function submit() {
     const q = pending;
@@ -873,6 +1018,7 @@
       }
       panel.append(controls);
     }
+    panel.scrollIntoView?.({ block: "nearest" });
   }
   function inspect(target, id) {
     return run("正在更新任务…", async () => {
@@ -914,7 +1060,8 @@
         );
         return [
           title,
-          states[r.status] || r.status,
+          node("span", states[r.status] || r.status, "badge" +
+            (r.status === "succeeded" ? " good" : r.status === "failed" ? " pending" : "")),
           button("查看", () => inspect(el("taskResult"), r.task_id)),
         ];
       }),

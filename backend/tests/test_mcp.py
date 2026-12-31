@@ -88,6 +88,7 @@ def test_studio_resources_are_authenticated_static_and_scoped(owner):
         html = res["text"]
         start = "create" if name == "open_studio" else "billing"
         assert f'data-start="{start}"' in html and "ui/initialize" in html
+        assert "data:image/avif;base64," in html and "{{artwork}}" not in html
         assert not any(x in html for x in ("{{script}}", "fetch(", "innerHTML", "localStorage", "vap_live_", c.film))
 
 
