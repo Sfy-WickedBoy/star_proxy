@@ -17,7 +17,7 @@ export function homeHTML() {
 export function workbenchFiles() {
   const plugin = config("plugin.json");
   const layout = config(manifest);
-  plugin.version = "1.1.0";
+  plugin.version = "1.2.0";
   layout.reconfig.home = {
     mode: "takeover",
     entrypoint: { type: "global", target: { type: "html", html: { path: entry } } },

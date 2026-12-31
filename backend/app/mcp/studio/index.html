@@ -8,17 +8,37 @@
 <style>{{style}}</style>
 </head>
 <body data-start="{{start}}">
+<header>
+  <div class="topbar">
+    <strong class="brand">
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+        <defs><linearGradient id="sky" x2=".95" y2="1"><stop stop-color="#4092ff"/><stop offset=".55" stop-color="#465aff"/><stop offset="1" stop-color="#9043f4"/></linearGradient></defs>
+        <rect width="32" height="32" rx="10" fill="url(#sky)"/>
+        <path d="M14 5Q15 15 25 17Q15 18 14 28Q13 18 3 17Q13 15 14 5M24 3Q24.6 8 29 8.5Q24.6 9 24 14Q23.4 9 19 8.5Q23.4 8 24 3" fill="white"/>
+      </svg>
+      星辰工作台
+    </strong>
+    <nav aria-label="工作台" hidden>
+      <button data-page="create"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5m-2-8 5 5-13 13-6 1 1-6Z"/></svg>创作</button>
+      <button data-page="tasks"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3"/><path d="M9 3h6v3H9zM8 11h8m-8 5h5"/></svg>任务中心</button>
+      <button data-page="billing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18l-4-2-4 2-4-2-4 2ZM9 7l3 3 3-3m-6 5h6m-3-2v6"/></svg>用量账单</button>
+    </nav>
+    <div class="tools">
+      <small id="account"></small>
+      <button id="reload" aria-label="刷新连接" title="刷新连接">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m-10 10v-6h6M4 10a8.2 8.2 0 0 1 15.6-1M20 14a8.2 8.2 0 0 1-15.6 1"/></svg>
+      </button>
+      <button id="expand" hidden aria-label="展开工作台" title="展开工作台">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+      </button>
+      <button id="assistant" aria-controls="drawer" aria-expanded="false" aria-label="豆包工作助手" title="豆包工作助手" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 0 1-9 9H3l2-4a9 9 0 1 1 16-5Z"/><path d="M8 10h8M8 14h5"/></svg>
+        <span>豆包工作助手</span>
+      </button>
+    </div>
+  </div>
+</header>
 <main>
-  <header>
-    <svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#2563eb"/><path d="M14 5Q15 14 24 15Q15 16 14 25Q13 16 4 15Q13 14 14 5M23 3L24 7L28 8L24 9L23 13L22 9L18 8L22 7Z" fill="white"/></svg>
-    <strong>星辰工作台</strong><small id="account"></small>
-    <button id="reload">刷新连接</button>
-    <button id="expand" hidden>展开工作台</button>
-    <button id="assistant" aria-controls="drawer" aria-expanded="false" hidden>
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 11a9 9 0 0 1-9 9H3l2-4a9 9 0 1 1 16-5Z"/><path d="M8 10h8M8 14h5"/></svg>
-      豆包工作助手
-    </button>
-  </header>
   <aside id="drawer" hidden aria-label="豆包工作助手">
     <div class="row spread"><strong>豆包工作助手</strong><button id="collapse" aria-label="收起助手">收起</button></div>
     <div id="assistantBody">
@@ -36,31 +56,53 @@
   </aside>
   <div id="notice" role="status" aria-live="polite">正在连接豆包…</div>
   <fieldset id="workspace" disabled hidden>
-    <nav aria-label="工作台">
-      <button data-page="create">创作</button><button data-page="tasks">任务中心</button><button data-page="billing">用量账单</button>
-    </nav>
     <section id="create" hidden>
-      <div class="row choices" aria-label="创作类型">
-        <button data-kind="video">视频</button><button data-kind="image">图片</button><button data-kind="text">文本</button>
-      </div>
-      <p id="reason"></p>
-      <div id="editor" hidden>
-        <div class="composer">
-          <textarea id="prompt" maxlength="32000" aria-label="创作描述" rows="4" placeholder="描述你想创作的内容"></textarea>
-          <div class="grid"><label>模型<select id="model"></select></label><div id="fields"></div></div>
+      <section id="inspiration" aria-labelledby="inspirationTitle" hidden>
+        <div class="galleryHead">
+          <h2 id="inspirationTitle">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3q1 9 9 10-8 1-9 10-1-9-9-10Q9 12 10 3Z" fill="currentColor" stroke="none"/><path d="M19 1v7m-3.5-3.5h7M20 17v4m-2-2h4"/></svg>
+            创作灵感
+          </h2>
+          <small id="inspireHint">点击卡片填入描述</small>
+          <button id="shuffle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2c7 0 7 12 14 12h2m-3-3 3 3-3 3M3 18h2q2.5 0 5-3m4-6q2-3 5-3h2m-3-3 3 3-3 3"/></svg>换一组</button>
+          <button id="fold" aria-expanded="true" aria-controls="gallery" aria-label="收起灵感" title="收起灵感"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+        </div>
+        <div id="gallery"></div>
+      </section>
+      <div class="composer">
+        <div class="composeHead">
+          <div class="choices" role="group" aria-label="创作类型">
+            <button data-kind="video"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/></svg>视频</button>
+            <button data-kind="image"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m5 20 9-9q1-1 2 0l5 5"/></svg>图片</button>
+            <button data-kind="text"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h16v3m-8-3v14m-4 0h8"/></svg>文本</button>
+          </div>
+          <div class="draftTools">
+            <button id="undoExample" hidden>撤销填入</button>
+            <small id="counter" hidden></small>
+          </div>
+        </div>
+        <p id="reason" role="status"></p>
+        <div id="editor" hidden>
+          <textarea id="prompt" maxlength="32000" aria-label="创作描述" aria-describedby="counter" rows="3" placeholder="描述你想创作的内容"></textarea>
           <section id="refs" hidden>
-            <div class="row spread"><strong id="refTitle">参考素材</strong>
-              <div class="row">
-                <button id="past" aria-expanded="false">历史图片</button>
-                <button id="links" aria-expanded="false">粘贴链接</button>
+            <input type="file" id="file" hidden multiple aria-label="选择参考文件">
+            <div class="refBar">
+              <button id="pick">
+                <svg viewBox="0 0 42 42" width="42" height="42" aria-hidden="true">
+                  <rect x="4" y="7" width="29" height="29" rx="6" fill="currentColor" opacity=".22" transform="rotate(-12 18 21)"/>
+                  <rect x="8" y="10" width="29" height="26" rx="5" fill="var(--page)" stroke="currentColor" stroke-width="1.6"/>
+                  <path d="m9 30 7-7q1-1 2 0l3 3 7-7q1-1 2 0l6 6v6q0 4-5 4H14q-5 0-5-5" fill="currentColor" opacity=".28"/>
+                  <circle cx="17" cy="18" r="3" fill="currentColor"/>
+                  <circle cx="33" cy="32" r="8" fill="currentColor"/><path d="M33 28v8m-4-4h8" stroke="var(--page)" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span><b id="refTitle">添加参考素材</b> <span class="dragHint">或将文件拖到这里</span><small id="formats"></small></span>
+              </button>
+              <small id="uploadNote"></small>
+              <div class="refActions">
+                <button id="past" aria-expanded="false" aria-controls="history"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5m-5 0a9 9 0 1 1 1 9m8-11v5l3 2"/></svg>历史图片</button>
+                <button id="links" aria-expanded="false" aria-controls="urls"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 1 1-7-7l3-3"/></svg>粘贴链接</button>
               </div>
             </div>
-            <input type="file" id="file" hidden multiple aria-label="选择参考文件">
-            <button id="pick">
-              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
-              <span><b>选择文件</b> 或将文件拖到这里<small id="formats"></small></span>
-            </button>
-            <small id="uploadNote"></small>
             <div id="history" hidden>
               <div class="segments" role="group" aria-label="历史图片来源">
                 <button id="art">生成记录</button><button id="stored">上传记录</button>
@@ -74,8 +116,18 @@
               <small id="storageNote"></small><button id="upload" class="primary">上传并引用</button>
             </div>
           </section>
+          <div class="grid">
+            <label>模型
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10M7.5 4.5l9 5"/></svg>
+              <select id="model"></select>
+            </label>
+            <div id="fields"></div>
+          </div>
+          <div class="quoteBar">
+            <small><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z"/><path d="m8.5 11.5 2.5 2.5 5-5"/></svg><span id="hint"></span></small>
+            <button class="primary" id="quote">查看报价<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+          </div>
         </div>
-        <div class="row spread"><small id="hint"></small><button class="primary" id="quote">查看报价</button></div>
         <section class="panel" id="confirmBox" hidden>
           <strong>确认本次生成</strong><div id="quoteInfo"></div>
           <div class="row right"><button id="edit">返回修改</button><button class="primary" id="submit">确认生成并计费</button></div>
@@ -84,7 +136,7 @@
       <div id="generated" aria-live="polite"></div>
     </section>
     <section id="tasks" hidden>
-      <div class="row spread"><small>当前 Key 的图片和视频任务 · 北京时间</small><button id="refreshTasks">刷新列表</button></div>
+      <div class="row billHeading"><div><h2>任务中心</h2><small>当前 Key 的图片和视频任务 · 北京时间</small></div><button id="refreshTasks">刷新列表</button></div>
       <div id="taskRows"></div>
       <div class="row right"><button id="prev">上一页</button><button id="next">下一页</button></div>
       <div id="taskResult" aria-live="polite"></div>

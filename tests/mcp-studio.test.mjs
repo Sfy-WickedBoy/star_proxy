@@ -37,6 +37,7 @@ function setup(
     const { method, id, params } = msg;
     if (method === "ui/initialize") {
       assert.equal(params.protocolVersion, "2026-01-26");
+      assert.equal(params.appInfo.version, "1.2.0");
       if (page === "home") assert.deepEqual([...params.appCapabilities.availableDisplayModes], ["fullscreen"]);
       return send({
         id,
@@ -88,17 +89,110 @@ function setup(
 
 test("takeover package references a real full-page home and keeps all mock data outside the bundle", () => {
   const files = workbenchFiles();
+  assert.equal(JSON.parse(files["plugin.json"]).version, "1.2.0");
   const folder = "com.doubao/workbench/";
   const home = JSON.parse(files[folder + "manifest.json"]).reconfig.home;
   assert.equal(home.mode, "takeover");
   assert.equal(home.conversationOpenMode, "right-workspace");
   assert.equal(home.entrypoint.target.type, "html");
   assert.equal(files[folder + home.entrypoint.target.html.path], homeHTML());
+  const artwork = homeHTML().match(/data:image\/avif;base64,([a-zA-Z0-9+/=]+)/);
+  assert(artwork, "The gallery should work in the sandbox without access to external images");
+  assert.deepEqual(
+    Buffer.from(artwork[1], "base64"),
+    readFileSync(new URL("../backend/app/mcp/studio/inspiration.avif", import.meta.url)),
+  );
   assert(!/mockTools|demoChat|example\.invalid|vap_live_|fetch\(/.test(JSON.stringify(files)));
   assert.equal(JSON.parse(files["mcp.json"]).mcpServers.star.type, "streamable-http");
   const preview = new JSDOM(homePreview());
   assert.match(preview.window.document.querySelector("iframe").srcdoc, /示例对话/);
   preview.window.close();
+});
+
+test("gallery edits only the draft, can be undone and never reuses an existing quote", async (t) => {
+  const { calls, q, wait, click, set } = setup(t);
+  await wait();
+  set("#prompt", "我的开场");
+  await click("#quote");
+  assert(!q("#confirmBox").hidden);
+  const before = calls.length;
+  await click("#gallery button");
+  assert(q("#confirmBox").hidden);
+  assert.match(q("#prompt").value, /^我的开场\n.*镜头/);
+  assert(q("#counter").textContent.startsWith(q("#prompt").value.length + " / "));
+  await click("#gallery button:nth-child(2)");
+  assert.match(q("#prompt").value, /^我的开场\n.*汽水/);
+  assert(!q("#prompt").value.includes("鲸"));
+  await click("#undoExample");
+  assert.equal(q("#prompt").value, "我的开场");
+  assert(q("#undoExample").hidden);
+  await click("#gallery button");
+  set("#prompt", "我又改过的内容");
+  assert(q("#undoExample").hidden);
+  await click("#shuffle");
+  await click("#gallery button");
+  assert.match(q("#prompt").value, /^我又改过的内容\n.*雪山/);
+  await click("#fold");
+  assert(q("#gallery").hidden && q("#shuffle").hidden);
+  assert.equal(q("#fold").getAttribute("aria-expanded"), "false");
+  await click("#fold");
+  assert(!q("#gallery").hidden && !q("#shuffle").hidden);
+  assert.equal(calls.length, before);
+});
+
+test("examples match the active modality without uploading artwork or overwriting other drafts", async (t) => {
+  const { calls, q, wait, click, set } = setup(t);
+  await wait();
+  set("#prompt", "视频草稿");
+  await click('[data-kind="image"]');
+  await click("#gallery button");
+  const image = q("#prompt").value;
+  assert.match(image, /座头鲸/);
+  assert.doesNotMatch(image, /镜头/);
+  await click('[data-kind="text"]');
+  await click("#gallery button");
+  assert.match(q("#prompt").value, /短篇/);
+  set("#model", "翻译模型");
+  set("#prompt", "");
+  await click("#gallery button");
+  assert.match(q("#prompt").value, /^Above the clouds/);
+  await click('[data-kind="video"]');
+  assert.equal(q("#prompt").value, "视频草稿");
+  assert(q("#undoExample").hidden);
+  await click('[data-kind="image"]');
+  assert.equal(q("#prompt").value, image);
+  assert.equal(calls.length, 2);
+  await click("#quote");
+  assert.equal(calls.at(-1).arguments.prompt, image);
+  assert.equal(calls.at(-1).arguments.reference_image_urls, undefined);
+});
+
+test("model display names preserve the real ID and samples respect the prompt limit", async (t) => {
+  const mock = mockTools();
+  const { calls, q, wait, click, set } = setup(t, {
+    handle: (name, args) => {
+      const result = mock(name, args);
+      if (name === "list_models") {
+        const image = result.items.find((m) => m.modality === "image");
+        image.id = "doubao-seedream-4.0";
+        image.display_name = "Doubao Seedream 4.0";
+        image.capabilities.maxPromptCharacters = 10;
+      }
+      return result;
+    },
+  });
+  await wait();
+  await click('[data-kind="image"]');
+  assert.equal(q("#model").selectedOptions[0].textContent, "Doubao Seedream 4.0");
+  assert.equal(q("#model").title, "doubao-seedream-4.0");
+  set("#prompt", "保留");
+  await click("#gallery button");
+  assert.equal(q("#prompt").value, "保留");
+  assert.equal(q("#counter").textContent, "2 / 10");
+  assert.match(q("#notice").textContent, /超出字数上限/);
+  assert.equal(calls.length, 2);
+  await click("#quote");
+  assert.equal(calls.at(-1).arguments.model, "doubao-seedream-4.0");
 });
 
 test("fullscreen request preserves the chosen content, including when the host refuses expansion", async (t) => {
@@ -275,6 +369,8 @@ test("read-only, unavailable host and text-only result safety", async (t) => {
   });
   await wait();
   assert(q("#editor").hidden);
+  assert(q("#inspiration").hidden && q("#counter").hidden);
+  assert.equal(q("#reason").textContent, "请授权");
   await click('[data-page="billing"]');
   assert(q("#query").disabled && q("#exportBox").hidden);
   assert.equal(calls.length, 1);

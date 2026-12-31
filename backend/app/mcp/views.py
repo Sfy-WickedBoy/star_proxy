@@ -1,4 +1,5 @@
 """Static MCP Apps resources. Never interpolate credentials or user content."""
+from base64 import b64encode
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,8 +24,10 @@ def tool_metadata(name):
 def page(start):
     folder = Path(__file__).with_name("studio")
     template = (folder / "index.html").read_text(encoding="utf-8")
+    artwork = b64encode((folder / "inspiration.avif").read_bytes()).decode("ascii")
     return (template.replace("{{start}}", start)
             .replace("{{style}}", (folder / "studio.css").read_text(encoding="utf-8"))
+            .replace("{{artwork}}", artwork)
             .replace("{{script}}", (folder / "studio.js").read_text(encoding="utf-8")))
 
 

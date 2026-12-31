@@ -3,11 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export function studioHTML(page = "create") {
-  const file = (name) =>
-    readFileSync(new URL("../../backend/app/mcp/studio/" + name, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
+  const asset = (name) => readFileSync(new URL("../../backend/app/mcp/studio/" + name, import.meta.url));
+  const file = (name) => asset(name).toString("utf8").replace(/\r\n?/g, "\n");
   return file("index.html")
     .replace("{{start}}", page)
     .replace("{{style}}", () => file("studio.css"))
+    .replace("{{artwork}}", () => asset("inspiration.avif").toString("base64"))
     .replace("{{script}}", () => file("studio.js"));
 }
 
