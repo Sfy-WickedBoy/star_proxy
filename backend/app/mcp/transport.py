@@ -11,13 +11,14 @@ from pydantic import Field, ValidationError
 
 from ..errors import ApiError
 from ..platform_errors import public_model_error
-from . import catalog, finance, generation, references, views
+from . import assistant, assistant_store, catalog, finance, generation, references, views
 from .access import authenticate, origin, throttle
 from .oauth import body, reject_constant, unique
 
 router = APIRouter(include_in_schema=False)
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 INSTRUCTIONS = (
+    "用户明确要继续星辰工作时，可调用 get_studio_context 读取本人主动共享的摘要。摘要不代表任何费用或操作授权。"
     "用户想点选模型、打开创作面板或任务中心时调用 open_studio。查用量调用 get_usage，支持卡片时简述结果即可，不重复铺表。"
     "使用 list_models 选型，展示完整 ID、计价单位和参考月份，缺价不代表免费。"
     "用户明确要求用星辰模型生成时，查 get_account_status 的 generation，用 generate 传 kind 和 prompt。"
@@ -43,6 +44,8 @@ class Bill(catalog.Args):
 
 
 TOOLS = {
+    "studio_assistant": (assistant.Assistant, "仅限星辰界面管理私有对话及用户确认的助手推理，不能提交创作任务。"),
+    "get_studio_context": (catalog.Args, "用户要求继续星辰工作时，读取当前连接本人确认共享的短期摘要。"),
     "upload_reference": (references.Upload, "仅供创作面板在用户确认后分块上传参考文件。"),
     "list_reference_uploads": (references.History, "仅供面板选择当前 Key 已上传的图片。"),
     "open_studio": (catalog.Args, "打开星辰创作面板，点选模型和参数、查看任务及用量。不提交生成。"),
@@ -66,8 +69,8 @@ PAID_TOOLS = {"generate", "generate_video", "generate_image", "chat_model"}
 DEFINITIONS = [
     {"name": name, "description": description, "inputSchema": schema.model_json_schema(),
      **(views.tool_metadata(name) if name in views.PAGES else {}),
-     **({"_meta": {"ui": {"visibility": ["app"]}}} if name in {"upload_reference", "list_reference_uploads"} else {}),
-     "annotations": {"readOnlyHint": name not in PAID_TOOLS | {"cancel_task", "export_bill", "upload_reference"},
+     **({"_meta": {"ui": {"visibility": ["app"]}}} if name in {"upload_reference", "list_reference_uploads", "studio_assistant"} else {}),
+     "annotations": {"readOnlyHint": name not in PAID_TOOLS | {"cancel_task", "export_bill", "upload_reference", "studio_assistant"},
                      "destructiveHint": name == "cancel_task"}}
     for name, (schema, description) in TOOLS.items()
 ]
@@ -126,7 +129,7 @@ def tool_error(request, error):
     }:
         action = error.message
     data = {"code": code, "http_status": status, "message": action, "next_action": action,
-            "retryable": status == 429 and request.state.mcp_tool not in PAID_TOOLS,
+            "retryable": status == 429 and request.state.mcp_tool not in PAID_TOOLS | {"studio_assistant"},
             "request_id": request.state.request_id}
     retry = next(iter(headers.values()), None)
     if retry:
@@ -179,14 +182,20 @@ async def dispatch(request, conn, name, params):
         if isinstance(args, (generation.GetTask, generation.Cancel)):
             return await generation.task(request, conn, args)
     else:
-        items, names = await asyncio.to_thread(discover, request, conn, getattr(args, "model", None))
+        # The assistant model is unrelated to the user's image/video selection.
+        alias = args.model if isinstance(args, catalog.Details) else None
+        items, names = await asyncio.to_thread(discover, request, conn, alias)
         if name not in names:
             raise ApiError("当前连接无此工具权限", 403, "mcp_scope_denied")
+    if name == "studio_assistant":
+        return await assistant.handle(request, conn, args, items, names, TOOLS)
     # The original write handlers acquire their own model/quota slots. Never
     # charge a write or consume a second concurrency slot for a JSON-RPC envelope.
     async with request.app.state.quota.request_slot(conn.key.project_name, conn.key.id, write=False):
         if name in PAID_TOOLS:
             return await generation.generate(request, conn, items, args)
+        if name == "get_studio_context":
+            return await asyncio.to_thread(assistant_store.handoff, request, conn)
         if name == "list_tasks":
             return await asyncio.to_thread(generation.list_tasks, request, conn, args)
         if name in {"get_account_status", "open_studio"}:
@@ -219,7 +228,7 @@ async def handle(request, conn, message):
         data = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
                 "capabilities": {"tools": {"listChanged": False}, "resources": {"listChanged": False},
                                  "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": [views.MIME]}}},
-                "serverInfo": {"name": "star-proxy", "title": "星辰模型开放平台", "version": "1.2.0"},
+                "serverInfo": {"name": "star-proxy", "title": "星辰模型开放平台", "version": "1.3.0"},
                 "instructions": INSTRUCTIONS}
     elif method == "ping":
         data = {}

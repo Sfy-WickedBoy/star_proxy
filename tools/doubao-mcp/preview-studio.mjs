@@ -9,6 +9,7 @@ export function studioHTML(page = "create") {
     .replace("{{start}}", page)
     .replace("{{style}}", () => file("studio.css"))
     .replace("{{artwork}}", () => asset("inspiration.avif").toString("base64"))
+    .replace("{{assistant}}", () => file("assistant.js"))
     .replace("{{script}}", () => file("studio.js"));
 }
 
@@ -70,10 +71,49 @@ export function mockTools() {
       suffix: "DEMO01",
     },
   ];
+  const assistant = {
+    revision: 0, preference: "", history: [], summary: "", shared: false,
+    standard: models[3].id, models: [models[3].id], pass_remaining: 0,
+    allowance: { today: 0, remaining: 60, sponsored_today: 0, successful: 0, free_left: 2, tokens: null },
+  };
   let count = 1,
     transfer;
   return function call(name, args) {
     switch (name) {
+      case "studio_assistant": {
+        const a = assistant;
+        let suggestion;
+        if (args.action === "ask") {
+          if (!args.sponsored && !args.confirm_quote && !args.use_pass)
+            return { status: "awaiting_confirmation", quote_id: "preview", model: a.standard, max_tokens: 1536,
+              allow_pass: true, prices: [{ metric: "input_tokens", unit_size: 1000, effective_price_yuan: "0.002" }] };
+          const view = args.workspace;
+          const seconds = args.message.match(/(\d+)\s*秒/);
+          const original = view.prompt || a.history.at(-1)?.user || args.message;
+          const prompt = original + "。清晨的侧逆光，镜头从局部细节缓缓推进，背景柔和虚化。";
+          const parameters = view.model?.includes("Seedance") ? { duration: Number(seconds?.[1] || 5) } : {};
+          suggestion = /账单|用量/.test(args.message) ? { page: "billing" }
+            : /任务/.test(args.message) ? { page: "tasks" }
+            : { page: "create", model: view.model, prompt, parameters, quote: /报价|价格|多少钱/.test(args.message) };
+          const answer = suggestion.page === "create" ? "我准备了一版柔和的晨光镜头，保留了原有创意。可以先应用到左侧查看效果。"
+            : "可以打开对应页面核对记录。";
+          a.history.push({ user: args.message, answer, model: a.standard, sponsored: args.sponsored });
+          a.summary = "创作目标 · " + original + "。已讨论晨光镜头，下一步核对参数，尚未确认生成。";
+          if (args.sponsored) { a.allowance.free_left--; a.allowance.sponsored_today++; }
+          if (args.start_pass) a.pass_remaining = 4;
+          if (args.use_pass) a.pass_remaining--;
+          a.allowance.today++;
+          a.allowance.successful++;
+          a.allowance.remaining--;
+        }
+        if (args.action === "preference") a.preference = args.text;
+        if (args.action === "share") a.shared = true;
+        if (args.action === "revoke") a.shared = false;
+        if (args.action === "stop") a.pass_remaining = 0;
+        if (args.action === "clear") Object.assign(a, { history: [], summary: "", pass_remaining: 0, shared: false });
+        if (args.action !== "read") a.revision++;
+        return JSON.parse(JSON.stringify({ ...a, suggestion }));
+      }
       case "get_account_status":
         return {
           account_type: "enterprise",
@@ -81,6 +121,7 @@ export function mockTools() {
           workspace_url: "https://example.invalid/workspace/",
           generation: { authorized: true, unavailable: {} },
           tools: [
+            "studio_assistant",
             "upload_reference",
             "list_reference_uploads",
             "list_tasks",

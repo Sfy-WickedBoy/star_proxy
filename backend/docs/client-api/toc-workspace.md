@@ -20,10 +20,21 @@
 
 客户端通过 `tools/list` 读取 `open_studio` 和有权限时的 `get_usage` 的 `_meta.ui.resourceUri`，以 `resources/list` 和 `resources/read` 发现、加载界面。工具调用仍须鉴权。`open_studio` 接受空对象，返回连接能力。`list_tasks` 需要生成及任务权限，接受 `offset`（默认 0）和 `limit`（默认 10，最大 50），返回 `items` 和 `next_offset`，不向供应商查询。传 `completed_images: true` 仅列成功图片任务，结果链接按需用 `get_task` 获取。
 
-面板专用工具须同时授权 `generate` 和 `reference_upload`。仅授权可信客户端，客户端持有授权后有权执行这些操作。
+素材面板的上传和历史素材工具须同时授权 `generate` 和 `reference_upload`。仅授权可信客户端，客户端持有授权后有权执行这些操作。
 
 - `upload_reference` 首次传 `content_type` 和字节数 `size`。按返回的 `chunk_bytes` 分块，依序传 `transfer`、字节偏移 `offset` 和 Base64 编码的 `data`。中间响应提供下一偏移，末块完成校验和上传后返回 `url`、`asset_type`、`size`。会话有效期 5 分钟，可传 `transfer` 和 `abort: true` 中止。每块受请求限额约束。遇到 `mcp_upload_offset`、`mcp_upload_expired` 或末块结果未知时，先核对记录，勿自动重传。
 - `list_reference_uploads` 传 `offset`，默认 0，每页最多 12 张。返回 `items` 和 `next_offset`。每项含 `url`、`size`、北京时间 `created` 和记录尾号 `suffix`。
+
+### 星辰 AI 助手
+
+授权「生成与任务」后，支持新版工作台的客户端可通过星辰助手使用当前项目可用的通用文本模型。专用翻译模型不参与助手推理。用户在助手中发送消息时，工作台通过宿主转发到星辰。推理和普通创作独立确认。使用豆包原生输入框或向豆包交接后发送仍由豆包处理。
+
+- 可在助手中切换模型、选择深度推理、保存或忘记偏好。是否支持调节推理强度取决于所选模型。每轮可附带当前创作描述的前 4000 字。面板还提供型号、参数、参考素材类型和数量、当前作品数量及当前任务标识。参考文件、素材地址和账单明细不自动作为助手输入。只授权可信应用，勿输入密钥或隐私内容。
+- 报价有效期 5 分钟。可以只确认本次助手推理，费率可用时也可明确授权同一型号与模式在 15 分钟内连续付费共 5 次（含本次）。单次输入长度及实际费用可变，费率变化后须重新确认。在「偏好与用量」可停止连续授权。若提供平台承担的免费次数，耗尽后不会自动转付费。次数按北京时间统计已受理的请求，实际费用以成功用量结算为准。
+- 页面仅应用用户点选的修改，重新核对价格后才可另行确认创作。建议不授权上传、生成、取消或导出。用户自选偏好和摘要按当前连接保存，保留最近 24 轮，界面恢复最近 8 轮，连续 30 天未使用后失效。清空对话会撤销共享，保留主动保存的偏好。断开连接或关闭生成权限会清除本连接助手记录。
+- 「交接到豆包工作」可编辑摘要。在支持的客户端中可写入草稿或明确发送。还可允许同一连接在 30 分钟内通过 `get_studio_context`（空对象）读取这份固定摘要，随时可撤销。撤销不会收回已经发送的内容。没有共享时返回 `mcp_no_handoff`。直接退出不会自动发送消息。
+- `studio_assistant` 仅供应用面板调用。使用 `action=read` 取当前 `revision`、可用型号和额度。写操作带原版本号，`ask` 传唯一 `turn_id`、`model`、`message`、`workspace` 及可选 `advanced`。付费先询价，确认时保持请求不变并附上 `confirm_quote`，另选连续授权时附 `start_pass=true`，后续明确付费发送用 `use_pass=true`。免费请求仅用 `sponsored=true`。其余操作包括 `preference`、`clear`、`stop`、`share`、`revoke`。偏好和共享内容传 `text`。
+- `mcp_assistant_changed`、`mcp_assistant_busy`、`mcp_assistant_duplicate`、`mcp_workspace_changed` 需刷新并核对，`mcp_assistant_limit` 表示次数不足，`mcp_pass_expired` 或 `mcp_pass_denied` 需重新询价，`mcp_sponsor_unavailable` 表示平台承担模式不可用。结果不明时不要重发。
 
 ### 直接用当前连接生成
 

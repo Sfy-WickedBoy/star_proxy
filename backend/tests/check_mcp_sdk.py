@@ -105,7 +105,16 @@ async def check_client():
                     assert uri in {str(r.uri) for r in (await session.list_resources()).resources}
                     resource = (await session.read_resource(uri)).contents[0]
                     assert resource.mimeType == "text/html;profile=mcp-app" and "ui/initialize" in resource.text
-                    assert {"generate", "chat_model"} <= {t.name for t in tools.tools}
+                    assert {"generate", "chat_model", "studio_assistant", "get_studio_context"} <= {
+                        t.name for t in tools.tools
+                    }
+                    assistant = next(t for t in tools.tools if t.name == "studio_assistant")
+                    assert assistant.meta["ui"]["visibility"] == ["app"]
+                    state = await session.call_tool("studio_assistant", {"action": "read"})
+                    assert not state.isError and not state.structuredContent["history"]
+                    assert "glm-5.2" in state.structuredContent["models"]
+                    private = await session.call_tool("get_studio_context", {})
+                    assert private.isError and private.structuredContent["code"] == "mcp_no_handoff"
                     chat = next(t for t in tools.tools if t.name == "chat_model")
                     assert chat.inputSchema["properties"]["model"]["enum"] == ["glm-5.2"]
                     mismatch = await session.call_tool("chat_model", {"model": "unavailable",

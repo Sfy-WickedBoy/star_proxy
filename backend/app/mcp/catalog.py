@@ -92,6 +92,8 @@ def permissions(request, conn, items):
         # Keep the entry point discoverable even when an administrator enables
         # the first model after a client has cached its initial tools/list.
         names.add("generate")
+        if request.app.state.settings.mcp_assistant_daily_turns:
+            names.update(("studio_assistant", "get_studio_context"))
         if "reference_upload" in conn.scopes:
             names.update(("upload_reference", "list_reference_uploads"))
         for m in items:

@@ -239,6 +239,8 @@ npm run dev
 
 勾选「生成与任务」后可在豆包直接使用 `generate` 选型、询价和提交，沿用该业务 Key 的模型授权、限额、计费及幂等逻辑。已有专用 Key 可在「已连接应用」单独开启或关闭生成，OAuth 需由客户端重新授权。`get_account_status` 会说明没有可用模型的原因。专用生成工具列出当前 Key 可选的完整模型 ID。若遇到 `mcp_model_unavailable`，请核对 `available_models` 并重新选型询价。详见[接入说明](backend/docs/client-api/toc-workspace.md#远程-mcp-连接)、[范围及验收方案](docs/DOUBAO_WORK_MCP_PLAN.md)和[部署开关](backend/DEPLOYMENT.md#远程-mcp)。本次不涉及商店提审或支付。
 
+星辰工作台 1.3.0 的右侧「星辰 AI 助手」通过 `studio_assistant` 使用平台模型。需授权「生成与任务」，普通对话不会发起豆包原生聊天。推理和作品生成分别确认。会话按连接恢复，交接摘要由用户审核后写入豆包草稿、发送或限时共享。工作台包与 API 要分别更新。见[助手配置与回退](backend/DEPLOYMENT.md#星辰-ai-助手)及[离线预览](docs/DOUBAO_WORK_MCP_PLAN.md#大屏首页与星辰助手)。
+
 [Windows 本地连接器和模拟服务](tools/doubao-mcp/README.md)只监听本机。运行 `uv run --no-env-file tools/doubao-mcp/doubao_catalog.py` 启动连接器，使用独立业务 Key。运行 `uv run --no-env-file tools/doubao-mcp/doubao_mcp_demo.py --self-test` 可免凭证验证演示流程。两个脚本都不随生产服务启动。
 
 ### 5. 启动独立客户工具

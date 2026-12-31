@@ -16,7 +16,7 @@ def tool_metadata(name):
         "ui": {"resourceUri": uri, "visibility": ["model", "app"]},
         "doubao/ui": {"entrypoints": [{"type": "global"}, {"type": "thread"}],
                       "preferredModelDisplayMode": "fullscreen"},
-        "doubao/presentation": {"chatInput": {"hide": False}},
+        "doubao/presentation": {"chatInput": {"hide": True}},
     }}
 
 
@@ -28,6 +28,7 @@ def page(start):
     return (template.replace("{{start}}", start)
             .replace("{{style}}", (folder / "studio.css").read_text(encoding="utf-8"))
             .replace("{{artwork}}", artwork)
+            .replace("{{assistant}}", (folder / "assistant.js").read_text(encoding="utf-8"))
             .replace("{{script}}", (folder / "studio.js").read_text(encoding="utf-8")))
 
 

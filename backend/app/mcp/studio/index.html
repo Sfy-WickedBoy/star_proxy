@@ -31,28 +31,62 @@
       <button id="expand" hidden aria-label="展开工作台" title="展开工作台">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
       </button>
-      <button id="assistant" aria-controls="drawer" aria-expanded="false" aria-label="豆包工作助手" title="豆包工作助手" hidden>
+      <button id="assistant" aria-controls="drawer" aria-expanded="false" aria-label="星辰 AI 助手" title="星辰 AI 助手" hidden>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 0 1-9 9H3l2-4a9 9 0 1 1 16-5Z"/><path d="M8 10h8M8 14h5"/></svg>
-        <span>豆包工作助手</span>
+        <span>星辰 AI 助手</span>
       </button>
     </div>
   </div>
 </header>
 <main>
-  <aside id="drawer" hidden aria-label="豆包工作助手">
-    <div class="row spread"><strong>豆包工作助手</strong><button id="collapse" aria-label="收起助手">收起</button></div>
+  <aside id="drawer" hidden aria-label="星辰 AI 助手">
+    <div class="row spread aiHeading">
+      <strong><span aria-hidden="true">✦</span> 星辰 AI 助手</strong>
+      <div class="row"><button id="refreshChat" hidden>刷新会话</button>
+        <button id="collapse" aria-label="收起助手">收起</button></div>
+    </div>
     <div id="assistantBody">
-      <small id="assistantGuide"></small>
-      <div id="topics" hidden>
-        <button>帮我把创意整理成分镜</button>
-        <button>怎样选择参考图？</button>
-        <button>帮我看懂用量账单</button>
+      <small id="assistantGuide" role="status"></small>
+      <div id="aiControls" hidden>
+        <div class="aiSwitch">
+          <select id="aiModel" aria-label="助手推理模型"></select>
+          <button id="advanced" aria-pressed="false">深度推理</button>
+        </div>
+        <details id="aiSettings">
+          <summary id="aiStats"></summary>
+          <small id="aiUsage"></small>
+          <button id="stopPass" hidden>停止连续授权</button>
+          <label>偏好（仅本连接）<textarea id="preference" rows="2" maxlength="300" placeholder="例如偏爱写实风格、简短回复"></textarea></label>
+          <div class="row"><button id="savePref">保存偏好</button><button id="forgetPref">忘记偏好</button></div>
+          <small>星辰保留最近 24 轮及摘要，展示最近 8 轮。连续 30 天未使用后失效。清空对话保留主动保存的偏好。</small>
+          <button id="clearChat">清空对话并撤销共享</button>
+        </details>
+        <div id="topics">
+          <h2>想一起做点什么？</h2>
+          <button>帮我把创意整理成分镜</button>
+          <button>优化当前描述，保留原有构图</button>
+          <button>推荐更省钱的模型和参数</button>
+        </div>
+        <div id="messages" role="log" aria-live="polite"></div>
+        <div id="suggestion" hidden></div>
+        <div id="aiQuote" hidden></div>
+        <button id="handoff" hidden>交接到豆包工作 ↗</button>
+        <div id="handoffPanel" hidden>
+          <label>交接摘要，可编辑<textarea rows="6" maxlength="1000" id="handoffText"></textarea></label>
+          <small>请核对并移除敏感信息。写入草稿不会提交对话，发送后由豆包处理，可能产生豆包费用。</small>
+          <div class="row"><button id="draftHost" class="primary">写入豆包草稿</button><button id="sendHost">发送给豆包</button></div>
+          <small id="hostHint"></small>
+          <button id="shareBrief">允许本连接读取摘要 30 分钟</button>
+          <button id="revokeBrief" hidden>撤销摘要共享</button>
+        </div>
       </div>
     </div>
     <div id="askBox" hidden>
-      <textarea id="question" rows="4" maxlength="4000" aria-label="给豆包的消息" placeholder="继续提问…"></textarea>
-      <div class="row spread"><small id="answerStatus" role="status">只发送这里的文字</small><button class="primary" id="ask">发送到豆包</button></div>
+      <textarea id="question" rows="3" maxlength="4000" aria-label="给星辰助手的消息" placeholder="描述需求，或让我调整左侧参数…"></textarea>
+      <label class="row contextToggle"><input type="checkbox" id="includeDraft" checked>随本轮附上创作描述（前 4000 字）</label>
+      <div class="row spread"><small id="aiMode"></small><button class="primary" id="ask">发送</button></div>
     </div>
+    <small id="answerStatus" role="status"></small>
   </aside>
   <div id="notice" role="status" aria-live="polite">正在连接豆包…</div>
   <fieldset id="workspace" disabled hidden>
@@ -166,6 +200,7 @@
     </section>
   </fieldset>
 </main>
-<script>{{script}}</script>
+<script>{{assistant}}
+{{script}}</script>
 </body>
 </html>

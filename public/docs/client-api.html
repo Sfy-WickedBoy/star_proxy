@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="description" content="星辰平台 API：模型目录、价格、文本、图片、向量、音频与素材接口参考">
-<meta name="source-hash" content="0af68a9c151802a4185300c926a0c0429c814e8bb892ac0fc1670582308449e9"><title>星辰平台 · API 接口文档</title><style>:root {
+<meta name="source-hash" content="1f3282e84d138cdb9df932e8a4097b6ae0fb08698fb814e231393ec695a9d42b"><title>星辰平台 · API 接口文档</title><style>:root {
   color-scheme: light;
   --blue: #1856cf;
   --accent: #2868ed;
@@ -611,7 +611,7 @@ tbody tr:last-child td { border: none; }
 <p><a href="#start--按模型查阅">按模型查阅</a> · <a href="#start--接口总览">接口总览</a> · <a href="#errors">错误与安全重试</a></p>
 <ul>
 <li><strong>直连客户查账</strong>　使用火山官网签发的 Key 时，请登录企业工作台，打开「企业账单 → <a href="#toc-workspace--火山官-key-分账">火山官 Key 分账</a>」。获得查账授权后可以按月核对原价、折后和应付金额。不需要向星辰提交该 Key。</li>
-<li>使用豆包工作或支持 Streamable HTTP 的客户端，可通过<a href="#toc-workspace--远程-mcp-连接">远程 MCP 连接</a>按需授权。支持 MCP Apps 的客户端可<a href="#toc-workspace--点选创作与账单">点选创作与账单</a>。需要通过面板上传或选择历史上传图片时，加选「参考素材上传」。勾选「生成与任务」后，<code>generate</code> 可直接使用所选业务 Key 已开通的模型，无需再配置模型接口。尚未选型时可省略 <code>model</code>。使用专用工具时，请从工具参数的可选值中选择完整模型 ID。连接器自动生成脱敏用户标识。</li>
+<li>使用豆包工作或支持 Streamable HTTP 的客户端，可通过<a href="#toc-workspace--远程-mcp-连接">远程 MCP 连接</a>按需授权。支持 MCP Apps 的客户端可<a href="#toc-workspace--点选创作与账单">点选创作与账单</a>。需要通过面板上传或选择历史上传图片时，加选「参考素材上传」。勾选「生成与任务」后，<code>generate</code> 可直接使用所选业务 Key 已开通的模型，无需再配置模型接口。尚未选型时可省略 <code>model</code>。使用专用工具时，请从工具参数的可选值中选择完整模型 ID。连接器自动生成脱敏用户标识。使用<a href="#toc-workspace--星辰-ai-助手">星辰 AI 助手</a>前，请核对推理费用、会话保存和摘要共享范围。</li>
 <li>国内方舟新增 <code>doubao-seedream-5.5</code> 和 <code>doubao-seedream-5.0-flash</code>，支持<a href="#images--图层拆分">参考图编辑与图层拆分</a>。</li>
 </ul>
 <h2 id="start--快速开始">快速开始</h2>
@@ -2529,10 +2529,20 @@ with urllib.request.urlopen(request, timeout=1900) as response:
 <li>「用量账单」按北京时间查询今日、近 7 天、近 30 天或整月，可按模型筛选，切换模型汇总、按日与调用明细。计费记录与调用次数可能不同。用量与导出分别授权，按月 CSV 包含该 Key 整月全部模型，需授权人登录确认下载。缺失金额不表示免费。</li>
 </ul>
 <p>客户端通过 <code>tools/list</code> 读取 <code>open_studio</code> 和有权限时的 <code>get_usage</code> 的 <code>_meta.ui.resourceUri</code>，以 <code>resources/list</code> 和 <code>resources/read</code> 发现、加载界面。工具调用仍须鉴权。<code>open_studio</code> 接受空对象，返回连接能力。<code>list_tasks</code> 需要生成及任务权限，接受 <code>offset</code>（默认 0）和 <code>limit</code>（默认 10，最大 50），返回 <code>items</code> 和 <code>next_offset</code>，不向供应商查询。传 <code>completed_images: true</code> 仅列成功图片任务，结果链接按需用 <code>get_task</code> 获取。</p>
-<p>面板专用工具须同时授权 <code>generate</code> 和 <code>reference_upload</code>。仅授权可信客户端，客户端持有授权后有权执行这些操作。</p>
+<p>素材面板的上传和历史素材工具须同时授权 <code>generate</code> 和 <code>reference_upload</code>。仅授权可信客户端，客户端持有授权后有权执行这些操作。</p>
 <ul>
 <li><code>upload_reference</code> 首次传 <code>content_type</code> 和字节数 <code>size</code>。按返回的 <code>chunk_bytes</code> 分块，依序传 <code>transfer</code>、字节偏移 <code>offset</code> 和 Base64 编码的 <code>data</code>。中间响应提供下一偏移，末块完成校验和上传后返回 <code>url</code>、<code>asset_type</code>、<code>size</code>。会话有效期 5 分钟，可传 <code>transfer</code> 和 <code>abort: true</code> 中止。每块受请求限额约束。遇到 <code>mcp_upload_offset</code>、<code>mcp_upload_expired</code> 或末块结果未知时，先核对记录，勿自动重传。</li>
 <li><code>list_reference_uploads</code> 传 <code>offset</code>，默认 0，每页最多 12 张。返回 <code>items</code> 和 <code>next_offset</code>。每项含 <code>url</code>、<code>size</code>、北京时间 <code>created</code> 和记录尾号 <code>suffix</code>。</li>
+</ul>
+<h3 id="toc-workspace--星辰-ai-助手">星辰 AI 助手</h3>
+<p>授权「生成与任务」后，支持新版工作台的客户端可通过星辰助手使用当前项目可用的通用文本模型。专用翻译模型不参与助手推理。用户在助手中发送消息时，工作台通过宿主转发到星辰。推理和普通创作独立确认。使用豆包原生输入框或向豆包交接后发送仍由豆包处理。</p>
+<ul>
+<li>可在助手中切换模型、选择深度推理、保存或忘记偏好。是否支持调节推理强度取决于所选模型。每轮可附带当前创作描述的前 4000 字。面板还提供型号、参数、参考素材类型和数量、当前作品数量及当前任务标识。参考文件、素材地址和账单明细不自动作为助手输入。只授权可信应用，勿输入密钥或隐私内容。</li>
+<li>报价有效期 5 分钟。可以只确认本次助手推理，费率可用时也可明确授权同一型号与模式在 15 分钟内连续付费共 5 次（含本次）。单次输入长度及实际费用可变，费率变化后须重新确认。在「偏好与用量」可停止连续授权。若提供平台承担的免费次数，耗尽后不会自动转付费。次数按北京时间统计已受理的请求，实际费用以成功用量结算为准。</li>
+<li>页面仅应用用户点选的修改，重新核对价格后才可另行确认创作。建议不授权上传、生成、取消或导出。用户自选偏好和摘要按当前连接保存，保留最近 24 轮，界面恢复最近 8 轮，连续 30 天未使用后失效。清空对话会撤销共享，保留主动保存的偏好。断开连接或关闭生成权限会清除本连接助手记录。</li>
+<li>「交接到豆包工作」可编辑摘要。在支持的客户端中可写入草稿或明确发送。还可允许同一连接在 30 分钟内通过 <code>get_studio_context</code>（空对象）读取这份固定摘要，随时可撤销。撤销不会收回已经发送的内容。没有共享时返回 <code>mcp_no_handoff</code>。直接退出不会自动发送消息。</li>
+<li><code>studio_assistant</code> 仅供应用面板调用。使用 <code>action=read</code> 取当前 <code>revision</code>、可用型号和额度。写操作带原版本号，<code>ask</code> 传唯一 <code>turn_id</code>、<code>model</code>、<code>message</code>、<code>workspace</code> 及可选 <code>advanced</code>。付费先询价，确认时保持请求不变并附上 <code>confirm_quote</code>，另选连续授权时附 <code>start_pass=true</code>，后续明确付费发送用 <code>use_pass=true</code>。免费请求仅用 <code>sponsored=true</code>。其余操作包括 <code>preference</code>、<code>clear</code>、<code>stop</code>、<code>share</code>、<code>revoke</code>。偏好和共享内容传 <code>text</code>。</li>
+<li><code>mcp_assistant_changed</code>、<code>mcp_assistant_busy</code>、<code>mcp_assistant_duplicate</code>、<code>mcp_workspace_changed</code> 需刷新并核对，<code>mcp_assistant_limit</code> 表示次数不足，<code>mcp_pass_expired</code> 或 <code>mcp_pass_denied</code> 需重新询价，<code>mcp_sponsor_unavailable</code> 表示平台承担模式不可用。结果不明时不要重发。</li>
 </ul>
 <h3 id="toc-workspace--直接用当前连接生成">直接用当前连接生成</h3>
 <p>试问「请用星辰的图片模型生成一张日出海报，先告诉我可用型号和价格，等我确认再提交」。连接器复用业务 Key 的模型、额度和计费规则。无需向豆包提供原始业务 Key，也无需另接模型 API。</p>

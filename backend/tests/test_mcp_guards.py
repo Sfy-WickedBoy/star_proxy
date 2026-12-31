@@ -31,7 +31,7 @@ def test_mcp_old_db_repeat_initialize_and_recover(owner, tmp_path):
     with old.connect() as db:
         assert db.execute("SELECT status FROM api_keys WHERE id='legacy-key'").fetchone()[0] == "active"
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
-        assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_%'").fetchone()[0] == 6
+        assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_%'").fetchone()[0] == 8
         assert not db.execute("SELECT * FROM mcp_connections").fetchall()
     c = owner
     h = issue(c)

@@ -145,6 +145,12 @@ class Settings(BaseSettings):
     toc_shared_project_name: str = ""
     toc_public_base_url: str = ""
     mcp_enabled: bool = True
+    mcp_assistant_model: str = ""
+    mcp_assistant_reasoning_model: str = ""
+    mcp_assistant_daily_turns: int = Field(default=60, ge=0, le=1000)
+    mcp_assistant_free_turns: int = Field(default=0, ge=0, le=1000)
+    mcp_assistant_sponsor_project: str = ""
+    mcp_assistant_sponsor_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
     mcp_oauth_enabled: bool = True
     mcp_export_ttl_seconds: int = Field(default=600, ge=60, le=1800)
     toc_cookie_secure: bool = True

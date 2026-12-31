@@ -27,7 +27,7 @@ body {
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
   --edge: clamp(12px, 3.4vw, 42px);
-  --side: clamp(315px, 28vw, 415px);
+  --side: clamp(336px, 29vw, 440px);
   --gap: clamp(12px, 2cqi, 22px);
 }
 .wide {
@@ -1099,59 +1099,55 @@ td button {
   padding: 0 20px 18px;
   box-shadow: -8px 0 24px #14294a0a;
 }
-#drawer strong {
-  font-size: 16px;
-}
-#drawer #collapse {
-  font-size: 13px;
-  color: var(--gray);
-}
-#drawer > .spread {
-  padding-bottom: 14px;
+#drawer .aiHeading {
+  flex: none;
+  margin: 0;
+  padding: 17px 0 14px;
   border-bottom: 1px solid var(--line);
 }
-#assistantBody {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+.aiHeading strong { font-size: 16px; }
+.aiHeading span { color: var(--blue); font-size: 20px; vertical-align: -1px; margin-right: 4px; }
+#drawer button { font-size: 13px; padding: 7px 10px; }
+#drawer #collapse { color: var(--gray); background: transparent; }
+#assistantBody { flex: 1; min-height: 0; overflow: auto; padding: 12px 2px; scrollbar-width: thin; }
+#assistantGuide, #drawer small { display: block; font-size: 12px; line-height: 1.65; }
+#aiControls { display: grid; gap: 12px; margin-top: 12px; }
+.aiSwitch { display: flex; gap: 6px; }
+.aiSwitch select { flex: 1; min-width: 0; font-size: 13px; }
+#advanced[aria-pressed=true] { background: var(--tint); color: var(--blue); border-color: var(--blue); }
+#aiSettings { font-size: 12px; color: var(--gray); padding: 0 1px; }
+#aiSettings[open], #handoffPanel, #aiQuote, #suggestion {
+  background: var(--wash); border: 1px solid var(--line); padding: 12px; border-radius: 14px;
 }
-#assistantGuide {
-  display: block;
-  line-height: 1.8;
-  margin: 8px 0 22px;
+#aiSettings[open] > * + *, #handoffPanel > * + *, #aiQuote > * + * { margin-top: 10px; }
+#aiSettings label, #handoffPanel label { display: grid; gap: 6px; }
+#topics { display: grid; gap: 10px; justify-items: start; margin-top: clamp(12px, 7vh, 90px); }
+#topics h2 { font-size: 18px; margin: 0 0 10px; }
+#topics button { background: var(--wash); color: var(--blue); text-align: left; }
+#messages p, #suggestion p { white-space: pre-wrap; margin: 14px 0 5px; line-height: 1.75; }
+#messages .aiUser {
+  background: var(--tint); border-radius: 14px 14px 3px 14px;
+  padding: 9px 13px; width: fit-content; max-width: 92%; margin: 16px 0 12px auto;
 }
-#topics {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-}
-#topics button {
-  background: var(--wash);
-  color: var(--blue);
-  text-align: left;
-}
+#messages .aiReply::before { content: "✦ "; color: var(--blue); }
+#messages small { color: var(--muted); }
+#suggestion, #aiQuote { display: grid; gap: 6px; }
+#suggestion p { margin-top: 0; }
+#suggestion button { background: var(--tint); color: var(--blue); font-weight: 600; }
+#handoff { background: transparent; color: var(--blue); justify-self: end; }
 #askBox {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 4px 14px #101e3608;
+  border: 1px solid var(--line); border-radius: 16px; padding: 12px;
+  box-shadow: 0 4px 14px #101e3608; background: var(--page);
 }
-#askBox textarea {
-  background: transparent;
-  resize: none;
-  padding: 4px;
-}
-#askBox .spread {
-  margin: 6px 0 0;
-}
-#answerStatus {
-  flex: 1 1 100px;
-  font-size: 12px;
-}
-#ask {
-  padding: 7px 12px;
-  font-size: 13px;
-}
+#askBox:focus-within { border-color: var(--blue); }
+#drawer textarea { width: 100%; resize: vertical; font-size: 13px; }
+#askBox textarea { display: block; background: transparent; resize: none; padding: 3px; }
+#askBox .contextToggle { font-size: 12px; gap: 5px; margin: 6px 0 0; }
+#askBox input { width: 14px; height: 14px; margin: 0; accent-color: var(--blue); }
+#askBox .spread { margin: 10px 0 0; }
+#aiMode { flex: 1; }
+#drawer #ask { padding: 8px 17px; }
+#answerStatus:not(:empty) { padding-top: 8px; color: var(--gray); }
 @media (min-width: 900px) {
   .wide.withAssistant {
     padding-right: var(--side);

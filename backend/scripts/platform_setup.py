@@ -59,8 +59,11 @@ def check_mcp(db: sqlite3.Connection, settings: Settings) -> dict:
                 "trigger": {"mcp_disable_key", "mcp_disable_account", "mcp_remove_grant"}}
     objects = set(map(tuple, db.execute("SELECT type,name FROM sqlite_master WHERE name GLOB 'mcp_*'")))
     ready = all((kind, name) in objects for kind, names in required.items() for name in names)
-    if objects and not ready:
+    assistant = {("table", "mcp_assistant_memory"), ("table", "mcp_assistant_turns"),
+                 ("trigger", "mcp_forget_assistant")}
+    if (objects and not ready) or (objects & assistant and not assistant <= objects):
         raise ValueError("MCP 授权表或撤销触发器不完整，请检查迁移")
+    ready = ready and assistant <= objects
     enabled = settings.mcp_enabled and settings.toc_public_base_url.startswith("https://")
     return {"schemaReady": ready, "enabled": enabled, "oauthEnabled": enabled and settings.mcp_oauth_enabled,
             "exportTtlSeconds": settings.mcp_export_ttl_seconds}

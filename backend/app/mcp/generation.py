@@ -280,7 +280,7 @@ def estimate(rules, payload):
     return None
 
 
-def prepare(request, conn, items, args):
+def prepare(request, conn, items, args, *, quote_scope=""):
     kind, builder = BUILDERS[type(args)]
     usable = usable_models(request, conn, items, kind)
     item = next((m for m in usable if m["id"] == args.model), None)
@@ -311,7 +311,7 @@ def prepare(request, conn, items, args):
         reservation = micros_to_yuan(micros)
     # Only the digest of the normalized parameters is needed for confirmation.
     quote = args.confirm_quote or secrets.token_hex(16)
-    payload_hash = digest(json.dumps([data, getattr(args, "client_request_id", None)], sort_keys=True))
+    payload_hash = digest(quote_scope + json.dumps([data, getattr(args, "client_request_id", None)], sort_keys=True))
     rate_hash = digest(json.dumps([book["month"], rules, reservation, book["billing_enabled"]], sort_keys=True))
     with request.app.state.database.connect() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -336,6 +336,10 @@ def prepare(request, conn, items, args):
                              (quote, conn.id, operation, payload_hash, rate_hash)).rowcount
         if not changed:
             raise ApiError("报价已使用、过期或内容变更，先核对原记录", 409, "mcp_quote_invalid")
+    if quote_scope:
+        # An assistant pass is tied to the confirmed rate, including the billing month.
+        # Reservations depend on input length and are checked anew for every actual request.
+        return operation, data, digest(json.dumps([book["month"], rules, book["billing_enabled"]], sort_keys=True)), bool(rules)
     ticket = "mcp-" + digest(getattr(args, "client_request_id", None) or quote)
     use_async = (kind == "image" and args.model in vega_image.MODELS and item["capabilities"].get("asyncTasks")
                  and not conn.key.toc_account_id)
@@ -419,6 +423,10 @@ async def generate(request, conn, items, args):
         return {"model": args.model, "status": "succeeded", "images": [{"url": u} for u in urls],
                 "usage": usage(output), "task_id": task_id, "note": NOTE,
                 "next_action": "展示结果" if urls else "结果链接暂不可用，请核对任务记录，勿重复生成"}
+    return await run_text(request, principal, args.model, operation, data)
+
+
+async def run_text(request, principal, model, operation, data):
     chat = operation == "chat"
     req = business_request(request, "/v1/chat/completions" if chat else "/v1/responses", "POST", data)
     handler = openai_compat.chat_completions if chat else openai_compat.responses
@@ -432,7 +440,7 @@ async def generate(request, conn, items, args):
             for block in entry.get("content", []) if block.get("type") == "output_text")
     if not isinstance(content, str) or not content:
         raise ApiError("请核对调用记录", 502, "mcp_result_unknown")
-    return {"model": args.model, "content": content[:32000], "truncated": len(content) > 32000,
+    return {"model": model, "content": content[:32000], "truncated": len(content) > 32000,
             "usage": usage(output), "status": "succeeded"}
 
 
