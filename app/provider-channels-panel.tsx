@@ -892,7 +892,8 @@ export default function ProviderChannelsPanel({
             </header>
             <form className="stackForm" onSubmit={rotateChannel}>
               <div className="note">
-                新请求立即使用新凭证；已提交的视频任务继续固定使用原凭证版本。
+                新请求立即使用新凭证。已提交的视频任务继续固定使用原凭证版本。
+                {rotateTarget.provider === "volcengine_ark" && " 已启用火山对账时，请在「火山分账配置」为本渠道追加新 Key 的资源 ID，并保留旧 ID。"}
               </div>
               <label>
                 {rotateTarget.provider === "vega" ? "新 TokenHub API Key" : "新 API Key"}

@@ -1,0 +1,36 @@
+.consoleRoot .billAccounts, .billAccounts article, .billAccountDialog .stackForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.consoleRoot .billAccounts { padding: 22px; }
+.billAccounts article { padding-top: 18px; border-top: 1px solid var(--console-line); }
+.billAccountLine, .billAccountButtons, .billAccounts h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.billAccountLine { justify-content: space-between; overflow-wrap: anywhere; }
+.billAccounts :is(h3, h4, p), .billAccountDialog p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.billAccounts p, .billAccountDialog p, .billAccounts small { font-size: 14px; color: var(--console-muted, #525e70); }
+.billAccounts a { color: var(--console-action); margin-inline: 4px; }
+.billAccounts h4 span { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: #f2f4f7; color: #475467; }
+.billAccounts h4 span[data-enabled="true"] { color: #066849; background: #ecfdf3; }
+.consoleRoot .modal.billAccountDialog { width: min(740px, 100%); max-height: calc(100dvh - 48px); overflow: auto; }
+.billAccountDialog :is(.billAccountPair, .billMapping) {
+  display: grid;
+  gap: 12px;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.billAccountDialog .billMapping { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.billAccountDialog :is(label, select, input) { min-width: 0; max-width: 100%; }
+.consoleRoot .billAccountDialog .billEnabled { display: flex; align-items: center; gap: 8px; }
+.consoleRoot .billAccountDialog .billEnabled input { width: 16px; height: 16px; margin: 0; }
+@media (max-width: 650px) {
+  .billAccountDialog :is(.billAccountPair, .billMapping) { grid-template-columns: minmax(0, 1fr); }
+  .billAccountDialog .billMapping { padding-block: 12px; border-block: 1px solid var(--console-line); }
+  .billAccountDialog .stackForm, .consoleRoot .billAccounts { padding: 16px; }
+}

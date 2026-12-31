@@ -53,6 +53,14 @@ def _verify(connection: sqlite3.Connection, table: str, field: str, key: bytes |
 
 def _verify_provider_records(connection: sqlite3.Connection, key: bytes | None) -> None:
     _verify(connection, "provider_credentials", "secret_ciphertext", key, "供应商")
+    if connection.execute("PRAGMA table_info(ark_bill_config)").fetchone():
+        for revision, token in connection.execute("SELECT revision,ciphertext FROM ark_bill_config"):
+            if not key:
+                raise ValueError("缺少分账配置的供应商加密密钥")
+            try:
+                open_bound_record(Fernet(key), f"ark-bills:{revision}", token)
+            except (InvalidToken, TypeError, ValueError):
+                raise ValueError("分账配置密文与版本或加密密钥不匹配") from None
     if not connection.execute("PRAGMA table_info(customer_onboarding_txt)").fetchone():
         return
     cipher = Fernet(key) if key else None

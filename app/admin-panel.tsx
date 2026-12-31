@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { AdminApi, AdminSession, AdminUser } from "./admin-api";
 import GlobalModelRatesPanel from "./global-model-rates-panel";
 import ProviderChannelsPanel from "./provider-channels-panel";
+import ArkBillAccounts from "./ark-bill-accounts";
 import VolcCredentialsPanel, { volcAuditLabels } from "./volc-credentials-panel";
 import ArkCloudPanel from "./ark-cloud-panel";
 import MonitorEmailSettingsForm, { type MonitorEmailSettings } from "./monitor-email-settings";
@@ -28,6 +29,9 @@ type AdminAudit = {
 
 const auditLabels: Record<string, string> = {
   ...volcAuditLabels,
+  "ark.bill.create": "新增火山分账账号", "ark.bill.update": "修改火山分账账号",
+  "ark.bill.enable": "启用火山分账账号", "ark.bill.disable": "停用火山分账账号",
+  "ark.bill.delete": "删除火山分账账号", "ark.bill.test": "测试火山分账连接",
   "ark.key.register": "登记官 Key", "ark.key.share": "披露火山分账", "ark.key.hide": "撤回分账授权",
   "ark.key.rename": "重命名官 Key", "ark.key.close": "官 Key 归档", "ark.key.sync": "补拉火山分账",
   "ark.key.discard": "撤销官 Key 误登记",
@@ -625,7 +629,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
 
   const page = adminSections.find((item) => item.id === section)!;
   const method = loginMethod(section);
-  const hasOwnRefresh = section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || section === "admin-ark-cloud" || Boolean(method);
+  const hasOwnRefresh = section === "admin-ark-bills" || section === "admin-channels" || section === "admin-rates" || section === "admin-volc" || section === "admin-ark-cloud" || Boolean(method);
 
   return <div className="content adminConsole">
     <div className="pageIntro"><div><h2>{page.title}</h2><p>{page.description}</p></div>{!hasOwnRefresh && <button className="iconButton" onClick={() => void loadSecurityData()} disabled={loading || Boolean(busyId)} aria-label="刷新当前管理页面"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>}</div>
@@ -634,6 +638,7 @@ export default function AdminPanel({ section, currentUser, adminApi, onRestored,
 
     {method && <CustomerLoginPanel adminApi={adminApi} method={method} />}
     {section === "admin-channels" && <ProviderChannelsPanel adminApi={adminApi} />}
+    {section === "admin-ark-bills" && <ArkBillAccounts adminApi={adminApi} />}
     {section === "admin-volc" && <VolcCredentialsPanel adminApi={adminApi} />}
     {section === "admin-ark-cloud" && <ArkCloudPanel adminApi={adminApi} />}
 

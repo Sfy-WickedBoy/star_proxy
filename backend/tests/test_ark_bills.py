@@ -187,7 +187,7 @@ def test_disabled_invalid_and_conflicting_config(tmp_path):
     for cfg, state in [(Settings(_env_file=None), "disabled"), (settings({"a":[RID],"b":[RID]}), "invalid")]:
         sync = ArkBills(db, cfg, MaintenanceGate())
         assert sync.report()["configuration"] == state
-        asyncio.run(sync.run())
+        assert sync._claim(NOW.replace(hour=9)) is None
         assert "mock-bill" not in repr(cfg) + cfg.model_dump_json()
 
 
@@ -226,7 +226,7 @@ async def test_worker_recovers_interrupted_day_and_retries_after_hour(rig, monke
 
 def test_unmapped_channel_does_not_steal_bills(rig):
     _, sync, replies = rig
-    sync.mapped.add("other")
+    sync.config.legacy = settings({CHANNEL: [RID], "other": ["other-resource"]}).volcengine_bill_accounts_json
     result = run(sync, replies, response([line()]))
     assert result["state"] == "failed" and result["error"] == "mapping"
     assert result["rows"] == []

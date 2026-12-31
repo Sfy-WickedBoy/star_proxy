@@ -12,7 +12,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from app.ark_bills import accounts as billing_accounts
+from app.ark_bill_config import BillConfigStore
+from app.provider_relay import CredentialVault
 from app.ark_cloud import _accounts as provisioning_accounts, _models as ark_models
 from app.config import Settings
 from app.credential_checks import verify_deployment_keys
@@ -76,16 +77,13 @@ def check_ark(db: sqlite3.Connection, settings: Settings) -> dict:
         indexes = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         if not {"idx_ark_job_project", "idx_ark_job_username", "idx_ark_job_queue"} <= indexes:
             raise ValueError("缺少方舟开户任务索引，请检查迁移")
-    bills = settings.volcengine_bill_accounts_json
     cloud = settings.volcengine_provision_accounts_json
     result = {"schema": "ready" if ready else "pending",
               "billing": "disabled", "billingAccounts": 0, "provision": "disabled", "provisionAccounts": 0,
               "availableTemplates": 0, "registeredKeys": 0, "sharedKeys": 0, "jobsNeedingReview": 0}
-    if bills:
-        try:
-            result.update(billing="ready", billingAccounts=len(billing_accounts(bills)))
-        except (ValueError, TypeError, RecursionError):
-            result["billing"] = "invalid"
+    store = BillConfigStore(settings, CredentialVault(settings))
+    config = store.load(db) if "ark_bill_config" in existing else store.legacy_config()
+    result.update(billing=config.status, billingAccounts=len(config.active))
     if cloud:
         try:
             accounts = provisioning_accounts(cloud)

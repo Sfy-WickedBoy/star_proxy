@@ -81,11 +81,19 @@ def block_real_ark_bills(monkeypatch: pytest.MonkeyPatch) -> None:
     sync = ArkBills.sync
 
     async def mock_only(service, day):
-        if service.transport is None:
+        if not isinstance(service.transport, httpx.MockTransport):
             raise AssertionError("Ark billing tests require a mock transport")
         await sync(service, day)
 
     monkeypatch.setattr(ArkBills, "sync", mock_only)
+    probe = ArkBills.probe
+
+    async def mock_probe(service, source):
+        if not isinstance(service.transport, httpx.MockTransport):
+            raise AssertionError("Ark billing tests require a mock transport")
+        return await probe(service, source)
+
+    monkeypatch.setattr(ArkBills, "probe", mock_probe)
 
 
 @pytest.fixture(autouse=True)

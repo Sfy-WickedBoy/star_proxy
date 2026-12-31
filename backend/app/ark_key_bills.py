@@ -123,12 +123,14 @@ def conflicting_channels(db, source, bindings):
                 yield resource
 
 
-def publish(database, items, day, error=None):
+def publish(database, items, day, error=None, *, check_current=None):
     if not items:
         return
     stamp = int(time.time())
     with database.connect() as db:
         db.execute("BEGIN IMMEDIATE")
+        if check_current:
+            check_current(db)
         # An operator may have closed a resource while the remote page was in flight.
         current = {r[0] for r in db.execute(
             "SELECT id FROM ark_official_keys WHERE start_day<=? AND (end_day IS NULL OR end_day>=?)", (day, day))}

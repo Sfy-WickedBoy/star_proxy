@@ -146,7 +146,7 @@ export default function ArkReconciliation({ adminApi }: { adminApi: AdminApi }) 
         </select></label>
       </div>
       {report.configuration !== "ready" ?
-        <p role="alert">分账同步{report.configuration === "invalid" ? "配置有误" : "尚未启用"}。请由运维配置只读账单权限和渠道映射。</p> :
+        <p role="alert">分账同步{report.configuration === "invalid" ? "配置有误" : "尚未启用"}。请联系超级管理员，在「平台运维 → 火山分账配置」核对只读账号和渠道映射。</p> :
         !["queued", "running"].includes(report.state) &&
         <details key={report.day}>
           <summary>手动同步所选日期</summary>
